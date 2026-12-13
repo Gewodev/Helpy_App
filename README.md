@@ -2,6 +2,8 @@
 
 # Helpy
 
+[![Compilación Android](https://github.com/Gewodev/Helpy_App/actions/workflows/android.yml/badge.svg?branch=main)](https://github.com/Gewodev/Helpy_App/actions/workflows/android.yml)
+
 Diario móvil de nutrición, hidratación y entrenamiento. Registra alimentos y series, ajusta las porciones y consulta tu progreso desde el teléfono.
 
 [Guía de contribución](CONTRIBUTING.md) · [Incidencias](https://github.com/Gewodev/Helpy_App/issues)
@@ -47,7 +49,7 @@ flutter test
 flutter build apk --debug
 ~~~
 
-Para medir el tamaño de una distribución, ejecuta `flutter build apk --release --split-per-abi`. Consulta el APK de la arquitectura del dispositivo en `build/app/outputs/flutter-apk/`. Para el emulador x86_64 puedes compilar solo esa arquitectura con `flutter build apk --debug --target-platform android-x64`.
+Para medir el tamaño de una distribución, ejecuta `flutter build apk --release --split-per-abi`. Consulta el APK de la arquitectura del dispositivo en `build/app/outputs/flutter-apk/`. Para compilar un APK release para un emulador x86_64, usa `flutter build apk --release --split-per-abi --target-platform android-x64`.
 
 Para una distribución firmada, configura `HELPY_ANDROID_APPLICATION_ID`, `HELPY_ANDROID_KEYSTORE`, `HELPY_ANDROID_STORE_PASSWORD`, `HELPY_ANDROID_KEY_ALIAS` y `HELPY_ANDROID_KEY_PASSWORD` como variables del entorno de compilación. Genera el App Bundle con `flutter build appbundle --release`. [Distribución Android con Flutter](https://docs.flutter.dev/deployment/android)
 

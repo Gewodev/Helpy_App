@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
 import '../theme/app_colors.dart';
@@ -20,6 +21,7 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _tab = 0;
+  final _visited = {0};
   DateTime? _selectedDay;
   int _dateRequest = 0;
 
@@ -99,47 +101,64 @@ class _MainShellState extends State<MainShell> {
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final day = _selectedDay ?? now;
-    return Scaffold(
-      body: IndexedStack(
-        index: _tab,
-        children: [
-          HomeScreen(
-            day: day,
-            today: now,
-            onDateChanged: _selectDay,
-            onAdd: _addFood,
-          ),
-          const ProgressScreen(),
-          const TrainingScreen(),
-          const ProfileScreen(),
-        ],
+    final tabs = [
+      HomeScreen(
+        day: day,
+        today: now,
+        onDateChanged: _selectDay,
+        onAdd: _addFood,
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (tab) => setState(() => _tab = tab),
-        indicatorColor: fill,
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.today_outlined),
-            selectedIcon: Icon(Icons.today_rounded),
-            label: 'Diario',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.insights_outlined),
-            selectedIcon: Icon(Icons.insights_rounded),
-            label: 'Progreso',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.fitness_center_outlined),
-            selectedIcon: Icon(Icons.fitness_center_rounded),
-            label: 'Entreno',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline_rounded),
-            selectedIcon: Icon(Icons.person_rounded),
-            label: 'Perfil',
-          ),
-        ],
+      const ProgressScreen(),
+      const TrainingScreen(),
+      const ProfileScreen(),
+    ];
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark.copyWith(
+        statusBarIconBrightness: _tab == 2 ? Brightness.light : Brightness.dark,
+        statusBarBrightness: _tab == 2 ? Brightness.dark : Brightness.light,
+        systemNavigationBarIconBrightness: Brightness.dark,
+      ),
+      child: Scaffold(
+        body: IndexedStack(
+          index: _tab,
+          children: [
+            for (var i = 0; i < tabs.length; i++)
+              TickerMode(
+                enabled: _tab == i,
+                child: _visited.contains(i) ? tabs[i] : const SizedBox.shrink(),
+              ),
+          ],
+        ),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _tab,
+          onDestinationSelected: (tab) => setState(() {
+            _tab = tab;
+            _visited.add(tab);
+          }),
+          indicatorColor: fill,
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.today_outlined),
+              selectedIcon: Icon(Icons.today_rounded),
+              label: 'Diario',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.insights_outlined),
+              selectedIcon: Icon(Icons.insights_rounded),
+              label: 'Progreso',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.fitness_center_outlined),
+              selectedIcon: Icon(Icons.fitness_center_rounded),
+              label: 'Entreno',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.person_outline_rounded),
+              selectedIcon: Icon(Icons.person_rounded),
+              label: 'Perfil',
+            ),
+          ],
+        ),
       ),
     );
   }

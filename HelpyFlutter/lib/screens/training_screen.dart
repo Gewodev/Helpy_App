@@ -85,10 +85,10 @@ class _TrainingScreenState extends State<TrainingScreen> {
                         spacing: 8,
                         children: [
                           for (final back in [false, true])
-                            ChoiceChip(
-                              label: Text(back ? 'Posterior' : 'Anterior'),
+                            _GymChip(
+                              label: back ? 'Posterior' : 'Anterior',
                               selected: back == _back,
-                              onSelected: (_) => setState(() {
+                              onSelect: () => setState(() {
                                 _back = back;
                                 _selected = back
                                     ? Muscle.upperBack
@@ -132,10 +132,10 @@ class _TrainingScreenState extends State<TrainingScreen> {
                         spacing: 6,
                         children: [
                           for (final muscle in rotation.keys)
-                            ChoiceChip(
-                              label: Text(muscle.label),
+                            _GymChip(
+                              label: muscle.label,
                               selected: muscle == _selected,
-                              onSelected: (_) =>
+                              onSelect: () =>
                                   setState(() => _selected = muscle),
                             ),
                         ],
@@ -153,7 +153,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                       Text(
                         byGroup.isEmpty
                             ? 'Aún no hay series registradas para esta zona.'
-                            : '${byGroup.length} series en el historial · carga reciente ${load[_selected]!.toStringAsFixed(1)}',
+                            : '${byGroup.length} ${byGroup.length == 1 ? 'serie' : 'series'} · carga reciente ${load[_selected]!.toStringAsFixed(1)}',
                         style: const TextStyle(color: _muted),
                       ),
                       if (byGroup.isNotEmpty)
@@ -206,6 +206,31 @@ class _TrainingScreenState extends State<TrainingScreen> {
       ),
     );
   }
+}
+
+class _GymChip extends StatelessWidget {
+  const _GymChip({
+    required this.label,
+    required this.selected,
+    required this.onSelect,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onSelect;
+
+  @override
+  Widget build(BuildContext context) => ChoiceChip(
+    label: Text(label),
+    selected: selected,
+    onSelected: (_) => onSelect(),
+    backgroundColor: _zone,
+    selectedColor: brandLime,
+    surfaceTintColor: Colors.transparent,
+    side: BorderSide.none,
+    checkmarkColor: _night,
+    labelStyle: TextStyle(color: selected ? _night : surface),
+  );
 }
 
 class _TrainingEditor extends StatefulWidget {
@@ -439,8 +464,30 @@ final _backZones = <Muscle, List<_Shape>>{
   ]),
 };
 
-Path _path(_Shape points) =>
-    Path()..addPolygon(points.map((p) => Offset(p.$1, p.$2)).toList(), true);
+Path _path(_Shape points) {
+  final vertices = points.map((p) => Offset(p.$1, p.$2)).toList();
+  final path = Path();
+  for (var i = 0; i < vertices.length; i++) {
+    final vertex = vertices[i];
+    final before = Offset.lerp(
+      vertex,
+      vertices[(i - 1) % vertices.length],
+      .13,
+    )!;
+    final after = Offset.lerp(
+      vertex,
+      vertices[(i + 1) % vertices.length],
+      .13,
+    )!;
+    if (i == 0) {
+      path.moveTo(before.dx, before.dy);
+    } else {
+      path.lineTo(before.dx, before.dy);
+    }
+    path.quadraticBezierTo(vertex.dx, vertex.dy, after.dx, after.dy);
+  }
+  return path..close();
+}
 
 class _MusclePainter extends CustomPainter {
   const _MusclePainter(this.zones, this.selected, this.load);

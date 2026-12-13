@@ -44,7 +44,11 @@ android {
                 keyPassword = releaseKeys.getValue("HELPY_ANDROID_KEY_PASSWORD")
             }
         }
-        buildTypes.named("release") {
+    }
+
+    buildTypes.named("release") {
+        proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        if (releaseSigned) {
             signingConfig = signingConfigs.getByName("helpyRelease")
         }
     }
