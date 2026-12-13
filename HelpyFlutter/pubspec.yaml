@@ -23,6 +23,7 @@ dependencies:
   google_sign_in: ^6.3.0
   mobile_scanner: ^7.5.1
   google_mlkit_text_recognition: ^1.0.3
+  path_drawing: ^1.0.1
 
 dev_dependencies:
   flutter_test:
@@ -34,6 +35,8 @@ flutter:
   assets:
     - assets/helpy-mark.png
     - assets/nutrition_catalog.json
+    - assets/anatomy/atlas.json
+    - assets/anatomy/LICENSE.txt
   fonts:
     - family: Plus Jakarta Sans
       fonts:

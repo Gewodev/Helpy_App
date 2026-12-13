@@ -24,6 +24,25 @@ class _MainShellState extends State<MainShell> {
   final _visited = {0};
   DateTime? _selectedDay;
   int _dateRequest = 0;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        if (!mounted) return;
+        setState(() {});
+        context.read<AppProvider>().syncSteps();
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
 
   Future<void> _selectDay(DateTime day) async {
     final request = ++_dateRequest;

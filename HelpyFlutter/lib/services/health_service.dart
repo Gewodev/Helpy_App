@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:health/health.dart';
 
-enum StepsStatus { unknown, unavailable, notGranted, ok }
+enum StepsStatus { unknown, unavailable, notGranted, noData, ok }
 
 class StepsReading {
   final StepsStatus status;
@@ -29,30 +29,37 @@ class HealthService {
   Future<StepsReading> getStepsToday({bool requestPermission = false}) async {
     if (!_supported) return const StepsReading(StepsStatus.unavailable);
     try {
+      final isAndroid = defaultTargetPlatform == TargetPlatform.android;
       await (_configured ??= _health.configure());
-      if (defaultTargetPlatform == TargetPlatform.android &&
-          !await _health.isHealthConnectAvailable()) {
+      if (isAndroid && !await _health.isHealthConnectAvailable()) {
         if (requestPermission) await _health.installHealthConnect();
         return const StepsReading(StepsStatus.unavailable);
       }
-      var granted =
-          await _health.hasPermissions(_types, permissions: _access) ?? false;
-      if (!granted && requestPermission) {
+      var granted = await _health.hasPermissions(_types, permissions: _access);
+      if (granted != true && requestPermission) {
         granted = await _health.requestAuthorization(
           _types,
           permissions: _access,
         );
       }
-      if (!granted) return const StepsReading(StepsStatus.notGranted);
+      // HealthKit does not expose read permission status to the app.
+      if (granted == false || (isAndroid && granted != true)) {
+        return const StepsReading(StepsStatus.notGranted);
+      }
 
       final now = DateTime.now();
       final steps = await _health.getTotalStepsInInterval(
         DateTime(now.year, now.month, now.day),
         now,
       );
-      return StepsReading(StepsStatus.ok, steps ?? 0);
-    } catch (e) {
-      debugPrint('HealthService: $e');
+      if (isAndroid && steps == null) {
+        return const StepsReading(StepsStatus.unavailable);
+      }
+      return steps == null || (isAndroid && steps == 0)
+          ? const StepsReading(StepsStatus.noData)
+          : StepsReading(StepsStatus.ok, steps);
+    } catch (_) {
+      _configured = null;
       return const StepsReading(StepsStatus.unavailable);
     }
   }

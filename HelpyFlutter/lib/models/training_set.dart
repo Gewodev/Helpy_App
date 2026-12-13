@@ -12,11 +12,14 @@ enum Muscle {
   triceps('Tríceps', 28),
   forearms('Antebrazos', 28),
   core('Abdomen', 28),
+  obliques('Oblicuos', 28),
+  traps('Trapecios', 44),
   lats('Dorsales', 46),
-  upperBack('Espalda alta', 46),
+  upperBack('Espalda alta y dorsales', 46),
   lowerBack('Espalda baja', 54),
   glutes('Glúteos', 50),
   quads('Cuádriceps', 54),
+  adductors('Aductores', 48),
   hamstrings('Isquiotibiales', 54),
   calves('Gemelos', 28);
 
@@ -67,6 +70,13 @@ const exercises = [
   ]),
   Exercise('Triceps_Pushdown', 'Extensión de tríceps', Muscle.triceps),
   Exercise('Crunches', 'Flexión abdominal', Muscle.core),
+  Exercise(
+    'Dumbbell_Side_Bend',
+    'Flexión lateral con mancuerna',
+    Muscle.obliques,
+  ),
+  Exercise('Barbell_Shrug', 'Encogimientos con barra', Muscle.traps),
+  Exercise('Thigh_Adductor', 'Aducción de cadera en máquina', Muscle.adductors),
   Exercise('Barbell_Hip_Thrust', 'Empuje de cadera', Muscle.glutes, [
     Muscle.hamstrings,
   ]),
@@ -107,14 +117,20 @@ class TrainingSet {
 }
 
 /// Load decays over time. The model describes logged training volume only.
-double muscleLoad(Muscle muscle, Iterable<TrainingSet> sets, DateTime now) {
+double muscleLoad(
+  Muscle muscle,
+  Iterable<TrainingSet> sets,
+  DateTime now, {
+  Muscle? also,
+}) {
   var load = 0.0;
   for (final set in sets) {
     final exercise = set.exercise;
     if (exercise == null) continue;
-    final share = exercise.primary == muscle
+    final share = exercise.primary == muscle || exercise.primary == also
         ? 1.0
-        : exercise.secondary.contains(muscle)
+        : exercise.secondary.contains(muscle) ||
+              exercise.secondary.contains(also)
         ? .4
         : 0.0;
     final hours = now.difference(set.date).inMinutes / 60;

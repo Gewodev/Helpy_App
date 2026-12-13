@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
 import '../providers/auth_provider.dart';
+import '../services/health_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 import 'onboarding_screen.dart';
@@ -41,8 +42,12 @@ class ProfileScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
-    final profile = context.watch<AppProvider>().profile;
+    final app = context.watch<AppProvider>();
+    final profile = app.profile;
     final text = Theme.of(context).textTheme;
+    final healthName = Theme.of(context).platform == TargetPlatform.iOS
+        ? 'Apple Salud'
+        : 'Health Connect';
 
     return SafeArea(
       child: ResponsiveBody(
@@ -89,9 +94,30 @@ class ProfileScreen extends StatelessWidget {
                         builder: (_) => const OnboardingScreen(editing: true),
                       ),
                     ),
-                    child: const Text('Editar perfil o registrar peso'),
+                    child: const Text('Editar objetivo o peso'),
                   ),
                 ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            AppCard(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.directions_walk_rounded),
+                title: Text(healthName),
+                subtitle: Text(
+                  app.steps.status == StepsStatus.ok
+                      ? 'Pasos disponibles en tu diario'
+                      : 'Lectura de pasos del dispositivo',
+                ),
+                trailing: IconButton(
+                  tooltip: 'Comprobar conexión de pasos',
+                  onPressed: app.stepsLoading
+                      ? null
+                      : () => app.syncSteps(requestPermission: true),
+                  icon: const Icon(Icons.link_rounded),
+                ),
               ),
             ),
             const SizedBox(height: 22),

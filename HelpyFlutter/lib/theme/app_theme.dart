@@ -14,10 +14,15 @@ class AppTheme {
 
     return base.copyWith(
       colorScheme: const ColorScheme.light(
-        primary: brandGreen,
+        primary: accent,
         onPrimary: surface,
         secondary: ink,
         onSecondary: surface,
+        secondaryContainer: fill,
+        onSecondaryContainer: ink,
+        surfaceContainerLowest: surface,
+        surfaceContainer: bg,
+        surfaceContainerHighest: fill,
         surface: surface,
         onSurface: ink,
         onSurfaceVariant: inkSoft,
@@ -25,6 +30,11 @@ class AppTheme {
         error: danger,
       ),
       scaffoldBackgroundColor: bg,
+      textSelectionTheme: const TextSelectionThemeData(
+        cursorColor: accent,
+        selectionColor: Color(0xFFD5D5D5),
+        selectionHandleColor: ink,
+      ),
       splashFactory: InkRipple
           .splashFactory, // lighter than InkSparkle on low-end/emulators
       textTheme: text
@@ -98,7 +108,7 @@ class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: brandGreen,
+          backgroundColor: accent,
           foregroundColor: surface,
           disabledBackgroundColor: ink.withValues(alpha: 0.15),
           disabledForegroundColor: surface,

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import '../database/database_helper.dart';
@@ -31,10 +32,10 @@ String? normalizeRetailBarcode(String value, {bool upce = false}) {
 }
 
 class FoodSearchService {
-  static final instance = FoodSearchService();
-  FoodSearchService({http.Client? client}) : _client = client ?? http.Client();
+  static final instance = FoodSearchService._();
+  FoodSearchService._();
 
-  final http.Client _client;
+  http.Client? _client;
   static const _headers = {
     'User-Agent': 'Helpy/1.0 (https://github.com/Gewodev/Helpy_App)',
   };
@@ -43,14 +44,20 @@ class FoodSearchService {
 
   static Future<Map<String, ({FoodResult food, List<String> aliases})>>?
   _catalog;
+  static Map<String, ({FoodResult food, List<String> aliases})>? _catalogData;
   static Future<Map<String, ({FoodResult food, List<String> aliases})>>
-  loadCatalog() => _catalog ??= _readCatalog();
+  loadCatalog() {
+    final cached = _catalogData;
+    return cached == null
+        ? (_catalog ??= _readCatalog())
+        : SynchronousFuture(cached);
+  }
 
   static Future<Map<String, ({FoodResult food, List<String> aliases})>>
   _readCatalog() async {
     final file = await rootBundle.loadString('assets/nutrition_catalog.json');
     final rows = (jsonDecode(file) as List).cast<Map<String, dynamic>>();
-    return {
+    return _catalogData = {
       for (final row in rows)
         row['id'] as String: (
           food: FoodResult(
@@ -133,7 +140,7 @@ class FoodSearchService {
     String path,
     Map<String, String> query,
   ) async {
-    final response = await _client
+    final response = await (_client ??= http.Client())
         .get(
           Uri.https('world.openfoodfacts.org', path, query),
           headers: _headers,

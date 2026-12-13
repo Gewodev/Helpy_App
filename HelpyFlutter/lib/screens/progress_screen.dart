@@ -56,29 +56,28 @@ class _ProgressScreenState extends State<ProgressScreen> {
               subtitle: 'Tu historial de energía, peso y agua.',
             ),
             const SizedBox(height: 16),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final days in [7, 30])
-                  ChoiceChip(
-                    label: Text('$days días'),
-                    selected: _days == days,
-                    onSelected: (_) => setState(() => _days = days),
-                  ),
+            SegmentedButton<int>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: 7, label: Text('7 días')),
+                ButtonSegment(value: 30, label: Text('30 días')),
               ],
+              selected: {_days},
+              onSelectionChanged: (values) =>
+                  setState(() => _days = values.single),
             ),
             const SizedBox(height: 12),
             _ChartCard(
               title: 'Energía diaria',
               summary: average == null
                   ? 'Todavía no hay alimentos registrados.'
-                  : '${average.round()} kcal de promedio en ${registered.length} días con registros',
+                  : '${average.round()} kcal de promedio · ${registered.length} ${registered.length == 1 ? 'día registrado' : 'días registrados'}',
               chart: average == null
                   ? null
                   : _bars(
                       dates,
                       kcal,
-                      brandGreen,
+                      accent,
                       'kcal',
                       goal: app.targetCalories,
                     ),
@@ -124,6 +123,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
     leftTitles: AxisTitles(
       sideTitles: SideTitles(
         showTitles: true,
+        maxIncluded: false,
         reservedSize: 46,
         getTitlesWidget: (value, meta) => Padding(
           padding: const EdgeInsets.only(right: 5),
@@ -239,7 +239,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
       lineBarsData: [
         LineChartBarData(
           spots: weights,
-          color: brandGreen,
+          color: accent,
           barWidth: 2.5,
           isStrokeCapRound: true,
         ),

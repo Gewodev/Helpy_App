@@ -179,6 +179,15 @@ class HomeScreen extends StatelessWidget {
                   ],
                 ),
               ),
+              if (isToday) ...[
+                const SizedBox(height: 12),
+                _StepsCard(
+                  reading: app.steps,
+                  loading: app.stepsLoading,
+                  onConnect: () => app.syncSteps(requestPermission: true),
+                  onRefresh: app.syncSteps,
+                ),
+              ],
               const SizedBox(height: 24),
               Text('Alimentos registrados', style: text.headlineSmall),
               const SizedBox(height: 10),
@@ -212,7 +221,7 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ),
               const SizedBox(height: 24),
-              Text('Agua y movimiento', style: text.headlineSmall),
+              Text('Hidratación', style: text.headlineSmall),
               const SizedBox(height: 10),
               AppCard(
                 child: Column(
@@ -249,43 +258,86 @@ class HomeScreen extends StatelessWidget {
                   ],
                 ),
               ),
-              if (isToday) ...[
-                const SizedBox(height: 10),
-                AppCard(
-                  child: Row(
-                    children: [
-                      const Icon(Icons.directions_walk_rounded, color: cSteps),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          app.steps.status == StepsStatus.ok
-                              ? '${app.steps.steps} pasos hoy'
-                              : 'Pasos del día',
-                        ),
-                      ),
-                      if (app.steps.status != StepsStatus.ok)
-                        TextButton(
-                          onPressed: app.stepsLoading
-                              ? null
-                              : () => app.syncSteps(requestPermission: true),
-                          child: Text(
-                            app.stepsLoading ? 'Conectando…' : 'Conectar',
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                if (app.steps.status == StepsStatus.unavailable)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 6),
-                    child: Text(
-                      'Sin acceso a datos de pasos en este dispositivo.',
-                    ),
-                  ),
-              ],
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _StepsCard extends StatelessWidget {
+  const _StepsCard({
+    required this.reading,
+    required this.loading,
+    required this.onConnect,
+    required this.onRefresh,
+  });
+
+  final StepsReading reading;
+  final bool loading;
+  final VoidCallback onConnect;
+  final VoidCallback onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final isIos = Theme.of(context).platform == TargetPlatform.iOS;
+    final healthName = isIos ? 'Apple Salud' : 'Health Connect';
+    final title = reading.status == StepsStatus.ok
+        ? '${reading.steps} pasos'
+        : 'Pasos';
+    final detail = switch (reading.status) {
+      StepsStatus.ok => 'Registrados hoy en $healthName',
+      StepsStatus.noData => '$healthName · sin mediciones de hoy',
+      StepsStatus.unavailable => '$healthName no está disponible',
+      _ => 'Conecta $healthName',
+    };
+    final text = Theme.of(context).textTheme;
+    return AppCard(
+      child: Row(
+        children: [
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              color: fill,
+              borderRadius: BorderRadius.all(Radius.circular(12)),
+            ),
+            child: Padding(
+              padding: EdgeInsets.all(10),
+              child: Icon(Icons.directions_walk_rounded, color: cSteps),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: text.titleMedium),
+                Text(detail, style: text.bodyMedium),
+              ],
+            ),
+          ),
+          if (loading)
+            const SizedBox.square(
+              dimension: 19,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                semanticsLabel: 'Consultando pasos',
+              ),
+            )
+          else if (reading.status == StepsStatus.ok ||
+              (reading.status == StepsStatus.noData && !isIos))
+            IconButton(
+              tooltip: 'Actualizar pasos',
+              onPressed: onRefresh,
+              icon: const Icon(Icons.refresh_rounded),
+            )
+          else
+            IconButton(
+              tooltip: 'Conectar pasos',
+              onPressed: onConnect,
+              icon: const Icon(Icons.link_rounded),
+            ),
+        ],
       ),
     );
   }
@@ -324,7 +376,7 @@ class _DayStrip extends StatelessWidget {
                 Semantics(
                   selected: isSameDay(day, date),
                   child: Material(
-                    color: isSameDay(day, date) ? brandGreen : surface,
+                    color: isSameDay(day, date) ? accent : surface,
                     borderRadius: BorderRadius.circular(14),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
@@ -342,7 +394,7 @@ class _DayStrip extends StatelessWidget {
                                 style: TextStyle(
                                   fontSize: 11,
                                   color: isSameDay(day, date)
-                                      ? brandLime
+                                      ? surface
                                       : inkSoft,
                                 ),
                               ),
@@ -381,16 +433,16 @@ class _EnergyCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     decoration: BoxDecoration(
-      color: brandGreen,
+      color: accent,
       borderRadius: BorderRadius.circular(26),
     ),
     padding: const EdgeInsets.all(22),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Energía consumida',
-          style: TextStyle(color: brandLime, fontWeight: FontWeight.w600),
+        Text(
+          difference < 0 ? 'Por encima de tu meta' : 'Calorías restantes',
+          style: TextStyle(color: surface, fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 8),
         Row(
@@ -402,7 +454,7 @@ class _EnergyCard extends StatelessWidget {
                 spacing: 8,
                 children: [
                   Text(
-                    '$calories',
+                    '${difference.abs()}',
                     style: const TextStyle(
                       color: surface,
                       fontSize: 48,
@@ -413,7 +465,7 @@ class _EnergyCard extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    'de $goal kcal',
+                    'kcal',
                     style: const TextStyle(color: surface, fontSize: 16),
                   ),
                 ],
@@ -426,19 +478,29 @@ class _EnergyCard extends StatelessWidget {
                 value: (calories / goal).clamp(0, 1),
                 strokeWidth: 7,
                 strokeCap: StrokeCap.round,
-                color: brandLime,
+                color: surface,
                 trackGap: 2,
-                backgroundColor: const Color(0xff396b59),
+                backgroundColor: const Color(0xff424242),
               ),
             ),
           ],
         ),
         const SizedBox(height: 12),
-        Text(
-          difference < 0
-              ? '${-difference} kcal sobre tu meta'
-              : '$difference kcal restantes',
-          style: const TextStyle(color: surface),
+        Wrap(
+          spacing: 5,
+          children: [
+            Text(
+              '$calories',
+              style: const TextStyle(
+                color: surface,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            Text(
+              'kcal consumidas de $goal',
+              style: const TextStyle(color: surface),
+            ),
+          ],
         ),
       ],
     ),

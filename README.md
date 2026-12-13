@@ -8,6 +8,8 @@ Diario móvil de nutrición, hidratación y entrenamiento. Registra alimentos y 
 
 [Guía de contribución](CONTRIBUTING.md) · [Incidencias](https://github.com/Gewodev/Helpy_App/issues)
 
+[Referencias de interfaz](docs/referencias-de-interfaz.md)
+
 ## Qué puedes hacer
 
 - **Registrar tu alimentación.** Busca un alimento, calcula calorías y macronutrientes según la porción o ingresa los datos directamente.
@@ -65,7 +67,7 @@ Para una distribución firmada, configura `HELPY_ANDROID_APPLICATION_ID`, `HELPY
 | Google OAuth | Habilita el acceso con Google en compilaciones configuradas para ello. Los registros siguen en el dispositivo. | OAuth y `HELPY_GOOGLE_CLIENT_ID` |
 | Gemini 3.1 Flash-Lite | Identifica ingredientes visibles y estima su peso. Helpy calcula los totales con el catálogo local. | Worker HTTPS opcional |
 
-El catálogo inicial utiliza datos de [USDA FoodData Central](https://fdc.nal.usda.gov/). Las fichas de productos proceden de [Open Food Facts](https://world.openfoodfacts.org/terms-of-use). Los identificadores de ejercicios se adaptaron de [Free Exercise DB](https://github.com/yuhonas/free-exercise-db). La tipografía Plus Jakarta Sans se distribuye bajo su [licencia OFL](HelpyFlutter/assets/fonts/OFL.txt).
+El catálogo inicial utiliza datos de [USDA FoodData Central](https://fdc.nal.usda.gov/). Las fichas de productos proceden de [Open Food Facts](https://world.openfoodfacts.org/terms-of-use). Los identificadores de ejercicios se adaptaron de [Free Exercise DB](https://github.com/yuhonas/free-exercise-db). Los trazados del atlas provienen de [React Native Body Highlighter](https://github.com/HichamELBSI/react-native-body-highlighter) y conservan su [licencia MIT](HelpyFlutter/assets/anatomy/LICENSE.txt). Plus Jakarta Sans se distribuye bajo su [licencia OFL](HelpyFlutter/assets/fonts/OFL.txt).
 
 ### Estimación por foto
 

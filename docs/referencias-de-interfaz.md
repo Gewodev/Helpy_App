@@ -1,0 +1,13 @@
+# Referencias de interfaz de Helpy
+
+Revisión de imágenes y guías públicas para el diario, la captura, el progreso y los ajustes. Helpy mantiene su propia composición, sus textos en español y sus recursos de marca.
+
+| Vista | Patrón observado | Aplicación en Helpy |
+| --- | --- | --- |
+| Diario | Un indicador de energía dominante permite consultar el día de un vistazo. La fecha y el registro son acciones frecuentes. | Franja de siete fechas, balance en negro, acceso al registro y resumen de macros y pasos. [Galería de Cal AI](https://apps.apple.com/us/app/cal-ai-calorie-tracker/id6480417616) · [Diario oscuro de Cal AI](https://calai.app/dark-iphone-preview.webp) |
+| Captura | El encuadre guía la cámara. El acceso a otros medios de registro aparece en el mismo flujo. | Código de barras, etiquetas, galería y registro manual. La estimación de platos aparece en instalaciones con el servicio opcional. [Galería de Cal AI](https://apps.apple.com/us/app/cal-ai-calorie-tracker/id6480417616) · [Guía de escaneo de Fitia](https://fitia.app/es/ayuda/articulos/calcular-calorias-con-foto/) |
+| Confirmación | La porción y los valores estimados se comprueban antes de enviar el resultado al diario. | Ingredientes, procedencia y cuatro campos editables. En pantallas amplias, los valores se muestran en dos columnas. [Galería de Cal AI](https://apps.apple.com/us/app/cal-ai-calorie-tracker/id6480417616) |
+| Buscador | La búsqueda y el registro manual son acciones complementarias desde el diario. | Búsqueda fija, resultados recientes separados del catálogo local y consulta de productos en línea al enviarla. [Guía de registro de Fitia](https://fitia.app/es/ayuda/articulos/registrar-comidas-fitia/) |
+| Progreso | Los selectores de período permiten comparar registros y consultar tendencias. | Comparación de 7 o 30 días con gráficos de energía, peso e hidratación basados en el historial. [Vista pública de progreso de Cal AI](https://calai.app/food-db.webp) |
+| Pasos y perfil | El estado de la conexión y el permiso del sistema forman parte del flujo de lectura de actividad. | El diario distingue entre datos disponibles, falta de mediciones y permiso pendiente. Perfil permite volver a comprobar la conexión. [Ayuda de Cal AI](https://calai.app/faq) |
+| Anatomía | Los contornos vectoriales permiten escalar el mapa y asociar un área a una zona muscular. | Atlas anterior y posterior, selección por toque o por etiqueta y zonas activas a partir de las series registradas. [Fuente MIT de los trazados](https://github.com/HichamELBSI/react-native-body-highlighter/tree/446e6c004d131795fb4f7d0c5532446a59f63eca) · [Licencia local](../HelpyFlutter/assets/anatomy/LICENSE.txt) |

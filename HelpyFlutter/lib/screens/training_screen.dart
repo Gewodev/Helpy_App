@@ -4,11 +4,12 @@ import '../models/training_set.dart';
 import '../providers/app_provider.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/muscle_map.dart';
 
-const _night = Color(0xFF0E1A17);
-const _panel = Color(0xFF182A24);
-const _muted = Color(0xFFADC3B8);
-const _zone = Color(0xFF314941);
+const _night = Color(0xFF101010);
+const _panel = Color(0xFF1A1A1A);
+const _muted = Color(0xFFBDBDBD);
+const _zone = Color(0xFF333333);
 
 class TrainingScreen extends StatefulWidget {
   const TrainingScreen({super.key});
@@ -25,14 +26,23 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final sets = context.watch<AppProvider>().training;
     final now = DateTime.now();
     final load = {
-      for (final muscle in Muscle.values) muscle: muscleLoad(muscle, sets, now),
+      for (final muscle in Muscle.values)
+        muscle: muscleLoad(
+          muscle,
+          sets,
+          now,
+          also: muscle == Muscle.upperBack ? Muscle.lats : null,
+        ),
+    };
+    final selectedGroup = {
+      _selected,
+      if (_selected == Muscle.upperBack) Muscle.lats,
     };
     final byGroup = sets.where(
       (set) =>
-          set.exercise?.primary == _selected ||
-          (set.exercise?.secondary.contains(_selected) ?? false),
+          selectedGroup.contains(set.exercise?.primary) ||
+          (set.exercise?.secondary.any(selectedGroup.contains) ?? false),
     );
-    final rotation = _back ? _backZones : _frontZones;
     final text = Theme.of(context).textTheme;
     return ColoredBox(
       color: _night,
@@ -53,7 +63,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
               const SizedBox(height: 16),
               FilledButton.icon(
                 style: FilledButton.styleFrom(
-                  backgroundColor: brandLime,
+                  backgroundColor: surface,
                   foregroundColor: _night,
                 ),
                 onPressed: () => Navigator.push(
@@ -97,54 +107,71 @@ class _TrainingScreenState extends State<TrainingScreen> {
                             ),
                         ],
                       ),
-                      Center(
-                        child: SizedBox(
-                          width: 180,
-                          height: 235,
-                          child: LayoutBuilder(
-                            builder: (_, box) => GestureDetector(
-                              onTapUp: (tap) {
-                                final position = Offset(
-                                  tap.localPosition.dx / box.maxWidth,
-                                  tap.localPosition.dy / box.maxHeight,
-                                );
-                                for (final zone in rotation.entries) {
-                                  if (zone.value.any(
-                                    (shape) => _path(shape).contains(position),
-                                  )) {
-                                    setState(() => _selected = zone.key);
-                                    break;
-                                  }
-                                }
-                              },
-                              child: CustomPaint(
-                                painter: _MusclePainter(
-                                  rotation,
-                                  _selected,
-                                  load,
+                      FutureBuilder<AnatomyAtlas>(
+                        future: AnatomyAtlas.load(),
+                        builder: (context, snapshot) {
+                          final atlas = snapshot.data;
+                          if (atlas == null) {
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 24),
+                              child: Text(
+                                snapshot.hasError
+                                    ? 'No se pudo abrir el mapa muscular.'
+                                    : 'Cargando mapa muscular…',
+                                style: const TextStyle(color: _muted),
+                              ),
+                            );
+                          }
+                          final view = _back ? atlas.back : atlas.front;
+                          final groups = view.muscles;
+                          return Column(
+                            children: [
+                              SizedBox(
+                                height: 306,
+                                child: Center(
+                                  child: AspectRatio(
+                                    aspectRatio: .5,
+                                    child: MuscleMap(
+                                      view: view,
+                                      selected: _selected,
+                                      loads: load,
+                                      onSelected: (muscle) =>
+                                          setState(() => _selected = muscle),
+                                    ),
+                                  ),
                                 ),
                               ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Wrap(
-                        spacing: 6,
-                        children: [
-                          for (final muscle in rotation.keys)
-                            _GymChip(
-                              label: muscle.label,
-                              selected: muscle == _selected,
-                              onSelect: () =>
-                                  setState(() => _selected = muscle),
-                            ),
-                        ],
+                              SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  spacing: 6,
+                                  children: [
+                                    for (final muscle in [
+                                      if (_back) Muscle.upperBack,
+                                      ...Muscle.values.where(
+                                        (m) => m != Muscle.upperBack,
+                                      ),
+                                    ])
+                                      if (groups.contains(muscle))
+                                        _GymChip(
+                                          label: muscle.label,
+                                          selected: muscle == _selected,
+                                          onSelect: () => setState(
+                                            () => _selected = muscle,
+                                          ),
+                                        ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          );
+                        },
                       ),
                       const SizedBox(height: 12),
                       Text(
                         _selected.label,
                         style: const TextStyle(
-                          color: brandLime,
+                          color: surface,
                           fontSize: 18,
                           fontWeight: FontWeight.w700,
                         ),
@@ -196,7 +223,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                         ? null
                         : Text(
                             '${set.oneRepMax!.round()} kg 1RM',
-                            style: const TextStyle(color: brandLime),
+                            style: const TextStyle(color: surface),
                           ),
                   ),
                 ),
@@ -225,7 +252,7 @@ class _GymChip extends StatelessWidget {
     selected: selected,
     onSelected: (_) => onSelect(),
     backgroundColor: _zone,
-    selectedColor: brandLime,
+    selectedColor: surface,
     surfaceTintColor: Colors.transparent,
     side: BorderSide.none,
     checkmarkColor: _night,
@@ -354,170 +381,4 @@ class _TrainingEditorState extends State<_TrainingEditor> {
       ),
     );
   }
-}
-
-typedef _Shape = List<(double, double)>;
-typedef _Zones = Map<Muscle, List<_Shape>>;
-
-List<_Shape> _pair(_Shape left) => [
-  left,
-  left.map((point) => (1 - point.$1, point.$2)).toList(),
-];
-
-final _arms = <Muscle, List<_Shape>>{
-  Muscle.shoulders: _pair([
-    (.36, .20),
-    (.25, .20),
-    (.20, .24),
-    (.20, .32),
-    (.29, .30),
-    (.34, .27),
-  ]),
-  Muscle.forearms: _pair([
-    (.19, .43),
-    (.24, .46),
-    (.18, .60),
-    (.11, .58),
-    (.12, .51),
-  ]),
-  Muscle.calves: _pair([
-    (.48, .77),
-    (.36, .76),
-    (.37, .90),
-    (.40, .96),
-    (.45, .95),
-    (.46, .86),
-  ]),
-};
-final _frontZones = <Muscle, List<_Shape>>{
-  ..._arms,
-  Muscle.chest: _pair([
-    (.48, .22),
-    (.39, .20),
-    (.31, .30),
-    (.34, .35),
-    (.48, .34),
-  ]),
-  Muscle.biceps: _pair([
-    (.20, .33),
-    (.29, .32),
-    (.26, .43),
-    (.20, .45),
-    (.17, .40),
-  ]),
-  Muscle.core: [
-    [
-      (.34, .37),
-      (.50, .36),
-      (.66, .37),
-      (.68, .52),
-      (.56, .59),
-      (.44, .59),
-      (.32, .52),
-    ],
-  ],
-  Muscle.quads: _pair([
-    (.32, .55),
-    (.47, .60),
-    (.48, .74),
-    (.35, .74),
-    (.31, .67),
-  ]),
-};
-final _backZones = <Muscle, List<_Shape>>{
-  ..._arms,
-  Muscle.upperBack: [
-    [(.50, .17), (.64, .20), (.63, .32), (.50, .36), (.37, .32), (.36, .20)],
-  ],
-  Muscle.lats: _pair([
-    (.34, .29),
-    (.38, .34),
-    (.47, .38),
-    (.45, .46),
-    (.35, .43),
-    (.32, .36),
-  ]),
-  Muscle.lowerBack: [
-    [(.44, .42), (.56, .42), (.62, .51), (.51, .53), (.38, .51)],
-  ],
-  Muscle.triceps: _pair([
-    (.29, .32),
-    (.26, .43),
-    (.20, .45),
-    (.17, .40),
-    (.20, .33),
-  ]),
-  Muscle.glutes: _pair([
-    (.38, .49),
-    (.49, .53),
-    (.48, .61),
-    (.40, .64),
-    (.31, .61),
-    (.32, .54),
-  ]),
-  Muscle.hamstrings: _pair([
-    (.33, .63),
-    (.42, .65),
-    (.48, .63),
-    (.47, .74),
-    (.35, .74),
-  ]),
-};
-
-Path _path(_Shape points) {
-  final vertices = points.map((p) => Offset(p.$1, p.$2)).toList();
-  final path = Path();
-  for (var i = 0; i < vertices.length; i++) {
-    final vertex = vertices[i];
-    final before = Offset.lerp(
-      vertex,
-      vertices[(i - 1) % vertices.length],
-      .13,
-    )!;
-    final after = Offset.lerp(
-      vertex,
-      vertices[(i + 1) % vertices.length],
-      .13,
-    )!;
-    if (i == 0) {
-      path.moveTo(before.dx, before.dy);
-    } else {
-      path.lineTo(before.dx, before.dy);
-    }
-    path.quadraticBezierTo(vertex.dx, vertex.dy, after.dx, after.dy);
-  }
-  return path..close();
-}
-
-class _MusclePainter extends CustomPainter {
-  const _MusclePainter(this.zones, this.selected, this.load);
-  final _Zones zones;
-  final Muscle selected;
-  final Map<Muscle, double> load;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.save();
-    canvas.scale(size.width, size.height);
-    canvas.drawOval(
-      const Rect.fromLTWH(.42, .045, .16, .13),
-      Paint()..color = _zone,
-    );
-    for (final entry in zones.entries) {
-      final amount = ((load[entry.key] ?? 0) / 3).clamp(0.0, 1.0);
-      final color = entry.key == selected
-          ? brandLime
-          : Color.lerp(_zone, const Color(0xFF57B886), amount)!;
-      for (final shape in entry.value) {
-        canvas.drawPath(_path(shape), Paint()..color = color);
-      }
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _MusclePainter oldDelegate) =>
-      oldDelegate.zones != zones ||
-      oldDelegate.selected != selected ||
-      oldDelegate.load != load;
 }

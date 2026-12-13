@@ -5,7 +5,9 @@ import 'package:helpy_flutter/models/food_log.dart';
 import 'package:helpy_flutter/providers/app_provider.dart';
 import 'package:helpy_flutter/providers/auth_provider.dart';
 import 'package:helpy_flutter/screens/main_shell.dart';
+import 'package:helpy_flutter/services/food_search_service.dart';
 import 'package:helpy_flutter/theme/app_theme.dart';
+import 'package:helpy_flutter/widgets/muscle_map.dart';
 import 'package:provider/provider.dart';
 
 void main() {
@@ -29,10 +31,20 @@ void main() {
     tester.view.physicalSize = const Size(320, 620);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
+    await tester.runAsync(AnatomyAtlas.load);
     await tester.pumpWidget(_host(AppProvider(), textScale: 1.45));
     for (final tab in ['Diario', 'Progreso', 'Entreno', 'Perfil']) {
       await tester.tap(find.text(tab).last);
       await tester.pumpAndSettle();
+      if (tab == 'Entreno') {
+        expect(find.byType(MuscleMap), findsOneWidget);
+        final posterior = find.text('Posterior');
+        await tester.ensureVisible(posterior);
+        await tester.pumpAndSettle();
+        await tester.tap(posterior);
+        await tester.pumpAndSettle();
+        expect(find.text('Espalda alta y dorsales'), findsWidgets);
+      }
       expect(tester.takeException(), isNull, reason: tab);
     }
   });
@@ -62,6 +74,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('412'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Food search opens an offline result from a regional synonym', (
+    tester,
+  ) async {
+    await tester.runAsync(FoodSearchService.loadCatalog);
+    await tester.pumpWidget(_host(AppProvider()));
+    await tester.scrollUntilVisible(
+      find.text('Registrar alimento'),
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Registrar alimento'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Buscar alimento'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'aguacate');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Palta (aguacate)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Valores de la porción'), findsOneWidget);
+    expect(find.text('160'), findsOneWidget);
   });
 }
 

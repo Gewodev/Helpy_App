@@ -3,9 +3,9 @@ import 'package:provider/provider.dart';
 import '../models/food_result.dart';
 import '../providers/app_provider.dart';
 import '../services/food_search_service.dart';
-import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 import 'food_editor.dart';
+import 'scan_screen.dart';
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key, required this.day});
@@ -30,14 +30,29 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Future<void> _loadCatalog() async {
-    final local = await FoodSearchService.loadCatalog();
-    if (mounted) setState(() => _staples = local.values);
+    try {
+      final local = await FoodSearchService.loadCatalog();
+      if (mounted) setState(() => _staples = local.values);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _status = 'El catálogo local no está disponible.');
+      }
+    }
   }
 
   @override
   void dispose() {
     _search.dispose();
     super.dispose();
+  }
+
+  void _resetResults() {
+    setState(() {
+      _request++;
+      _products = const [];
+      _loading = false;
+      _status = null;
+    });
   }
 
   Future<void> _searchOnline() async {
@@ -56,14 +71,14 @@ class _SearchScreenState extends State<SearchScreen> {
       setState(() {
         _products = foods;
         _status = foods.isEmpty
-            ? 'No encontramos productos con información completa.'
+            ? 'No encontramos productos con datos completos.'
             : null;
       });
     } catch (_) {
       if (!mounted || request != _request) return;
       setState(
-        () =>
-            _status = 'El catálogo en línea no respondió. Inténtalo de nuevo.',
+        () => _status =
+            'El catálogo en línea no respondió. Puedes volver a buscar.',
       );
     } finally {
       if (mounted && request == _request) setState(() => _loading = false);
@@ -73,6 +88,13 @@ class _SearchScreenState extends State<SearchScreen> {
   Future<void> _edit([FoodResult? result]) async {
     final saved = await openFoodEditor(context, widget.day, result);
     if (saved && mounted) Navigator.pop(context, true);
+  }
+
+  Future<void> _scan() async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => ScanScreen(day: widget.day)),
+    );
+    if (saved == true && mounted) Navigator.pop(context, true);
   }
 
   @override
@@ -96,78 +118,182 @@ class _SearchScreenState extends State<SearchScreen> {
       );
       if (recent.length == 4) break;
     }
-    final foods = [
-      ...recent.values,
-      ...FoodSearchService.localSearch(query, _staples),
-      ..._products,
-    ];
+    final staples = FoodSearchService.localSearch(query, _staples);
+    final text = Theme.of(context).textTheme;
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Buscar alimentos')),
+      appBar: AppBar(
+        title: const Text('Añadir alimento'),
+        actions: [
+          IconButton(
+            tooltip: 'Escanear',
+            onPressed: _scan,
+            icon: const Icon(Icons.qr_code_scanner_rounded),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
       body: SafeArea(
         top: false,
         child: ResponsiveBody(
-          child: ListView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.fromLTRB(22, 12, 22, 32),
+          child: Column(
             children: [
-              TextField(
-                controller: _search,
-                textInputAction: TextInputAction.search,
-                onSubmitted: (_) => _searchOnline(),
-                onChanged: (_) => setState(() {
-                  _request++;
-                  _products = const [];
-                  _loading = false;
-                  _status = null;
-                }),
-                decoration: const InputDecoration(
-                  labelText: 'Alimento o marca',
-                  prefixIcon: Icon(Icons.search_rounded),
-                ),
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: _search.text.trim().length < 2 || _loading
-                    ? null
-                    : _searchOnline,
-                icon: const Icon(Icons.public_rounded, size: 18),
-                label: const Text('Buscar en Open Food Facts'),
-              ),
-              TextButton.icon(
-                onPressed: () => _edit(),
-                icon: const Icon(Icons.edit_outlined, size: 18),
-                label: const Text('Ingresar manualmente'),
-              ),
-              if (_loading) const LinearProgressIndicator(),
-              if (_status case final status?)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  child: Text(status, style: const TextStyle(color: inkSoft)),
-                ),
-              const SizedBox(height: 16),
-              for (final food in foods)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: ListTile(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    tileColor: surface,
-                    onTap: () => _edit(food),
-                    title: Text(
-                      food.name,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    subtitle: Text([?food.brand, ?food.source].join(' · ')),
-                    trailing: Text(
-                      '${food.calories.round()} kcal / ${food.serving}',
-                    ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+                child: TextField(
+                  controller: _search,
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (_) => _searchOnline(),
+                  onChanged: (_) => _resetResults(),
+                  decoration: InputDecoration(
+                    hintText: 'Alimento o marca',
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    suffixIcon: _search.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Borrar búsqueda',
+                            onPressed: () {
+                              _search.clear();
+                              _resetResults();
+                            },
+                            icon: const Icon(Icons.close_rounded),
+                          ),
                   ),
                 ),
+              ),
+              Expanded(
+                child: ListView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
+                  children: [
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        TextButton.icon(
+                          onPressed: query.length < 2 || _loading
+                              ? null
+                              : _searchOnline,
+                          icon: const Icon(Icons.public_rounded, size: 17),
+                          label: const Text('Buscar en línea'),
+                        ),
+                        TextButton.icon(
+                          onPressed: () => _edit(),
+                          icon: const Icon(Icons.edit_outlined, size: 17),
+                          label: const Text('Registro manual'),
+                        ),
+                      ],
+                    ),
+                    if (_loading) const LinearProgressIndicator(),
+                    if (_status case final message?)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(message, style: text.bodyMedium),
+                        ),
+                      ),
+                    if (_products.isNotEmpty)
+                      _ResultGroup(
+                        title: 'Open Food Facts',
+                        results: _products,
+                        onSelect: _edit,
+                      ),
+                    if (recent.isNotEmpty)
+                      _ResultGroup(
+                        title: 'Recientes',
+                        results: recent.values.toList(),
+                        onSelect: _edit,
+                      ),
+                    if (staples.isNotEmpty)
+                      _ResultGroup(
+                        title: 'Catálogo sin conexión',
+                        results: staples,
+                        onSelect: _edit,
+                      ),
+                    if (query.isNotEmpty &&
+                        staples.isEmpty &&
+                        recent.isEmpty &&
+                        _products.isEmpty &&
+                        !_loading &&
+                        _status == null)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 16),
+                        child: Text(
+                          'No hay coincidencias locales. Prueba el catálogo en línea o ingresa el alimento.',
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
       ),
     );
   }
+}
+
+class _ResultGroup extends StatelessWidget {
+  const _ResultGroup({
+    required this.title,
+    required this.results,
+    required this.onSelect,
+  });
+  final String title;
+  final List<FoodResult> results;
+  final ValueChanged<FoodResult> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: text.titleMedium),
+          const SizedBox(height: 8),
+          AppCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                for (var i = 0; i < results.length; i++) ...[
+                  if (i > 0) const Divider(indent: 16, endIndent: 16),
+                  _FoodSearchRow(
+                    food: results[i],
+                    onTap: () => onSelect(results[i]),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FoodSearchRow extends StatelessWidget {
+  const _FoodSearchRow({required this.food, required this.onTap});
+  final FoodResult food;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    onTap: onTap,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 3),
+    title: Text(food.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+    subtitle: Text(
+      [
+        if (food.brand case final brand? when brand.isNotEmpty) brand,
+        '${food.calories.round()} kcal por ${food.serving ?? 'porción'}',
+      ].join(' · '),
+    ),
+    trailing: const Icon(
+      Icons.add_circle_outline_rounded,
+      semanticLabel: 'Añadir',
+    ),
+  );
 }

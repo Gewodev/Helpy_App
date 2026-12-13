@@ -191,13 +191,41 @@ class _FoodEditorState extends State<FoodEditor> {
                   ),
                   const SizedBox(height: 12),
                 ],
-                _field(_calories, 'Energía (kcal)', 10000, isRequired: true),
-                const SizedBox(height: 12),
-                _field(_protein, 'Proteínas (g)', 2000),
-                const SizedBox(height: 12),
-                _field(_carbs, 'Carbohidratos (g)', 2000),
-                const SizedBox(height: 12),
-                _field(_fat, 'Grasas (g)', 2000),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    'Valores de la porción',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                LayoutBuilder(
+                  builder: (context, limits) {
+                    final grid =
+                        limits.maxWidth >= 330 &&
+                        MediaQuery.textScalerOf(context).scale(16) < 23;
+                    final column = grid
+                        ? (limits.maxWidth - 12) / 2
+                        : limits.maxWidth;
+                    return Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: [
+                        for (final field in [
+                          _field(
+                            _calories,
+                            'Energía (kcal)',
+                            10000,
+                            isRequired: true,
+                          ),
+                          _field(_protein, 'Proteínas (g)', 2000),
+                          _field(_carbs, 'Carbohidratos (g)', 2000),
+                          _field(_fat, 'Grasas (g)', 2000),
+                        ])
+                          SizedBox(width: column, child: field),
+                      ],
+                    );
+                  },
+                ),
                 if (food == null) ...[
                   const SizedBox(height: 8),
                   const Text(
