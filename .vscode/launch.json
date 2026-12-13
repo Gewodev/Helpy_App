@@ -1,0 +1,49 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Helpy App (Debug)",
+            "cwd": "helpy_app",
+            "request": "launch",
+            "type": "dart",
+            "flutterMode": "debug",
+            "args": [
+                "--enable-software-rendering",
+                "--device-id",
+                "emulator-5554"
+            ]
+        },
+        {
+            "name": "Helpy App (Profile)",
+            "cwd": "helpy_app",
+            "request": "launch",
+            "type": "dart",
+            "flutterMode": "profile",
+            "args": [
+                "--device-id",
+                "emulator-5554"
+            ]
+        },
+        {
+            "name": "Helpy App (Release)",
+            "cwd": "helpy_app",
+            "request": "launch",
+            "type": "dart",
+            "flutterMode": "release",
+            "args": [
+                "--device-id",
+                "emulator-5554"
+            ]
+        },
+        {
+            "name": "Helpy App (Chrome Web)",
+            "cwd": "helpy_app",
+            "request": "launch",
+            "type": "dart",
+            "args": [
+                "--device-id",
+                "chrome"
+            ]
+        }
+    ]
+}
