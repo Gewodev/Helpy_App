@@ -1,11 +1,15 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/app_provider.dart';
 import '../theme/app_colors.dart';
+import '../widgets/common_widgets.dart';
+import 'food_editor.dart';
 import 'home_screen.dart';
-import 'search_screen.dart';
 import 'progress_screen.dart';
 import 'profile_screen.dart';
 import 'scan_screen.dart';
+import 'search_screen.dart';
+import 'training_screen.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
@@ -15,79 +19,127 @@ class MainShell extends StatefulWidget {
 }
 
 class _MainShellState extends State<MainShell> {
-  int _selectedIndex = 0;
+  int _tab = 0;
+  DateTime? _selectedDay;
+  int _dateRequest = 0;
 
-  void _onNavigateSearch() {
-    setState(() => _selectedIndex = 1);
+  Future<void> _selectDay(DateTime day) async {
+    final request = ++_dateRequest;
+    try {
+      await context.read<AppProvider>().loadDay(day);
+      if (!mounted || request != _dateRequest) return;
+      setState(
+        () => _selectedDay = isSameDay(day, DateTime.now()) ? null : day,
+      );
+    } catch (_) {
+      if (mounted && request == _dateRequest) {
+        showToast(context, 'No se pudo cargar este día.', error: true);
+      }
+    }
   }
 
-  void _onNavigateProfile() {
-    setState(() => _selectedIndex = 3);
-  }
-
-  void _onNavigateScan() {
-    Navigator.push(
-      context,
-      CupertinoPageRoute(builder: (_) => const ScanScreen()),
+  Future<void> _addFood() async {
+    final day = _selectedDay ?? DateTime.now();
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final choice = await showModalBottomSheet<int>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ListTile(
+                title: Text(
+                  'Registrar alimento',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 22),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.search_rounded),
+                title: const Text('Buscar alimento'),
+                onTap: () => Navigator.pop(sheet, 0),
+              ),
+              ListTile(
+                leading: const Icon(Icons.qr_code_scanner_rounded),
+                title: const Text('Escanear código o etiqueta'),
+                onTap: () => Navigator.pop(sheet, 1),
+              ),
+              ListTile(
+                leading: const Icon(Icons.edit_outlined),
+                title: const Text('Ingresar manualmente'),
+                onTap: () => Navigator.pop(sheet, 2),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
+    if (!mounted || choice == null) return;
+    final saved = switch (choice) {
+      0 => await navigator.push<bool>(
+        MaterialPageRoute(builder: (_) => SearchScreen(day: day)),
+      ),
+      1 => await navigator.push<bool>(
+        MaterialPageRoute(builder: (_) => ScanScreen(day: day)),
+      ),
+      _ => await navigator.push<bool>(
+        MaterialPageRoute(builder: (_) => FoodEditor(day: day)),
+      ),
+    };
+    if (mounted && saved == true) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Alimento registrado')),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final screens = <Widget>[
-      HomeScreen(
-        onNavigateSearch: _onNavigateSearch,
-        onNavigateProfile: _onNavigateProfile,
-      ),
-      SearchScreen(onNavigateScan: _onNavigateScan),
-      const ProgressScreen(),
-      const ProfileScreen(),
-    ];
-
+    final now = DateTime.now();
+    final day = _selectedDay ?? now;
     return Scaffold(
       body: IndexedStack(
-        index: _selectedIndex,
-        children: screens,
-      ),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(
-              color: pureBlack.withValues(alpha: 0.08),
-              width: 0.5,
-            ),
+        index: _tab,
+        children: [
+          HomeScreen(
+            day: day,
+            today: now,
+            onDateChanged: _selectDay,
+            onAdd: _addFood,
           ),
-        ),
-        child: CupertinoTabBar(
-          currentIndex: _selectedIndex,
-          onTap: (i) => setState(() => _selectedIndex = i),
-          activeColor: iosBlue,
-          inactiveColor: mediumGray,
-          backgroundColor: iosCardLight.withValues(alpha: 0.94),
-          iconSize: 24,
-          items: const [
-            BottomNavigationBarItem(
-              icon: Icon(CupertinoIcons.house),
-              activeIcon: Icon(CupertinoIcons.house_fill),
-              label: 'Inicio',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(CupertinoIcons.search),
-              activeIcon: Icon(CupertinoIcons.search, color: iosBlue),
-              label: 'Buscar',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(CupertinoIcons.chart_bar),
-              activeIcon: Icon(CupertinoIcons.chart_bar_fill),
-              label: 'Progreso',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(CupertinoIcons.person),
-              activeIcon: Icon(CupertinoIcons.person_fill),
-              label: 'Perfil',
-            ),
-          ],
-        ),
+          const ProgressScreen(),
+          const TrainingScreen(),
+          const ProfileScreen(),
+        ],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (tab) => setState(() => _tab = tab),
+        indicatorColor: fill,
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.today_outlined),
+            selectedIcon: Icon(Icons.today_rounded),
+            label: 'Diario',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.insights_outlined),
+            selectedIcon: Icon(Icons.insights_rounded),
+            label: 'Progreso',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.fitness_center_outlined),
+            selectedIcon: Icon(Icons.fitness_center_rounded),
+            label: 'Entreno',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline_rounded),
+            selectedIcon: Icon(Icons.person_rounded),
+            label: 'Perfil',
+          ),
+        ],
       ),
     );
   }

@@ -1,35 +1,33 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'providers/app_provider.dart';
 import 'providers/auth_provider.dart';
+import 'theme/app_colors.dart';
 import 'theme/app_theme.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/main_shell.dart';
 import 'screens/welcome_screen.dart';
 
-void main() async {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.dark,
-    systemNavigationBarColor: Colors.transparent,
-    systemNavigationBarIconBrightness: Brightness.dark,
-    systemStatusBarContrastEnforced: false,
-    systemNavigationBarContrastEnforced: false,
-  ));
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.dark,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarIconBrightness: Brightness.dark,
+      systemNavigationBarContrastEnforced: false,
+    ),
+  );
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
-  try {
-    await dotenv.load(fileName: 'assets/.env');
-  } catch (_) {}
+  final auth = AuthProvider();
+  await auth.checkSession();
 
-  final authProvider = AuthProvider();
-  await authProvider.checkSession();
-
-  runApp(HelpyApp(authProvider: authProvider));
+  runApp(HelpyApp(authProvider: auth));
 }
 
 class HelpyApp extends StatelessWidget {
@@ -41,44 +39,73 @@ class HelpyApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider.value(value: authProvider),
-        ChangeNotifierProvider(create: (_) => AppProvider()),
+        ChangeNotifierProxyProvider<AuthProvider, AppProvider>(
+          create: (_) => AppProvider(),
+          update: (_, auth, app) => app!..bindUser(auth.userId),
+        ),
       ],
       child: MaterialApp(
         title: 'Helpy',
+        locale: const Locale('es'),
+        supportedLocales: const [Locale('es')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         debugShowCheckedModeBanner: false,
-        theme: AppTheme.lightTheme,
+        theme: AppTheme.light,
         home: const AppEntry(),
       ),
     );
   }
 }
 
-class AppEntry extends StatefulWidget {
+/// Root router: Welcome → Onboarding → Main, driven purely by state.
+class AppEntry extends StatelessWidget {
   const AppEntry({super.key});
 
   @override
-  State<AppEntry> createState() => _AppEntryState();
-}
-
-class _AppEntryState extends State<AppEntry> {
-  @override
   Widget build(BuildContext context) {
-    return Consumer2<AuthProvider, AppProvider>(
-      builder: (context, auth, app, _) {
-        if (auth.isLoading) {
-          return const Scaffold(
-            backgroundColor: Color(0xFFF2F2F7),
-            body: Center(child: CircularProgressIndicator()),
-          );
-        }
-        if (!auth.isLoggedIn) {
-          return const WelcomeScreen();
-        }
-        if (!app.hasOnboarded) {
-          return const OnboardingScreen();
-        }
-        return const MainShell();
-      },
+    final loggedIn = context.select<AuthProvider, bool>((a) => a.isLoggedIn);
+    // select() => only rebuilds when these flags change, not on every data update.
+    final (ready, onboarded, failed) = context
+        .select<AppProvider, (bool, bool, bool)>(
+          (a) => (a.ready, a.hasOnboarded, a.loadFailed),
+        );
+
+    final Widget page;
+    if (!loggedIn) {
+      page = const WelcomeScreen();
+    } else if (failed) {
+      page = Scaffold(
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('No se pudo abrir tu diario.'),
+                TextButton(
+                  onPressed: context.read<AppProvider>().retryLoad,
+                  child: const Text('Reintentar'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } else if (!ready) {
+      page = const Scaffold(
+        body: Center(
+          child: CircularProgressIndicator(strokeWidth: 2, color: ink),
+        ),
+      );
+    } else if (!onboarded) {
+      page = const OnboardingScreen();
+    } else {
+      page = const MainShell();
+    }
+
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 250),
+      child: KeyedSubtree(key: ValueKey(page.runtimeType), child: page),
     );
   }
 }

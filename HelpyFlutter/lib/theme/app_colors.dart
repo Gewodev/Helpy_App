@@ -1,66 +1,30 @@
 import 'package:flutter/material.dart';
 
-// iOS Base Palette
-const Color pureBlack = Color(0xFF000000);
-const Color pureWhite = Color(0xFFFFFFFF);
-const Color iosBgLight = Color(0xFFF2F2F7); // Grouped background color
-const Color iosCardLight = Color(0xFFFFFFFF);
-const Color darkText = Color(0xFF000000);
-const Color secondaryDarkText = Color(0xFF3C3C43); // iOS secondary label
-const Color mediumGray = Color(0xFF8E8E93);
-const Color lightGraySurface = Color(0xFFE5E5EA);
+// Minimal, warm-monochrome palette. One ink colour, muted data colours.
+const Color bg = Color(0xFFF4F5EF);
+const Color surface = Color(0xFFFFFFFF);
+const Color ink = Color(0xFF17271F);
+const Color inkSoft = Color(0xFF52645A);
+const Color inkFaint = Color(0xFF627369);
+const Color line = Color(0xFFDCE5DB);
+const Color fill = Color(0xFFE7EFE5);
+const Color brandGreen = Color(0xFF124B3B);
+const Color brandLime = Color(0xFFE1F5A7);
 
-// Cupertino UI Colors
-const Color iosBlue = Color(0xFF007AFF);
-const Color iosGreen = Color(0xFF34C759);
-const Color iosOrange = Color(0xFFFF9500);
-const Color iosRed = Color(0xFFFF3B30);
-const Color iosYellow = Color(0xFFFFCC00);
-const Color iosPink = Color(0xFFFF2D55);
-const Color iosIndigo = Color(0xFF5856D6);
-const Color iosTeal = Color(0xFF30B0C7);
+const Color danger = Color(0xFFC94A4A);
+const Color success = Color(0xFF3F8F63);
 
-// Functional Colors
-const Color macroProtein = Color(0xFFFF2D55); // Vibrant iOS Pink/Red
-const Color macroCarbs = Color(0xFF34C759);   // System Green
-const Color macroFat = Color(0xFFFECB2E);     // Warm System Yellow
-const Color colorCalories = Color(0xFFFF9500); // System Orange
-const Color colorWater = Color(0xFF007AFF);    // System Blue
-const Color colorSteps = Color(0xFF5856D6);    // System Indigo
+const Color cCalories = Color(0xFFD9733B);
+const Color cProtein = Color(0xFF9A405E);
+const Color cCarbs = Color(0xFF27744F);
+const Color cFat = Color(0xFF895711);
+const Color cWater = Color(0xFF3F7FBF);
+const Color cSteps = Color(0xFF6A62BF);
 
-// Premium Gradients
-const LinearGradient calorieGradient = LinearGradient(
-  colors: [Color(0xFFFF9500), Color(0xFFFF3B30)],
-  begin: Alignment.topLeft,
-  end: Alignment.bottomRight,
-);
-
-const LinearGradient proteinGradient = LinearGradient(
-  colors: [Color(0xFFFF2D55), Color(0xFFFF5E7E)],
-  begin: Alignment.topLeft,
-  end: Alignment.bottomRight,
-);
-
-const LinearGradient carbsGradient = LinearGradient(
-  colors: [Color(0xFF34C759), Color(0xFF4CD964)],
-  begin: Alignment.topLeft,
-  end: Alignment.bottomRight,
-);
-
-const LinearGradient fatGradient = LinearGradient(
-  colors: [Color(0xFFFECB2E), Color(0xFFFFD60A)],
-  begin: Alignment.topLeft,
-  end: Alignment.bottomRight,
-);
-
-const LinearGradient waterGradient = LinearGradient(
-  colors: [Color(0xFF007AFF), Color(0xFF5AC8FA)],
-  begin: Alignment.topLeft,
-  end: Alignment.bottomRight,
-);
-
-const LinearGradient stepsGradient = LinearGradient(
-  colors: [Color(0xFF5856D6), Color(0xFF8987E8)],
-  begin: Alignment.topLeft,
-  end: Alignment.bottomRight,
-);
+Color bmiColor(double bmi) => bmi < 18.5
+    ? cFat
+    : bmi < 25
+    ? success
+    : bmi < 30
+    ? cCalories
+    : danger;

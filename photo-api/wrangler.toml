@@ -1,0 +1,19 @@
+name = "helpy-photo"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+
+[vars]
+DAILY_PHOTO_LIMIT = "12"
+
+[[ratelimits]]
+name = "CLIENT_RATE"
+namespace_id = "907012"
+simple = { limit = 2, period = 60 }
+
+[[durable_objects.bindings]]
+name = "DAILY_BUDGET"
+class_name = "DailyBudget"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["DailyBudget"]

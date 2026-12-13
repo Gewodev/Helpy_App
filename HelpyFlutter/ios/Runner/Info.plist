@@ -7,7 +7,13 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Helpy Flutter</string>
+	<string>Helpy</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Escanea códigos y captura etiquetas de alimentos.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Selecciona fotos de etiquetas o alimentos para registrarlos.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Muestra los pasos de hoy en tu diario.</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

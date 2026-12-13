@@ -1,0 +1,8 @@
+scripts:
+  setup: |
+    cd HelpyFlutter
+    flutter pub get
+setupAgentStartupPolicy: wait-for-setup
+defaultTabs:
+  - title: Helpy
+    color: "#166B50"

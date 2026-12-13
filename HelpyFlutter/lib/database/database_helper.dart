@@ -1,48 +1,47 @@
 import 'dart:convert';
+import 'dart:isolate';
+import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart' as p;
 import '../models/food_log.dart';
-import '../models/water_log.dart';
+import '../models/training_set.dart';
+import '../models/user_profile.dart';
 
+/// Local SQLite store. All user data is scoped by `user_id`.
 class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
-  static Database? _database;
-
   DatabaseHelper._init();
 
-  Future<Database> get database async {
-    if (_database != null) return _database!;
-    _database = await _initDB('helpy_database.db');
-    return _database!;
+  static const _dbVersion = 4;
+  Future<Database>? _dbFuture;
+
+  /// Single shared open future: avoids opening the DB twice on concurrent calls.
+  Future<Database> get database => _dbFuture ??= _open();
+
+  Future<Database> _open() async {
+    try {
+      return await _initDB('helpy_database.db');
+    } catch (_) {
+      _dbFuture = null;
+      rethrow;
+    }
   }
 
   Future<Database> _initDB(String fileName) async {
-    final dbPath = await getDatabasesPath();
-    final path = p.join(dbPath, fileName);
-    return await openDatabase(path, version: 2, onCreate: _createDB, onUpgrade: _upgradeDB);
+    final path = p.join(await getDatabasesPath(), fileName);
+    return openDatabase(
+      path,
+      version: _dbVersion,
+      onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
+      onCreate: (db, _) => _createAll(db),
+      onUpgrade: _upgradeDB,
+    );
   }
 
-  Future<void> _createDB(Database db, int version) async {
-    await db.execute('''
-      CREATE TABLE food_logs (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL,
-        calories INTEGER NOT NULL,
-        protein INTEGER NOT NULL,
-        carbs INTEGER NOT NULL,
-        fat INTEGER NOT NULL,
-        timestamp INTEGER NOT NULL
-      )
-    ''');
-    await db.execute('''
-      CREATE TABLE water_logs (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        glasses INTEGER NOT NULL,
-        timestamp INTEGER NOT NULL
-      )
-    ''');
-    await db.execute('''
+  Future<void> _createAll(Database db) async {
+    final b = db.batch();
+    b.execute('''
       CREATE TABLE users (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         email TEXT UNIQUE NOT NULL,
@@ -51,17 +50,66 @@ class DatabaseHelper {
         auth_provider TEXT NOT NULL DEFAULT 'email',
         google_id TEXT,
         created_at INTEGER NOT NULL
-      )
-    ''');
-    await db.execute('''
+      )''');
+    b.execute('''
       CREATE TABLE sessions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         user_id INTEGER NOT NULL,
         token TEXT NOT NULL,
         logged_in_at INTEGER NOT NULL,
-        FOREIGN KEY (user_id) REFERENCES users(id)
-      )
-    ''');
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      )''');
+    b.execute('''
+      CREATE TABLE food_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER,
+        name TEXT NOT NULL,
+        calories INTEGER NOT NULL,
+        protein INTEGER NOT NULL,
+        carbs INTEGER NOT NULL,
+        fat INTEGER NOT NULL,
+        timestamp INTEGER NOT NULL
+      )''');
+    b.execute('''
+      CREATE TABLE water_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER,
+        glasses INTEGER NOT NULL,
+        timestamp INTEGER NOT NULL
+      )''');
+    _createV3Tables(b);
+    _createV4Tables(b);
+    await b.commit(noResult: true);
+  }
+
+  void _createV3Tables(Batch b) {
+    b.execute('''
+      CREATE TABLE IF NOT EXISTS profiles (
+        user_id INTEGER PRIMARY KEY,
+        age REAL NOT NULL,
+        weight REAL NOT NULL,
+        height REAL NOT NULL,
+        sex TEXT NOT NULL DEFAULT 'M',
+        main_goal TEXT NOT NULL,
+        activity_level TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      )''');
+    b.execute('''
+      CREATE TABLE IF NOT EXISTS weight_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        weight REAL NOT NULL,
+        timestamp INTEGER NOT NULL
+      )''');
+    b.execute(
+      'CREATE INDEX IF NOT EXISTS idx_food_user_ts ON food_logs(user_id, timestamp)',
+    );
+    b.execute(
+      'CREATE INDEX IF NOT EXISTS idx_water_user_ts ON water_logs(user_id, timestamp)',
+    );
+    b.execute(
+      'CREATE INDEX IF NOT EXISTS idx_weight_user_ts ON weight_logs(user_id, timestamp)',
+    );
   }
 
   Future<void> _upgradeDB(Database db, int oldVersion, int newVersion) async {
@@ -75,86 +123,250 @@ class DatabaseHelper {
           auth_provider TEXT NOT NULL DEFAULT 'email',
           google_id TEXT,
           created_at INTEGER NOT NULL
-        )
-      ''');
+        )''');
       await db.execute('''
         CREATE TABLE IF NOT EXISTS sessions (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           user_id INTEGER NOT NULL,
           token TEXT NOT NULL,
-          logged_in_at INTEGER NOT NULL,
-          FOREIGN KEY (user_id) REFERENCES users(id)
-        )
-      ''');
+          logged_in_at INTEGER NOT NULL
+        )''');
+    }
+    if (oldVersion < 3) {
+      await db.execute('ALTER TABLE food_logs ADD COLUMN user_id INTEGER');
+      await db.execute('ALTER TABLE water_logs ADD COLUMN user_id INTEGER');
+      // Old records were shared. Import them only if attribution is unambiguous.
+      const owner = '(SELECT MIN(id) FROM users HAVING COUNT(*) = 1)';
+      await db.execute(
+        'UPDATE food_logs SET user_id = $owner WHERE user_id IS NULL',
+      );
+      await db.execute(
+        'UPDATE water_logs SET user_id = $owner WHERE user_id IS NULL',
+      );
+      final b = db.batch();
+      _createV3Tables(b);
+      await b.commit(noResult: true);
+    }
+    if (oldVersion < 4) {
+      final b = db.batch();
+      _createV4Tables(b);
+      await b.commit(noResult: true);
     }
   }
 
-  String _hashPassword(String password) {
-    final bytes = utf8.encode(password);
-    return sha256.convert(bytes).toString();
+  void _createV4Tables(Batch batch) {
+    batch.execute('''
+      CREATE TABLE training_sets (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        exercise_id TEXT NOT NULL,
+        load REAL NOT NULL CHECK(load >= 0),
+        reps INTEGER NOT NULL CHECK(reps > 0),
+        timestamp INTEGER NOT NULL
+      )''');
+    batch.execute(
+      'CREATE INDEX idx_training_user_ts ON training_sets(user_id, timestamp)',
+    );
+    batch.execute('''
+      CREATE TABLE barcode_cache (
+        code TEXT PRIMARY KEY,
+        details TEXT NOT NULL,
+        fetched_at INTEGER NOT NULL
+      )''');
   }
 
-  Future<Map<String, dynamic>?> createUser(String email, String password, String name, {String authProvider = 'email', String? googleId}) async {
+  Future<List<TrainingSet>> getTrainingSets(int userId) async {
     final db = await database;
+    final rows = await db.query(
+      'training_sets',
+      where: 'user_id = ?',
+      whereArgs: [userId],
+      orderBy: 'timestamp DESC, id DESC',
+      limit: 250,
+    );
+    return rows.map(TrainingSet.fromRow).toList();
+  }
+
+  Future<void> insertTrainingSet(int userId, TrainingSet set) async {
+    final db = await database;
+    await db.insert('training_sets', set.toRow(userId));
+  }
+
+  Future<String?> lookupBarcode(String code) async {
+    final db = await database;
+    final since = DateTime.now()
+        .subtract(const Duration(days: 30))
+        .millisecondsSinceEpoch;
+    final rows = await db.query(
+      'barcode_cache',
+      columns: ['details'],
+      where: 'code = ? AND fetched_at >= ?',
+      whereArgs: [code, since],
+      limit: 1,
+    );
+    return rows.firstOrNull?['details'] as String?;
+  }
+
+  Future<void> cacheBarcode(String code, String details) async {
+    final db = await database;
+    await db.transaction((tx) async {
+      await tx.insert('barcode_cache', {
+        'code': code,
+        'details': details,
+        'fetched_at': DateTime.now().millisecondsSinceEpoch,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      await tx.rawDelete(
+        'DELETE FROM barcode_cache WHERE code IN (SELECT code FROM barcode_cache ORDER BY fetched_at DESC LIMIT -1 OFFSET 250)',
+      );
+    });
+  }
+
+  // ---------------- Passwords (salted + stretched) ----------------
+
+  static const _iterations = 10000;
+
+  Future<String> _hashPassword(String password) async {
+    final rnd = Random.secure();
+    final salt = base64UrlEncode(
+      List<int>.generate(16, (_) => rnd.nextInt(256)),
+    );
+    return 'v2\$$salt\$${await _stretchAsync(password, salt)}';
+  }
+
+  /// Runs the key stretching off the UI thread to keep animations smooth.
+  Future<String> _stretchAsync(String password, String salt) =>
+      Isolate.run(() => _stretch(password, salt));
+
+  static String _stretch(String password, String salt) {
+    final hmac = Hmac(sha256, utf8.encode(salt));
+    var digest = hmac.convert(utf8.encode(password)).bytes;
+    for (var i = 0; i < _iterations; i++) {
+      digest = hmac.convert(digest).bytes;
+    }
+    return base64UrlEncode(digest);
+  }
+
+  Future<bool> _verifyPassword(String password, String stored) async {
+    if (stored.startsWith('v2\$')) {
+      final parts = stored.split('\$');
+      if (parts.length != 3) return false;
+      return await _stretchAsync(password, parts[1]) == parts[2];
+    }
+    // Legacy: unsalted sha256 hex.
+    return sha256.convert(utf8.encode(password)).toString() == stored;
+  }
+
+  String _randomToken() {
+    final rnd = Random.secure();
+    return base64UrlEncode(List<int>.generate(32, (_) => rnd.nextInt(256)));
+  }
+
+  // ---------------- Users & sessions ----------------
+
+  Future<Map<String, Object?>?> createUser(
+    String email,
+    String password,
+    String name, {
+    String authProvider = 'email',
+    String? googleId,
+  }) async {
+    final db = await database;
+    final hash = authProvider == 'email' ? await _hashPassword(password) : null;
     try {
       final id = await db.insert('users', {
         'email': email.toLowerCase().trim(),
-        'password_hash': authProvider == 'email' ? _hashPassword(password) : null,
+        'password_hash': hash,
         'name': name,
         'auth_provider': authProvider,
         'google_id': googleId,
         'created_at': DateTime.now().millisecondsSinceEpoch,
       });
-      return (await db.query('users', where: 'id = ?', whereArgs: [id])).firstOrNull;
-    } catch (_) {
+      return (await db.query(
+        'users',
+        where: 'id = ?',
+        whereArgs: [id],
+      )).firstOrNull;
+    } on DatabaseException {
       return null;
     }
   }
 
-  Future<Map<String, dynamic>?> findUserByEmail(String email) async {
+  Future<Map<String, Object?>?> findUserByEmail(String email) async {
     final db = await database;
-    final results = await db.query('users', where: 'email = ?', whereArgs: [email.toLowerCase().trim()]);
-    return results.firstOrNull;
+    return (await db.query(
+      'users',
+      where: 'email = ?',
+      whereArgs: [email.toLowerCase().trim()],
+      limit: 1,
+    )).firstOrNull;
   }
 
-  Future<Map<String, dynamic>?> findUserByGoogleId(String googleId) async {
+  Future<Map<String, Object?>?> findUserByGoogleId(String googleId) async {
     final db = await database;
-    final results = await db.query('users', where: 'google_id = ?', whereArgs: [googleId]);
-    return results.firstOrNull;
+    return (await db.query(
+      'users',
+      where: 'google_id = ?',
+      whereArgs: [googleId],
+      limit: 1,
+    )).firstOrNull;
   }
 
-  Future<Map<String, dynamic>?> authenticateUser(String email, String password) async {
+  Future<void> linkGoogleId(int userId, String googleId) async {
+    final db = await database;
+    await db.update(
+      'users',
+      {'google_id': googleId},
+      where: 'id = ?',
+      whereArgs: [userId],
+    );
+  }
+
+  Future<Map<String, Object?>?> authenticateUser(
+    String email,
+    String password,
+  ) async {
     final user = await findUserByEmail(email);
-    if (user == null) return null;
-    if (user['password_hash'] == null) return null;
-    if (user['password_hash'] != _hashPassword(password)) return null;
+    final stored = user?['password_hash'] as String?;
+    if (user == null || stored == null) return null;
+    if (!await _verifyPassword(password, stored)) return null;
+    if (!stored.startsWith('v2\$')) {
+      // Transparent upgrade of legacy hashes.
+      final db = await database;
+      await db.update(
+        'users',
+        {'password_hash': await _hashPassword(password)},
+        where: 'id = ?',
+        whereArgs: [user['id']],
+      );
+    }
     return user;
   }
 
   Future<String> createSession(int userId) async {
     final db = await database;
-    final token = _hashPassword('${userId}_${DateTime.now().millisecondsSinceEpoch}');
-    await db.insert('sessions', {
-      'user_id': userId,
-      'token': token,
-      'logged_in_at': DateTime.now().millisecondsSinceEpoch,
+    final token = _randomToken();
+    await db.transaction((txn) async {
+      await txn.delete('sessions'); // one active session per device
+      await txn.insert('sessions', {
+        'user_id': userId,
+        'token': token,
+        'logged_in_at': DateTime.now().millisecondsSinceEpoch,
+      });
     });
     return token;
   }
 
-  Future<Map<String, dynamic>?> getActiveSession() async {
+  Future<Map<String, Object?>?> getActiveSession() async {
     final db = await database;
-    final sessions = await db.rawQuery('''
-      SELECT s.*, u.email, u.name, u.auth_provider, u.google_id
-      FROM sessions s
-      INNER JOIN users u ON u.id = s.user_id
-      ORDER BY s.logged_in_at DESC
-      LIMIT 1
-    ''');
-    if (sessions.isEmpty) return null;
-    final s = sessions.first;
-    final sessionAge = DateTime.now().millisecondsSinceEpoch - (s['logged_in_at'] as int);
-    if (sessionAge > 30 * 24 * 60 * 60 * 1000) {
+    final rows = await db.rawQuery('''
+      SELECT s.*, u.email, u.name, u.auth_provider, u.google_id, u.created_at
+      FROM sessions s INNER JOIN users u ON u.id = s.user_id
+      ORDER BY s.logged_in_at DESC LIMIT 1''');
+    if (rows.isEmpty) return null;
+    final s = rows.first;
+    final age =
+        DateTime.now().millisecondsSinceEpoch - (s['logged_in_at'] as int);
+    if (age > const Duration(days: 30).inMilliseconds) {
       await db.delete('sessions', where: 'id = ?', whereArgs: [s['id']]);
       return null;
     }
@@ -168,54 +380,164 @@ class DatabaseHelper {
 
   Future<void> updateUserName(int userId, String name) async {
     final db = await database;
-    await db.update('users', {'name': name}, where: 'id = ?', whereArgs: [userId]);
-  }
-
-  Future<List<FoodLog>> getAllFoodLogs() async {
-    final db = await database;
-    final maps = await db.query('food_logs', orderBy: 'timestamp DESC');
-    return maps.map((m) => FoodLog.fromMap(m)).toList();
-  }
-
-  Future<int> insertFoodLog(FoodLog foodLog) async {
-    final db = await database;
-    return await db.insert('food_logs', foodLog.toMap());
-  }
-
-  Future<int> deleteFoodLogById(int id) async {
-    final db = await database;
-    return await db.delete('food_logs', where: 'id = ?', whereArgs: [id]);
-  }
-
-  Future<int?> getWaterGlassesForDay(int startOfDay) async {
-    final db = await database;
-    final result = await db.rawQuery(
-      'SELECT SUM(glasses) as total FROM water_logs WHERE timestamp >= ?',
-      [startOfDay],
+    await db.update(
+      'users',
+      {'name': name},
+      where: 'id = ?',
+      whereArgs: [userId],
     );
-    return result.first['total'] as int?;
   }
 
-  Future<int> addWater(WaterLog waterLog) async {
-    final db = await database;
-    return await db.insert('water_logs', waterLog.toMap());
-  }
+  // ---------------- Profile ----------------
 
-  Future<void> removeLastWater() async {
+  Future<UserProfile?> getProfile(int userId) async {
     final db = await database;
-    final startOfDay = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day).millisecondsSinceEpoch;
-    final result = await db.rawQuery(
-      'SELECT id FROM water_logs WHERE timestamp >= ? ORDER BY id DESC LIMIT 1',
-      [startOfDay],
+    final rows = await db.query(
+      'profiles',
+      where: 'user_id = ?',
+      whereArgs: [userId],
+      limit: 1,
     );
-    if (result.isNotEmpty) {
-      await db.delete('water_logs', where: 'id = ?', whereArgs: [result.first['id']]);
+    return rows.isEmpty ? null : UserProfile.fromMap(rows.first);
+  }
+
+  Future<void> saveProfile(
+    int userId,
+    UserProfile profile, {
+    bool logWeight = true,
+  }) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      await txn.insert(
+        'profiles',
+        profile.toMap(userId),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      if (logWeight) {
+        await txn.insert('weight_logs', {
+          'user_id': userId,
+          'weight': profile.weight,
+          'timestamp': DateTime.now().millisecondsSinceEpoch,
+        });
+      }
+    });
+  }
+
+  Future<List<({DateTime date, double weight})>> getWeightHistory(
+    int userId, {
+    int limit = 30,
+  }) async {
+    final db = await database;
+    final rows = await db.query(
+      'weight_logs',
+      where: 'user_id = ?',
+      whereArgs: [userId],
+      orderBy: 'timestamp DESC',
+      limit: limit,
+    );
+    return rows.reversed
+        .map(
+          (r) => (
+            date: DateTime.fromMillisecondsSinceEpoch(r['timestamp'] as int),
+            weight: (r['weight'] as num).toDouble(),
+          ),
+        )
+        .toList();
+  }
+
+  // ---------------- Food ----------------
+
+  Future<List<FoodLog>> getFoodLogs(
+    int userId, {
+    required int fromMs,
+    int? untilMs,
+  }) async {
+    final db = await database;
+    final maps = await db.query(
+      'food_logs',
+      where: untilMs == null
+          ? 'user_id = ? AND timestamp >= ?'
+          : 'user_id = ? AND timestamp >= ? AND timestamp < ?',
+      whereArgs: [userId, fromMs, ?untilMs],
+      orderBy: 'timestamp DESC',
+    );
+    return maps.map(FoodLog.fromMap).toList();
+  }
+
+  Future<int> insertFoodLog(int userId, FoodLog log) async {
+    final db = await database;
+    return db.insert('food_logs', {
+      ...log.toMap()..remove('id'),
+      'user_id': userId,
+    });
+  }
+
+  Future<int> deleteFoodLog(int userId, int id) async {
+    final db = await database;
+    return db.delete(
+      'food_logs',
+      where: 'id = ? AND user_id = ?',
+      whereArgs: [id, userId],
+    );
+  }
+
+  // ---------------- Water ----------------
+
+  /// Returns glasses per day keyed by local midnight (ms).
+  Future<Map<int, int>> getWaterByDay(
+    int userId, {
+    required int fromMs,
+    int? untilMs,
+  }) async {
+    final db = await database;
+    final rows = await db.query(
+      'water_logs',
+      columns: ['glasses', 'timestamp'],
+      where: untilMs == null
+          ? 'user_id = ? AND timestamp >= ?'
+          : 'user_id = ? AND timestamp >= ? AND timestamp < ?',
+      whereArgs: [userId, fromMs, ?untilMs],
+    );
+    final out = <int, int>{};
+    for (final r in rows) {
+      final d = DateTime.fromMillisecondsSinceEpoch(r['timestamp'] as int);
+      final key = DateTime(d.year, d.month, d.day).millisecondsSinceEpoch;
+      out[key] = (out[key] ?? 0) + (r['glasses'] as int);
     }
+    return out;
   }
 
-  Future<void> close() async {
+  Future<void> addWater(int userId, int glasses, DateTime at) async {
     final db = await database;
-    db.close();
-    _database = null;
+    await db.insert('water_logs', {
+      'user_id': userId,
+      'glasses': glasses,
+      'timestamp': at.millisecondsSinceEpoch,
+    });
+  }
+
+  Future<void> removeLastWater(int userId, DateTime day) async {
+    final db = await database;
+    final start = DateTime(day.year, day.month, day.day);
+    final end = DateTime(day.year, day.month, day.day + 1);
+    final r = await db.query(
+      'water_logs',
+      columns: ['id'],
+      where: 'user_id = ? AND timestamp >= ? AND timestamp < ?',
+      whereArgs: [
+        userId,
+        start.millisecondsSinceEpoch,
+        end.millisecondsSinceEpoch,
+      ],
+      orderBy: 'id DESC',
+      limit: 1,
+    );
+    if (r.isNotEmpty) {
+      await db.delete(
+        'water_logs',
+        where: 'id = ?',
+        whereArgs: [r.first['id']],
+      );
+    }
   }
 }

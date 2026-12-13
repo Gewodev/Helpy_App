@@ -1,0 +1,245 @@
+[
+  {
+    "id": "rice",
+    "name": "Arroz blanco cocido",
+    "calories": 130,
+    "protein": 2.69,
+    "carbs": 28.17,
+    "fat": 0.28,
+    "aliases": [
+      "arroz",
+      "arroz graneado"
+    ]
+  },
+  {
+    "id": "chicken",
+    "name": "Pechuga de pollo asada",
+    "calories": 165,
+    "protein": 31.02,
+    "carbs": 0,
+    "fat": 3.57,
+    "aliases": [
+      "pollo",
+      "pechuga"
+    ]
+  },
+  {
+    "id": "egg",
+    "name": "Huevo duro",
+    "calories": 155,
+    "protein": 12.58,
+    "carbs": 1.12,
+    "fat": 10.61,
+    "aliases": [
+      "huevo",
+      "huevo cocido"
+    ]
+  },
+  {
+    "id": "banana",
+    "name": "Plátano fresco",
+    "calories": 89,
+    "protein": 1.09,
+    "carbs": 22.84,
+    "fat": 0.33,
+    "aliases": [
+      "plátano",
+      "banana",
+      "banano"
+    ]
+  },
+  {
+    "id": "avocado",
+    "name": "Palta (aguacate)",
+    "calories": 160,
+    "protein": 2,
+    "carbs": 8.53,
+    "fat": 14.66,
+    "aliases": [
+      "palta",
+      "aguacate"
+    ]
+  },
+  {
+    "id": "potato",
+    "name": "Papa hervida sin piel",
+    "calories": 87,
+    "protein": 1.87,
+    "carbs": 20.13,
+    "fat": 0.1,
+    "aliases": [
+      "papa",
+      "patata"
+    ]
+  },
+  {
+    "id": "quinoa",
+    "name": "Quinua cocida",
+    "calories": 120,
+    "protein": 4.4,
+    "carbs": 21.3,
+    "fat": 1.92,
+    "aliases": [
+      "quinua",
+      "quinoa",
+      "kinwa"
+    ]
+  },
+  {
+    "id": "apple",
+    "name": "Manzana con piel",
+    "calories": 52,
+    "protein": 0.26,
+    "carbs": 13.81,
+    "fat": 0.17,
+    "aliases": [
+      "manzana"
+    ]
+  },
+  {
+    "id": "sweet_potato",
+    "name": "Camote horneado",
+    "calories": 90,
+    "protein": 2.01,
+    "carbs": 20.71,
+    "fat": 0.15,
+    "aliases": [
+      "camote",
+      "batata",
+      "boniato"
+    ]
+  },
+  {
+    "id": "corn",
+    "name": "Maíz amarillo cocido",
+    "calories": 96,
+    "protein": 3.41,
+    "carbs": 20.98,
+    "fat": 1.5,
+    "aliases": [
+      "choclo",
+      "maíz",
+      "elote"
+    ]
+  },
+  {
+    "id": "peanut",
+    "name": "Maní crudo",
+    "calories": 567,
+    "protein": 25.8,
+    "carbs": 16.13,
+    "fat": 49.24,
+    "aliases": [
+      "maní",
+      "cacahuate",
+      "cacahuete"
+    ]
+  },
+  {
+    "id": "lentil",
+    "name": "Lentejas cocidas",
+    "calories": 116,
+    "protein": 9.02,
+    "carbs": 20.13,
+    "fat": 0.38,
+    "aliases": [
+      "lenteja",
+      "lentejas"
+    ]
+  },
+  {
+    "id": "pasta",
+    "name": "Pasta de trigo cocida",
+    "calories": 158,
+    "protein": 5.8,
+    "carbs": 30.86,
+    "fat": 0.93,
+    "aliases": [
+      "pasta",
+      "fideos",
+      "tallarines"
+    ]
+  },
+  {
+    "id": "broccoli",
+    "name": "Brócoli cocido",
+    "calories": 35,
+    "protein": 2.38,
+    "carbs": 7.18,
+    "fat": 0.41,
+    "aliases": [
+      "brócoli"
+    ]
+  },
+  {
+    "id": "carrot",
+    "name": "Zanahoria cruda",
+    "calories": 41,
+    "protein": 0.93,
+    "carbs": 9.58,
+    "fat": 0.24,
+    "aliases": [
+      "zanahoria"
+    ]
+  },
+  {
+    "id": "tomato",
+    "name": "Tomate crudo",
+    "calories": 18,
+    "protein": 0.88,
+    "carbs": 3.89,
+    "fat": 0.2,
+    "aliases": [
+      "tomate",
+      "jitomate"
+    ]
+  },
+  {
+    "id": "olive_oil",
+    "name": "Aceite de oliva",
+    "calories": 884,
+    "protein": 0,
+    "carbs": 0,
+    "fat": 100,
+    "aliases": [
+      "aceite de oliva"
+    ]
+  },
+  {
+    "id": "black_beans",
+    "name": "Frijoles negros cocidos",
+    "calories": 132,
+    "protein": 8.86,
+    "carbs": 23.71,
+    "fat": 0.54,
+    "aliases": [
+      "frijoles",
+      "frejoles",
+      "porotos",
+      "frijol"
+    ]
+  },
+  {
+    "id": "salmon",
+    "name": "Salmón atlántico cocido",
+    "calories": 206,
+    "protein": 22.1,
+    "carbs": 0,
+    "fat": 12.35,
+    "aliases": [
+      "salmón"
+    ]
+  },
+  {
+    "id": "bread",
+    "name": "Pan integral comercial",
+    "calories": 252,
+    "protein": 12.45,
+    "carbs": 42.71,
+    "fat": 3.5,
+    "aliases": [
+      "pan integral",
+      "pan"
+    ]
+  }
+]

@@ -2,7 +2,7 @@
 
 # Helpy
 
-Diario móvil de nutrición e hidratación. Registra lo que comes, ajusta las porciones y consulta tu progreso desde el teléfono.
+Diario móvil de nutrición, hidratación y entrenamiento. Registra alimentos y series, ajusta las porciones y consulta tu progreso desde el teléfono.
 
 [Guía de contribución](CONTRIBUTING.md) · [Incidencias](https://github.com/Gewodev/Helpy_App/issues)
 
@@ -12,6 +12,7 @@ Diario móvil de nutrición e hidratación. Registra lo que comes, ajusta las po
 - **Escanear productos.** Lee un código de barras con la cámara o escríbelo para consultar Open Food Facts. Si tienes la tabla nutricional, puedes intentar leerla en el dispositivo y revisar los valores antes de guardar.
 - **Consultar tu progreso.** El diario y las gráficas se construyen a partir de los registros de tu perfil. Las metas de energía y macronutrientes se calculan a partir de los datos que ingresas.
 - **Registrar agua y consultar pasos.** La conexión con Health Connect en Android requiere autorización del usuario.
+- **Registrar entrenamiento.** Guarda series, consulta la 1RM estimada de una serie de hasta 12 repeticiones y explora la carga reciente en un mapa muscular anterior y posterior.
 
 ## Empezar en Android
 
@@ -34,50 +35,55 @@ El registro manual y los datos locales funcionan sin configurar claves. El proye
 
 Importa el repositorio como proyecto en Orca y deja `origin/main` como base predeterminada. Para empezar un cambio que vaya a `dev`, elige `origin/dev` al crear el worktree. El archivo [orca.yaml](orca.yaml) ejecuta `flutter pub get` en `HelpyFlutter` y espera a que termine antes de iniciar el agente.
 
+En Windows, usa worktrees con nombres ASCII para compilar en modo release. El compilador AOT de Flutter 3.44 puede fallar al leer rutas con tildes.
+
 ### Verificar y compilar
 
 Ejecuta estos comandos desde `HelpyFlutter`.
 
 ~~~sh
-dart analyze
+dart analyze --fatal-infos
 flutter test
 flutter build apk --debug
 ~~~
 
-Para medir el tamaño de una distribución, ejecuta `flutter build apk --release --split-per-abi`. Consulta el APK de la arquitectura del dispositivo en `build/app/outputs/flutter-apk/`. La publicación en Play Store requiere preparar la firma de distribución y generar el App Bundle con `flutter build appbundle --release`. [Distribución Android con Flutter](https://docs.flutter.dev/deployment/android)
+Para medir el tamaño de una distribución, ejecuta `flutter build apk --release --split-per-abi`. Consulta el APK de la arquitectura del dispositivo en `build/app/outputs/flutter-apk/`. Para el emulador x86_64 puedes compilar solo esa arquitectura con `flutter build apk --debug --target-platform android-x64`.
+
+Para una distribución firmada, configura `HELPY_ANDROID_APPLICATION_ID`, `HELPY_ANDROID_KEYSTORE`, `HELPY_ANDROID_STORE_PASSWORD`, `HELPY_ANDROID_KEY_ALIAS` y `HELPY_ANDROID_KEY_PASSWORD` como variables del entorno de compilación. Genera el App Bundle con `flutter build appbundle --release`. [Distribución Android con Flutter](https://docs.flutter.dev/deployment/android)
 
 ## Servicios y almacenamiento
 
 | Servicio | Uso en Helpy | Requisito |
 | --- | --- | --- |
-| SQLite | Guarda perfiles, sesiones, alimentos, agua y peso en el dispositivo. Los registros se consultan por perfil. | Local |
+| SQLite | Guarda perfiles, sesiones, alimentos, agua, peso y series en el dispositivo. La caché de productos por código de barras dura hasta 30 días. | Local |
 | Catálogo base de USDA FoodData Central | Ofrece alimentos comunes para iniciar una búsqueda sin conexión. | Local |
 | Open Food Facts | Busca productos por código de barras o por nombre y consulta su información nutricional. | Internet |
-| ML Kit y Apple Vision | Detectan códigos de barras en el dispositivo. ML Kit también reconoce texto de etiquetas con valores por 100 g o 100 ml. | Cámara o imagen y permisos del sistema |
+| ML Kit y Apple Vision | Detectan códigos de barras en el dispositivo. ML Kit también reconoce texto de etiquetas de una columna con valores por 100 g o 100 ml. | Cámara o imagen y permisos del sistema |
 | Health Connect y Apple Health | Leen pasos cuando la plataforma y los permisos lo permiten. Apple Health queda pendiente de validación. | Permiso de salud |
-| Google OAuth | Habilita el acceso con Google en compilaciones configuradas para ello. Los registros siguen en el dispositivo. | Configuración OAuth |
-| Gemini Flash-Lite | Estima el contenido de un plato a partir de una foto, mediante un servicio HTTPS opcional. | Backend configurado |
+| Google OAuth | Habilita el acceso con Google en compilaciones configuradas para ello. Los registros siguen en el dispositivo. | OAuth y `HELPY_GOOGLE_CLIENT_ID` |
+| Gemini 3.1 Flash-Lite | Identifica ingredientes visibles y estima su peso. Helpy calcula los totales con el catálogo local. | Worker HTTPS opcional |
 
-El catálogo inicial utiliza datos de [USDA FoodData Central](https://fdc.nal.usda.gov/). Las fichas de productos proceden de [Open Food Facts](https://world.openfoodfacts.org/terms-of-use).
+El catálogo inicial utiliza datos de [USDA FoodData Central](https://fdc.nal.usda.gov/). Las fichas de productos proceden de [Open Food Facts](https://world.openfoodfacts.org/terms-of-use). Los identificadores de ejercicios se adaptaron de [Free Exercise DB](https://github.com/yuhonas/free-exercise-db). La tipografía Plus Jakarta Sans se distribuye bajo su [licencia OFL](HelpyFlutter/assets/fonts/OFL.txt).
 
 ### Estimación por foto
 
-Activa la opción de estimación de platos configurando una URL HTTPS para el servicio. La clave de Gemini se guarda en el servidor.
+La app funciona con el escaneo de códigos y etiquetas locales de forma predeterminada. Para activar la estimación por foto, configura primero el Worker de [photo-api](photo-api). El servicio aplica un límite por origen y un presupuesto global de 12 solicitudes al día por defecto. Guarda `GEMINI_API_KEY` únicamente como secreto del Worker y configura su URL HTTPS en Flutter.
 
 ~~~sh
-flutter run --dart-define=HELPY_PHOTO_API=https://tu-servicio.example/analizar
+flutter run --dart-define=HELPY_PHOTO_API=https://tu-servicio.example/estimate
 ~~~
 
-Las estimaciones se revisan antes de guardarlas. Escanear códigos, leer etiquetas y registrar alimentos manualmente prescinde de llamadas a Gemini.
+En la revisión puedes ajustar la porción antes de guardar. La detección está limitada a los ingredientes del catálogo incluido. [Precios y nivel gratuito de Gemini](https://ai.google.dev/gemini-api/docs/pricing)
 
 ## Estructura
 
 | Ruta | Contenido |
 | --- | --- |
-| `HelpyFlutter/lib/screens/` | Diario, captura, progreso y perfil. |
+| `HelpyFlutter/lib/screens/` | Diario, captura, progreso, entrenamiento y perfil. |
 | `HelpyFlutter/lib/providers/` | Estado del perfil, la sesión y el diario. |
 | `HelpyFlutter/lib/database/` | Persistencia y migraciones de SQLite. |
 | `HelpyFlutter/lib/services/` | Catálogo, escaneo, pasos y estimación opcional. |
 | `HelpyFlutter/test/` | Pruebas de Flutter. |
+| `photo-api/` | Estimación por foto con presupuesto de solicitudes. |
 
 El flujo de ramas, revisiones, versiones y reportes está en la [guía de contribución](CONTRIBUTING.md).

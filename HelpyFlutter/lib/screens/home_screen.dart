@@ -1,566 +1,478 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../models/food_log.dart';
 import '../providers/app_provider.dart';
-import '../widgets/common_widgets.dart';
+import '../providers/auth_provider.dart';
+import '../services/health_service.dart';
 import '../theme/app_colors.dart';
+import '../widgets/common_widgets.dart';
 
-class HomeScreen extends StatefulWidget {
-  final VoidCallback? onNavigateSearch;
-  final VoidCallback? onNavigateProfile;
+class HomeScreen extends StatelessWidget {
+  const HomeScreen({
+    super.key,
+    required this.day,
+    required this.today,
+    required this.onDateChanged,
+    required this.onAdd,
+  });
 
-  const HomeScreen({super.key, this.onNavigateSearch, this.onNavigateProfile});
+  final DateTime day;
+  final DateTime today;
+  final ValueChanged<DateTime> onDateChanged;
+  final VoidCallback onAdd;
 
-  @override
-  State<HomeScreen> createState() => _HomeScreenState();
-}
-
-class _HomeScreenState extends State<HomeScreen> {
-  DateTime _selectedDate = DateTime.now();
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<AppProvider>().refreshAll();
-    });
-  }
-
-  String _getWeekdayName(DateTime date) {
-    const names = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-    return names[date.weekday % 7];
-  }
-
-  String _getDateHeaderString(DateTime selected, DateTime today) {
-    if (selected.day == today.day && selected.month == today.month && selected.year == today.year) {
-      return 'Hoy, ${selected.day} de ${_getMonthName(selected.month)}';
+  Future<void> _changeWater(BuildContext context, bool add) async {
+    final provider = context.read<AppProvider>();
+    try {
+      await (add ? provider.addWater(day) : provider.removeLastWater(day));
+    } catch (_) {
+      if (context.mounted) {
+        showToast(context, 'No se pudo guardar el agua.', error: true);
+      }
     }
-    final yesterday = today.subtract(const Duration(days: 1));
-    if (selected.day == yesterday.day && selected.month == yesterday.month && selected.year == yesterday.year) {
-      return 'Ayer, ${selected.day} de ${_getMonthName(selected.month)}';
-    }
-    return '${_getWeekdayName(selected)}, ${selected.day} de ${_getMonthName(selected.month)}';
   }
 
-  bool _isSameDay(DateTime a, DateTime b) {
-    return a.day == b.day && a.month == b.month && a.year == b.year;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final today = DateTime.now();
-    final dayList = List.generate(7, (index) {
-      return today.add(Duration(days: index - 3));
-    });
-
-    return Consumer<AppProvider>(builder: (context, provider, _) {
-      // Filter food logs for the selected date
-      final dayLogs = provider.foodLogs.where((log) {
-        final logDate = DateTime.fromMillisecondsSinceEpoch(log.timestamp);
-        return _isSameDay(logDate, _selectedDate);
-      }).toList();
-
-      final totalCals = dayLogs.fold(0, (sum, log) => sum + log.calories);
-      final totalProtein = dayLogs.fold(0, (sum, log) => sum + log.protein);
-      final totalCarbs = dayLogs.fold(0, (sum, log) => sum + log.carbs);
-      final totalFat = dayLogs.fold(0, (sum, log) => sum + log.fat);
-      
-      final waterCount = provider.waterGlassesToday;
-      final targetCals = provider.targetCalories;
-
-      final double calProgress = totalCals / targetCals;
-      final int calRemaining = (targetCals - totalCals).clamp(0, targetCals);
-
-      return Scaffold(
-        backgroundColor: iosBgLight,
-        body: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Header Profile & Title
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Resumen',
-                          style: Theme.of(context).textTheme.headlineLarge,
-                        ),
-                        Text(
-                          _getDateHeaderString(_selectedDate, today),
-                          style: const TextStyle(
-                            color: secondaryDarkText,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
-                    GestureDetector(
-                      onTap: widget.onNavigateProfile,
-                      child: Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          color: iosBlue.withValues(alpha: 0.1),
-                          shape: BoxShape.circle,
-                          border: Border.all(color: iosBlue.withValues(alpha: 0.2), width: 1.5),
-                        ),
-                        child: const Icon(CupertinoIcons.person_fill, color: iosBlue, size: 20),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-
-                // Weekly Cupertino horizontal chips
-                SizedBox(
-                  height: 72,
-                  child: ListView.builder(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: dayList.length,
-                    itemBuilder: (context, idx) {
-                      final day = dayList[idx];
-                      final isSelected = _isSameDay(day, _selectedDate);
-                      return GestureDetector(
-                        onTap: () {
-                          setState(() {
-                            _selectedDate = day;
-                          });
-                        },
-                        child: _dayChip(day, isSelected),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                // Apple Fitness Calorie Ring Card
-                Container(
-                  decoration: BoxDecoration(
-                    color: iosCardLight,
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                      color: pureBlack.withValues(alpha: 0.04),
-                      width: 1,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: pureBlack.withValues(alpha: 0.02),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  padding: const EdgeInsets.all(20),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'CALORÍAS',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                color: colorCalories,
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.baseline,
-                              textBaseline: TextBaseline.alphabetic,
-                              children: [
-                                Text(
-                                  '$totalCals',
-                                  style: const TextStyle(
-                                    fontSize: 34,
-                                    fontWeight: FontWeight.w800,
-                                    color: darkText,
-                                    letterSpacing: -1,
-                                  ),
-                                ),
-                                Text(
-                                  '/ ${targetCals}kcal',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    color: mediumGray,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              calRemaining > 0 
-                                  ? 'Te faltan $calRemaining kcal para tu meta' 
-                                  : '¡Meta de calorías alcanzada!',
-                              style: const TextStyle(
-                                color: secondaryDarkText,
-                                fontSize: 14,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      CupertinoRing(
-                        progress: calProgress,
-                        size: 84,
-                        strokeWidth: 9,
-                        color: colorCalories,
-                        backgroundColor: colorCalories.withValues(alpha: 0.12),
-                        child: const Icon(
-                          CupertinoIcons.flame_fill,
-                          color: colorCalories,
-                          size: 28,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                // Horizontal list of Macro cards
-                SizedBox(
-                  height: 128,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    physics: const BouncingScrollPhysics(),
-                    children: [
-                      macroMiniCard('Proteínas', '${totalProtein}g', '${provider.proteinGoal}g',
-                          totalProtein / provider.proteinGoal, CupertinoIcons.bolt_fill, macroProtein),
-                      const SizedBox(width: 12),
-                      macroMiniCard('Carbohidratos', '${totalCarbs}g', '${provider.carbsGoal}g',
-                          totalCarbs / provider.carbsGoal, CupertinoIcons.square_grid_2x2_fill, macroCarbs),
-                      const SizedBox(width: 12),
-                      macroMiniCard('Grasas', '${totalFat}g', '${provider.fatGoal}g', 
-                          totalFat / provider.fatGoal, CupertinoIcons.drop_fill, macroFat),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                // Side-by-side Water & Steps Integrated Dashboard
-                Row(
-                  children: [
-                    // Water Card
-                    Expanded(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: iosCardLight,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: pureBlack.withValues(alpha: 0.04),
-                            width: 1,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: pureBlack.withValues(alpha: 0.01),
-                              blurRadius: 10,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Container(
-                                  width: 36,
-                                  height: 36,
-                                  decoration: BoxDecoration(
-                                    color: colorWater.withValues(alpha: 0.08),
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: const Icon(CupertinoIcons.drop_fill, color: colorWater, size: 18),
-                                ),
-                                Row(
-                                  children: [
-                                    if (waterCount > 0)
-                                      GestureDetector(
-                                        onTap: () => provider.removeLastWater(),
-                                        child: Container(
-                                          padding: const EdgeInsets.all(4),
-                                          decoration: BoxDecoration(
-                                            color: colorWater.withValues(alpha: 0.08),
-                                            shape: BoxShape.circle,
-                                          ),
-                                          child: const Icon(CupertinoIcons.minus, color: colorWater, size: 14),
-                                        ),
-                                      ),
-                                    const SizedBox(width: 6),
-                                    GestureDetector(
-                                      onTap: () => provider.addWater(1),
-                                      child: Container(
-                                        padding: const EdgeInsets.all(4),
-                                        decoration: BoxDecoration(
-                                          color: colorWater.withValues(alpha: 0.08),
-                                          shape: BoxShape.circle,
-                                        ),
-                                        child: const Icon(CupertinoIcons.add, color: colorWater, size: 14),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 14),
-                            const Text(
-                              'Agua',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 15,
-                                color: darkText,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '$waterCount / 8 vasos',
-                              style: const TextStyle(
-                                color: secondaryDarkText,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    // Steps Card
-                    Expanded(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: iosCardLight,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: pureBlack.withValues(alpha: 0.04),
-                            width: 1,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: pureBlack.withValues(alpha: 0.01),
-                              blurRadius: 10,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Container(
-                                  width: 36,
-                                  height: 36,
-                                  decoration: BoxDecoration(
-                                    color: colorSteps.withValues(alpha: 0.08),
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: const Icon(CupertinoIcons.sportscourt_fill, color: colorSteps, size: 18),
-                                ),
-                                GestureDetector(
-                                  onTap: () => provider.syncSteps(),
-                                  child: Container(
-                                    padding: const EdgeInsets.all(4),
-                                    decoration: BoxDecoration(
-                                      color: colorSteps.withValues(alpha: 0.08),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: const Icon(CupertinoIcons.refresh, color: colorSteps, size: 14),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 14),
-                            const Text(
-                              'Pasos',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 15,
-                                color: darkText,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${provider.steps} pasos',
-                              style: const TextStyle(
-                                color: secondaryDarkText,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-
-                // Daily Food Log Title & Add Buttons
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Registro Diario',
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: darkText,
-                        letterSpacing: -0.5,
-                      ),
-                    ),
-                    Row(
-                      children: [
-                        IconButton(
-                          onPressed: widget.onNavigateSearch,
-                          icon: const Icon(CupertinoIcons.add, color: iosBlue),
-                          style: IconButton.styleFrom(
-                            backgroundColor: iosBlue.withValues(alpha: 0.1),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-
-                // Food Logs List (Dismissible)
-                if (dayLogs.isEmpty)
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(vertical: 32),
-                    alignment: Alignment.center,
-                    child: Column(
-                      children: [
-                        const Icon(CupertinoIcons.square_list, color: mediumGray, size: 36),
-                        const SizedBox(height: 8),
-                        Text(
-                          'No has registrado alimentos hoy.',
-                          style: TextStyle(color: Colors.grey[600], fontSize: 15),
-                        ),
-                      ],
-                    ),
-                  )
-                else
-                  ListView.separated(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: dayLogs.length,
-                    separatorBuilder: (context, index) => const SizedBox(height: 8),
-                    itemBuilder: (context, idx) {
-                      final log = dayLogs[idx];
-                      return Dismissible(
-                        key: Key('food_log_${log.id ?? idx}_${log.timestamp}'),
-                        direction: DismissDirection.endToStart,
-                        background: Container(
-                          alignment: Alignment.centerRight,
-                          padding: const EdgeInsets.only(right: 20),
-                          decoration: BoxDecoration(
-                            color: iosRed,
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: const Icon(CupertinoIcons.trash, color: Colors.white),
-                        ),
-                        onDismissed: (_) {
-                          if (log.id != null) {
-                            provider.deleteFood(log.id!);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('"${log.name}" eliminado'),
-                                duration: const Duration(seconds: 2),
-                              ),
-                            );
-                          }
-                        },
-                        child: foodItem(
-                          log.name,
-                          '${log.calories} kcal',
-                          '${log.protein}g',
-                          '${log.carbs}g',
-                          '${log.fat}g',
-                          onDelete: () {
-                            if (log.id != null) {
-                              provider.deleteFood(log.id!);
-                            }
-                          },
-                        ),
-                      );
-                    },
-                  ),
-                const SizedBox(height: 24),
-              ],
-            ),
+  Future<void> _delete(BuildContext context, FoodLog food) async {
+    final provider = context.read<AppProvider>();
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Quitar alimento'),
+        content: Text(food.name),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancelar'),
           ),
-        ),
-      );
-    });
-  }
-
-  Widget _dayChip(DateTime date, bool selected) {
-    return Container(
-      width: 54,
-      margin: const EdgeInsets.only(right: 8),
-      decoration: BoxDecoration(
-        color: selected ? iosBlue : iosCardLight,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: selected ? Colors.transparent : pureBlack.withValues(alpha: 0.04),
-          width: 1,
-        ),
-        boxShadow: selected ? [
-          BoxShadow(
-            color: iosBlue.withValues(alpha: 0.3),
-            blurRadius: 8,
-            offset: const Offset(0, 4),
-          )
-        ] : null,
-      ),
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            _getWeekdayName(date),
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: selected ? Colors.white : mediumGray,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '${date.day}',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: selected ? Colors.white : darkText,
-            ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Quitar'),
           ),
         ],
       ),
     );
+    if (confirm != true) return;
+    try {
+      await provider.deleteFood(food.id!);
+    } catch (_) {
+      if (context.mounted) {
+        showToast(context, 'No se pudo quitar el alimento.', error: true);
+      }
+    }
   }
 
-  String _getMonthName(int month) {
-    const months = [
-      '', 'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
-      'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
-    ];
-    return months[month];
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppProvider>();
+    final name = context.select<AuthProvider, String>((auth) => auth.userName);
+    final logs = app.logsForDay(day);
+    final kcal = logs.fold(0, (total, food) => total + food.calories);
+    final water = app.waterForDay(day);
+    final isToday = isSameDay(day, today);
+    final oldest = DateTime(2000);
+    final remaining = app.targetCalories - kcal;
+    final date = '${day.day} de ${kSpanishMonths[day.month - 1]}';
+    final text = Theme.of(context).textTheme;
+    return SafeArea(
+      child: ResponsiveBody(
+        child: RefreshIndicator(
+          onRefresh: () async {
+            try {
+              await app.refreshAll();
+            } catch (_) {
+              if (context.mounted) {
+                showToast(
+                  context,
+                  'No se pudo actualizar el diario.',
+                  error: true,
+                );
+              }
+            }
+          },
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(22, 18, 22, 30),
+            children: [
+              Row(
+                children: [
+                  const LogoMark(size: 43),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Helpy', style: text.titleMedium),
+                        Text(
+                          name.isEmpty
+                              ? 'Tu diario'
+                              : 'Hola, ${name.split(' ').first}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.bodyMedium,
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Elegir fecha',
+                    icon: const Icon(Icons.calendar_month_outlined),
+                    onPressed: () async {
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: day,
+                        firstDate: oldest,
+                        lastDate: today,
+                      );
+                      if (context.mounted && picked != null) {
+                        onDateChanged(picked);
+                      }
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 21),
+              Text(isToday ? 'Hoy, $date' : date, style: text.headlineLarge),
+              const SizedBox(height: 12),
+              _DayStrip(
+                day: day,
+                today: today,
+                oldest: oldest,
+                onChanged: onDateChanged,
+              ),
+              const SizedBox(height: 15),
+              _EnergyCard(
+                calories: kcal,
+                goal: app.targetCalories,
+                difference: remaining,
+              ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: onAdd,
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Registrar alimento'),
+              ),
+              const SizedBox(height: 12),
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Macronutrientes', style: text.titleMedium),
+                    const SizedBox(height: 14),
+                    _Macro(
+                      'Proteínas',
+                      logs.fold(0, (sum, f) => sum + f.protein),
+                      app.proteinGoal,
+                      cProtein,
+                    ),
+                    _Macro(
+                      'Carbohidratos',
+                      logs.fold(0, (sum, f) => sum + f.carbs),
+                      app.carbsGoal,
+                      cCarbs,
+                    ),
+                    _Macro(
+                      'Grasas',
+                      logs.fold(0, (sum, f) => sum + f.fat),
+                      app.fatGoal,
+                      cFat,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
+              Text('Alimentos registrados', style: text.headlineSmall),
+              const SizedBox(height: 10),
+              if (logs.isEmpty)
+                const AppCard(
+                  child: Text('Cuando registres un alimento, aparecerá aquí.'),
+                ),
+              for (final food in logs)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: AppCard(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 5,
+                    ),
+                    child: ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(food.name),
+                      subtitle: Text(
+                        '${food.calories} kcal · ${food.protein} g de proteína',
+                      ),
+                      trailing: IconButton(
+                        tooltip: 'Quitar ${food.name}',
+                        icon: const Icon(
+                          Icons.delete_outline_rounded,
+                          size: 20,
+                        ),
+                        onPressed: () => _delete(context, food),
+                      ),
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 24),
+              Text('Agua y movimiento', style: text.headlineSmall),
+              const SizedBox(height: 10),
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.water_drop_outlined, color: cWater),
+                        const SizedBox(width: 8),
+                        const Expanded(child: Text('Agua')),
+                        IconButton(
+                          tooltip: 'Quitar vaso',
+                          onPressed: water == 0
+                              ? null
+                              : () => _changeWater(context, false),
+                          icon: const Icon(Icons.remove_circle_outline),
+                        ),
+                        IconButton(
+                          tooltip: 'Agregar vaso',
+                          onPressed: () => _changeWater(context, true),
+                          icon: const Icon(Icons.add_circle_outline),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      '$water de ${AppProvider.waterGoal} vasos',
+                      style: text.titleMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    LinearProgressIndicator(
+                      value: (water / AppProvider.waterGoal).clamp(0, 1),
+                      color: cWater,
+                    ),
+                  ],
+                ),
+              ),
+              if (isToday) ...[
+                const SizedBox(height: 10),
+                AppCard(
+                  child: Row(
+                    children: [
+                      const Icon(Icons.directions_walk_rounded, color: cSteps),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          app.steps.status == StepsStatus.ok
+                              ? '${app.steps.steps} pasos hoy'
+                              : 'Pasos del día',
+                        ),
+                      ),
+                      if (app.steps.status != StepsStatus.ok)
+                        TextButton(
+                          onPressed: app.stepsLoading
+                              ? null
+                              : () => app.syncSteps(requestPermission: true),
+                          child: Text(
+                            app.stepsLoading ? 'Conectando…' : 'Conectar',
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (app.steps.status == StepsStatus.unavailable)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 6),
+                    child: Text(
+                      'Sin acceso a datos de pasos en este dispositivo.',
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
   }
+}
+
+class _DayStrip extends StatelessWidget {
+  const _DayStrip({
+    required this.day,
+    required this.today,
+    required this.oldest,
+    required this.onChanged,
+  });
+  final DateTime day;
+  final DateTime today;
+  final DateTime oldest;
+  final ValueChanged<DateTime> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    const labels = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+    final weekEnd = today.difference(day).inDays < 7 ? today : day;
+    final dates = List.generate(
+      7,
+      (i) => DateTime(weekEnd.year, weekEnd.month, weekEnd.day - 6 + i),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = ((constraints.maxWidth - 24) / 7).clamp(44.0, 80.0);
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          reverse: true,
+          child: Row(
+            spacing: 4,
+            children: [
+              for (final date in dates)
+                Semantics(
+                  selected: isSameDay(day, date),
+                  child: Material(
+                    color: isSameDay(day, date) ? brandGreen : surface,
+                    borderRadius: BorderRadius.circular(14),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: date.isBefore(oldest)
+                          ? null
+                          : () => onChanged(date),
+                      child: SizedBox(
+                        width: width,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Column(
+                            children: [
+                              Text(
+                                labels[date.weekday - 1],
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: isSameDay(day, date)
+                                      ? brandLime
+                                      : inkSoft,
+                                ),
+                              ),
+                              Text(
+                                '${date.day}',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: isSameDay(day, date) ? surface : ink,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _EnergyCard extends StatelessWidget {
+  const _EnergyCard({
+    required this.calories,
+    required this.goal,
+    required this.difference,
+  });
+  final int calories;
+  final int goal;
+  final int difference;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: BoxDecoration(
+      color: brandGreen,
+      borderRadius: BorderRadius.circular(26),
+    ),
+    padding: const EdgeInsets.all(22),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Energía consumida',
+          style: TextStyle(color: brandLime, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          spacing: 14,
+          children: [
+            Expanded(
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                children: [
+                  Text(
+                    '$calories',
+                    style: const TextStyle(
+                      color: surface,
+                      fontSize: 48,
+                      height: 1.05,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -2,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  Text(
+                    'de $goal kcal',
+                    style: const TextStyle(color: surface, fontSize: 16),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox.square(
+              dimension: 72,
+              child: CircularProgressIndicator(
+                semanticsLabel: 'Proporción de la meta diaria',
+                value: (calories / goal).clamp(0, 1),
+                strokeWidth: 7,
+                strokeCap: StrokeCap.round,
+                color: brandLime,
+                trackGap: 2,
+                backgroundColor: const Color(0xff396b59),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Text(
+          difference < 0
+              ? '${-difference} kcal sobre tu meta'
+              : '$difference kcal restantes',
+          style: const TextStyle(color: surface),
+        ),
+      ],
+    ),
+  );
+}
+
+class _Macro extends StatelessWidget {
+  const _Macro(this.name, this.value, this.target, this.color);
+  final String name;
+  final int value;
+  final int target;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Column(
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text(name)),
+            Text(
+              '$value / $target g',
+              style: TextStyle(color: color, fontWeight: FontWeight.w600),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        LinearProgressIndicator(
+          value: target == 0 ? 0 : (value / target).clamp(0, 1),
+          color: color,
+          backgroundColor: fill,
+        ),
+      ],
+    ),
+  );
 }

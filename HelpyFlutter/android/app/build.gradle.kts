@@ -4,6 +4,18 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val releaseKeys = listOf(
+    "HELPY_ANDROID_KEYSTORE",
+    "HELPY_ANDROID_STORE_PASSWORD",
+    "HELPY_ANDROID_KEY_ALIAS",
+    "HELPY_ANDROID_KEY_PASSWORD",
+).associateWith { providers.environmentVariable(it).orNull }
+
+val releaseSigned = releaseKeys.values.all { !it.isNullOrBlank() }
+if (releaseKeys.values.any { !it.isNullOrBlank() } && !releaseSigned) {
+    error("Configure all four HELPY_ANDROID signing variables together.")
+}
+
 android {
     namespace = "com.example.helpy_flutter"
     compileSdk = flutter.compileSdkVersion
@@ -15,21 +27,25 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.helpy_flutter"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
+        applicationId = providers.environmentVariable("HELPY_ANDROID_APPLICATION_ID")
+            .orElse("com.example.helpy_flutter").get()
         minSdk = 26
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
-    buildTypes {
-        release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+    if (releaseSigned) {
+        signingConfigs {
+            create("helpyRelease") {
+                storeFile = file(releaseKeys.getValue("HELPY_ANDROID_KEYSTORE")!!)
+                storePassword = releaseKeys.getValue("HELPY_ANDROID_STORE_PASSWORD")
+                keyAlias = releaseKeys.getValue("HELPY_ANDROID_KEY_ALIAS")
+                keyPassword = releaseKeys.getValue("HELPY_ANDROID_KEY_PASSWORD")
+            }
+        }
+        buildTypes.named("release") {
+            signingConfig = signingConfigs.getByName("helpyRelease")
         }
     }
 }

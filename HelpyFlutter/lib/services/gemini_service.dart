@@ -1,76 +1,103 @@
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
 import '../models/food_result.dart';
+import 'food_search_service.dart';
 
 class GeminiService {
-  static final GeminiService instance = GeminiService._();
-  GeminiService._();
+  static final instance = GeminiService();
+  static const _endpoint = String.fromEnvironment('HELPY_PHOTO_API');
+  final _client = http.Client();
 
-  String? get _apiKey => dotenv.env['GEMINI_API_KEY'];
+  Uri? get _uri {
+    final uri = Uri.tryParse(_endpoint);
+    return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty
+        ? uri
+        : null;
+  }
 
-  Future<FoodResult?> analyzeFoodImage(Uint8List imageBytes) async {
-    final apiKey = _apiKey;
-    if (apiKey == null || apiKey.isEmpty || apiKey == 'PLACEHOLDER') {
-      return FoodResult(
-        name: 'Ensalada César con Pollo',
-        calories: 380,
-        protein: 28,
-        carbs: 12,
-        fat: 24,
+  bool get isConfigured => _uri != null;
+
+  Future<FoodResult?> analyzeFoodImage(Uint8List bytes, String mimeType) async {
+    final uri = _uri;
+    if (uri == null) throw StateError('Estimación de platos no configurada');
+    if (bytes.isEmpty || bytes.length > 1500000) {
+      throw const FormatException('La imagen debe pesar menos de 1,5 MB.');
+    }
+    final response = await _client
+        .post(uri, headers: {'Content-Type': mimeType}, body: bytes)
+        .timeout(const Duration(seconds: 18));
+    if (response.statusCode == 422) return null;
+    if (response.statusCode == 429) {
+      throw const FormatException(
+        'Se alcanzó el límite de análisis por ahora.',
       );
     }
-
-    final base64Image = base64Encode(imageBytes);
-
-    final prompt = '''
-Eres un experto nutricionista. Analiza esta imagen y estima las calorías, proteínas, carbohidratos y grasas.
-Si es un código de barras o información nutricional, extrae los datos tal cual.
-Si es un plato de comida, estima.
-Responde ÚNICAMENTE en este formato JSON, nada más, sin blockquotes:
-{
-   "name": "Nombre o descripción corta (ej. Pechuga con ensalada)",
-   "calories": 400,
-   "protein": 35,
-   "carbs": 20,
-   "fat": 15
+    if (response.statusCode != 200) {
+      throw const FormatException(
+        'La estimación no está disponible por ahora.',
+      );
+    }
+    final json = jsonDecode(utf8.decode(response.bodyBytes));
+    if (json is! Map<String, dynamic>) return null;
+    final catalog = await FoodSearchService.loadCatalog();
+    return calculatePhotoNutrition(json, {
+      for (final item in catalog.entries) item.key: item.value.food,
+    });
+  }
 }
-''';
 
-    try {
-      final response = await http.post(
-        Uri.parse('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'contents': [
-            {
-              'parts': [
-                {'text': prompt},
-                {
-                  'inlineData': {
-                    'mimeType': 'image/jpeg',
-                    'data': base64Image,
-                  }
-                }
-              ]
-            }
-          ],
-          'generationConfig': {
-            'responseMimeType': 'application/json',
-          }
-        }),
-      );
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        final text = data['candidates']?[0]?['content']?['parts']?[0]?['text'] as String?;
-        if (text != null) {
-          return FoodResult.fromJson(jsonDecode(text));
-        }
-      }
-    } catch (e) {
-      // Silently fail
-    }
+FoodResult? calculatePhotoNutrition(
+  Map<String, dynamic> data,
+  Map<String, FoodResult> catalog,
+) {
+  final name = data['name'];
+  final parts = data['ingredients'];
+  if (name is! String ||
+      name.trim().isEmpty ||
+      name.length > 100 ||
+      parts is! List ||
+      parts.isEmpty ||
+      parts.length > 8) {
     return null;
   }
+  var kcal = 0.0, proteins = 0.0, carbs = 0.0, fat = 0.0, total = 0.0;
+  final description = <String>[];
+  for (final part in parts) {
+    if (part is! Map) return null;
+    final amount = part['grams'];
+    final confidence = part['confidence'];
+    final food = catalog[part['id']];
+    if (food == null ||
+        amount is! num ||
+        !amount.isFinite ||
+        amount < 1 ||
+        amount > 900 ||
+        confidence is! num ||
+        !confidence.isFinite ||
+        confidence < 0 ||
+        confidence > 1) {
+      return null;
+    }
+    final factor = amount / 100;
+    kcal += food.calories * factor;
+    proteins += food.protein * factor;
+    carbs += food.carbs * factor;
+    fat += food.fat * factor;
+    total += amount;
+    description.add(
+      '${food.name} · ${amount.round()} g${confidence < .75 ? ' (por confirmar)' : ''}',
+    );
+  }
+  if (total > 1500) return null;
+  return FoodResult(
+    name: name.trim(),
+    serving: 'porción estimada',
+    source: 'Estimación por foto · datos USDA',
+    details: description.join('\n'),
+    calories: kcal,
+    protein: proteins,
+    carbs: carbs,
+    fat: fat,
+  );
 }
