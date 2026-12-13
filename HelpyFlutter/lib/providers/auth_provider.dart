@@ -5,140 +5,117 @@ import '../database/database_helper.dart';
 class AuthProvider extends ChangeNotifier {
   final DatabaseHelper _db = DatabaseHelper.instance;
 
-  bool _isLoading = false;
+  bool _isBusy = false;
   bool _isLoggedIn = false;
   int? _userId;
   String _userName = '';
   String _userEmail = '';
+  DateTime? _memberSince;
 
-  bool get isLoading => _isLoading;
+  /// True while a login/register/google action is running (buttons only).
+  bool get isBusy => _isBusy;
   bool get isLoggedIn => _isLoggedIn;
   int? get userId => _userId;
   String get userName => _userName;
   String get userEmail => _userEmail;
+  DateTime? get memberSince => _memberSince;
+
+  static final _emailRe = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$');
+
+  void _setBusy(bool v) {
+    _isBusy = v;
+    notifyListeners();
+  }
+
+  void _applyUser(Map<String, Object?> user, {int? id}) {
+    _userId = id ?? user['id'] as int;
+    _userName = user['name'] as String;
+    _userEmail = user['email'] as String;
+    final created = user['created_at'] as int?;
+    _memberSince = created == null ? null : DateTime.fromMillisecondsSinceEpoch(created);
+    _isLoggedIn = true;
+  }
 
   Future<void> checkSession() async {
-    _isLoading = true;
-    notifyListeners();
-
-    final session = await _db.getActiveSession();
-    if (session != null) {
-      _isLoggedIn = true;
-      _userId = session['user_id'] as int;
-      _userName = session['name'] as String;
-      _userEmail = session['email'] as String;
+    try {
+      final session = await _db.getActiveSession();
+      if (session != null) _applyUser(session, id: session['user_id'] as int);
+    } catch (e) {
+      debugPrint('checkSession: $e');
     }
-
-    _isLoading = false;
     notifyListeners();
   }
 
   Future<String?> register(String name, String email, String password) async {
-    if (name.trim().isEmpty) return 'Ingresa tu nombre';
-    if (email.trim().isEmpty) return 'Ingresa tu correo electrónico';
-    if (!email.contains('@') || !email.contains('.'))
-      return 'Correo electrónico inválido';
-    if (password.length < 6)
-      return 'La contraseña debe tener al menos 6 caracteres';
+    name = name.trim();
+    email = email.trim();
+    if (name.isEmpty) return 'Ingresa tu nombre';
+    if (!_emailRe.hasMatch(email)) return 'Correo electrónico inválido';
+    if (password.length < 6) return 'La contraseña debe tener al menos 6 caracteres';
 
-    _isLoading = true;
-    notifyListeners();
-
-    final existing = await _db.findUserByEmail(email);
-    if (existing != null) {
-      _isLoading = false;
-      notifyListeners();
-      return 'Este correo ya está registrado';
+    _setBusy(true);
+    try {
+      if (await _db.findUserByEmail(email) != null) return 'Este correo ya está registrado';
+      final user = await _db.createUser(email, password, name);
+      if (user == null) return 'Error al crear la cuenta';
+      await _db.createSession(user['id'] as int);
+      _applyUser(user);
+      return null;
+    } catch (e) {
+      debugPrint('register: $e');
+      return 'Error inesperado al crear la cuenta';
+    } finally {
+      _setBusy(false);
     }
-
-    final user = await _db.createUser(email, password, name.trim());
-    if (user == null) {
-      _isLoading = false;
-      notifyListeners();
-      return 'Error al crear la cuenta';
-    }
-
-    _userId = user['id'] as int;
-    _userName = user['name'] as String;
-    _userEmail = user['email'] as String;
-    await _db.createSession(_userId!);
-    _isLoggedIn = true;
-    _isLoading = false;
-    notifyListeners();
-    return null;
   }
 
   Future<String?> login(String email, String password) async {
     if (email.trim().isEmpty) return 'Ingresa tu correo electrónico';
     if (password.isEmpty) return 'Ingresa tu contraseña';
 
-    _isLoading = true;
-    notifyListeners();
-
-    final user = await _db.authenticateUser(email, password);
-    if (user == null) {
-      _isLoading = false;
-      notifyListeners();
-      return 'Correo o contraseña incorrectos';
+    _setBusy(true);
+    try {
+      final user = await _db.authenticateUser(email, password);
+      if (user == null) return 'Correo o contraseña incorrectos';
+      await _db.createSession(user['id'] as int);
+      _applyUser(user);
+      return null;
+    } catch (e) {
+      debugPrint('login: $e');
+      return 'Error inesperado al iniciar sesión';
+    } finally {
+      _setBusy(false);
     }
-
-    _userId = user['id'] as int;
-    _userName = user['name'] as String;
-    _userEmail = user['email'] as String;
-    await _db.createSession(_userId!);
-    _isLoggedIn = true;
-    _isLoading = false;
-    notifyListeners();
-    return null;
   }
 
   Future<String?> signInWithGoogle() async {
+    _setBusy(true);
     try {
-      _isLoading = true;
-      notifyListeners();
+      final account = await GoogleSignIn(scopes: const ['email']).signIn();
+      if (account == null) return 'Inicio de sesión cancelado';
 
-      final GoogleSignIn googleSignIn = GoogleSignIn();
-      final GoogleSignInAccount? account = await googleSignIn.signIn();
+      final email = account.email;
+      final name = account.displayName ?? email.split('@').first;
 
-      if (account == null) {
-        _isLoading = false;
-        notifyListeners();
-        return 'Inicio de sesión cancelado';
-      }
-
-      final String email = account.email;
-      final String name = account.displayName ?? email.split('@').first;
-      final String googleId = account.id;
-
-      Map<String, dynamic>? user = await _db.findUserByGoogleId(googleId);
-      user ??= await _db.findUserByEmail(email);
-
-      user ??= await _db.createUser(
-        email,
-        '',
-        name,
-        authProvider: 'google',
-        googleId: googleId,
-      );
-
+      var user = await _db.findUserByGoogleId(account.id);
       if (user == null) {
-        _isLoading = false;
-        notifyListeners();
-        return 'Error al iniciar sesión con Google';
+        user = await _db.findUserByEmail(email);
+        if (user != null) await _db.linkGoogleId(user['id'] as int, account.id);
       }
+      user ??= await _db.createUser(email, '', name, authProvider: 'google', googleId: account.id);
+      if (user == null) return 'Error al iniciar sesión con Google';
 
-      _userId = user['id'] as int;
-      _userName = user['name'] as String;
-      _userEmail = user['email'] as String;
-      await _db.createSession(_userId!);
-      _isLoggedIn = true;
-      _isLoading = false;
-      notifyListeners();
+      await _db.createSession(user['id'] as int);
+      _applyUser(user);
       return null;
     } catch (e) {
-      _isLoading = false;
-      notifyListeners();
-      return 'Error al conectar con Google. Verifica tu configuración.';
+      debugPrint('Google sign-in: $e');
+      // Code 10 = DEVELOPER_ERROR: SHA-1 / package not registered in Google Cloud.
+      return e.toString().contains('10:')
+          ? 'Google Sign-In no está configurado (SHA-1 del proyecto).'
+          : 'No se pudo conectar con Google.';
+    } finally {
+      _setBusy(false);
     }
   }
 
@@ -151,14 +128,15 @@ class AuthProvider extends ChangeNotifier {
     _userId = null;
     _userName = '';
     _userEmail = '';
+    _memberSince = null;
     notifyListeners();
   }
 
-  void updateName(String name) {
+  Future<void> updateName(String name) async {
+    name = name.trim();
+    if (name.isEmpty || _userId == null) return;
     _userName = name;
-    if (_userId != null) {
-      _db.updateUserName(_userId!, name);
-    }
     notifyListeners();
+    await _db.updateUserName(_userId!, name);
   }
 }

@@ -1,152 +1,177 @@
 import 'package:flutter/foundation.dart';
 import '../database/database_helper.dart';
 import '../models/food_log.dart';
-import '../models/water_log.dart';
+import '../models/user_profile.dart';
 import '../services/health_service.dart';
 
+/// Per-user app state. Bound to the logged-in user via [bindUser].
 class AppProvider extends ChangeNotifier {
   final DatabaseHelper _db = DatabaseHelper.instance;
-  List<FoodLog> _foodLogs = [];
-  int _waterGlassesToday = 0;
-  int _steps = 0;
-  bool _hasOnboarded = false;
-  bool _isLoading = false;
 
-  String _name = '';
-  double _age = 25;
-  double _weight = 70;
-  double _height = 170;
-  String _mainGoal = 'Bajar Grasa';
-  String _activityLevel = 'Ligeramente Activo';
+  static const historyDays = 35;
+  static const waterGoal = 8;
 
+  int? _userId;
+  bool _ready = false;
+  UserProfile? _profile;
+  List<FoodLog> _foodLogs = const [];
+  Map<int, int> _waterByDay = const {};
+  List<({DateTime date, double weight})> _weights = const [];
+  StepsReading _steps = const StepsReading(StepsStatus.unknown);
+  bool _stepsLoading = false;
+
+  // ---------- Getters ----------
+  bool get ready => _ready;
+  bool get hasOnboarded => _profile != null;
+  UserProfile get profile => _profile ?? UserProfile.defaults;
   List<FoodLog> get foodLogs => _foodLogs;
-  int get waterGlassesToday => _waterGlassesToday;
-  int get steps => _steps;
-  bool get hasOnboarded => _hasOnboarded;
-  bool get isLoading => _isLoading;
-  String get name => _name;
-  double get age => _age;
-  double get weight => _weight;
-  double get height => _height;
-  String get mainGoal => _mainGoal;
-  String get activityLevel => _activityLevel;
+  List<({DateTime date, double weight})> get weightHistory => _weights;
+  StepsReading get steps => _steps;
+  bool get stepsLoading => _stepsLoading;
 
-  double get bmi => _weight / ((_height / 100) * (_height / 100));
+  int get targetCalories => profile.targetCalories;
+  int get proteinGoal => profile.proteinGoal;
+  int get carbsGoal => profile.carbsGoal;
+  int get fatGoal => profile.fatGoal;
 
-  String get bmiCategory {
-    final v = bmi;
-    if (v < 18.5) return 'Bajo Peso';
-    if (v < 25) return 'Normal';
-    if (v < 30) return 'Sobrepeso';
-    return 'Obesidad';
+  static int dayKey(DateTime d) => DateTime(d.year, d.month, d.day).millisecondsSinceEpoch;
+
+  List<FoodLog> logsForDay(DateTime day) {
+    final start = dayKey(day);
+    final end = DateTime.fromMillisecondsSinceEpoch(start).add(const Duration(days: 1));
+    return _foodLogs
+        .where((l) => l.timestamp >= start && l.timestamp < end.millisecondsSinceEpoch)
+        .toList();
   }
 
-  double get bmr {
-    return (10 * _weight) + (6.25 * _height) - (5 * _age) + 5;
+  int caloriesForDay(DateTime day) => logsForDay(day).fold(0, (s, l) => s + l.calories);
+  int waterForDay(DateTime day) => _waterByDay[dayKey(day)] ?? 0;
+
+  // ---------- Lifecycle ----------
+
+  /// Called by the ProxyProvider whenever the auth user changes.
+  void bindUser(int? userId) {
+    if (userId == _userId) return;
+    _userId = userId;
+    _ready = false;
+    _profile = null;
+    _foodLogs = const [];
+    _waterByDay = const {};
+    _weights = const [];
+    _steps = const StepsReading(StepsStatus.unknown);
+    if (userId != null) _loadAll(userId);
   }
 
-  double get tdee {
-    final factor = switch (_activityLevel) {
-      'Sedentario' => 1.2,
-      'Ligeramente Activo' => 1.375,
-      'Moderadamente Activo' => 1.55,
-      _ => 1.725,
-    };
-    return bmr * factor;
-  }
-
-  double get caloricAdjustment {
-    return switch (_mainGoal) {
-      'Bajar Grasa' => -500,
-      'Aumentar Masa Muscular' => 300,
-      _ => 0,
-    };
-  }
-
-  int get targetCalories {
-    return (tdee + caloricAdjustment).clamp(1200, double.infinity).toInt();
-  }
-
-  int get proteinGoal => (_weight * 2).toInt();
-  int get fatGoal => (_weight * 1).toInt();
-  int get carbsGoal {
-    return ((targetCalories - (proteinGoal * 4) - (fatGoal * 9)) / 4)
-        .clamp(50, 9999)
-        .toInt();
-  }
-
-  int get totalCalories => _foodLogs.fold(0, (sum, log) => sum + log.calories);
-  int get totalProtein => _foodLogs.fold(0, (sum, log) => sum + log.protein);
-  int get totalCarbs => _foodLogs.fold(0, (sum, log) => sum + log.carbs);
-  int get totalFat => _foodLogs.fold(0, (sum, log) => sum + log.fat);
-
-  void setProfile({
-    required String name,
-    required double age,
-    required double weight,
-    required double height,
-    required String mainGoal,
-    required String activityLevel,
-  }) {
-    _name = name;
-    _age = age;
-    _weight = weight;
-    _height = height;
-    _mainGoal = mainGoal;
-    _activityLevel = activityLevel;
+  Future<void> _loadAll(int uid) async {
+    try {
+      final profile = await _db.getProfile(uid);
+      if (uid != _userId) return; // user changed meanwhile
+      _profile = profile;
+      await _loadData(uid);
+    } catch (e) {
+      debugPrint('AppProvider load: $e');
+    }
+    if (uid != _userId) return;
+    _ready = true;
     notifyListeners();
+    syncSteps();
   }
 
-  void setOnboarded() {
-    _hasOnboarded = true;
-    notifyListeners();
-  }
-
-  Future<void> loadFoodLogs() async {
-    _foodLogs = await _db.getAllFoodLogs();
-    notifyListeners();
-  }
-
-  Future<void> loadWaterToday() async {
-    final now = DateTime.now();
-    final startOfDay =
-        DateTime(now.year, now.month, now.day).millisecondsSinceEpoch;
-    _waterGlassesToday = (await _db.getWaterGlassesForDay(startOfDay)) ?? 0;
-    notifyListeners();
-  }
-
-  Future<void> syncSteps() async {
-    _steps = await HealthService.instance.getStepsToday();
-    notifyListeners();
-  }
-
-  Future<void> addFood(
-      String name, int calories, int protein, int carbs, int fat) async {
-    await _db.insertFoodLog(
-        FoodLog(name: name, calories: calories, protein: protein, carbs: carbs, fat: fat));
-    await loadFoodLogs();
-  }
-
-  Future<void> addWater(int glasses) async {
-    await _db.addWater(WaterLog(glasses: glasses));
-    await loadWaterToday();
-  }
-
-  Future<void> removeLastWater() async {
-    await _db.removeLastWater();
-    await loadWaterToday();
-  }
-
-  Future<void> deleteFood(int id) async {
-    await _db.deleteFoodLogById(id);
-    await loadFoodLogs();
+  Future<void> _loadData(int uid) async {
+    final from = dayKey(DateTime.now().subtract(const Duration(days: historyDays)));
+    final results = await Future.wait([
+      _db.getFoodLogs(uid, fromMs: from),
+      _db.getWaterByDay(uid, fromMs: from),
+      _db.getWeightHistory(uid),
+    ]);
+    if (uid != _userId) return;
+    _foodLogs = results[0] as List<FoodLog>;
+    _waterByDay = results[1] as Map<int, int>;
+    _weights = results[2] as List<({DateTime date, double weight})>;
   }
 
   Future<void> refreshAll() async {
-    _isLoading = true;
+    final uid = _userId;
+    if (uid == null) return;
+    await _loadData(uid);
     notifyListeners();
-    await Future.wait([loadFoodLogs(), loadWaterToday(), syncSteps()]);
-    _isLoading = false;
+    await syncSteps();
+  }
+
+  // ---------- Profile ----------
+
+  Future<void> saveProfile(UserProfile p) async {
+    final uid = _userId;
+    if (uid == null) return;
+    final weightChanged = _profile?.weight != p.weight;
+    _profile = p;
     notifyListeners();
+    await _db.saveProfile(uid, p, logWeight: weightChanged);
+    if (weightChanged) {
+      _weights = await _db.getWeightHistory(uid);
+      notifyListeners();
+    }
+  }
+
+  // ---------- Steps ----------
+
+  Future<void> syncSteps({bool requestPermission = false}) async {
+    if (_stepsLoading) return;
+    _stepsLoading = true;
+    notifyListeners();
+    _steps = await HealthService.instance.getStepsToday(requestPermission: requestPermission);
+    _stepsLoading = false;
+    notifyListeners();
+  }
+
+  // ---------- Food ----------
+
+  Future<void> addFood(String name, int calories, int protein, int carbs, int fat,
+      {DateTime? at}) async {
+    final uid = _userId;
+    if (uid == null) return;
+    final log = FoodLog(
+      name: name,
+      calories: calories,
+      protein: protein,
+      carbs: carbs,
+      fat: fat,
+      timestamp: (at ?? DateTime.now()).millisecondsSinceEpoch,
+    );
+    final id = await _db.insertFoodLog(uid, log);
+    _foodLogs = [log.copyWith(id: id), ..._foodLogs]
+      ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    notifyListeners();
+  }
+
+  /// Optimistic delete: the list updates synchronously (required by Dismissible).
+  Future<void> deleteFood(int id) async {
+    final uid = _userId;
+    if (uid == null) return;
+    _foodLogs = _foodLogs.where((l) => l.id != id).toList();
+    notifyListeners();
+    await _db.deleteFoodLog(uid, id);
+  }
+
+  // ---------- Water ----------
+
+  Future<void> addWater(DateTime day) async {
+    final uid = _userId;
+    if (uid == null) return;
+    final key = dayKey(day);
+    _waterByDay = {..._waterByDay, key: (_waterByDay[key] ?? 0) + 1};
+    notifyListeners();
+    final now = DateTime.now();
+    final at = dayKey(now) == key ? now : DateTime(day.year, day.month, day.day, 12);
+    await _db.addWater(uid, 1, at);
+  }
+
+  Future<void> removeLastWater(DateTime day) async {
+    final uid = _userId;
+    final key = dayKey(day);
+    if (uid == null || (_waterByDay[key] ?? 0) == 0) return;
+    _waterByDay = {..._waterByDay, key: _waterByDay[key]! - 1};
+    notifyListeners();
+    await _db.removeLastWater(uid, day);
   }
 }

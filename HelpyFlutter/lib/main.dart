@@ -4,12 +4,13 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:provider/provider.dart';
 import 'providers/app_provider.dart';
 import 'providers/auth_provider.dart';
+import 'theme/app_colors.dart';
 import 'theme/app_theme.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/main_shell.dart';
 import 'screens/welcome_screen.dart';
 
-void main() async {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
@@ -17,19 +18,20 @@ void main() async {
     statusBarIconBrightness: Brightness.dark,
     systemNavigationBarColor: Colors.transparent,
     systemNavigationBarIconBrightness: Brightness.dark,
-    systemStatusBarContrastEnforced: false,
     systemNavigationBarContrastEnforced: false,
   ));
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
   try {
     await dotenv.load(fileName: 'assets/.env');
-  } catch (_) {}
+  } catch (e) {
+    debugPrint('No assets/.env found: APIs with keys disabled ($e)');
+  }
 
-  final authProvider = AuthProvider();
-  await authProvider.checkSession();
+  final auth = AuthProvider();
+  await auth.checkSession();
 
-  runApp(HelpyApp(authProvider: authProvider));
+  runApp(HelpyApp(authProvider: auth));
 }
 
 class HelpyApp extends StatelessWidget {
@@ -41,44 +43,58 @@ class HelpyApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider.value(value: authProvider),
-        ChangeNotifierProvider(create: (_) => AppProvider()),
+        ChangeNotifierProxyProvider<AuthProvider, AppProvider>(
+          create: (_) => AppProvider(),
+          update: (_, auth, app) => app!..bindUser(auth.userId),
+        ),
       ],
       child: MaterialApp(
         title: 'Helpy',
         debugShowCheckedModeBanner: false,
-        theme: AppTheme.lightTheme,
+        theme: AppTheme.light,
+        // Clamp system font scaling so large accessibility fonts don't break layouts.
+        builder: (context, child) {
+          final mq = MediaQuery.of(context);
+          return MediaQuery(
+            data: mq.copyWith(
+              textScaler: mq.textScaler.clamp(minScaleFactor: 0.85, maxScaleFactor: 1.3),
+            ),
+            child: child!,
+          );
+        },
         home: const AppEntry(),
       ),
     );
   }
 }
 
-class AppEntry extends StatefulWidget {
+/// Root router: Welcome → Onboarding → Main, driven purely by state.
+class AppEntry extends StatelessWidget {
   const AppEntry({super.key});
 
   @override
-  State<AppEntry> createState() => _AppEntryState();
-}
-
-class _AppEntryState extends State<AppEntry> {
-  @override
   Widget build(BuildContext context) {
-    return Consumer2<AuthProvider, AppProvider>(
-      builder: (context, auth, app, _) {
-        if (auth.isLoading) {
-          return const Scaffold(
-            backgroundColor: Color(0xFFF2F2F7),
-            body: Center(child: CircularProgressIndicator()),
-          );
-        }
-        if (!auth.isLoggedIn) {
-          return const WelcomeScreen();
-        }
-        if (!app.hasOnboarded) {
-          return const OnboardingScreen();
-        }
-        return const MainShell();
-      },
+    final loggedIn = context.select<AuthProvider, bool>((a) => a.isLoggedIn);
+    // select() => only rebuilds when these flags change, not on every data update.
+    final (ready, onboarded) =
+        context.select<AppProvider, (bool, bool)>((a) => (a.ready, a.hasOnboarded));
+
+    final Widget page;
+    if (!loggedIn) {
+      page = const WelcomeScreen();
+    } else if (!ready) {
+      page = const Scaffold(
+        body: Center(child: CircularProgressIndicator(strokeWidth: 2, color: ink)),
+      );
+    } else if (!onboarded) {
+      page = const OnboardingScreen();
+    } else {
+      page = const MainShell();
+    }
+
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 250),
+      child: KeyedSubtree(key: ValueKey(page.runtimeType), child: page),
     );
   }
 }
