@@ -1,5 +1,7 @@
 # Auditoría técnica e integraciones de Helpy
 
+Esta auditoría documenta la revisión de SQLite v5. Para ver los servicios y la configuración de la versión actual con SQLite v6, consulta el [README](../README.md#servicios-y-datos).
+
 - **Rama auditada:** `Gewodev/auditoria-antigravity`
 - **Commit base inicial:** `c405301a43fc57c0c1623a81bcfa323db7de1805`
 - **Commits de código aplicados:**
@@ -93,7 +95,7 @@ Se revisaron las fuentes públicas citadas en [`docs/referencias-de-interfaz.md`
 | **Open Food Facts** | Consultas explícitas por código de barras y texto en [`FoodSearchService`](../HelpyFlutter/lib/services/food_search_service.dart) | API `/api/v2/product/{code}` y `/cgi/search.pl` | ODbL (datos) con atribución visible `"Open Food Facts"` en resultados y ficha; no se redistribuyen dumps propios sin cumplimiento ODbL. |
 | **Free Exercise DB (`yuhonas/free-exercise-db`)** | IDs, grupos musculares y 48 imágenes WebP (24 ejercicios × 2) | Revisión fijada `eeaaab2f1ce627b2f543fc0ca3f4d7b2c13548d9` | Unlicense (dominio público); copia local íntegra en [`HelpyFlutter/assets/exercises/LICENSE.txt`](../HelpyFlutter/assets/exercises/LICENSE.txt). |
 | **React Native Body Highlighter (`HichamELBSI/react-native-body-highlighter`)** | Trazados vectoriales anterior y posterior en [`assets/anatomy/atlas.json`](../HelpyFlutter/assets/anatomy/atlas.json) | Revisión fijada `446e6c004d131795fb4f7d0c5532446a59f63eca` | Licencia MIT; copia local íntegra con copyright en [`HelpyFlutter/assets/anatomy/LICENSE.txt`](../HelpyFlutter/assets/anatomy/LICENSE.txt). |
-| **Plus Jakarta Sans** | Tipografía principal (`400`, `600`, `700`) | Fuentes locales en `HelpyFlutter/assets/fonts/` | SIL Open Font License (OFL); licencia local en [`HelpyFlutter/assets/fonts/OFL.txt`](../HelpyFlutter/assets/fonts/OFL.txt). |
+| **Plus Jakarta Sans** | Tipografía principal en la revisión auditada (`400`, `600`, `700`) | Fuentes locales en `HelpyFlutter/assets/fonts/` | [Licencia OFL de la revisión auditada](https://github.com/Gewodev/Helpy_App/blob/c405301a43fc57c0c1623a81bcfa323db7de1805/HelpyFlutter/assets/fonts/OFL.txt). |
 
 ### 4.3 Evaluación de los repositorios y fuentes de la guía HTML
 

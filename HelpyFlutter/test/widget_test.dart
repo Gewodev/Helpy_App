@@ -811,6 +811,9 @@ class _TestDiary extends AppProvider {
   UserProfile get profile => savedProfile ?? super.profile;
 
   @override
+  Future<bool> loadDay(DateTime day) async => true;
+
+  @override
   Future<void> saveProfile(UserProfile profile) async {
     savedProfile = profile;
     notifyListeners();

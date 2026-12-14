@@ -1,11 +1,37 @@
+import 'dart:ui' as ui;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:helpy_flutter/models/food_result.dart';
 import 'package:helpy_flutter/models/user_profile.dart';
+import 'package:helpy_flutter/screens/scan_screen.dart';
 import 'package:helpy_flutter/services/food_search_service.dart';
 import 'package:helpy_flutter/services/gemini_service.dart';
 import 'package:helpy_flutter/services/label_reader.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('a real photo produces a readable, bounded PNG thumbnail', () async {
+    final input = await rootBundle.load(
+      'assets/exercises/Barbell_Bench_Press_-_Medium_Grip-0.webp',
+    );
+    final png = await encodeFoodThumbnail(
+      input.buffer.asUint8List(input.offsetInBytes, input.lengthInBytes),
+    );
+    final codec = await ui.instantiateImageCodec(png);
+    try {
+      final image = (await codec.getNextFrame()).image;
+      try {
+        expect(image.width, 192);
+        expect(image.height, inInclusiveRange(1, 192));
+      } finally {
+        image.dispose();
+      }
+    } finally {
+      codec.dispose();
+    }
+  });
+
   test('photo totals use catalog values for each detected quantity', () {
     const catalog = {
       'rice': FoodResult(
