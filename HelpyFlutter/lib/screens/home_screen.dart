@@ -81,7 +81,7 @@ class HomeScreen extends StatelessWidget {
         child: RefreshIndicator(
           onRefresh: () async {
             try {
-              await app.refreshAll();
+              await app.refreshAll(day: day);
             } catch (_) {
               if (context.mounted) {
                 showToast(
@@ -292,9 +292,29 @@ class _DiaryFoodRow extends StatefulWidget {
 }
 
 class _DiaryFoodRowState extends State<_DiaryFoodRow> {
-  late final Future<Uint8List?>? _photo = widget.food.hasPhoto
-      ? context.read<AppProvider>().foodPhoto(widget.food.id!)
-      : null;
+  Future<Uint8List?>? _photo;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPhoto();
+  }
+
+  @override
+  void didUpdateWidget(covariant _DiaryFoodRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.food.id != widget.food.id ||
+        oldWidget.food.hasPhoto != widget.food.hasPhoto) {
+      _loadPhoto();
+    }
+  }
+
+  void _loadPhoto() {
+    final id = widget.food.id;
+    _photo = widget.food.hasPhoto && id != null
+        ? context.read<AppProvider>().foodPhoto(id)
+        : null;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -319,6 +339,8 @@ class _DiaryFoodRowState extends State<_DiaryFoodRow> {
                       : Image.memory(
                           snapshot.data!,
                           fit: BoxFit.cover,
+                          cacheWidth: 156,
+                          gaplessPlayback: true,
                           semanticLabel: 'Foto de ${food.name}',
                           errorBuilder: (_, _, _) => fallback,
                         ),

@@ -23,9 +23,17 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
   int _seconds = 0;
   bool _saving = false;
   bool _discarding = false;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _syncRestTimer);
+  }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _restTimer?.cancel();
     for (final entry in _entries) {
       entry.dispose();
@@ -70,19 +78,33 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => row.dispose());
   }
 
+  void _syncRestTimer() {
+    final until = _restUntil;
+    if (!mounted || until == null || _seconds == 0) return;
+    final remaining = until.difference(DateTime.now());
+    final seconds = (remaining.inMilliseconds / 1000).ceil().clamp(0, 90);
+    setState(() => _seconds = seconds);
+    if (seconds == 0) {
+      _restTimer?.cancel();
+      _restUntil = null;
+    }
+  }
+
   void _toggleRest() {
     _restTimer?.cancel();
     if (_seconds > 0) {
+      _restUntil = null;
       setState(() => _seconds = 0);
       return;
     }
     _restUntil = DateTime.now().add(const Duration(seconds: 90));
     setState(() => _seconds = 90);
     _restTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      final remaining = _restUntil!.difference(DateTime.now());
-      final seconds = (remaining.inMilliseconds / 1000).ceil().clamp(0, 90);
-      setState(() => _seconds = seconds);
-      if (seconds == 0) timer.cancel();
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      _syncRestTimer();
     });
   }
 

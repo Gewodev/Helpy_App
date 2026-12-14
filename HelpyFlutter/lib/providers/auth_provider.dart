@@ -6,8 +6,11 @@ class AuthProvider extends ChangeNotifier {
   static const googleClientId = String.fromEnvironment(
     'HELPY_GOOGLE_CLIENT_ID',
   );
-  final DatabaseHelper _db = DatabaseHelper.instance;
+  final DatabaseHelper _db;
 
+  AuthProvider({DatabaseHelper? db}) : _db = db ?? DatabaseHelper.instance;
+
+  bool _disposed = false;
   bool _isBusy = false;
   bool _isLoggedIn = false;
   int? _userId;
@@ -25,9 +28,13 @@ class AuthProvider extends ChangeNotifier {
 
   static final _emailRe = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$');
 
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
   void _setBusy(bool v) {
     _isBusy = v;
-    notifyListeners();
+    _notify();
   }
 
   void _applyUser(Map<String, Object?> user, {int? id}) {
@@ -44,14 +51,17 @@ class AuthProvider extends ChangeNotifier {
   Future<void> checkSession() async {
     try {
       final session = await _db.getActiveSession();
-      if (session != null) _applyUser(session, id: session['user_id'] as int);
+      if (!_disposed && session != null) {
+        _applyUser(session, id: session['user_id'] as int);
+      }
     } catch (e) {
       debugPrint('checkSession: $e');
     }
-    notifyListeners();
+    _notify();
   }
 
   Future<String?> register(String name, String email, String password) async {
+    if (_isBusy) return 'Hay una operación en curso. Espera un momento.';
     name = name.trim();
     email = email.trim();
     if (name.isEmpty) return 'Ingresa tu nombre';
@@ -68,7 +78,7 @@ class AuthProvider extends ChangeNotifier {
       final user = await _db.createUser(email, password, name);
       if (user == null) return 'Error al crear la cuenta';
       await _db.createSession(user['id'] as int);
-      _applyUser(user);
+      if (!_disposed) _applyUser(user);
       return null;
     } catch (e) {
       debugPrint('register: $e');
@@ -79,6 +89,7 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<String?> login(String email, String password) async {
+    if (_isBusy) return 'Hay una operación en curso. Espera un momento.';
     if (email.trim().isEmpty) return 'Ingresa tu correo electrónico';
     if (password.isEmpty) return 'Ingresa tu contraseña';
 
@@ -87,7 +98,7 @@ class AuthProvider extends ChangeNotifier {
       final user = await _db.authenticateUser(email, password);
       if (user == null) return 'Correo o contraseña incorrectos';
       await _db.createSession(user['id'] as int);
-      _applyUser(user);
+      if (!_disposed) _applyUser(user);
       return null;
     } catch (e) {
       debugPrint('login: $e');
@@ -98,6 +109,7 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<String?> signInWithGoogle() async {
+    if (_isBusy) return 'Hay una operación en curso. Espera un momento.';
     if (googleClientId.isEmpty) return 'Google Sign-In no está configurado.';
     _setBusy(true);
     try {
@@ -127,7 +139,7 @@ class AuthProvider extends ChangeNotifier {
       if (user == null) return 'Error al iniciar sesión con Google';
 
       await _db.createSession(user['id'] as int);
-      _applyUser(user);
+      if (!_disposed) _applyUser(user);
       return null;
     } catch (e) {
       debugPrint('Google sign-in: $e');
@@ -141,25 +153,40 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    if (_isBusy) return;
+    _setBusy(true);
     try {
-      if (googleClientId.isNotEmpty) {
-        await GoogleSignIn(serverClientId: googleClientId).signOut();
-      }
-    } catch (_) {}
-    await _db.clearSession();
-    _isLoggedIn = false;
-    _userId = null;
-    _userName = '';
-    _userEmail = '';
-    _memberSince = null;
-    notifyListeners();
+      try {
+        if (googleClientId.isNotEmpty) {
+          await GoogleSignIn(serverClientId: googleClientId).signOut();
+        }
+      } catch (_) {}
+      await _db.clearSession();
+      if (_disposed) return;
+      _isLoggedIn = false;
+      _userId = null;
+      _userName = '';
+      _userEmail = '';
+      _memberSince = null;
+    } finally {
+      _setBusy(false);
+    }
   }
 
   Future<void> updateName(String name) async {
     name = name.trim();
-    if (name.isEmpty || _userId == null) return;
-    _userName = name;
-    notifyListeners();
-    await _db.updateUserName(_userId!, name);
+    final userId = _userId;
+    if (name.isEmpty || userId == null) return;
+    await _db.updateUserName(userId, name);
+    if (!_disposed && _userId == userId) {
+      _userName = name;
+      _notify();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 }

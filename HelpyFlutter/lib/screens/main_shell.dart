@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -23,6 +24,7 @@ class _MainShellState extends State<MainShell> {
   final _visited = {0};
   DateTime? _selectedDay;
   int _dateRequest = 0;
+  int _lastTodayKey = AppProvider.dayKey(DateTime.now());
   late final AppLifecycleListener _lifecycle;
 
   @override
@@ -31,8 +33,22 @@ class _MainShellState extends State<MainShell> {
     _lifecycle = AppLifecycleListener(
       onResume: () {
         if (!mounted) return;
-        setState(() {});
-        context.read<AppProvider>().syncSteps();
+        final now = DateTime.now();
+        final todayKey = AppProvider.dayKey(now);
+        final app = context.read<AppProvider>();
+        if (todayKey != _lastTodayKey) {
+          _lastTodayKey = todayKey;
+          if (_selectedDay != null && isSameDay(_selectedDay!, now)) {
+            _selectedDay = null;
+          }
+          setState(() {});
+          unawaited(
+            app.refreshAll(day: _selectedDay).catchError((Object _) {}),
+          );
+        } else {
+          setState(() {});
+          app.syncSteps();
+        }
       },
     );
   }

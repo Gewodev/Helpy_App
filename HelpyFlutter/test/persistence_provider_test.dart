@@ -1,0 +1,469 @@
+import 'dart:async';
+import 'dart:typed_data';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:helpy_flutter/database/database_helper.dart';
+import 'package:helpy_flutter/models/food_log.dart';
+import 'package:helpy_flutter/models/training_set.dart';
+import 'package:helpy_flutter/models/user_profile.dart';
+import 'package:helpy_flutter/providers/app_provider.dart';
+import 'package:helpy_flutter/providers/auth_provider.dart';
+import 'package:helpy_flutter/screens/home_screen.dart';
+import 'package:helpy_flutter/services/health_service.dart';
+import 'package:helpy_flutter/theme/app_theme.dart';
+import 'package:provider/provider.dart';
+
+void main() {
+  test('DatabaseHelper rejects oversized food thumbnails before DB access', () {
+    final db = DatabaseHelper.forTest();
+    final oversized = Uint8List(DatabaseHelper.maxPhotoBytes + 1);
+    expect(
+      () => db.insertFoodLog(
+        1,
+        FoodLog(
+          name: 'Foto enorme',
+          calories: 100,
+          protein: 5,
+          carbs: 10,
+          fat: 2,
+        ),
+        photo: oversized,
+      ),
+      throwsArgumentError,
+    );
+  });
+
+  test(
+    'AppProvider isolates state and discards late loads when user changes',
+    () async {
+      final db = _FakeDatabase();
+      db.profiles[1] = UserProfile.defaults.copyWith(weight: 72);
+      db.profiles[2] = UserProfile.defaults.copyWith(weight: 60);
+      final now = DateTime.now().millisecondsSinceEpoch;
+      db.foods[1] = [
+        (
+          log: FoodLog(
+            id: 10,
+            name: 'Desayuno Cuenta 1',
+            calories: 320,
+            protein: 20,
+            carbs: 35,
+            fat: 10,
+            timestamp: now,
+            hasPhoto: true,
+          ),
+          photo: Uint8List.fromList([1, 2, 3]),
+        ),
+      ];
+      db.foods[2] = [
+        (
+          log: FoodLog(
+            id: 20,
+            name: 'Desayuno Cuenta 2',
+            calories: 450,
+            protein: 30,
+            carbs: 40,
+            fat: 15,
+            timestamp: now,
+            hasPhoto: false,
+          ),
+          photo: null,
+        ),
+      ];
+
+      final gateUser1 = Completer<void>();
+      db.holdFoodLogsForUser[1] = gateUser1.future;
+
+      final app = AppProvider(
+        db: db,
+        readSteps: ({bool requestPermission = false}) async =>
+            const StepsReading(StepsStatus.ok, 1200),
+      );
+      app.bindUser(1);
+      await Future<void>.delayed(Duration.zero);
+
+      app.bindUser(2);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(app.ready, isTrue);
+      expect(app.profile.weight, 60);
+      expect(app.recentFoods.map((e) => e.name), ['Desayuno Cuenta 2']);
+
+      gateUser1.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(app.profile.weight, 60);
+      expect(app.recentFoods.map((e) => e.name), ['Desayuno Cuenta 2']);
+
+      app.dispose();
+    },
+  );
+
+  test(
+    'AppProvider deduplicates, caches, evicts LRU and invalidates food photos',
+    () async {
+      final db = _FakeDatabase();
+      db.profiles[1] = UserProfile.defaults;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      for (var i = 1; i <= 50; i++) {
+        db.foods[1]!.add((
+          log: FoodLog(
+            id: i,
+            name: 'Plato $i',
+            calories: 200 + i,
+            protein: 10,
+            carbs: 20,
+            fat: 5,
+            timestamp: now - i * 1000,
+            hasPhoto: true,
+          ),
+          photo: Uint8List.fromList([i]),
+        ));
+      }
+
+      final app = AppProvider(
+        db: db,
+        readSteps: ({bool requestPermission = false}) async =>
+            const StepsReading(StepsStatus.noData),
+      );
+      app.bindUser(1);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      // Concurrent calls for the same id share a single DB lookup.
+      final pair = await (app.foodPhoto(1), app.foodPhoto(1)).wait;
+      expect(pair.$1, Uint8List.fromList([1]));
+      expect(pair.$2, Uint8List.fromList([1]));
+      expect(db.photoReads[1], 1);
+
+      // Hit stays cached without touching DB.
+      expect(await app.foodPhoto(1), Uint8List.fromList([1]));
+      expect(db.photoReads[1], 1);
+
+      // Load 48 additional photos (ids 2..49) -> cache size 48 (id 1 evicted because 2..49 are newer, wait: id 1 was touched first, so id 1 is evicted when 49 loads).
+      for (var i = 2; i <= 49; i++) {
+        await app.foodPhoto(i);
+      }
+      // Refresh id 2 so id 3 becomes LRU, then load id 50 -> id 3 evicted, id 2 stays cached.
+      await app.foodPhoto(2);
+      await app.foodPhoto(50);
+      expect(db.photoReads[2], 1);
+      await app.foodPhoto(2);
+      expect(db.photoReads[2], 1);
+      await app.foodPhoto(3);
+      expect(db.photoReads[3], 2);
+
+      // Deleting removes from cache as well.
+      await app.deleteFood(2);
+      db.foods[1]!.add((
+        log: FoodLog(
+          id: 2,
+          name: 'Plato 2 reinsertado',
+          calories: 202,
+          protein: 10,
+          carbs: 20,
+          fat: 5,
+          timestamp: now,
+          hasPhoto: true,
+        ),
+        photo: Uint8List.fromList([99]),
+      ));
+      expect(await app.foodPhoto(2), Uint8List.fromList([99]));
+      expect(db.photoReads[2], 2);
+
+      // Switching account clears photo cache.
+      db.profiles[2] = UserProfile.defaults;
+      app.bindUser(2);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(await app.foodPhoto(50), isNull);
+
+      app.dispose();
+    },
+  );
+
+  test(
+    'AppProvider syncSteps recovers from error and preserves queued permission request',
+    () async {
+      final db = _FakeDatabase()..profiles[1] = UserProfile.defaults;
+      var throwOnInitial = true;
+      final passiveGate = Completer<StepsReading>();
+      final calls = <bool>[];
+
+      final app = AppProvider(
+        db: db,
+        readSteps: ({bool requestPermission = false}) async {
+          calls.add(requestPermission);
+          if (throwOnInitial && !requestPermission) {
+            throwOnInitial = false;
+            throw StateError('health crash');
+          }
+          if (!requestPermission) {
+            return passiveGate.future;
+          }
+          return const StepsReading(StepsStatus.ok, 5432);
+        },
+      );
+
+      app.bindUser(1);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(app.stepsLoading, isFalse);
+      expect(app.steps.status, StepsStatus.unavailable);
+
+      final passive = app.syncSteps(requestPermission: false);
+      await Future<void>.delayed(Duration.zero);
+      expect(app.stepsLoading, isTrue);
+
+      // User taps connect while passive sync is in flight.
+      await app.syncSteps(requestPermission: true);
+      passiveGate.complete(const StepsReading(StepsStatus.notGranted));
+      await passive;
+
+      expect(calls, [false, false, true]);
+      expect(app.stepsLoading, isFalse);
+      expect(app.steps.status, StepsStatus.ok);
+      expect(app.steps.steps, 5432);
+
+      app.dispose();
+    },
+  );
+
+  test(
+    'AppProvider loadDay retries when concurrent addFood bumps revision',
+    () async {
+      final db = _FakeDatabase()..profiles[1] = UserProfile.defaults;
+      final oldDay = DateTime.now().subtract(const Duration(days: 60));
+      final oldMs = DateTime(
+        oldDay.year,
+        oldDay.month,
+        oldDay.day,
+        12,
+      ).millisecondsSinceEpoch;
+      db.foods[1]!.add((
+        log: FoodLog(
+          id: 100,
+          name: 'Comida previa',
+          calories: 300,
+          protein: 15,
+          carbs: 30,
+          fat: 10,
+          timestamp: oldMs,
+        ),
+        photo: null,
+      ));
+
+      final app = AppProvider(
+        db: db,
+        readSteps: ({bool requestPermission = false}) async =>
+            const StepsReading(StepsStatus.ok, 100),
+      );
+      app.bindUser(1);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      final gate = Completer<void>();
+      db.holdFoodLogsForUser[1] = gate.future;
+      final loading = app.loadDay(oldDay);
+      await Future<void>.delayed(Duration.zero);
+
+      await app.addFood(
+        'Comida nueva en día antiguo',
+        420,
+        25,
+        45,
+        12,
+        at: DateTime(oldDay.year, oldDay.month, oldDay.day, 14),
+      );
+      db.holdFoodLogsForUser.remove(1);
+      gate.complete();
+      await loading;
+
+      final dayLogs = app.logsForDay(oldDay).map((e) => e.name).toList();
+      expect(
+        dayLogs,
+        containsAll(['Comida previa', 'Comida nueva en día antiguo']),
+      );
+
+      app.dispose();
+    },
+  );
+
+  test(
+    'AuthProvider rejects concurrent auth calls and avoids stale name update on failure',
+    () async {
+      final db = _FakeDatabase();
+      final loginGate = Completer<Map<String, Object?>?>();
+      db.nextAuthenticateResult = loginGate.future;
+
+      final auth = AuthProvider(db: db);
+      final first = auth.login('ana@helpy.test', '123456');
+      final second = await auth.login('ana@helpy.test', '123456');
+      expect(second, 'Hay una operación en curso. Espera un momento.');
+
+      loginGate.complete({
+        'id': 1,
+        'name': 'Ana',
+        'email': 'ana@helpy.test',
+        'created_at': DateTime.now().millisecondsSinceEpoch,
+      });
+      expect(await first, isNull);
+      expect(auth.isLoggedIn, isTrue);
+      expect(auth.userName, 'Ana');
+
+      db.throwOnUpdateName = true;
+      await expectLater(auth.updateName('Ana María'), throwsStateError);
+      expect(auth.userName, 'Ana');
+
+      await auth.logout();
+      expect(auth.isLoggedIn, isFalse);
+      expect(auth.userId, isNull);
+
+      auth.dispose();
+    },
+  );
+
+  testWidgets(
+    'HomeScreen renders food row safely when hasPhoto is true and id is null',
+    (tester) async {
+      final app = _NullIdPhotoProvider();
+      final auth = AuthProvider(db: _FakeDatabase());
+      final now = DateTime.now();
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AppProvider>.value(value: app),
+            ChangeNotifierProvider<AuthProvider>.value(value: auth),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: HomeScreen(
+                day: now,
+                today: now,
+                onDateChanged: (_) {},
+                onAdd: () {},
+                onCapture: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ensalada sin id'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}
+
+class _NullIdPhotoProvider extends AppProvider {
+  _NullIdPhotoProvider() : super(db: _FakeDatabase());
+
+  @override
+  List<FoodLog> logsForDay(DateTime day) => [
+    FoodLog(
+      id: null,
+      name: 'Ensalada sin id',
+      calories: 250,
+      protein: 10,
+      carbs: 15,
+      fat: 12,
+      hasPhoto: true,
+    ),
+  ];
+}
+
+class _FakeDatabase extends DatabaseHelper {
+  _FakeDatabase() : super.forTest();
+
+  final profiles = <int, UserProfile>{};
+  final foods = <int, List<({FoodLog log, Uint8List? photo})>>{1: [], 2: []};
+  final photoReads = <int, int>{};
+  final holdFoodLogsForUser = <int, Future<void>>{};
+  Future<Map<String, Object?>?>? nextAuthenticateResult;
+  bool throwOnUpdateName = false;
+  int _nextFoodId = 1000;
+  int _sessionUserId = 0;
+
+  @override
+  Future<UserProfile?> getProfile(int userId) async => profiles[userId];
+
+  @override
+  Future<List<FoodLog>> getFoodLogs(
+    int userId, {
+    required int fromMs,
+    int? untilMs,
+  }) async {
+    final hold = holdFoodLogsForUser[userId];
+    if (hold != null) await hold;
+    return (foods[userId] ?? const [])
+        .map((entry) => entry.log)
+        .where(
+          (log) =>
+              log.timestamp >= fromMs &&
+              (untilMs == null || log.timestamp < untilMs),
+        )
+        .toList()
+      ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+  }
+
+  @override
+  Future<int> insertFoodLog(int userId, FoodLog log, {Uint8List? photo}) async {
+    final id = ++_nextFoodId;
+    (foods[userId] ??= []).add((log: log.copyWith(id: id), photo: photo));
+    return id;
+  }
+
+  @override
+  Future<Uint8List?> getFoodPhoto(int userId, int id) async {
+    photoReads[id] = (photoReads[id] ?? 0) + 1;
+    for (final entry
+        in foods[userId] ?? const <({FoodLog log, Uint8List? photo})>[]) {
+      if (entry.log.id == id) return entry.photo;
+    }
+    return null;
+  }
+
+  @override
+  Future<int> deleteFoodLog(int userId, int id) async {
+    foods[userId]?.removeWhere((entry) => entry.log.id == id);
+    return 1;
+  }
+
+  @override
+  Future<Map<int, int>> getWaterByDay(
+    int userId, {
+    required int fromMs,
+    int? untilMs,
+  }) async => const {};
+
+  @override
+  Future<List<({DateTime date, double weight})>> getWeightHistory(
+    int userId, {
+    int limit = 90,
+  }) async => const [];
+
+  @override
+  Future<List<TrainingSet>> getTrainingSets(int userId) async => const [];
+
+  @override
+  Future<Map<String, Object?>?> authenticateUser(
+    String email,
+    String password,
+  ) async {
+    if (nextAuthenticateResult != null) return nextAuthenticateResult!;
+    return null;
+  }
+
+  @override
+  Future<String> createSession(int userId) async {
+    _sessionUserId = userId;
+    return 'tok-$_sessionUserId';
+  }
+
+  @override
+  Future<void> clearSession() async {
+    _sessionUserId = 0;
+  }
+
+  @override
+  Future<void> updateUserName(int userId, String name) async {
+    if (throwOnUpdateName) throw StateError('db write error');
+  }
+}

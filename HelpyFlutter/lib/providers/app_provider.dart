@@ -6,15 +6,24 @@ import '../models/user_profile.dart';
 import '../services/health_service.dart';
 
 class AppProvider extends ChangeNotifier {
-  final DatabaseHelper _db = DatabaseHelper.instance;
+  AppProvider({
+    DatabaseHelper? db,
+    Future<StepsReading> Function({bool requestPermission})? readSteps,
+  }) : _db = db ?? DatabaseHelper.instance,
+       _readSteps = readSteps ?? HealthService.instance.getStepsToday;
+
+  final DatabaseHelper _db;
+  final Future<StepsReading> Function({bool requestPermission}) _readSteps;
 
   static const historyDays = 35;
   static const waterGoal = 8;
+  static const _maxCachedPhotos = 48;
 
   int? _userId;
   int _session = 0;
   int _revision = 0;
   int _dayRequest = 0;
+  int? _loadedOlderDay;
   bool _ready = false;
   bool _loadFailed = false;
   bool _disposed = false;
@@ -25,7 +34,10 @@ class AppProvider extends ChangeNotifier {
   List<({DateTime date, double weight})> _weights = const [];
   StepsReading _steps = const StepsReading(StepsStatus.unknown);
   bool _stepsLoading = false;
+  bool _pendingStepsPermission = false;
   Future<void> _waterWrites = Future.value();
+  final _photoCache = <int, Uint8List?>{};
+  final _photoInFlight = <int, Future<Uint8List?>>{};
 
   bool get ready => _ready;
   bool get loadFailed => _loadFailed;
@@ -51,6 +63,18 @@ class AppProvider extends ChangeNotifier {
 
   bool _active(int session) => !_disposed && session == _session;
 
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  void _cachePhoto(int id, Uint8List? bytes) {
+    _photoCache.remove(id);
+    _photoCache[id] = bytes;
+    while (_photoCache.length > _maxCachedPhotos) {
+      _photoCache.remove(_photoCache.keys.first);
+    }
+  }
+
   List<FoodLog> logsForDay(DateTime day) {
     final start = dayKey(day);
     final end = DateTime(
@@ -72,6 +96,7 @@ class AppProvider extends ChangeNotifier {
     if (userId == _userId) return;
     _userId = userId;
     _session++;
+    _loadedOlderDay = null;
     _ready = false;
     _loadFailed = false;
     _profile = null;
@@ -81,6 +106,9 @@ class AppProvider extends ChangeNotifier {
     _weights = const [];
     _steps = const StepsReading(StepsStatus.unknown);
     _stepsLoading = false;
+    _pendingStepsPermission = false;
+    _photoCache.clear();
+    _photoInFlight.clear();
     if (userId != null) _loadAll(userId, _session);
   }
 
@@ -88,7 +116,7 @@ class AppProvider extends ChangeNotifier {
     final userId = _userId;
     if (userId == null) return;
     _loadFailed = false;
-    notifyListeners();
+    _notify();
     await _loadAll(userId, _session);
   }
 
@@ -104,7 +132,7 @@ class AppProvider extends ChangeNotifier {
       if (!_active(session)) return;
       _loadFailed = true;
     }
-    notifyListeners();
+    _notify();
     if (_ready) await syncSteps();
   }
 
@@ -145,16 +173,28 @@ class AppProvider extends ChangeNotifier {
             (ids.length < keptTrainingSessions && ids.add(id));
       }),
     );
-    notifyListeners();
+    _notify();
   }
 
-  Future<void> refreshAll() async {
+  Future<void> refreshAll({DateTime? day}) async {
     final userId = _userId;
     final session = _session;
     if (userId == null) return;
+    final profile = await _db.getProfile(userId);
+    if (!_active(session)) return;
+    _profile = profile;
     await _loadData(userId, session);
     if (!_active(session)) return;
-    notifyListeners();
+    final olderDay = day != null && dayKey(day) < _recentStart
+        ? day
+        : _loadedOlderDay != null
+        ? DateTime.fromMillisecondsSinceEpoch(_loadedOlderDay!)
+        : null;
+    if (olderDay != null) {
+      await loadDay(olderDay);
+      if (!_active(session)) return;
+    }
+    _notify();
     await syncSteps();
   }
 
@@ -165,19 +205,31 @@ class AppProvider extends ChangeNotifier {
     final from = dayKey(day);
     final recent = _recentStart;
     if (userId == null || from >= recent) return;
+    _loadedOlderDay = from;
     final until = dayKey(DateTime(day.year, day.month, day.day + 1));
-    final (food, water) = await (
-      _db.getFoodLogs(userId, fromMs: from, untilMs: until),
-      _db.getWaterByDay(userId, fromMs: from, untilMs: until),
-    ).wait;
-    if (!_active(session) || request != _dayRequest) return;
-    _foodLogs = [..._foodLogs.where((log) => log.timestamp >= recent), ...food];
-    _waterByDay = {
-      for (final entry in _waterByDay.entries)
-        if (entry.key >= recent) entry.key: entry.value,
-      ...water,
-    };
-    notifyListeners();
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final revision = _revision;
+      final (food, water) = await (
+        _db.getFoodLogs(userId, fromMs: from, untilMs: until),
+        _db.getWaterByDay(userId, fromMs: from, untilMs: until),
+      ).wait;
+      if (!_active(session) || request != _dayRequest) return;
+      if (revision != _revision) {
+        if (attempt == 0) continue;
+        return;
+      }
+      _foodLogs = [
+        ..._foodLogs.where((log) => log.timestamp >= recent),
+        ...food,
+      ];
+      _waterByDay = {
+        for (final entry in _waterByDay.entries)
+          if (entry.key >= recent) entry.key: entry.value,
+        ...water,
+      };
+      _notify();
+      return;
+    }
   }
 
   Future<void> saveProfile(UserProfile profile) async {
@@ -198,21 +250,36 @@ class AppProvider extends ChangeNotifier {
       if (!_active(session)) return;
       _weights = weights;
     }
-    notifyListeners();
+    _notify();
   }
 
   Future<void> syncSteps({bool requestPermission = false}) async {
-    if (_stepsLoading) return;
+    if (_stepsLoading) {
+      if (requestPermission) _pendingStepsPermission = true;
+      return;
+    }
     final session = _session;
     _stepsLoading = true;
-    notifyListeners();
-    final result = await HealthService.instance.getStepsToday(
-      requestPermission: requestPermission,
-    );
-    if (!_active(session)) return;
-    _steps = result;
-    _stepsLoading = false;
-    notifyListeners();
+    _notify();
+    var retryWithPermission = false;
+    try {
+      final result = await _readSteps(requestPermission: requestPermission);
+      if (!_active(session)) return;
+      _steps = result;
+    } catch (_) {
+      if (!_active(session)) return;
+      _steps = const StepsReading(StepsStatus.unavailable);
+    } finally {
+      if (_active(session)) {
+        _stepsLoading = false;
+        retryWithPermission = _pendingStepsPermission && !requestPermission;
+        _pendingStepsPermission = false;
+        _notify();
+      }
+    }
+    if (retryWithPermission && _active(session)) {
+      await syncSteps(requestPermission: true);
+    }
   }
 
   Future<void> addFood(
@@ -239,19 +306,40 @@ class AppProvider extends ChangeNotifier {
     final id = await _db.insertFoodLog(userId, log, photo: photo);
     if (!_active(session)) return;
     _revision++;
+    if (photo != null) _cachePhoto(id, photo);
     _foodLogs = [
       log.copyWith(id: id),
       ..._foodLogs.where((food) => food.id != id),
     ]..sort((a, b) => b.timestamp.compareTo(a.timestamp));
-    notifyListeners();
+    _notify();
   }
 
-  Future<Uint8List?> foodPhoto(int id) async {
+  Future<Uint8List?> foodPhoto(int id) {
     final userId = _userId;
     final session = _session;
-    if (userId == null) return null;
+    if (userId == null) return SynchronousFuture(null);
+    if (_photoCache.containsKey(id)) {
+      final cached = _photoCache.remove(id);
+      _photoCache[id] = cached;
+      return SynchronousFuture(cached);
+    }
+    final inFlight = _photoInFlight[id];
+    if (inFlight != null) return inFlight;
+    late final Future<Uint8List?> request;
+    request = _fetchFoodPhoto(userId, session, id).whenComplete(() {
+      if (identical(_photoInFlight[id], request)) {
+        _photoInFlight.remove(id);
+      }
+    });
+    _photoInFlight[id] = request;
+    return request;
+  }
+
+  Future<Uint8List?> _fetchFoodPhoto(int userId, int session, int id) async {
     final bytes = await _db.getFoodPhoto(userId, id);
-    return _active(session) ? bytes : null;
+    if (!_active(session)) return null;
+    _cachePhoto(id, bytes);
+    return bytes;
   }
 
   Future<void> deleteFood(int id) async {
@@ -261,8 +349,10 @@ class AppProvider extends ChangeNotifier {
     await _db.deleteFoodLog(userId, id);
     if (!_active(session)) return;
     _revision++;
+    _photoCache.remove(id);
+    _photoInFlight.remove(id);
     _foodLogs = _foodLogs.where((food) => food.id != id).toList();
-    notifyListeners();
+    _notify();
   }
 
   Future<void> addWater(DateTime day) => _changeWater(day, add: true);
@@ -293,7 +383,7 @@ class AppProvider extends ChangeNotifier {
       if (!_active(session)) return;
       _revision++;
       _waterByDay = {..._waterByDay, key: water[key] ?? 0};
-      notifyListeners();
+      _notify();
     });
     _waterWrites = action.catchError((Object _) {});
     return action;

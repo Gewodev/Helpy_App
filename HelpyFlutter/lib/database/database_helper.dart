@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:isolate';
 import 'dart:math';
-import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart' as p;
 import '../models/food_log.dart';
@@ -14,6 +14,10 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
   DatabaseHelper._init();
 
+  @visibleForTesting
+  DatabaseHelper.forTest();
+
+  static const int maxPhotoBytes = 512 * 1024;
   static const _dbVersion = 5;
   Future<Database>? _dbFuture;
 
@@ -114,6 +118,11 @@ class DatabaseHelper {
     );
   }
 
+  Future<bool> _hasColumn(Database db, String table, String column) async {
+    final rows = await db.rawQuery('PRAGMA table_info($table)');
+    return rows.any((row) => row['name'] == column);
+  }
+
   Future<void> _upgradeDB(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
       await db.execute('''
@@ -135,8 +144,12 @@ class DatabaseHelper {
         )''');
     }
     if (oldVersion < 3) {
-      await db.execute('ALTER TABLE food_logs ADD COLUMN user_id INTEGER');
-      await db.execute('ALTER TABLE water_logs ADD COLUMN user_id INTEGER');
+      if (!await _hasColumn(db, 'food_logs', 'user_id')) {
+        await db.execute('ALTER TABLE food_logs ADD COLUMN user_id INTEGER');
+      }
+      if (!await _hasColumn(db, 'water_logs', 'user_id')) {
+        await db.execute('ALTER TABLE water_logs ADD COLUMN user_id INTEGER');
+      }
       // Old records were shared. Import them only if attribution is unambiguous.
       const owner = '(SELECT MIN(id) FROM users HAVING COUNT(*) = 1)';
       await db.execute(
@@ -155,9 +168,18 @@ class DatabaseHelper {
       await b.commit(noResult: true);
     }
     if (oldVersion < 5) {
-      final b = db.batch();
-      _createV5Columns(b);
-      await b.commit(noResult: true);
+      final hasPhoto = await _hasColumn(db, 'food_logs', 'photo');
+      final hasSessionId = await _hasColumn(db, 'training_sets', 'session_id');
+      if (!hasPhoto || !hasSessionId) {
+        final b = db.batch();
+        if (!hasPhoto) {
+          b.execute('ALTER TABLE food_logs ADD COLUMN photo BLOB');
+        }
+        if (!hasSessionId) {
+          b.execute('ALTER TABLE training_sets ADD COLUMN session_id INTEGER');
+        }
+        await b.commit(noResult: true);
+      }
     }
   }
 
@@ -168,7 +190,7 @@ class DatabaseHelper {
 
   void _createV4Tables(Batch batch) {
     batch.execute('''
-      CREATE TABLE training_sets (
+      CREATE TABLE IF NOT EXISTS training_sets (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         exercise_id TEXT NOT NULL,
@@ -177,10 +199,10 @@ class DatabaseHelper {
         timestamp INTEGER NOT NULL
       )''');
     batch.execute(
-      'CREATE INDEX idx_training_user_ts ON training_sets(user_id, timestamp)',
+      'CREATE INDEX IF NOT EXISTS idx_training_user_ts ON training_sets(user_id, timestamp)',
     );
     batch.execute('''
-      CREATE TABLE barcode_cache (
+      CREATE TABLE IF NOT EXISTS barcode_cache (
         code TEXT PRIMARY KEY,
         details TEXT NOT NULL,
         fetched_at INTEGER NOT NULL
@@ -216,6 +238,7 @@ class DatabaseHelper {
   }
 
   Future<void> insertTrainingSets(int userId, List<TrainingSet> sets) async {
+    if (sets.isEmpty) return;
     final db = await database;
     final batch = db.batch();
     for (final set in sets) {
@@ -278,14 +301,29 @@ class DatabaseHelper {
     return base64UrlEncode(digest);
   }
 
+  static bool _constantTimeEquals(String a, String b) {
+    if (a.length != b.length) return false;
+    var diff = 0;
+    for (var i = 0; i < a.length; i++) {
+      diff |= a.codeUnitAt(i) ^ b.codeUnitAt(i);
+    }
+    return diff == 0;
+  }
+
   Future<bool> _verifyPassword(String password, String stored) async {
     if (stored.startsWith('v2\$')) {
       final parts = stored.split('\$');
       if (parts.length != 3) return false;
-      return await _stretchAsync(password, parts[1]) == parts[2];
+      return _constantTimeEquals(
+        await _stretchAsync(password, parts[1]),
+        parts[2],
+      );
     }
     // Legacy: unsalted sha256 hex.
-    return sha256.convert(utf8.encode(password)).toString() == stored;
+    return _constantTimeEquals(
+      sha256.convert(utf8.encode(password)).toString(),
+      stored,
+    );
   }
 
   String _randomToken() {
@@ -457,7 +495,7 @@ class DatabaseHelper {
 
   Future<List<({DateTime date, double weight})>> getWeightHistory(
     int userId, {
-    int limit = 30,
+    int limit = 90,
   }) async {
     final db = await database;
     final rows = await db.query(
@@ -507,6 +545,9 @@ class DatabaseHelper {
   }
 
   Future<int> insertFoodLog(int userId, FoodLog log, {Uint8List? photo}) async {
+    if (photo != null && photo.length > maxPhotoBytes) {
+      throw ArgumentError('La miniatura supera el tamaño permitido.');
+    }
     final db = await database;
     return db.insert('food_logs', {
       ...log.toMap()..remove('id'),
@@ -575,24 +616,22 @@ class DatabaseHelper {
     final db = await database;
     final start = DateTime(day.year, day.month, day.day);
     final end = DateTime(day.year, day.month, day.day + 1);
-    final r = await db.query(
-      'water_logs',
-      columns: ['id'],
-      where: 'user_id = ? AND timestamp >= ? AND timestamp < ?',
-      whereArgs: [
+    await db.rawDelete(
+      '''
+      DELETE FROM water_logs
+      WHERE id = (
+        SELECT id FROM water_logs
+        WHERE user_id = ? AND timestamp >= ? AND timestamp < ?
+        ORDER BY id DESC
+        LIMIT 1
+      ) AND user_id = ?
+      ''',
+      [
         userId,
         start.millisecondsSinceEpoch,
         end.millisecondsSinceEpoch,
+        userId,
       ],
-      orderBy: 'id DESC',
-      limit: 1,
     );
-    if (r.isNotEmpty) {
-      await db.delete(
-        'water_logs',
-        where: 'id = ?',
-        whereArgs: [r.first['id']],
-      );
-    }
   }
 }

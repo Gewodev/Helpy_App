@@ -20,12 +20,17 @@ class AnatomyAtlas {
   }
 
   static Future<AnatomyAtlas> _loadAsset() async {
-    final raw = await rootBundle.loadString('assets/anatomy/atlas.json');
-    final data = jsonDecode(raw) as Map<String, dynamic>;
-    return _loaded = AnatomyAtlas._(
-      AnatomyView._parse(data['front'], 0),
-      AnatomyView._parse(data['back'], 724),
-    );
+    try {
+      final raw = await rootBundle.loadString('assets/anatomy/atlas.json');
+      final data = jsonDecode(raw) as Map<String, dynamic>;
+      return _loaded = AnatomyAtlas._(
+        AnatomyView._parse(data['front'], 0),
+        AnatomyView._parse(data['back'], 724),
+      );
+    } catch (_) {
+      _loading = null;
+      rethrow;
+    }
   }
 }
 
