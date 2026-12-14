@@ -291,6 +291,116 @@ void main() {
   );
 
   test(
+    'FoodSearchService handles partial macros, serving scaling and 12-digit UPC fallback',
+    () async {
+      http.Response jsonUtf8(Object body) => http.Response.bytes(
+        utf8.encode(jsonEncode(body)),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+      final client = MockClient((req) async {
+        if (req.url.path == '/api/v2/product/7751234567890') {
+          return jsonUtf8({
+            'product': {
+              'product_name': 'Bebida isotónica',
+              'serving_size': '250 ml',
+              'serving_quantity': '250',
+              'nutriments': {
+                'energy-kcal_100g': 24,
+                'carbohydrates_100g': '6,0',
+              },
+            },
+          });
+        }
+        if (req.url.path == '/api/v2/product/7750000000018') {
+          return jsonUtf8({
+            'product': {
+              'generic_name_es': 'Refresco por porción',
+              'serving_size': '250 ml',
+              'serving_quantity': 250,
+              'nutriments': {
+                'energy-kcal_serving': 110,
+                'carbohydrates_serving': 27.5,
+              },
+            },
+          });
+        }
+        if (req.url.path == '/api/v2/product/036000291452') {
+          return jsonUtf8({
+            'product': {
+              'product_name': 'Snack UPC-12',
+              'nutriments': {
+                'energy-kcal_value': 450,
+                'energy-kcal_unit': 'kcal',
+                'proteins_100g': 7,
+                'carbohydrates_100g': 65,
+                'fat_100g': 18,
+              },
+            },
+          });
+        }
+        return http.Response('{}', 404);
+      });
+
+      final service = FoodSearchService.forTest(client: client);
+
+      final partial = await service.byBarcode('7751234567890');
+      expect(partial?.name, 'Bebida isotónica');
+      expect(partial?.serving, '100 ml');
+      expect(partial?.calories, 24);
+      expect(partial?.carbs, 6.0);
+      expect(partial?.protein, 0);
+      expect(partial?.fat, 0);
+
+      final scaled = await service.byBarcode('7750000000018');
+      expect(scaled?.name, 'Refresco por porción');
+      expect(scaled?.calories, closeTo(44, 0.1));
+      expect(scaled?.carbs, closeTo(11, 0.1));
+      expect(scaled?.serving, '100 ml');
+
+      final upc12 = await service.byBarcode('0036000291452');
+      expect(upc12?.name, 'Snack UPC-12');
+      expect(upc12?.calories, 450);
+    },
+  );
+
+  test(
+    'normalizePhotoEndpoint and GeminiService custom HTTPS override validate safely',
+    () {
+      expect(
+        normalizePhotoEndpoint('https://helpy-photo.workers.dev'),
+        'https://helpy-photo.workers.dev/estimate',
+      );
+      expect(
+        normalizePhotoEndpoint('https://helpy-photo.workers.dev/estimate'),
+        'https://helpy-photo.workers.dev/estimate',
+      );
+      expect(normalizePhotoEndpoint('http://helpy-photo.workers.dev'), isNull);
+      expect(normalizePhotoEndpoint('AIzaSyFakeKeyNotAnUrl'), isNull);
+      expect(normalizePhotoEndpoint('https://user@host/estimate'), isNull);
+
+      final gemini = GeminiService(endpoint: '');
+      expect(gemini.isConfigured, isFalse);
+      expect(gemini.setCustomEndpoint('AIzaSyFakeKeyNotAnUrl'), isFalse);
+      expect(gemini.isConfigured, isFalse);
+
+      expect(
+        gemini.setCustomEndpoint('https://helpy-photo.workers.dev'),
+        isTrue,
+      );
+      expect(gemini.isConfigured, isTrue);
+      expect(
+        gemini.effectiveEndpoint,
+        'https://helpy-photo.workers.dev/estimate',
+      );
+      expect(gemini.configuredHost, 'helpy-photo.workers.dev');
+
+      expect(gemini.setCustomEndpoint(null), isTrue);
+      expect(gemini.isConfigured, isFalse);
+    },
+  );
+
+  test(
     'HealthService handles Android/iOS permissions, 0-step iOS readings and error recovery',
     () async {
       final fakeHealth = _FakeHealth();

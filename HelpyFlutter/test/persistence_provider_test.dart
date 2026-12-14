@@ -3,13 +3,17 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:helpy_flutter/database/database_helper.dart';
+import 'package:helpy_flutter/models/focus_session.dart';
 import 'package:helpy_flutter/models/food_log.dart';
+import 'package:helpy_flutter/models/habit.dart';
 import 'package:helpy_flutter/models/training_set.dart';
 import 'package:helpy_flutter/models/user_profile.dart';
+import 'package:helpy_flutter/models/workout_routine.dart';
 import 'package:helpy_flutter/providers/app_provider.dart';
 import 'package:helpy_flutter/providers/auth_provider.dart';
 import 'package:helpy_flutter/screens/home_screen.dart';
 import 'package:helpy_flutter/services/health_service.dart';
+import 'package:helpy_flutter/services/music_launcher_service.dart';
 import 'package:helpy_flutter/theme/app_theme.dart';
 import 'package:provider/provider.dart';
 
@@ -333,21 +337,101 @@ void main() {
           child: MaterialApp(
             theme: AppTheme.light,
             home: Scaffold(
-              body: HomeScreen(
-                day: now,
-                today: now,
-                onDateChanged: (_) {},
-                onAdd: () {},
-                onCapture: () {},
-              ),
+              body: HomeScreen(day: now, today: now, onDateChanged: (_) {}),
             ),
           ),
         ),
       );
       await tester.pumpAndSettle();
 
+      await tester.scrollUntilVisible(
+        find.text('Ensalada sin id'),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Ensalada sin id'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  test(
+    'AppProvider persists and isolates habits, focus sessions and custom routines',
+    () async {
+      final db = _FakeDatabase()
+        ..profiles[1] = UserProfile.defaults
+        ..profiles[2] = UserProfile.defaults;
+      final app = AppProvider(
+        db: db,
+        readSteps: ({bool requestPermission = false}) async =>
+            const StepsReading(StepsStatus.noData),
+      );
+      app.bindUser(1);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      await app.addHabit(
+        'Leer 20 min',
+        iconKey: 'book',
+        colorValue: 0xFF19382D,
+      );
+      expect(app.habits.length, 1);
+      final habitId = app.habits.single.id!;
+      final today = DateTime.now();
+      expect(await app.toggleHabit(habitId, today), isTrue);
+      expect(app.habitsDoneCountOn(today), 1);
+      expect(habitCurrentStreak(app.habitDaysFor(habitId), today), 1);
+
+      await app.addFocusSession(label: 'Estudio', durationMinutes: 25);
+      expect(app.focusMinutesForDay(today), 25);
+
+      await app.addWorkoutRoutine(
+        name: 'Casa express',
+        location: 'En casa',
+        exerciseIds: ['Pushups', 'Pullups'],
+      );
+      expect(app.customRoutines.single.name, 'Casa express');
+
+      // Switch to user 2: zero leakage from user 1.
+      app.bindUser(2);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(app.habits, isEmpty);
+      expect(app.focusSessions, isEmpty);
+      expect(app.customRoutines, isEmpty);
+
+      app.dispose();
+    },
+  );
+
+  test(
+    'MusicLauncherService validates Spotify and YouTube Music URLs',
+    () async {
+      String? openedUrl;
+      final launcher = MusicLauncherService(
+        opener: (url) async {
+          openedUrl = url;
+          return true;
+        },
+      );
+
+      expect(
+        isAllowedMusicUrl('https://open.spotify.com/playlist/123'),
+        isTrue,
+      );
+      expect(
+        isAllowedMusicUrl('https://music.youtube.com/watch?v=abc'),
+        isTrue,
+      );
+      expect(isAllowedMusicUrl('spotify:playlist:abc'), isTrue);
+      expect(isAllowedMusicUrl('https://evil.example.com/phish'), isFalse);
+      expect(isAllowedMusicUrl('javascript:alert(1)'), isFalse);
+
+      expect(await launcher.openUrl('https://evil.example.com/phish'), isFalse);
+      expect(openedUrl, isNull);
+
+      expect(
+        await launcher.openUrl('https://open.spotify.com/search/lofi'),
+        isTrue,
+      );
+      expect(openedUrl, 'https://open.spotify.com/search/lofi');
     },
   );
 }
@@ -374,11 +458,16 @@ class _FakeDatabase extends DatabaseHelper {
 
   final profiles = <int, UserProfile>{};
   final foods = <int, List<({FoodLog log, Uint8List? photo})>>{1: [], 2: []};
+  final habits = <int, List<Habit>>{};
+  final habitLogs = <int, List<HabitLog>>{};
+  final focusSessions = <int, List<FocusSession>>{};
+  final routines = <int, List<WorkoutRoutine>>{};
   final photoReads = <int, int>{};
   final holdFoodLogsForUser = <int, Future<void>>{};
   Future<Map<String, Object?>?>? nextAuthenticateResult;
   bool throwOnUpdateName = false;
   int _nextFoodId = 1000;
+  int _nextId = 2000;
   int _sessionUserId = 0;
 
   @override
@@ -465,5 +554,107 @@ class _FakeDatabase extends DatabaseHelper {
   @override
   Future<void> updateUserName(int userId, String name) async {
     if (throwOnUpdateName) throw StateError('db write error');
+  }
+
+  @override
+  Future<List<Habit>> getHabits(int userId) async => habits[userId] ?? const [];
+
+  @override
+  Future<int> insertHabit(int userId, Habit habit) async {
+    final id = ++_nextId;
+    (habits[userId] ??= []).add(
+      Habit(
+        id: id,
+        title: habit.title,
+        iconKey: habit.iconKey,
+        colorValue: habit.colorValue,
+        targetDaysPerWeek: habit.targetDaysPerWeek,
+        createdAt: habit.createdAt,
+      ),
+    );
+    return id;
+  }
+
+  @override
+  Future<void> deleteHabit(int userId, int habitId) async {
+    habits[userId]?.removeWhere((h) => h.id == habitId);
+    habitLogs[userId]?.removeWhere((l) => l.habitId == habitId);
+  }
+
+  @override
+  Future<List<HabitLog>> getHabitLogs(
+    int userId, {
+    required int fromDayKey,
+  }) async => (habitLogs[userId] ?? const [])
+      .where((l) => l.dayKey >= fromDayKey)
+      .toList();
+
+  @override
+  Future<bool> toggleHabitLog(int userId, int habitId, int dayKey) async {
+    final list = habitLogs[userId] ??= [];
+    final idx = list.indexWhere(
+      (l) => l.habitId == habitId && l.dayKey == dayKey,
+    );
+    if (idx >= 0) {
+      list.removeAt(idx);
+      return false;
+    }
+    list.add(
+      HabitLog(
+        habitId: habitId,
+        dayKey: dayKey,
+        completedAt: DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
+    return true;
+  }
+
+  @override
+  Future<List<FocusSession>> getFocusSessions(
+    int userId, {
+    required int fromMs,
+  }) async => (focusSessions[userId] ?? const [])
+      .where((s) => s.completedAt >= fromMs)
+      .toList();
+
+  @override
+  Future<int> insertFocusSession(int userId, FocusSession session) async {
+    final id = ++_nextId;
+    (focusSessions[userId] ??= []).insert(
+      0,
+      FocusSession(
+        id: id,
+        label: session.label,
+        durationMinutes: session.durationMinutes,
+        completedAt: session.completedAt,
+        treeStage: session.treeStage,
+      ),
+    );
+    return id;
+  }
+
+  @override
+  Future<List<WorkoutRoutine>> getWorkoutRoutines(int userId) async =>
+      routines[userId] ?? const [];
+
+  @override
+  Future<int> insertWorkoutRoutine(int userId, WorkoutRoutine routine) async {
+    final id = ++_nextId;
+    (routines[userId] ??= []).insert(
+      0,
+      WorkoutRoutine(
+        id: id,
+        name: routine.name,
+        location: routine.location,
+        exerciseIds: routine.exerciseIds,
+        createdAt: routine.createdAt,
+      ),
+    );
+    return id;
+  }
+
+  @override
+  Future<void> deleteWorkoutRoutine(int userId, int routineId) async {
+    routines[userId]?.removeWhere((r) => r.id == routineId);
   }
 }

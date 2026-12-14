@@ -57,6 +57,7 @@ void main() {
 
   test('validates retail codes and preserves the full UPC-A identity', () {
     expect(normalizeRetailBarcode(' 036000291452 '), '0036000291452');
+    expect(normalizeRetailBarcode('7501-0553 1122 4'), '7501055311224');
     expect(normalizeRetailBarcode('3017620422003'), '3017620422003');
     expect(normalizeRetailBarcode('96385074'), '96385074');
     expect(normalizeRetailBarcode('04252614', upce: true), '0042100005264');
