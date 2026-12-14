@@ -11,6 +11,45 @@ import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 import 'food_editor.dart';
 
+Future<Uint8List> encodeFoodThumbnail(Uint8List bytes) async {
+  const maximumSide = 192;
+  final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+  try {
+    final descriptor = await ui.ImageDescriptor.encoded(buffer);
+    try {
+      final width = descriptor.width;
+      final height = descriptor.height;
+      final longest = width > height ? width : height;
+      final codec = await descriptor.instantiateCodec(
+        targetWidth: longest > maximumSide
+            ? (width * maximumSide / longest).round().clamp(1, maximumSide)
+            : width,
+        targetHeight: longest > maximumSide
+            ? (height * maximumSide / longest).round().clamp(1, maximumSide)
+            : height,
+      );
+      try {
+        final image = (await codec.getNextFrame()).image;
+        try {
+          final png = await image.toByteData(format: ui.ImageByteFormat.png);
+          if (png == null) {
+            throw const FormatException('No pudimos preparar la foto.');
+          }
+          return png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes);
+        } finally {
+          image.dispose();
+        }
+      } finally {
+        codec.dispose();
+      }
+    } finally {
+      descriptor.dispose();
+    }
+  } finally {
+    buffer.dispose();
+  }
+}
+
 enum ScanEntryAction { hub, camera, gallery, barcode }
 
 class ScanScreen extends StatefulWidget {
@@ -63,7 +102,7 @@ class _ScanScreenState extends State<ScanScreen> {
       if (response.isEmpty || response.exception != null || file == null) {
         return;
       }
-      final thumbnail = await _makeThumbnail(file);
+      final thumbnail = await encodeFoodThumbnail(await file.readAsBytes());
       if (mounted && _pendingPhoto == null) {
         setState(() {
           _status = 'Recuperamos la última foto.';
@@ -117,38 +156,6 @@ class _ScanScreenState extends State<ScanScreen> {
     if (await openFoodEditor(context, widget.day, food: food, photo: photo) &&
         mounted) {
       Navigator.pop(context, true);
-    }
-  }
-
-  Future<Uint8List> _makeThumbnail(XFile file) async {
-    final buffer = await ui.ImmutableBuffer.fromUint8List(
-      await file.readAsBytes(),
-    );
-    try {
-      final codec = await ui.instantiateImageCodecWithSize(
-        buffer,
-        getTargetSize: (width, height) => width >= height && width > 192
-            ? const ui.TargetImageSize(width: 192)
-            : height > 192
-            ? const ui.TargetImageSize(height: 192)
-            : const ui.TargetImageSize(),
-      );
-      try {
-        final image = (await codec.getNextFrame()).image;
-        try {
-          final png = await image.toByteData(format: ui.ImageByteFormat.png);
-          if (png == null) {
-            throw const FormatException('No pudimos preparar la foto.');
-          }
-          return png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes);
-        } finally {
-          image.dispose();
-        }
-      } finally {
-        codec.dispose();
-      }
-    } finally {
-      buffer.dispose();
     }
   }
 
@@ -317,7 +324,9 @@ class _ScanScreenState extends State<ScanScreen> {
         imageQuality: useAi ? 72 : 90,
         requestFullMetadata: false,
       );
-      if (file != null) photo = await _makeThumbnail(file);
+      if (file != null) {
+        photo = await encodeFoodThumbnail(await file.readAsBytes());
+      }
     } catch (_) {
       if (mounted) {
         setState(() => _status = 'No se pudo abrir la cámara o galería.');

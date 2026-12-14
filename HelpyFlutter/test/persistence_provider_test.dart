@@ -287,6 +287,35 @@ void main() {
   );
 
   test(
+    'refreshing an older diary cannot replace a new date selection',
+    () async {
+      final db = _FakeDatabase()..profiles[1] = UserProfile.defaults;
+      final first = DateTime(2022, 1, 9);
+      final second = DateTime(2022, 1, 10);
+      final app = AppProvider(
+        db: db,
+        readSteps: ({bool requestPermission = false}) async =>
+            const StepsReading(StepsStatus.ok, 100),
+      );
+      app.bindUser(1);
+      await Future<void>.delayed(Duration.zero);
+      await app.addFood('Comida A', 100, 0, 0, 0, at: first);
+      await app.addFood('Comida B', 200, 0, 0, 0, at: second);
+      await app.loadDay(first);
+
+      final gate = Completer<void>();
+      db.holdProfileForUser[1] = gate.future;
+      final refreshing = app.refreshAll(day: first);
+      await app.loadDay(second);
+      gate.complete();
+      await refreshing;
+
+      expect(app.logsForDay(second).single.name, 'Comida B');
+      app.dispose();
+    },
+  );
+
+  test(
     'AuthProvider rejects concurrent auth calls and avoids stale name update on failure',
     () async {
       final db = _FakeDatabase();
@@ -429,6 +458,7 @@ class _FakeDatabase extends DatabaseHelper {
   final routines = <int, List<WorkoutRoutine>>{};
   final photoReads = <int, int>{};
   final holdFoodLogsForUser = <int, Future<void>>{};
+  final holdProfileForUser = <int, Future<void>>{};
   Future<Map<String, Object?>?>? nextAuthenticateResult;
   bool throwOnUpdateName = false;
   int _nextFoodId = 1000;
@@ -436,7 +466,10 @@ class _FakeDatabase extends DatabaseHelper {
   int _sessionUserId = 0;
 
   @override
-  Future<UserProfile?> getProfile(int userId) async => profiles[userId];
+  Future<UserProfile?> getProfile(int userId) async {
+    await holdProfileForUser[userId];
+    return profiles[userId];
+  }
 
   @override
   Future<List<FoodLog>> getFoodLogs(

@@ -526,6 +526,9 @@ class _TestDiary extends AppProvider {
   int _nextId = 1;
 
   @override
+  Future<bool> loadDay(DateTime day) async => true;
+
+  @override
   Future<void> saveProfile(UserProfile profile) async {
     savedProfile = profile;
     notifyListeners();

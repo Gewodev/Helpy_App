@@ -63,8 +63,12 @@ class _MainShellState extends State<MainShell> {
   Future<void> _selectDay(DateTime day) async {
     final request = ++_dateRequest;
     try {
-      await context.read<AppProvider>().loadDay(day);
+      final loaded = await context.read<AppProvider>().loadDay(day);
       if (!mounted || request != _dateRequest) return;
+      if (!loaded) {
+        showToast(context, 'No se pudo cargar este día.', error: true);
+        return;
+      }
       setState(
         () => _selectedDay = isSameDay(day, DateTime.now()) ? null : day,
       );

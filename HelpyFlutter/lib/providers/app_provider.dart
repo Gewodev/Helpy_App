@@ -27,7 +27,7 @@ class AppProvider extends ChangeNotifier {
   int _session = 0;
   int _revision = 0;
   int _dayRequest = 0;
-  int? _loadedOlderDay;
+  int? _requestedDay;
   bool _ready = false;
   bool _loadFailed = false;
   bool _disposed = false;
@@ -174,7 +174,7 @@ class AppProvider extends ChangeNotifier {
     if (userId == _userId) return;
     _userId = userId;
     _session++;
-    _loadedOlderDay = null;
+    _requestedDay = null;
     _ready = false;
     _loadFailed = false;
     _profile = null;
@@ -286,33 +286,43 @@ class AppProvider extends ChangeNotifier {
   Future<void> refreshAll({DateTime? day}) async {
     final userId = _userId;
     final session = _session;
+    final request = _dayRequest;
+    final selected = day == null ? _requestedDay : dayKey(day);
     if (userId == null) return;
     final profile = await _db.getProfile(userId);
     if (!_active(session)) return;
     _profile = profile;
     await _loadData(userId, session);
     if (!_active(session)) return;
-    final olderDay = day != null && dayKey(day) < _recentStart
-        ? day
-        : _loadedOlderDay != null
-        ? DateTime.fromMillisecondsSinceEpoch(_loadedOlderDay!)
-        : null;
-    if (olderDay != null) {
-      await loadDay(olderDay);
+    if (selected != null &&
+        selected == _requestedDay &&
+        request == _dayRequest &&
+        selected < _recentStart) {
+      await _loadOlderDay(selected, userId, session, request);
       if (!_active(session)) return;
     }
     _notify();
     await syncSteps();
   }
 
-  Future<void> loadDay(DateTime day) async {
+  Future<bool> loadDay(DateTime day) async {
     final userId = _userId;
-    final session = _session;
+    if (userId == null) return false;
     final request = ++_dayRequest;
     final from = dayKey(day);
+    _requestedDay = from;
+    if (from >= _recentStart) return true;
+    return _loadOlderDay(from, userId, _session, request);
+  }
+
+  Future<bool> _loadOlderDay(
+    int from,
+    int userId,
+    int session,
+    int request,
+  ) async {
     final recent = _recentStart;
-    if (userId == null || from >= recent) return;
-    _loadedOlderDay = from;
+    final day = DateTime.fromMillisecondsSinceEpoch(from);
     final until = dayKey(DateTime(day.year, day.month, day.day + 1));
     for (var attempt = 0; attempt < 2; attempt++) {
       final revision = _revision;
@@ -320,10 +330,10 @@ class AppProvider extends ChangeNotifier {
         _db.getFoodLogs(userId, fromMs: from, untilMs: until),
         _db.getWaterByDay(userId, fromMs: from, untilMs: until),
       ).wait;
-      if (!_active(session) || request != _dayRequest) return;
+      if (!_active(session) || request != _dayRequest) return false;
       if (revision != _revision) {
         if (attempt == 0) continue;
-        return;
+        return false;
       }
       _foodLogs = [
         ..._foodLogs.where((log) => log.timestamp >= recent),
@@ -335,8 +345,9 @@ class AppProvider extends ChangeNotifier {
         ...water,
       };
       _notify();
-      return;
+      return true;
     }
+    return false;
   }
 
   Future<void> saveProfile(UserProfile profile) async {
