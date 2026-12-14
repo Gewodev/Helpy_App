@@ -147,7 +147,7 @@ class _MusclePainter extends CustomPainter {
       size.height / AnatomyView.height,
     );
     canvas.translate(-view.origin, 0);
-    canvas.drawPath(view.outline, Paint()..color = const Color(0xff242424));
+    canvas.drawPath(view.outline, Paint()..color = const Color(0xFF1A3329));
     for (final part in view._parts) {
       final active = part.muscle == selected;
       final load = loads[part.muscle] ?? 0;
@@ -156,10 +156,10 @@ class _MusclePainter extends CustomPainter {
         part.shape,
         Paint()
           ..color = active
-              ? Colors.white
+              ? const Color(0xFFE7F392)
               : Color.lerp(
-                  const Color(0xff454545),
-                  const Color(0xffb5b5b5),
+                  const Color(0xFF28483B),
+                  const Color(0xFF83C67C),
                   shade,
                 )!,
       );
@@ -168,7 +168,7 @@ class _MusclePainter extends CustomPainter {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 3
-          ..color = const Color(0xff181818),
+          ..color = const Color(0xFF12261E),
       );
     }
     canvas.drawPath(
@@ -176,7 +176,7 @@ class _MusclePainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2
-        ..color = const Color(0xff939393),
+        ..color = const Color(0xFF638876),
     );
     canvas.restore();
   }

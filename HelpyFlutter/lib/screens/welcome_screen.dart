@@ -31,19 +31,16 @@ class WelcomeScreen extends StatelessWidget {
                 const Spacer(),
                 const Align(
                   alignment: Alignment.centerLeft,
-                  child: LogoMark(size: 53),
+                  child: LogoMark(size: 56),
                 ),
-                const SizedBox(height: 24),
-                Text(
-                  'Helpy',
-                  style: t.headlineLarge?.copyWith(
-                    fontSize: 57,
-                    letterSpacing: -3,
-                  ),
+                const SizedBox(height: 18),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: HelpyLogotype(height: 36),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 Text(
-                  'Nutrición y entrenamiento en un solo diario.',
+                  'Nutrición, hábitos, enfoque y fuerza en un solo lugar.',
                   style: t.bodyLarge?.copyWith(color: inkSoft),
                 ),
                 const Spacer(),

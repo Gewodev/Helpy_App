@@ -8,7 +8,7 @@ class AppTheme {
     final base = ThemeData(
       useMaterial3: true,
       brightness: Brightness.light,
-      fontFamily: 'Plus Jakarta Sans',
+      fontFamily: 'Manrope',
     );
     final text = base.textTheme.apply(bodyColor: ink, displayColor: ink);
 
@@ -32,45 +32,50 @@ class AppTheme {
       scaffoldBackgroundColor: bg,
       textSelectionTheme: const TextSelectionThemeData(
         cursorColor: accent,
-        selectionColor: Color(0xFFD5D5D5),
-        selectionHandleColor: ink,
+        selectionColor: fill,
+        selectionHandleColor: accent,
       ),
-      splashFactory: InkRipple
-          .splashFactory, // lighter than InkSparkle on low-end/emulators
+      splashFactory: InkRipple.splashFactory,
       textTheme: text
           .copyWith(
             headlineLarge: const TextStyle(
-              fontSize: 34,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -1.4,
+              fontSize: 30,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -1.1,
               height: 1.08,
               color: ink,
             ),
             headlineSmall: const TextStyle(
-              fontSize: 22,
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.5,
+              color: ink,
+            ),
+            titleLarge: const TextStyle(
+              fontSize: 18,
               fontWeight: FontWeight.w700,
-              letterSpacing: -0.65,
+              letterSpacing: -0.3,
               color: ink,
             ),
             titleMedium: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
+              fontSize: 15.5,
+              fontWeight: FontWeight.w700,
               color: ink,
             ),
-            bodyLarge: const TextStyle(fontSize: 16, color: ink),
+            bodyLarge: const TextStyle(fontSize: 15.5, color: ink),
             bodyMedium: const TextStyle(
-              fontSize: 14,
+              fontSize: 13.5,
               color: inkSoft,
-              height: 1.35,
+              height: 1.38,
             ),
             labelSmall: const TextStyle(
               fontSize: 11,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 1.1,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.7,
               color: inkFaint,
             ),
           )
-          .apply(fontFamily: 'Plus Jakarta Sans'),
+          .apply(fontFamily: 'Manrope'),
       appBarTheme: const AppBarTheme(
         backgroundColor: bg,
         surfaceTintColor: Colors.transparent,
@@ -78,6 +83,13 @@ class AppTheme {
         scrolledUnderElevation: 0,
         foregroundColor: ink,
         centerTitle: false,
+        titleTextStyle: TextStyle(
+          fontFamily: 'Manrope',
+          fontSize: 19,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.4,
+          color: ink,
+        ),
         systemOverlayStyle: SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
           statusBarIconBrightness: Brightness.dark,
@@ -90,19 +102,19 @@ class AppTheme {
         fillColor: surface,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
-          vertical: 16,
+          vertical: 15,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(14),
           borderSide: const BorderSide(color: line),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(14),
           borderSide: const BorderSide(color: line),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: accent, width: 1.6),
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: accent, width: 1.8),
         ),
         labelStyle: const TextStyle(color: inkSoft),
         hintStyle: const TextStyle(color: inkFaint),
@@ -111,66 +123,76 @@ class AppTheme {
         style: FilledButton.styleFrom(
           backgroundColor: accent,
           foregroundColor: surface,
-          disabledBackgroundColor: ink.withValues(alpha: 0.15),
+          disabledBackgroundColor: ink.withValues(alpha: 0.14),
           disabledForegroundColor: surface,
-          minimumSize: const Size.fromHeight(52),
+          minimumSize: const Size.fromHeight(50),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(14),
           ),
-          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(
+            fontFamily: 'Manrope',
+            fontSize: 15.5,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: ink,
           backgroundColor: surface,
-          minimumSize: const Size.fromHeight(52),
+          minimumSize: const Size.fromHeight(50),
           side: const BorderSide(color: line),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(14),
           ),
-          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(
+            fontFamily: 'Manrope',
+            fontSize: 15.5,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: ink,
-          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          foregroundColor: accent,
+          textStyle: const TextStyle(
+            fontFamily: 'Manrope',
+            fontSize: 14.5,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: surface,
+        selectedColor: fill,
+        side: const BorderSide(color: line),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+        labelStyle: const TextStyle(
+          fontFamily: 'Manrope',
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: ink,
         ),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: ink,
-        contentTextStyle: const TextStyle(color: surface, fontSize: 14),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: surface,
-        surfaceTintColor: Colors.transparent,
-        indicatorColor: fill,
-        height: 64,
-        elevation: 0,
-        labelTextStyle: WidgetStateProperty.resolveWith(
-          (s) => TextStyle(
-            fontSize: 12,
-            fontWeight: s.contains(WidgetState.selected)
-                ? FontWeight.w600
-                : FontWeight.w500,
-            color: s.contains(WidgetState.selected) ? ink : inkFaint,
-          ),
+        backgroundColor: accent,
+        contentTextStyle: const TextStyle(
+          fontFamily: 'Manrope',
+          color: surface,
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
         ),
-        iconTheme: WidgetStateProperty.resolveWith(
-          (s) => IconThemeData(
-            size: 22,
-            color: s.contains(WidgetState.selected) ? ink : inkFaint,
-          ),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
       bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: bg,
+        backgroundColor: surface,
         surfaceTintColor: Colors.transparent,
         showDragHandle: true,
         dragHandleColor: line,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
       ),
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {

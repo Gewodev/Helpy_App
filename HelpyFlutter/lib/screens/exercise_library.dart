@@ -5,6 +5,31 @@ import '../providers/app_provider.dart';
 import '../services/food_search_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/exercise_animation.dart';
+
+enum _EnvironmentFilter { all, home, gym }
+
+const _muscleChips = <({String label, Set<Muscle> muscles})>[
+  (label: 'Todos', muscles: {}),
+  (label: 'Pecho', muscles: {Muscle.chest}),
+  (
+    label: 'Espalda',
+    muscles: {Muscle.upperBack, Muscle.lats, Muscle.lowerBack, Muscle.traps},
+  ),
+  (
+    label: 'Pierna',
+    muscles: {
+      Muscle.quads,
+      Muscle.glutes,
+      Muscle.hamstrings,
+      Muscle.adductors,
+      Muscle.calves,
+    },
+  ),
+  (label: 'Hombros', muscles: {Muscle.shoulders}),
+  (label: 'Brazos', muscles: {Muscle.biceps, Muscle.triceps, Muscle.forearms}),
+  (label: 'Core', muscles: {Muscle.core, Muscle.obliques}),
+];
 
 class ExerciseLibrary extends StatefulWidget {
   const ExerciseLibrary({
@@ -25,16 +50,30 @@ class ExerciseLibrary extends StatefulWidget {
 class _ExerciseLibraryState extends State<ExerciseLibrary> {
   String _query = '';
   String? _equipment;
+  _EnvironmentFilter _environment = _EnvironmentFilter.all;
+  int _muscleGroup = 0;
 
   @override
   Widget build(BuildContext context) {
     final terms = FoodSearchService.normalizeQuery(_query).split(' ');
+    final chipMuscles = _muscleChips[_muscleGroup].muscles;
     final results = exercises.where((exercise) {
       if (widget.excluded.contains(exercise.id)) return false;
+      if (_environment == _EnvironmentFilter.home && !exercise.isHomeFriendly) {
+        return false;
+      }
+      if (_environment == _EnvironmentFilter.gym && exercise.isHomeFriendly) {
+        return false;
+      }
       if (_equipment != null && exercise.equipment != _equipment) return false;
       if (widget.muscles.isNotEmpty &&
           !widget.muscles.contains(exercise.primary) &&
           !exercise.secondary.any(widget.muscles.contains)) {
+        return false;
+      }
+      if (chipMuscles.isNotEmpty &&
+          !chipMuscles.contains(exercise.primary) &&
+          !exercise.secondary.any(chipMuscles.contains)) {
         return false;
       }
       final searchable = FoodSearchService.normalizeQuery(
@@ -42,6 +81,7 @@ class _ExerciseLibraryState extends State<ExerciseLibrary> {
       );
       return terms.every(searchable.contains);
     }).toList();
+
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -54,7 +94,7 @@ class _ExerciseLibraryState extends State<ExerciseLibrary> {
           child: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
                 child: Row(
                   children: [
                     Expanded(
@@ -66,7 +106,7 @@ class _ExerciseLibraryState extends State<ExerciseLibrary> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 8),
                     PopupMenuButton<String>(
                       tooltip: _equipment == null
                           ? 'Filtrar por equipo'
@@ -97,6 +137,57 @@ class _ExerciseLibraryState extends State<ExerciseLibrary> {
                   ],
                 ),
               ),
+              SizedBox(
+                height: 40,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  children: [
+                    for (final item in [
+                      (env: _EnvironmentFilter.all, label: 'Todos'),
+                      (env: _EnvironmentFilter.home, label: 'En casa'),
+                      (env: _EnvironmentFilter.gym, label: 'Gimnasio'),
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(item.label),
+                          selected: _environment == item.env,
+                          onSelected: (_) =>
+                              setState(() => _environment = item.env),
+                        ),
+                      ),
+                    if (_equipment != null)
+                      InputChip(
+                        label: Text(_equipment!),
+                        onDeleted: () => setState(() => _equipment = null),
+                      ),
+                  ],
+                ),
+              ),
+              if (widget.muscles.isEmpty) ...[
+                const SizedBox(height: 6),
+                SizedBox(
+                  height: 36,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    children: [
+                      for (final (idx, group) in _muscleChips.indexed)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ChoiceChip(
+                            label: Text(group.label),
+                            selected: _muscleGroup == idx,
+                            onSelected: (_) =>
+                                setState(() => _muscleGroup = idx),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 8),
               Expanded(
                 child: results.isEmpty
                     ? const Padding(
@@ -107,41 +198,14 @@ class _ExerciseLibraryState extends State<ExerciseLibrary> {
                         ),
                       )
                     : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
                         keyboardDismissBehavior:
                             ScrollViewKeyboardDismissBehavior.onDrag,
                         itemCount: results.length,
-                        separatorBuilder: (_, _) => const Divider(),
+                        separatorBuilder: (_, _) => const SizedBox(height: 8),
                         itemBuilder: (context, index) {
                           final exercise = results[index];
-                          return ListTile(
-                            contentPadding: const EdgeInsets.symmetric(
-                              vertical: 6,
-                            ),
-                            leading: ClipRRect(
-                              borderRadius: BorderRadius.circular(7),
-                              child: Image.asset(
-                                exercise.photo(0),
-                                width: 54,
-                                height: 49,
-                                fit: BoxFit.cover,
-                                cacheWidth: 144,
-                                excludeFromSemantics: true,
-                              ),
-                            ),
-                            title: Text(
-                              exercise.name,
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            subtitle: Text(
-                              '${exercise.primary.label} · ${exercise.equipment}',
-                            ),
-                            trailing: Icon(
-                              widget.picking
-                                  ? Icons.add_rounded
-                                  : Icons.chevron_right_rounded,
-                              color: accent,
-                            ),
+                          return AppCard(
                             onTap: () {
                               if (widget.picking) {
                                 Navigator.pop(context, exercise);
@@ -149,6 +213,50 @@ class _ExerciseLibraryState extends State<ExerciseLibrary> {
                                 openExerciseDetail(context, exercise);
                               }
                             },
+                            padding: const EdgeInsets.all(10),
+                            child: Row(
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: Image.asset(
+                                    exercise.photo(0),
+                                    width: 62,
+                                    height: 52,
+                                    fit: BoxFit.cover,
+                                    cacheWidth: 160,
+                                    excludeFromSemantics: true,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        exercise.name,
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.titleMedium,
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${exercise.primary.label} · ${exercise.equipment}',
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.bodyMedium,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Icon(
+                                  widget.picking
+                                      ? Icons.add_rounded
+                                      : Icons.chevron_right_rounded,
+                                  color: accent,
+                                ),
+                              ],
+                            ),
                           );
                         },
                       ),
@@ -181,67 +289,104 @@ class _ExerciseDetail extends StatelessWidget {
     final best = history
         .map((set) => set.oneRepMax ?? 0)
         .fold<double>(0, (a, b) => a > b ? a : b);
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Ejercicio')),
+      appBar: AppBar(title: const Text('Técnica del ejercicio')),
       body: SafeArea(
         top: false,
         child: ResponsiveBody(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 26),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
             children: [
-              PageTitle(exercise.name, subtitle: exercise.equipment),
-              const SizedBox(height: 22),
-              LayoutBuilder(
-                builder: (context, bounds) {
-                  final columns = bounds.maxWidth >= 330;
-                  return Wrap(
-                    spacing: 10,
-                    runSpacing: 12,
-                    children: [
-                      for (final (index, label) in ['Inicio', 'Final'].indexed)
-                        SizedBox(
-                          width: columns
-                              ? (bounds.maxWidth - 10) / 2
-                              : bounds.maxWidth,
-                          child: AppCard(
-                            padding: const EdgeInsets.all(10),
-                            child: Column(
-                              children: [
-                                AspectRatio(
-                                  aspectRatio: 1.42,
-                                  child: Image.asset(
-                                    exercise.photo(index),
-                                    fit: BoxFit.contain,
-                                    semanticLabel:
-                                        'Posición de ${label.toLowerCase()}',
-                                  ),
+              PageTitle(
+                exercise.name,
+                subtitle: exercise.isHomeFriendly
+                    ? 'Apto para casa · ${exercise.equipment}'
+                    : exercise.equipment,
+              ),
+              const SizedBox(height: 16),
+              AnimatedExercisePreview(exercise: exercise),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  PillBadge(
+                    label: exercise.primary.label,
+                    icon: Icons.accessibility_new_rounded,
+                    background: lime,
+                    foreground: accent,
+                    borderColor: limeBorder,
+                  ),
+                  for (final muscle in exercise.secondary)
+                    PillBadge(label: muscle.label),
+                ],
+              ),
+              const SizedBox(height: 14),
+              AppCard(
+                color: fill,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Material necesario', style: text.titleMedium),
+                    const SizedBox(height: 4),
+                    Text(
+                      exercise.equipment == 'Peso corporal'
+                          ? 'Sin material adicional (solo tu peso corporal).'
+                          : exercise.equipment,
+                      style: text.bodyMedium,
+                    ),
+                  ],
+                ),
+              ),
+              if (exercise.steps.isNotEmpty) ...[
+                const SizedBox(height: 18),
+                Text('Ejecución paso a paso', style: text.headlineSmall),
+                const SizedBox(height: 10),
+                for (final (idx, step) in exercise.steps.indexed) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        DecoratedBox(
+                          decoration: const BoxDecoration(
+                            color: fill,
+                            shape: BoxShape.circle,
+                          ),
+                          child: SizedBox.square(
+                            dimension: 26,
+                            child: Center(
+                              child: Text(
+                                '${idx + 1}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  color: accent,
+                                  fontSize: 12.5,
                                 ),
-                                const SizedBox(height: 8),
-                                Text(label, style: text.titleMedium),
-                              ],
+                              ),
                             ),
                           ),
                         ),
-                    ],
-                  );
-                },
-              ),
-              const SizedBox(height: 22),
-              Text(exercise.primary.label, style: text.titleMedium),
-              if (exercise.secondary.isNotEmpty)
-                Text(
-                  exercise.secondary.map((muscle) => muscle.label).join(' · '),
-                  style: text.bodyMedium,
-                ),
+                        const SizedBox(width: 10),
+                        Expanded(child: Text(step, style: text.bodyLarge)),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
               if (history.isNotEmpty) ...[
-                const SizedBox(height: 24),
+                const SizedBox(height: 14),
                 Text('Tus últimas series', style: text.headlineSmall),
                 if (best > 0)
-                  Text(
-                    'Mejor 1RM estimada: ${formatTrainingLoad(best)} kg',
-                    style: text.bodyMedium,
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      'Mejor 1RM estimada: ${formatTrainingLoad(best)} kg',
+                      style: text.bodyMedium,
+                    ),
                   ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 for (final set in history.take(6)) ...[
                   ListTile(
                     contentPadding: EdgeInsets.zero,

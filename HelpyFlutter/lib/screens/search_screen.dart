@@ -8,8 +8,11 @@ import '../widgets/common_widgets.dart';
 import 'food_editor.dart';
 import 'scan_screen.dart';
 
+enum _SearchScope { all, recent, basics }
+
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key, required this.day, this.findProducts});
+
   final DateTime day;
   final Future<List<FoodResult>> Function(String)? findProducts;
 
@@ -21,6 +24,7 @@ class _SearchScreenState extends State<SearchScreen> {
   final _search = TextEditingController();
   Iterable<({FoodResult food, List<String> aliases})> _staples = const [];
   List<FoodResult> _products = const [];
+  _SearchScope _scope = _SearchScope.all;
   String? _notice;
   bool _loading = false;
   int _request = 0;
@@ -129,7 +133,6 @@ class _SearchScreenState extends State<SearchScreen> {
       recent.add(
         FoodResult(
           name: log.name,
-          source: 'Tu diario',
           serving: 'porción',
           calories: log.calories.toDouble(),
           protein: log.protein.toDouble(),
@@ -138,17 +141,22 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
       );
     }
+
+    final includeRecent = _scope != _SearchScope.basics;
+    final includeBasics = _scope != _SearchScope.recent;
     final matches = <String, FoodResult>{};
     for (final food in [
-      ...FoodSearchService.localSearch(
-        query,
-        recent.map((food) => (food: food, aliases: const <String>[])),
-      ).take(5),
-      ...FoodSearchService.localSearch(
-        query,
-        _staples,
-      ).take(query.isEmpty ? 6 : 16),
-      ..._products,
+      if (includeRecent)
+        ...FoodSearchService.localSearch(
+          query,
+          recent.map((food) => (food: food, aliases: const <String>[])),
+        ).take(8),
+      if (includeBasics)
+        ...FoodSearchService.localSearch(
+          query,
+          _staples,
+        ).take(query.isEmpty ? 12 : 24),
+      if (_scope == _SearchScope.all) ..._products,
     ]) {
       matches.putIfAbsent(
         FoodSearchService.normalizeQuery('${food.name} ${food.brand ?? ''}'),
@@ -158,14 +166,14 @@ class _SearchScreenState extends State<SearchScreen> {
     final text = Theme.of(context).textTheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Registrar alimento')),
+      appBar: AppBar(title: const Text('Buscar alimento')),
       body: SafeArea(
         top: false,
         child: ResponsiveBody(
           child: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 15),
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 10),
                 child: Row(
                   children: [
                     Expanded(
@@ -201,15 +209,47 @@ class _SearchScreenState extends State<SearchScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 8),
                     IconButton.filledTonal(
                       tooltip: 'Escanear o tomar foto',
                       onPressed: _scan,
-                      icon: const Icon(Icons.document_scanner_outlined),
+                      style: IconButton.styleFrom(
+                        minimumSize: const Size.square(50),
+                        backgroundColor: fill,
+                        foregroundColor: accent,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      icon: const Icon(Icons.qr_code_scanner_rounded),
                     ),
                   ],
                 ),
               ),
+              SizedBox(
+                height: 40,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  children: [
+                    for (final option in [
+                      (scope: _SearchScope.all, label: 'Todos'),
+                      (scope: _SearchScope.recent, label: 'Recientes'),
+                      (scope: _SearchScope.basics, label: 'Básicos'),
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(option.label),
+                          selected: _scope == option.scope,
+                          onSelected: (_) =>
+                              setState(() => _scope = option.scope),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
               if (_loading)
                 const LinearProgressIndicator(
                   semanticsLabel: 'Buscando alimentos',
@@ -218,47 +258,99 @@ class _SearchScreenState extends State<SearchScreen> {
                 child: ListView(
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
                   children: [
                     if (matches.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 10),
-                        child: Text(
-                          query.isEmpty ? 'Para empezar' : 'Coincidencias',
-                          style: text.titleMedium,
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                query.isEmpty
+                                    ? 'Sugeridos para ti'
+                                    : 'Resultados',
+                                style: text.titleMedium,
+                              ),
+                            ),
+                            Text(
+                              '${matches.length}',
+                              style: const TextStyle(
+                                color: inkSoft,
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     for (final food in matches.values) ...[
                       _FoodSearchRow(food: food, onTap: () => _edit(food)),
-                      const Divider(),
+                      const SizedBox(height: 10),
                     ],
                     if (_notice case final notice?)
                       Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        padding: const EdgeInsets.symmetric(vertical: 10),
                         child: Semantics(
                           liveRegion: true,
-                          child: Text(notice, style: text.bodyMedium),
+                          child: AppCard(
+                            color: warningFill,
+                            padding: const EdgeInsets.all(14),
+                            child: Text(
+                              notice,
+                              style: const TextStyle(color: warning),
+                            ),
+                          ),
                         ),
                       )
                     else if (query.isNotEmpty && matches.isEmpty && !_loading)
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: 12),
                         child: Text(
-                          'Pulsa la lupa para consultar el catálogo completo.',
+                          'Pulsa la lupa para ampliar la búsqueda en el catálogo completo.',
                         ),
                       ),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(
-                        Icons.add_circle_outline_rounded,
-                        color: accent,
-                      ),
-                      title: Text(
-                        query.isEmpty ? 'Crear alimento' : 'Crear «$query»',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                    const SizedBox(height: 4),
+                    AppCard(
+                      color: fill,
                       onTap: _edit,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      child: Row(
+                        children: [
+                          const DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: surface,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Padding(
+                              padding: EdgeInsets.all(8),
+                              child: Icon(
+                                Icons.edit_outlined,
+                                color: accent,
+                                size: 20,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              query.isEmpty
+                                  ? 'Crear alimento'
+                                  : 'Crear «$query»',
+                              style: text.titleMedium,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const Icon(
+                            Icons.chevron_right_rounded,
+                            color: accent,
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
@@ -273,24 +365,78 @@ class _SearchScreenState extends State<SearchScreen> {
 
 class _FoodSearchRow extends StatelessWidget {
   const _FoodSearchRow({required this.food, required this.onTap});
+
   final FoodResult food;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => ListTile(
-    onTap: onTap,
-    contentPadding: const EdgeInsets.symmetric(vertical: 4),
-    title: Text(food.name, style: Theme.of(context).textTheme.titleMedium),
-    subtitle: Text(
-      [
-        if (food.brand case final brand? when brand.isNotEmpty) brand,
-        '${food.calories.round()} kcal / ${food.serving ?? 'porción'}',
-      ].join(' · '),
-    ),
-    trailing: const Icon(
-      Icons.add_rounded,
-      semanticLabel: 'Añadir',
-      color: accent,
-    ),
-  );
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return AppCard(
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  food.name,
+                  style: text.titleMedium,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  [
+                    if (food.brand case final brand? when brand.isNotEmpty)
+                      brand,
+                    food.serving ?? 'porción',
+                  ].join(' · '),
+                  style: text.bodyMedium,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    PillBadge(label: '${food.calories.round()} kcal'),
+                    Text(
+                      'P ${food.protein.round()}g · C ${food.carbs.round()}g · G ${food.fat.round()}g',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: inkSoft,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          DecoratedBox(
+            decoration: const BoxDecoration(
+              color: fill,
+              shape: BoxShape.circle,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: const Icon(
+                Icons.add_rounded,
+                semanticLabel: 'Añadir',
+                color: accent,
+                size: 20,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

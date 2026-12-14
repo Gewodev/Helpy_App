@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
+import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 import 'login_screen.dart';
 
@@ -110,11 +111,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 const SizedBox(height: 10),
                 Semantics(
                   liveRegion: true,
-                  child: Text(
-                    error,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
+                  child: AppCard(
+                    color: warningFill,
+                    borderColor: danger.withValues(alpha: 0.35),
+                    padding: const EdgeInsets.all(12),
+                    child: Text(error, style: const TextStyle(color: danger)),
                   ),
                 ),
               ],

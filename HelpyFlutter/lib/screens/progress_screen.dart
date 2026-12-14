@@ -2,18 +2,37 @@ import 'dart:math' as math;
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../models/training_set.dart';
 import '../providers/app_provider.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 
-class ProgressScreen extends StatefulWidget {
+class ProgressScreen extends StatelessWidget {
   const ProgressScreen({super.key});
 
   @override
-  State<ProgressScreen> createState() => _ProgressScreenState();
+  Widget build(BuildContext context) => SafeArea(
+    child: ResponsiveBody(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+        children: const [
+          PageTitle('Progreso'),
+          SizedBox(height: 18),
+          ProgressChartsSection(),
+        ],
+      ),
+    ),
+  );
 }
 
-class _ProgressScreenState extends State<ProgressScreen> {
+class ProgressChartsSection extends StatefulWidget {
+  const ProgressChartsSection({super.key});
+
+  @override
+  State<ProgressChartsSection> createState() => _ProgressChartsSectionState();
+}
+
+class _ProgressChartsSectionState extends State<ProgressChartsSection> {
   int _days = 7;
 
   @override
@@ -45,75 +64,109 @@ class _ProgressScreenState extends State<ProgressScreen> {
     ];
     final profile = app.profile;
     final text = Theme.of(context).textTheme;
+    final weekWorkouts = weeklySessionCount(app.training, now);
+    final focusToday = app.focusMinutesForDay(now);
 
-    return SafeArea(
-      child: ResponsiveBody(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(22, 20, 22, 36),
-          children: [
-            const PageTitle('Progreso'),
-            const SizedBox(height: 22),
-            SegmentedButton<int>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: 7, label: Text('7 días')),
-                ButtonSegment(value: 30, label: Text('30 días')),
-              ],
-              selected: {_days},
-              onSelectionChanged: (values) =>
-                  setState(() => _days = values.single),
-            ),
-            const SizedBox(height: 12),
-            _ChartCard(
-              title: 'Energía diaria',
-              icon: Icons.bolt_outlined,
-              summary: average == null
-                  ? 'Todavía no hay alimentos registrados.'
-                  : '${average.round()} kcal de promedio · ${registered.length} ${registered.length == 1 ? 'día registrado' : 'días registrados'}',
-              chart: average == null
-                  ? null
-                  : _bars(
-                      dates,
-                      kcal,
-                      accent,
-                      'kcal',
-                      goal: app.targetCalories,
-                    ),
-            ),
-            const SizedBox(height: 12),
-            _ChartCard(
-              title: 'Peso',
-              icon: Icons.monitor_weight_outlined,
-              summary:
-                  '${profile.weight.toStringAsFixed(1)} kg · IMC estimado ${profile.bmi.toStringAsFixed(1)}',
-              chart: weights.isEmpty ? null : _weightChart(dates, weights),
-              footer: weights.length < 2
-                  ? Text(
-                      'Actualiza tu peso desde Perfil para ver la evolución.',
-                      style: text.bodyMedium,
-                    )
-                  : null,
-            ),
-            const SizedBox(height: 12),
-            _ChartCard(
-              title: 'Hidratación',
-              icon: Icons.water_drop_outlined,
-              summary: water.every((v) => v == 0)
-                  ? 'Todavía no hay vasos registrados.'
-                  : '${water.reduce((a, b) => a + b)} vasos en $_days días',
-              chart: water.every((v) => v == 0)
-                  ? null
-                  : _bars(
-                      dates,
-                      water,
-                      cWater,
-                      'vasos',
-                      goal: AppProvider.waterGoal,
-                    ),
-            ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SegmentedButton<int>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: 7, label: Text('7 días')),
+            ButtonSegment(value: 30, label: Text('30 días')),
           ],
+          selected: {_days},
+          onSelectionChanged: (values) => setState(() => _days = values.single),
         ),
-      ),
+        const SizedBox(height: 12),
+        LayoutBuilder(
+          builder: (context, box) {
+            final twoCols = box.maxWidth >= 280;
+            final cardW = twoCols ? (box.maxWidth - 10) / 2 : box.maxWidth;
+            return Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                SizedBox(
+                  width: cardW,
+                  child: _MiniStat(
+                    'Promedio diario',
+                    average == null ? '—' : '${average.round()} kcal',
+                    Icons.bolt_outlined,
+                  ),
+                ),
+                SizedBox(
+                  width: cardW,
+                  child: _MiniStat(
+                    'Peso e IMC',
+                    '${profile.weight.toStringAsFixed(1)} kg · ${profile.bmi.toStringAsFixed(1)}',
+                    Icons.monitor_weight_outlined,
+                  ),
+                ),
+                SizedBox(
+                  width: cardW,
+                  child: _MiniStat(
+                    'Fuerza (7 días)',
+                    '$weekWorkouts ${weekWorkouts == 1 ? 'sesión' : 'sesiones'}',
+                    Icons.fitness_center_rounded,
+                  ),
+                ),
+                SizedBox(
+                  width: cardW,
+                  child: _MiniStat(
+                    'Enfoque hoy',
+                    '$focusToday min',
+                    Icons.spa_outlined,
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 12),
+        _ChartCard(
+          title: 'Energía diaria',
+          icon: Icons.bolt_outlined,
+          summary: average == null
+              ? 'Todavía no hay alimentos registrados.'
+              : '${average.round()} kcal de promedio · ${registered.length} ${registered.length == 1 ? 'día registrado' : 'días registrados'}',
+          chart: average == null
+              ? null
+              : _bars(dates, kcal, accent, 'kcal', goal: app.targetCalories),
+        ),
+        const SizedBox(height: 12),
+        _ChartCard(
+          title: 'Peso',
+          icon: Icons.monitor_weight_outlined,
+          summary:
+              '${profile.weight.toStringAsFixed(1)} kg · IMC estimado ${profile.bmi.toStringAsFixed(1)}',
+          chart: weights.isEmpty ? null : _weightChart(dates, weights),
+          footer: weights.length < 2
+              ? Text(
+                  'Actualiza tu peso desde Objetivo y medidas para ver la evolución.',
+                  style: text.bodyMedium,
+                )
+              : null,
+        ),
+        const SizedBox(height: 12),
+        _ChartCard(
+          title: 'Hidratación',
+          icon: Icons.water_drop_outlined,
+          summary: water.every((v) => v == 0)
+              ? 'Todavía no hay vasos registrados.'
+              : '${water.reduce((a, b) => a + b)} vasos en $_days días',
+          chart: water.every((v) => v == 0)
+              ? null
+              : _bars(
+                  dates,
+                  water,
+                  cWater,
+                  'vasos',
+                  goal: AppProvider.waterGoal,
+                ),
+        ),
+      ],
     );
   }
 
@@ -216,7 +269,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
                   width: dates.length == 7 ? 16 : 4,
                   color: color,
                   borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(3),
+                    top: Radius.circular(4),
                   ),
                 ),
               ],
@@ -246,6 +299,41 @@ class _ProgressScreenState extends State<ProgressScreen> {
       ],
     ),
     duration: const Duration(milliseconds: 160),
+  );
+}
+
+class _MiniStat extends StatelessWidget {
+  const _MiniStat(this.label, this.value, this.icon);
+
+  final String label;
+  final String value;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => AppCard(
+    padding: const EdgeInsets.all(12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 18, color: accent),
+        const SizedBox(height: 6),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w800,
+            fontFeatures: [FontFeature.tabularFigures()],
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 11.5, color: inkSoft),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ],
+    ),
   );
 }
 
