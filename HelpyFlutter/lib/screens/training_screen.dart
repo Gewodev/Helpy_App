@@ -5,19 +5,160 @@ import '../providers/app_provider.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/muscle_map.dart';
+import 'exercise_library.dart';
+import 'workout_screen.dart';
 
-const _night = Color(0xFF101010);
-const _panel = Color(0xFF1A1A1A);
-const _muted = Color(0xFFBDBDBD);
-const _zone = Color(0xFF333333);
-
-class TrainingScreen extends StatefulWidget {
+class TrainingScreen extends StatelessWidget {
   const TrainingScreen({super.key});
+
   @override
-  State<TrainingScreen> createState() => _TrainingScreenState();
+  Widget build(BuildContext context) {
+    final sets = context.watch<AppProvider>().training;
+    final sessions = <({int? id, int day}), List<TrainingSet>>{};
+    for (final set in sets) {
+      final key = (
+        id: set.sessionId,
+        day: set.sessionId == null ? AppProvider.dayKey(set.date) : 0,
+      );
+      sessions.putIfAbsent(key, () => []).add(set);
+    }
+    final text = Theme.of(context).textTheme;
+    return SafeArea(
+      child: ResponsiveBody(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(22, 24, 22, 30),
+          children: [
+            const PageTitle('Entrenamiento'),
+            const SizedBox(height: 22),
+            AppCard(
+              color: fill,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('Sesión de fuerza', style: text.headlineSmall),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: () => Navigator.push<void>(
+                      context,
+                      MaterialPageRoute(builder: (_) => const WorkoutScreen()),
+                    ),
+                    child: const Text('Empezar sesión'),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            AppCard(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.grid_view_rounded, color: accent),
+                    title: const Text('Biblioteca de ejercicios'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.push<void>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const ExerciseLibrary(),
+                      ),
+                    ),
+                  ),
+                  const Divider(indent: 16, endIndent: 16),
+                  ListTile(
+                    leading: const Icon(
+                      Icons.accessibility_new_rounded,
+                      color: accent,
+                    ),
+                    title: const Text('Mapa muscular'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.push<void>(
+                      context,
+                      MaterialPageRoute(builder: (_) => const _AtlasScreen()),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 26),
+            Text('Historial', style: text.headlineSmall),
+            const SizedBox(height: 10),
+            if (sets.isEmpty)
+              Text(
+                'Tus sesiones guardadas aparecerán aquí.',
+                style: text.bodyMedium,
+              ),
+            for (final session in sessions.values.take(8)) ...[
+              _SessionRow(sets: session),
+              const Divider(),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }
 
-class _TrainingScreenState extends State<TrainingScreen> {
+class _SessionRow extends StatelessWidget {
+  const _SessionRow({required this.sets});
+  final List<TrainingSet> sets;
+
+  @override
+  Widget build(BuildContext context) {
+    final date = sets.first.date;
+    final count = sets.map((set) => set.exerciseId).toSet().length;
+    final title = '${date.day} de ${kSpanishMonths[date.month - 1]}';
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.history_rounded, color: accent),
+      title: Text(title),
+      subtitle: Text(
+        '$count ${count == 1 ? 'ejercicio' : 'ejercicios'} · ${sets.length} ${sets.length == 1 ? 'serie' : 'series'}',
+      ),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: () => Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => Scaffold(
+            appBar: AppBar(title: Text(title)),
+            body: SafeArea(
+              top: false,
+              child: ResponsiveBody(
+                child: ListView.separated(
+                  padding: const EdgeInsets.all(20),
+                  itemCount: sets.length,
+                  separatorBuilder: (_, _) => const Divider(),
+                  itemBuilder: (_, index) {
+                    final set = sets[sets.length - 1 - index];
+                    final estimate = set.oneRepMax;
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(set.exercise?.name ?? 'Ejercicio'),
+                      subtitle: Text(
+                        '${formatTrainingLoad(set.load)} kg × ${set.reps} rep.',
+                      ),
+                      trailing: estimate == null
+                          ? null
+                          : Text('${estimate.round()} kg 1RM'),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AtlasScreen extends StatefulWidget {
+  const _AtlasScreen();
+  @override
+  State<_AtlasScreen> createState() => _AtlasScreenState();
+}
+
+class _AtlasScreenState extends State<_AtlasScreen> {
+  final _atlas = AnatomyAtlas.load();
   Muscle _selected = Muscle.chest;
   bool _back = false;
 
@@ -38,344 +179,143 @@ class _TrainingScreenState extends State<TrainingScreen> {
       _selected,
       if (_selected == Muscle.upperBack) Muscle.lats,
     };
-    final byGroup = sets.where(
-      (set) =>
-          selectedGroup.contains(set.exercise?.primary) ||
-          (set.exercise?.secondary.any(selectedGroup.contains) ?? false),
-    );
+    final count = sets.where((set) {
+      final exercise = set.exercise;
+      return selectedGroup.contains(exercise?.primary) ||
+          (exercise?.secondary.any(selectedGroup.contains) ?? false);
+    }).length;
     final text = Theme.of(context).textTheme;
-    return ColoredBox(
-      color: _night,
-      child: SafeArea(
-        child: ResponsiveBody(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(22, 20, 22, 32),
-            children: [
-              Text(
-                'Entrenamiento',
-                style: text.headlineLarge?.copyWith(color: surface),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'Registra series y consulta los músculos que has trabajado.',
-                style: TextStyle(color: _muted),
-              ),
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: surface,
-                  foregroundColor: _night,
-                ),
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => _TrainingEditor(initial: _selected),
-                  ),
-                ),
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('Registrar serie'),
-              ),
-              const SizedBox(height: 18),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: _panel,
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Mapa muscular',
-                        style: text.titleMedium?.copyWith(color: surface),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          for (final back in [false, true])
-                            _GymChip(
-                              label: back ? 'Posterior' : 'Anterior',
-                              selected: back == _back,
-                              onSelect: () => setState(() {
-                                _back = back;
-                                _selected = back
-                                    ? Muscle.upperBack
-                                    : Muscle.chest;
-                              }),
-                            ),
-                        ],
-                      ),
-                      FutureBuilder<AnatomyAtlas>(
-                        future: AnatomyAtlas.load(),
-                        builder: (context, snapshot) {
-                          final atlas = snapshot.data;
-                          if (atlas == null) {
-                            return Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 24),
-                              child: Text(
-                                snapshot.hasError
-                                    ? 'No se pudo abrir el mapa muscular.'
-                                    : 'Cargando mapa muscular…',
-                                style: const TextStyle(color: _muted),
-                              ),
-                            );
-                          }
-                          final view = _back ? atlas.back : atlas.front;
-                          final groups = view.muscles;
-                          return Column(
-                            children: [
-                              SizedBox(
-                                height: 306,
-                                child: Center(
-                                  child: AspectRatio(
-                                    aspectRatio: .5,
-                                    child: MuscleMap(
-                                      view: view,
-                                      selected: _selected,
-                                      loads: load,
-                                      onSelected: (muscle) =>
-                                          setState(() => _selected = muscle),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
-                                child: Row(
-                                  spacing: 6,
-                                  children: [
-                                    for (final muscle in [
-                                      if (_back) Muscle.upperBack,
-                                      ...Muscle.values.where(
-                                        (m) => m != Muscle.upperBack,
-                                      ),
-                                    ])
-                                      if (groups.contains(muscle))
-                                        _GymChip(
-                                          label: muscle.label,
-                                          selected: muscle == _selected,
-                                          onSelect: () => setState(
-                                            () => _selected = muscle,
-                                          ),
-                                        ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        _selected.label,
-                        style: const TextStyle(
-                          color: surface,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        byGroup.isEmpty
-                            ? 'Aún no hay series registradas para esta zona.'
-                            : '${byGroup.length} ${byGroup.length == 1 ? 'serie' : 'series'} · carga reciente ${load[_selected]!.toStringAsFixed(1)}',
-                        style: const TextStyle(color: _muted),
-                      ),
-                      if (byGroup.isNotEmpty)
-                        const Text(
-                          'La carga se estima a partir de las series y el tiempo transcurrido.',
-                          style: TextStyle(color: _muted),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
-              Text(
-                'Series recientes',
-                style: text.headlineSmall?.copyWith(color: surface),
-              ),
-              const SizedBox(height: 8),
-              if (sets.isEmpty)
-                const Text(
-                  'Las series que registres aparecerán aquí.',
-                  style: TextStyle(color: _muted),
-                ),
-              for (final set in sets.take(12))
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: ListTile(
-                    tileColor: _panel,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    title: Text(
-                      set.exercise?.name ?? 'Ejercicio',
-                      style: const TextStyle(color: surface),
-                    ),
-                    subtitle: Text(
-                      '${set.reps} rep. · ${set.load.toStringAsFixed(1)} kg · ${set.date.day}/${set.date.month}',
-                      style: const TextStyle(color: _muted),
-                    ),
-                    trailing: set.oneRepMax == null
-                        ? null
-                        : Text(
-                            '${set.oneRepMax!.round()} kg 1RM',
-                            style: const TextStyle(color: surface),
-                          ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
 
-class _GymChip extends StatelessWidget {
-  const _GymChip({
-    required this.label,
-    required this.selected,
-    required this.onSelect,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onSelect;
-
-  @override
-  Widget build(BuildContext context) => ChoiceChip(
-    label: Text(label),
-    selected: selected,
-    onSelected: (_) => onSelect(),
-    backgroundColor: _zone,
-    selectedColor: surface,
-    surfaceTintColor: Colors.transparent,
-    side: BorderSide.none,
-    checkmarkColor: _night,
-    labelStyle: TextStyle(color: selected ? _night : surface),
-  );
-}
-
-class _TrainingEditor extends StatefulWidget {
-  const _TrainingEditor({required this.initial});
-  final Muscle initial;
-  @override
-  State<_TrainingEditor> createState() => _TrainingEditorState();
-}
-
-class _TrainingEditorState extends State<_TrainingEditor> {
-  final _form = GlobalKey<FormState>();
-  final _load = TextEditingController();
-  final _reps = TextEditingController();
-  late Exercise _exercise =
-      exercises.where((e) => e.primary == widget.initial).firstOrNull ??
-      exercises.first;
-  bool _busy = false;
-
-  @override
-  void dispose() {
-    _load.dispose();
-    _reps.dispose();
-    super.dispose();
-  }
-
-  double? get _kg => double.tryParse(_load.text.trim().replaceAll(',', '.'));
-  int? get _count => int.tryParse(_reps.text.trim());
-
-  Future<void> _save() async {
-    if (_busy || !_form.currentState!.validate()) return;
-    final provider = context.read<AppProvider>();
-    setState(() => _busy = true);
-    try {
-      await provider.addTrainingSet(
-        TrainingSet(
-          exerciseId: _exercise.id,
-          load: _kg!,
-          reps: _count!,
-          date: DateTime.now(),
-        ),
-      );
-      if (mounted) Navigator.pop(context);
-    } catch (_) {
-      if (mounted) {
-        setState(() => _busy = false);
-        showToast(context, 'No se pudo guardar la serie.', error: true);
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final estimate = estimateOneRepMax(_kg ?? 0, _count ?? 0);
     return Scaffold(
-      appBar: AppBar(title: const Text('Registrar serie')),
+      appBar: AppBar(
+        title: const Text('Mapa muscular'),
+        actions: [
+          IconButton(
+            tooltip: _back ? 'Vista anterior' : 'Vista posterior',
+            onPressed: () => setState(() {
+              _back = !_back;
+              _selected = _back ? Muscle.upperBack : Muscle.chest;
+            }),
+            icon: const Icon(Icons.flip_camera_android_outlined),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
       body: SafeArea(
         top: false,
         child: ResponsiveBody(
-          child: Form(
-            key: _form,
-            child: ListView(
-              padding: const EdgeInsets.all(22),
-              children: [
-                DropdownButtonFormField<Exercise>(
-                  initialValue: _exercise,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Ejercicio'),
-                  items: exercises
-                      .map(
-                        (e) => DropdownMenuItem(value: e, child: Text(e.name)),
-                      )
-                      .toList(),
-                  onChanged: (exercise) =>
-                      setState(() => _exercise = exercise!),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+            children: [
+              AppCard(
+                color: const Color(0xFF17241D),
+                child: Column(
+                  children: [
+                    Text(
+                      _back ? 'Vista posterior' : 'Vista anterior',
+                      style: const TextStyle(
+                        color: surface,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    FutureBuilder<AnatomyAtlas>(
+                      future: _atlas,
+                      builder: (context, snapshot) {
+                        final atlas = snapshot.data;
+                        if (atlas == null) {
+                          return SizedBox(
+                            height: 320,
+                            child: Center(
+                              child: snapshot.hasError
+                                  ? const Text(
+                                      'Mapa no disponible.',
+                                      style: TextStyle(color: surface),
+                                    )
+                                  : const CircularProgressIndicator(
+                                      color: surface,
+                                    ),
+                            ),
+                          );
+                        }
+                        final view = _back ? atlas.back : atlas.front;
+                        return Column(
+                          children: [
+                            SizedBox(
+                              height: 344,
+                              child: AspectRatio(
+                                aspectRatio: .5,
+                                child: MuscleMap(
+                                  view: view,
+                                  selected: _selected,
+                                  loads: load,
+                                  onSelected: (muscle) =>
+                                      setState(() => _selected = muscle),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            DropdownButtonHideUnderline(
+                              child: DropdownButton<Muscle>(
+                                isExpanded: true,
+                                value: view.muscles.contains(_selected)
+                                    ? _selected
+                                    : null,
+                                hint: const Text(
+                                  'Elegir zona muscular',
+                                  style: TextStyle(color: surface),
+                                ),
+                                dropdownColor: const Color(0xFF17241D),
+                                iconEnabledColor: surface,
+                                style: const TextStyle(
+                                  color: surface,
+                                  fontSize: 14,
+                                ),
+                                items: [
+                                  for (final muscle in view.muscles)
+                                    DropdownMenuItem(
+                                      value: muscle,
+                                      child: Text(
+                                        muscle.label,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                ],
+                                onChanged: (muscle) {
+                                  if (muscle != null) {
+                                    setState(() => _selected = muscle);
+                                  }
+                                },
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _load,
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
-                    labelText: 'Carga (kg)',
-                    helperText: 'Usa 0 si no añadiste peso.',
+              ),
+              const SizedBox(height: 16),
+              Text('Actividad de la zona', style: text.headlineSmall),
+              const SizedBox(height: 6),
+              Text(
+                count == 0
+                    ? 'Sin series registradas para esta zona.'
+                    : '$count ${count == 1 ? 'serie registrada' : 'series registradas'} · carga reciente ${load[_selected]!.toStringAsFixed(1)}',
+                style: text.bodyMedium,
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ExerciseLibrary(muscles: selectedGroup),
                   ),
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  validator: (_) {
-                    final value = _kg;
-                    return value == null ||
-                            !value.isFinite ||
-                            value < 0 ||
-                            value > 1000
-                        ? 'Ingresa de 0 a 1000 kg.'
-                        : null;
-                  },
                 ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _reps,
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(labelText: 'Repeticiones'),
-                  keyboardType: TextInputType.number,
-                  validator: (_) =>
-                      _count == null || _count! < 1 || _count! > 100
-                      ? 'Ingresa de 1 a 100 repeticiones.'
-                      : null,
-                ),
-                if (estimate != null) ...[
-                  const SizedBox(height: 14),
-                  Text('1RM estimada · ${estimate.toStringAsFixed(1)} kg'),
-                ],
-                const SizedBox(height: 20),
-                FilledButton(
-                  onPressed: _busy ? null : _save,
-                  child: Text(_busy ? 'Guardando…' : 'Guardar serie'),
-                ),
-              ],
-            ),
+                icon: const Icon(Icons.grid_view_rounded),
+                label: const Text('Ver ejercicios de esta zona'),
+              ),
+            ],
           ),
         ),
       ),

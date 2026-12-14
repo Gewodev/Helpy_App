@@ -29,24 +29,27 @@ class WelcomeScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const Spacer(),
-                const Center(child: LogoMark(size: 76)),
-                const SizedBox(height: 28),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: LogoMark(size: 53),
+                ),
+                const SizedBox(height: 24),
                 Text(
                   'Helpy',
-                  textAlign: TextAlign.center,
                   style: t.headlineLarge?.copyWith(
-                    fontSize: 40,
-                    letterSpacing: -1.5,
+                    fontSize: 57,
+                    letterSpacing: -3,
                   ),
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Tu diario de nutrición.',
-                  textAlign: TextAlign.center,
+                  'Nutrición y entrenamiento en un solo diario.',
                   style: t.bodyLarge?.copyWith(color: inkSoft),
                 ),
                 const Spacer(),
                 const SizedBox(height: 32),
+                const Divider(),
+                const SizedBox(height: 20),
                 FilledButton(
                   onPressed: busy
                       ? null
@@ -78,7 +81,7 @@ class WelcomeScreen extends StatelessWidget {
                   ),
                 ],
                 const SizedBox(height: 16),
-                TextButton(
+                OutlinedButton(
                   onPressed: busy
                       ? null
                       : () => Navigator.push(
@@ -87,20 +90,7 @@ class WelcomeScreen extends StatelessWidget {
                             builder: (_) => const LoginScreen(),
                           ),
                         ),
-                  child: const Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(
-                          text: '¿Ya tienes cuenta? ',
-                          style: TextStyle(
-                            color: inkSoft,
-                            fontWeight: FontWeight.w400,
-                          ),
-                        ),
-                        TextSpan(text: 'Inicia sesión'),
-                      ],
-                    ),
-                  ),
+                  child: const Text('Iniciar sesión'),
                 ),
               ],
             ),

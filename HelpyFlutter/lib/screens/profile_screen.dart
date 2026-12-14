@@ -55,8 +55,9 @@ class ProfileScreen extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(22, 20, 22, 32),
           children: [
             const PageTitle('Perfil'),
-            const SizedBox(height: 16),
+            const SizedBox(height: 22),
             AppCard(
+              color: fill,
               child: Row(
                 children: [
                   const LogoMark(size: 48),
@@ -73,44 +74,49 @@ class ProfileScreen extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 24),
+            Text('Objetivo y medidas', style: text.headlineSmall),
+            const SizedBox(height: 10),
             AppCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Objetivo y medidas', style: text.headlineSmall),
-                  const SizedBox(height: 10),
-                  Text(profile.mainGoal),
-                  const SizedBox(height: 8),
+                  Text(profile.mainGoal, style: text.titleMedium),
+                  const SizedBox(height: 6),
                   Text(
                     '${profile.weight.toStringAsFixed(1)} kg · ${profile.height.round()} cm · ${profile.age.round()} años',
                     style: const TextStyle(color: inkSoft),
                   ),
                   const SizedBox(height: 16),
-                  OutlinedButton(
+                  TextButton.icon(
                     onPressed: () => Navigator.push(
                       context,
                       MaterialPageRoute(
                         builder: (_) => const OnboardingScreen(editing: true),
                       ),
                     ),
-                    child: const Text('Editar objetivo o peso'),
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    label: const Text('Editar objetivo y medidas'),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 24),
+            Text('Conexiones', style: text.headlineSmall),
+            const SizedBox(height: 10),
             AppCard(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
               child: ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.directions_walk_rounded),
                 title: Text(healthName),
-                subtitle: Text(
-                  app.steps.status == StepsStatus.ok
-                      ? 'Pasos disponibles en tu diario'
-                      : 'Lectura de pasos del dispositivo',
-                ),
+                subtitle: Text(switch (app.steps.status) {
+                  StepsStatus.ok => 'Pasos disponibles en el diario',
+                  StepsStatus.noData => 'Sin mediciones de hoy',
+                  StepsStatus.unavailable =>
+                    'No disponible en este dispositivo',
+                  _ => 'Permiso de lectura pendiente',
+                }),
                 trailing: IconButton(
                   tooltip: 'Comprobar conexión de pasos',
                   onPressed: app.stepsLoading

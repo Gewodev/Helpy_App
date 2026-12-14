@@ -37,6 +37,7 @@ flutter:
     - assets/nutrition_catalog.json
     - assets/anatomy/atlas.json
     - assets/anatomy/LICENSE.txt
+    - assets/exercises/
   fonts:
     - family: Plus Jakarta Sans
       fonts:

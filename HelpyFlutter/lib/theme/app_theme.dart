@@ -40,15 +40,16 @@ class AppTheme {
       textTheme: text
           .copyWith(
             headlineLarge: const TextStyle(
-              fontSize: 30,
+              fontSize: 34,
               fontWeight: FontWeight.w700,
-              letterSpacing: -0.8,
+              letterSpacing: -1.4,
+              height: 1.08,
               color: ink,
             ),
             headlineSmall: const TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w700,
-              letterSpacing: -0.4,
+              letterSpacing: -0.65,
               color: ink,
             ),
             titleMedium: const TextStyle(
@@ -92,16 +93,16 @@ class AppTheme {
           vertical: 16,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(10),
           borderSide: const BorderSide(color: line),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(10),
           borderSide: const BorderSide(color: line),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: ink, width: 1.2),
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: accent, width: 1.6),
         ),
         labelStyle: const TextStyle(color: inkSoft),
         hintStyle: const TextStyle(color: inkFaint),
@@ -114,7 +115,7 @@ class AppTheme {
           disabledForegroundColor: surface,
           minimumSize: const Size.fromHeight(52),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(10),
           ),
           textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
         ),
@@ -126,7 +127,7 @@ class AppTheme {
           minimumSize: const Size.fromHeight(52),
           side: const BorderSide(color: line),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(10),
           ),
           textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
         ),

@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/food_log.dart';
@@ -14,12 +15,14 @@ class HomeScreen extends StatelessWidget {
     required this.today,
     required this.onDateChanged,
     required this.onAdd,
+    required this.onCapture,
   });
 
   final DateTime day;
   final DateTime today;
   final ValueChanged<DateTime> onDateChanged;
   final VoidCallback onAdd;
+  final VoidCallback onCapture;
 
   Future<void> _changeWater(BuildContext context, bool add) async {
     final provider = context.read<AppProvider>();
@@ -95,22 +98,15 @@ class HomeScreen extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  const LogoMark(size: 43),
-                  const SizedBox(width: 12),
+                  const LogoMark(size: 30),
+                  const SizedBox(width: 8),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Helpy', style: text.titleMedium),
-                        Text(
-                          name.isEmpty
-                              ? 'Tu diario'
-                              : 'Hola, ${name.split(' ').first}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: text.bodyMedium,
-                        ),
-                      ],
+                    child: Text(
+                      'Helpy',
+                      style: text.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -.7,
+                      ),
                     ),
                   ),
                   IconButton(
@@ -130,34 +126,86 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 21),
-              Text(isToday ? 'Hoy, $date' : date, style: text.headlineLarge),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               _DayStrip(
                 day: day,
                 today: today,
                 oldest: oldest,
                 onChanged: onDateChanged,
               ),
-              const SizedBox(height: 15),
+              const SizedBox(height: 20),
+              const Divider(),
+              const SizedBox(height: 20),
+              Text(
+                isToday && name.isNotEmpty
+                    ? 'Buen día, ${name.split(' ').first}'
+                    : 'Diario',
+                style: text.headlineLarge,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 5),
+              Text(isToday ? 'Hoy · $date' : date, style: text.bodyMedium),
+              const SizedBox(height: 16),
               _EnergyCard(
                 calories: kcal,
                 goal: app.targetCalories,
                 difference: remaining,
               ),
-              const SizedBox(height: 12),
-              FilledButton.icon(
-                onPressed: onAdd,
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('Registrar alimento'),
+              const SizedBox(height: 22),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: onAdd,
+                      icon: const Icon(Icons.add_rounded),
+                      label: const Text(
+                        'Registrar alimento',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.outlined(
+                    onPressed: onCapture,
+                    tooltip: 'Tomar foto o escanear',
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size.square(52),
+                      backgroundColor: surface,
+                      side: const BorderSide(color: line),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    icon: const Icon(Icons.photo_camera_outlined),
+                  ),
+                ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 26),
+              Text('Comidas', style: text.headlineSmall),
+              const SizedBox(height: 10),
+              if (logs.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Text('Todavía no hay comidas para este día.'),
+                ),
+              for (final food in logs) ...[
+                _DiaryFoodRow(
+                  key: ValueKey(food.id),
+                  food: food,
+                  onDelete: food.id == null
+                      ? null
+                      : () => _delete(context, food),
+                ),
+                const Divider(),
+              ],
+              const SizedBox(height: 26),
+              Text('Macronutrientes', style: text.headlineSmall),
+              const SizedBox(height: 10),
               AppCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Macronutrientes', style: text.titleMedium),
-                    const SizedBox(height: 14),
                     _Macro(
                       'Proteínas',
                       logs.fold(0, (sum, f) => sum + f.protein),
@@ -188,38 +236,6 @@ class HomeScreen extends StatelessWidget {
                   onRefresh: app.syncSteps,
                 ),
               ],
-              const SizedBox(height: 24),
-              Text('Alimentos registrados', style: text.headlineSmall),
-              const SizedBox(height: 10),
-              if (logs.isEmpty)
-                const AppCard(
-                  child: Text('Cuando registres un alimento, aparecerá aquí.'),
-                ),
-              for (final food in logs)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: AppCard(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 5,
-                    ),
-                    child: ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(food.name),
-                      subtitle: Text(
-                        '${food.calories} kcal · ${food.protein} g de proteína',
-                      ),
-                      trailing: IconButton(
-                        tooltip: 'Quitar ${food.name}',
-                        icon: const Icon(
-                          Icons.delete_outline_rounded,
-                          size: 20,
-                        ),
-                        onPressed: () => _delete(context, food),
-                      ),
-                    ),
-                  ),
-                ),
               const SizedBox(height: 24),
               Text('Hidratación', style: text.headlineSmall),
               const SizedBox(height: 10),
@@ -262,6 +278,67 @@ class HomeScreen extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _DiaryFoodRow extends StatefulWidget {
+  const _DiaryFoodRow({super.key, required this.food, this.onDelete});
+  final FoodLog food;
+  final VoidCallback? onDelete;
+
+  @override
+  State<_DiaryFoodRow> createState() => _DiaryFoodRowState();
+}
+
+class _DiaryFoodRowState extends State<_DiaryFoodRow> {
+  late final Future<Uint8List?>? _photo = widget.food.hasPhoto
+      ? context.read<AppProvider>().foodPhoto(widget.food.id!)
+      : null;
+
+  @override
+  Widget build(BuildContext context) {
+    final food = widget.food;
+    final text = Theme.of(context).textTheme;
+    const fallback = ColoredBox(
+      color: fill,
+      child: Icon(Icons.restaurant_rounded, color: accent, size: 20),
+    );
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(vertical: 7),
+      leading: ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: SizedBox.square(
+          dimension: 52,
+          child: _photo == null
+              ? fallback
+              : FutureBuilder<Uint8List?>(
+                  future: _photo,
+                  builder: (_, snapshot) => snapshot.data == null
+                      ? fallback
+                      : Image.memory(
+                          snapshot.data!,
+                          fit: BoxFit.cover,
+                          semanticLabel: 'Foto de ${food.name}',
+                          errorBuilder: (_, _, _) => fallback,
+                        ),
+                ),
+        ),
+      ),
+      title: Text(food.name, style: text.titleMedium),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 3),
+        child: Text('${food.calories} kcal', style: text.bodyMedium),
+      ),
+      trailing: widget.onDelete == null
+          ? null
+          : PopupMenuButton<String>(
+              tooltip: 'Opciones para ${food.name}',
+              onSelected: (_) => widget.onDelete!(),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'delete', child: Text('Quitar alimento')),
+              ],
+            ),
     );
   }
 }
@@ -431,18 +508,15 @@ class _EnergyCard extends StatelessWidget {
   final int difference;
 
   @override
-  Widget build(BuildContext context) => Container(
-    decoration: BoxDecoration(
-      color: accent,
-      borderRadius: BorderRadius.circular(26),
-    ),
-    padding: const EdgeInsets.all(22),
+  Widget build(BuildContext context) => AppCard(
+    color: fill,
+    padding: const EdgeInsets.all(16),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           difference < 0 ? 'Por encima de tu meta' : 'Calorías restantes',
-          style: TextStyle(color: surface, fontWeight: FontWeight.w600),
+          style: Theme.of(context).textTheme.bodyMedium,
         ),
         const SizedBox(height: 8),
         Row(
@@ -456,9 +530,9 @@ class _EnergyCard extends StatelessWidget {
                   Text(
                     '${difference.abs()}',
                     style: const TextStyle(
-                      color: surface,
-                      fontSize: 48,
-                      height: 1.05,
+                      color: accent,
+                      fontSize: 52,
+                      height: 1.0,
                       fontWeight: FontWeight.w700,
                       letterSpacing: -2,
                       fontFeatures: [FontFeature.tabularFigures()],
@@ -466,39 +540,33 @@ class _EnergyCard extends StatelessWidget {
                   ),
                   Text(
                     'kcal',
-                    style: const TextStyle(color: surface, fontSize: 16),
+                    style: const TextStyle(color: accent, fontSize: 16),
                   ),
                 ],
-              ),
-            ),
-            SizedBox.square(
-              dimension: 72,
-              child: CircularProgressIndicator(
-                semanticsLabel: 'Proporción de la meta diaria',
-                value: (calories / goal).clamp(0, 1),
-                strokeWidth: 7,
-                strokeCap: StrokeCap.round,
-                color: surface,
-                trackGap: 2,
-                backgroundColor: const Color(0xff424242),
               ),
             ),
           ],
         ),
         const SizedBox(height: 12),
+        LinearProgressIndicator(
+          semanticsLabel: 'Proporción de la meta diaria',
+          value: goal == 0 ? 0 : (calories / goal).clamp(0, 1),
+          minHeight: 5,
+          borderRadius: BorderRadius.circular(3),
+          color: accent,
+          backgroundColor: line,
+        ),
+        const SizedBox(height: 10),
         Wrap(
           spacing: 5,
           children: [
             Text(
               '$calories',
-              style: const TextStyle(
-                color: surface,
-                fontWeight: FontWeight.w700,
-              ),
+              style: const TextStyle(color: ink, fontWeight: FontWeight.w700),
             ),
             Text(
               'kcal consumidas de $goal',
-              style: const TextStyle(color: surface),
+              style: const TextStyle(color: inkSoft),
             ),
           ],
         ),

@@ -128,14 +128,23 @@ class AppProvider extends ChangeNotifier {
     _training = List.unmodifiable(training);
   }
 
-  Future<void> addTrainingSet(TrainingSet set) async {
+  Future<void> addTrainingSession(List<TrainingSet> sets) async {
+    if (sets.isEmpty) return;
     final userId = _userId;
     final session = _session;
     if (userId == null) throw StateError('Sesión cerrada');
-    await _db.insertTrainingSet(userId, set);
+    await _db.insertTrainingSets(userId, sets);
     if (!_active(session)) return;
     _revision++;
-    _training = List.unmodifiable([set, ..._training.take(249)]);
+    final ids = <int>{};
+    _training = List.unmodifiable(
+      [...sets.reversed, ..._training].where((set) {
+        final id = set.sessionId;
+        return id == null ||
+            ids.contains(id) ||
+            (ids.length < keptTrainingSessions && ids.add(id));
+      }),
+    );
     notifyListeners();
   }
 
@@ -213,6 +222,7 @@ class AppProvider extends ChangeNotifier {
     int carbs,
     int fat, {
     DateTime? at,
+    Uint8List? photo,
   }) async {
     final userId = _userId;
     final session = _session;
@@ -224,8 +234,9 @@ class AppProvider extends ChangeNotifier {
       carbs: carbs,
       fat: fat,
       timestamp: (at ?? DateTime.now()).millisecondsSinceEpoch,
+      hasPhoto: photo != null,
     );
-    final id = await _db.insertFoodLog(userId, log);
+    final id = await _db.insertFoodLog(userId, log, photo: photo);
     if (!_active(session)) return;
     _revision++;
     _foodLogs = [
@@ -233,6 +244,14 @@ class AppProvider extends ChangeNotifier {
       ..._foodLogs.where((food) => food.id != id),
     ]..sort((a, b) => b.timestamp.compareTo(a.timestamp));
     notifyListeners();
+  }
+
+  Future<Uint8List?> foodPhoto(int id) async {
+    final userId = _userId;
+    final session = _session;
+    if (userId == null) return null;
+    final bytes = await _db.getFoodPhoto(userId, id);
+    return _active(session) ? bytes : null;
   }
 
   Future<void> deleteFood(int id) async {

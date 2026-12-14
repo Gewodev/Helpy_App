@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:isolate';
 import 'dart:math';
+import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart' as p;
@@ -13,7 +14,7 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
   DatabaseHelper._init();
 
-  static const _dbVersion = 4;
+  static const _dbVersion = 5;
   Future<Database>? _dbFuture;
 
   /// Single shared open future: avoids opening the DB twice on concurrent calls.
@@ -79,6 +80,7 @@ class DatabaseHelper {
       )''');
     _createV3Tables(b);
     _createV4Tables(b);
+    _createV5Columns(b);
     await b.commit(noResult: true);
   }
 
@@ -152,6 +154,16 @@ class DatabaseHelper {
       _createV4Tables(b);
       await b.commit(noResult: true);
     }
+    if (oldVersion < 5) {
+      final b = db.batch();
+      _createV5Columns(b);
+      await b.commit(noResult: true);
+    }
+  }
+
+  void _createV5Columns(Batch batch) {
+    batch.execute('ALTER TABLE food_logs ADD COLUMN photo BLOB');
+    batch.execute('ALTER TABLE training_sets ADD COLUMN session_id INTEGER');
   }
 
   void _createV4Tables(Batch batch) {
@@ -177,19 +189,39 @@ class DatabaseHelper {
 
   Future<List<TrainingSet>> getTrainingSets(int userId) async {
     final db = await database;
-    final rows = await db.query(
-      'training_sets',
-      where: 'user_id = ?',
-      whereArgs: [userId],
-      orderBy: 'timestamp DESC, id DESC',
-      limit: 250,
+    final rows = await db.rawQuery(
+      '''
+      SELECT exercise_id, load, reps, timestamp, session_id
+      FROM training_sets
+      WHERE user_id = ? AND (
+        session_id IN (
+          SELECT session_id FROM training_sets
+          WHERE user_id = ? AND session_id IS NOT NULL
+          GROUP BY session_id
+          ORDER BY MAX(timestamp) DESC, MAX(id) DESC
+          LIMIT $keptTrainingSessions
+        )
+        OR id IN (
+          SELECT id FROM training_sets
+          WHERE user_id = ? AND session_id IS NULL
+          ORDER BY timestamp DESC, id DESC
+          LIMIT $keptLegacySets
+        )
+      )
+      ORDER BY timestamp DESC, id DESC
+    ''',
+      [userId, userId, userId],
     );
     return rows.map(TrainingSet.fromRow).toList();
   }
 
-  Future<void> insertTrainingSet(int userId, TrainingSet set) async {
+  Future<void> insertTrainingSets(int userId, List<TrainingSet> sets) async {
     final db = await database;
-    await db.insert('training_sets', set.toRow(userId));
+    final batch = db.batch();
+    for (final set in sets) {
+      batch.insert('training_sets', set.toRow(userId));
+    }
+    await batch.commit(noResult: true);
   }
 
   Future<String?> lookupBarcode(String code) async {
@@ -455,6 +487,16 @@ class DatabaseHelper {
     final db = await database;
     final maps = await db.query(
       'food_logs',
+      columns: [
+        'id',
+        'name',
+        'calories',
+        'protein',
+        'carbs',
+        'fat',
+        'timestamp',
+        'photo IS NOT NULL AS has_photo',
+      ],
       where: untilMs == null
           ? 'user_id = ? AND timestamp >= ?'
           : 'user_id = ? AND timestamp >= ? AND timestamp < ?',
@@ -464,12 +506,25 @@ class DatabaseHelper {
     return maps.map(FoodLog.fromMap).toList();
   }
 
-  Future<int> insertFoodLog(int userId, FoodLog log) async {
+  Future<int> insertFoodLog(int userId, FoodLog log, {Uint8List? photo}) async {
     final db = await database;
     return db.insert('food_logs', {
       ...log.toMap()..remove('id'),
       'user_id': userId,
+      'photo': photo,
     });
+  }
+
+  Future<Uint8List?> getFoodPhoto(int userId, int id) async {
+    final db = await database;
+    final rows = await db.query(
+      'food_logs',
+      columns: ['photo'],
+      where: 'id = ? AND user_id = ?',
+      whereArgs: [id, userId],
+      limit: 1,
+    );
+    return rows.firstOrNull?['photo'] as Uint8List?;
   }
 
   Future<int> deleteFoodLog(int userId, int id) async {

@@ -13,10 +13,10 @@ Diario móvil de nutrición, hidratación y entrenamiento. Registra alimentos y 
 ## Qué puedes hacer
 
 - **Registrar tu alimentación.** Busca un alimento, calcula calorías y macronutrientes según la porción o ingresa los datos directamente.
-- **Escanear productos.** Lee un código de barras con la cámara o escríbelo para consultar Open Food Facts. Si tienes la tabla nutricional, puedes intentar leerla en el dispositivo y revisar los valores antes de guardar.
+- **Escanear y fotografiar alimentos.** Lee un código de barras con la cámara o escríbelo para consultar Open Food Facts. Puedes leer una tabla nutricional en el dispositivo o guardar una foto desde la cámara o galería junto con los valores que confirmes.
 - **Consultar tu progreso.** El diario y las gráficas se construyen a partir de los registros de tu perfil. Las metas de energía y macronutrientes se calculan a partir de los datos que ingresas.
 - **Registrar agua y consultar pasos.** La conexión con Health Connect en Android requiere autorización del usuario.
-- **Registrar entrenamiento.** Guarda series, consulta la 1RM estimada de una serie de hasta 12 repeticiones y explora la carga reciente en un mapa muscular anterior y posterior.
+- **Registrar entrenamiento.** Crea una sesión con varios ejercicios, usa las series anteriores como punto de partida y consulta tu historial. La biblioteca incluye demostraciones sin conexión y el mapa anterior y posterior muestra la carga reciente.
 
 ## Empezar en Android
 
@@ -59,15 +59,15 @@ Para una distribución firmada, configura `HELPY_ANDROID_APPLICATION_ID`, `HELPY
 
 | Servicio | Uso en Helpy | Requisito |
 | --- | --- | --- |
-| SQLite | Guarda perfiles, sesiones, alimentos, agua, peso y series en el dispositivo. La caché de productos por código de barras dura hasta 30 días. | Local |
+| SQLite | Guarda perfiles, sesiones, alimentos con miniaturas opcionales, agua, peso y entrenamiento en el dispositivo. La caché de productos por código de barras dura hasta 30 días. | Local |
 | Catálogo base de USDA FoodData Central | Ofrece alimentos comunes para iniciar una búsqueda sin conexión. | Local |
-| Open Food Facts | Busca productos por código de barras o por nombre y consulta su información nutricional. | Internet |
+| Open Food Facts | Consulta códigos de barras y añade coincidencias por nombre al confirmar la búsqueda. La aplicación limita y almacena temporalmente las consultas por nombre. | Internet |
 | ML Kit y Apple Vision | Detectan códigos de barras en el dispositivo. ML Kit también reconoce texto de etiquetas de una columna con valores por 100 g o 100 ml. | Cámara o imagen y permisos del sistema |
 | Health Connect y Apple Health | Leen pasos cuando la plataforma y los permisos lo permiten. Apple Health queda pendiente de validación. | Permiso de salud |
 | Google OAuth | Habilita el acceso con Google en compilaciones configuradas para ello. Los registros siguen en el dispositivo. | OAuth y `HELPY_GOOGLE_CLIENT_ID` |
 | Gemini 3.1 Flash-Lite | Identifica ingredientes visibles y estima su peso. Helpy calcula los totales con el catálogo local. | Worker HTTPS opcional |
 
-El catálogo inicial utiliza datos de [USDA FoodData Central](https://fdc.nal.usda.gov/). Las fichas de productos proceden de [Open Food Facts](https://world.openfoodfacts.org/terms-of-use). Los identificadores de ejercicios se adaptaron de [Free Exercise DB](https://github.com/yuhonas/free-exercise-db). Los trazados del atlas provienen de [React Native Body Highlighter](https://github.com/HichamELBSI/react-native-body-highlighter) y conservan su [licencia MIT](HelpyFlutter/assets/anatomy/LICENSE.txt). Plus Jakarta Sans se distribuye bajo su [licencia OFL](HelpyFlutter/assets/fonts/OFL.txt).
+El catálogo inicial utiliza datos de [USDA FoodData Central](https://fdc.nal.usda.gov/). Las fichas de productos proceden de [Open Food Facts](https://world.openfoodfacts.org/terms-of-use). Los identificadores y las dos posiciones ilustradas de cada uno de los 24 ejercicios proceden de [Free Exercise DB](https://github.com/yuhonas/free-exercise-db/tree/eeaaab2f1ce627b2f543fc0ca3f4d7b2c13548d9) y mantienen su [licencia](HelpyFlutter/assets/exercises/LICENSE.txt). Los trazados del atlas provienen de [React Native Body Highlighter](https://github.com/HichamELBSI/react-native-body-highlighter) y conservan su [licencia MIT](HelpyFlutter/assets/anatomy/LICENSE.txt). Plus Jakarta Sans se distribuye bajo su [licencia OFL](HelpyFlutter/assets/fonts/OFL.txt).
 
 ### Estimación por foto
 

@@ -6,6 +6,7 @@ class FoodLog {
   final int carbs;
   final int fat;
   final int timestamp;
+  final bool hasPhoto;
 
   FoodLog({
     this.id,
@@ -14,6 +15,7 @@ class FoodLog {
     required this.protein,
     required this.carbs,
     required this.fat,
+    this.hasPhoto = false,
     int? timestamp,
   }) : timestamp = timestamp ?? DateTime.now().millisecondsSinceEpoch;
 
@@ -25,6 +27,7 @@ class FoodLog {
     carbs: carbs,
     fat: fat,
     timestamp: timestamp,
+    hasPhoto: hasPhoto,
   );
 
   Map<String, Object?> toMap() => {
@@ -45,5 +48,6 @@ class FoodLog {
     carbs: map['carbs'] as int,
     fat: map['fat'] as int,
     timestamp: map['timestamp'] as int,
+    hasPhoto: map['has_photo'] == 1,
   );
 }

@@ -15,6 +15,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _emailCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
   bool _obscure = true;
+  String? _error;
 
   @override
   void dispose() {
@@ -31,7 +32,7 @@ class _LoginScreenState extends State<LoginScreen> {
     );
     if (!mounted) return;
     if (error != null) {
-      showToast(context, error, error: true);
+      setState(() => _error = error);
     } else {
       // Root (AppEntry) already switched; remove auth routes from the stack.
       Navigator.of(context).popUntil((r) => r.isFirst);
@@ -51,9 +52,11 @@ class _LoginScreenState extends State<LoginScreen> {
             children: [
               const PageTitle(
                 'Iniciar sesión',
-                subtitle: 'Bienvenido de vuelta.',
+                subtitle: 'Usa el correo de tu cuenta Helpy.',
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 24),
+              const Divider(),
+              const SizedBox(height: 20),
               TextField(
                 controller: _emailCtrl,
                 keyboardType: TextInputType.emailAddress,
@@ -62,6 +65,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 autofillHints: const [AutofillHints.email],
                 decoration: const InputDecoration(
                   labelText: 'Correo electrónico',
+                  prefixIcon: Icon(Icons.alternate_email_rounded),
                 ),
               ),
               const SizedBox(height: 12),
@@ -73,7 +77,11 @@ class _LoginScreenState extends State<LoginScreen> {
                 onSubmitted: (_) => busy ? null : _submit(),
                 decoration: InputDecoration(
                   labelText: 'Contraseña',
+                  prefixIcon: const Icon(Icons.lock_outline_rounded),
                   suffixIcon: IconButton(
+                    tooltip: _obscure
+                        ? 'Mostrar contraseña'
+                        : 'Ocultar contraseña',
                     icon: Icon(
                       _obscure
                           ? Icons.visibility_off_outlined
@@ -84,6 +92,18 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
               ),
+              if (_error case final error?) ...[
+                const SizedBox(height: 10),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    error,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 24),
               FilledButton(
                 onPressed: busy ? null : _submit,

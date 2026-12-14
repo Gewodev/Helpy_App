@@ -51,11 +51,8 @@ class _ProgressScreenState extends State<ProgressScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(22, 20, 22, 36),
           children: [
-            const PageTitle(
-              'Progreso',
-              subtitle: 'Tu historial de energía, peso y agua.',
-            ),
-            const SizedBox(height: 16),
+            const PageTitle('Progreso'),
+            const SizedBox(height: 22),
             SegmentedButton<int>(
               showSelectedIcon: false,
               segments: const [
@@ -69,6 +66,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
             const SizedBox(height: 12),
             _ChartCard(
               title: 'Energía diaria',
+              icon: Icons.bolt_outlined,
               summary: average == null
                   ? 'Todavía no hay alimentos registrados.'
                   : '${average.round()} kcal de promedio · ${registered.length} ${registered.length == 1 ? 'día registrado' : 'días registrados'}',
@@ -85,6 +83,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
             const SizedBox(height: 12),
             _ChartCard(
               title: 'Peso',
+              icon: Icons.monitor_weight_outlined,
               summary:
                   '${profile.weight.toStringAsFixed(1)} kg · IMC estimado ${profile.bmi.toStringAsFixed(1)}',
               chart: weights.isEmpty ? null : _weightChart(dates, weights),
@@ -98,6 +97,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
             const SizedBox(height: 12),
             _ChartCard(
               title: 'Hidratación',
+              icon: Icons.water_drop_outlined,
               summary: water.every((v) => v == 0)
                   ? 'Todavía no hay vasos registrados.'
                   : '${water.reduce((a, b) => a + b)} vasos en $_days días',
@@ -252,11 +252,13 @@ class _ProgressScreenState extends State<ProgressScreen> {
 class _ChartCard extends StatelessWidget {
   const _ChartCard({
     required this.title,
+    required this.icon,
     required this.summary,
     this.chart,
     this.footer,
   });
   final String title;
+  final IconData icon;
   final String summary;
   final Widget? chart;
   final Widget? footer;
@@ -266,7 +268,15 @@ class _ChartCard extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: Theme.of(context).textTheme.headlineSmall),
+        Row(
+          children: [
+            Icon(icon, size: 22, color: accent),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+            ),
+          ],
+        ),
         const SizedBox(height: 6),
         Text(summary),
         if (chart case final visual?) ...[

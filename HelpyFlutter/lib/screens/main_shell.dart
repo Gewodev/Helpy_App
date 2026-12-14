@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
-import 'food_editor.dart';
 import 'home_screen.dart';
 import 'progress_screen.dart';
 import 'profile_screen.dart';
@@ -59,56 +58,14 @@ class _MainShellState extends State<MainShell> {
     }
   }
 
-  Future<void> _addFood() async {
+  Future<void> _addFood({bool capture = false}) async {
     final day = _selectedDay ?? DateTime.now();
-    final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    final choice = await showModalBottomSheet<int>(
-      context: context,
-      builder: (sheet) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const ListTile(
-                title: Text(
-                  'Registrar alimento',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 22),
-                ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.search_rounded),
-                title: const Text('Buscar alimento'),
-                onTap: () => Navigator.pop(sheet, 0),
-              ),
-              ListTile(
-                leading: const Icon(Icons.qr_code_scanner_rounded),
-                title: const Text('Escanear código o etiqueta'),
-                onTap: () => Navigator.pop(sheet, 1),
-              ),
-              ListTile(
-                leading: const Icon(Icons.edit_outlined),
-                title: const Text('Ingresar manualmente'),
-                onTap: () => Navigator.pop(sheet, 2),
-              ),
-            ],
-          ),
-        ),
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => capture ? ScanScreen(day: day) : SearchScreen(day: day),
       ),
     );
-    if (!mounted || choice == null) return;
-    final saved = switch (choice) {
-      0 => await navigator.push<bool>(
-        MaterialPageRoute(builder: (_) => SearchScreen(day: day)),
-      ),
-      1 => await navigator.push<bool>(
-        MaterialPageRoute(builder: (_) => ScanScreen(day: day)),
-      ),
-      _ => await navigator.push<bool>(
-        MaterialPageRoute(builder: (_) => FoodEditor(day: day)),
-      ),
-    };
     if (mounted && saved == true) {
       messenger.showSnackBar(
         const SnackBar(content: Text('Alimento registrado')),
@@ -126,6 +83,7 @@ class _MainShellState extends State<MainShell> {
         today: now,
         onDateChanged: _selectDay,
         onAdd: _addFood,
+        onCapture: () => _addFood(capture: true),
       ),
       const ProgressScreen(),
       const TrainingScreen(),
@@ -133,8 +91,6 @@ class _MainShellState extends State<MainShell> {
     ];
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark.copyWith(
-        statusBarIconBrightness: _tab == 2 ? Brightness.light : Brightness.dark,
-        statusBarBrightness: _tab == 2 ? Brightness.dark : Brightness.light,
         systemNavigationBarIconBrightness: Brightness.dark,
       ),
       child: Scaffold(
@@ -157,8 +113,8 @@ class _MainShellState extends State<MainShell> {
           indicatorColor: fill,
           destinations: const [
             NavigationDestination(
-              icon: Icon(Icons.today_outlined),
-              selectedIcon: Icon(Icons.today_rounded),
+              icon: Icon(Icons.menu_book_outlined),
+              selectedIcon: Icon(Icons.menu_book_rounded),
               label: 'Diario',
             ),
             NavigationDestination(

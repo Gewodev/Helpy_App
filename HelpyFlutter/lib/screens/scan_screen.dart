@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -5,6 +7,7 @@ import '../models/food_result.dart';
 import '../services/food_search_service.dart';
 import '../services/gemini_service.dart';
 import '../services/label_reader.dart';
+import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 import 'food_editor.dart';
 
@@ -21,6 +24,7 @@ class _ScanScreenState extends State<ScanScreen> {
   final _picker = ImagePicker();
   bool _busy = false;
   String? _status;
+  Uint8List? _pendingPhoto;
 
   @override
   void initState() {
@@ -33,10 +37,9 @@ class _ScanScreenState extends State<ScanScreen> {
       final response = await _picker.retrieveLostData();
       final file = response.files?.firstOrNull;
       if (mounted && file != null) {
-        await _run(
-          () => readFoodLabel(file.path),
-          'No pudimos leer la etiqueta. Puedes capturarla otra vez o registrar el producto manualmente.',
-        );
+        setState(() => _status = 'Recuperamos la última foto.');
+        final thumbnail = await _makeThumbnail(file);
+        if (mounted) setState(() => _pendingPhoto = thumbnail);
       }
     } catch (_) {
       // Some platforms do not need to recover picker data.
@@ -51,8 +54,9 @@ class _ScanScreenState extends State<ScanScreen> {
 
   Future<void> _run(
     Future<FoodResult?> Function() lookup,
-    String notFound,
-  ) async {
+    String notFound, {
+    Uint8List? photo,
+  }) async {
     if (_busy) return;
     FocusScope.of(context).unfocus();
     setState(() {
@@ -64,8 +68,8 @@ class _ScanScreenState extends State<ScanScreen> {
       if (!mounted) return;
       if (food == null) {
         setState(() => _status = notFound);
-      } else if (await openFoodEditor(context, widget.day, food) && mounted) {
-        Navigator.pop(context, true);
+      } else {
+        await _confirm(food: food, photo: photo);
       }
     } catch (error) {
       if (mounted) {
@@ -77,6 +81,41 @@ class _ScanScreenState extends State<ScanScreen> {
       }
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _confirm({FoodResult? food, Uint8List? photo}) async {
+    if (await openFoodEditor(context, widget.day, food: food, photo: photo) &&
+        mounted) {
+      Navigator.pop(context, true);
+    }
+  }
+
+  Future<Uint8List> _makeThumbnail(XFile file) async {
+    final buffer = await ui.ImmutableBuffer.fromUint8List(
+      await file.readAsBytes(),
+    );
+    final codec = await ui.instantiateImageCodecWithSize(
+      buffer,
+      getTargetSize: (width, height) => width >= height && width > 192
+          ? const ui.TargetImageSize(width: 192)
+          : height > 192
+          ? const ui.TargetImageSize(height: 192)
+          : const ui.TargetImageSize(),
+    );
+    try {
+      final image = (await codec.getNextFrame()).image;
+      try {
+        final png = await image.toByteData(format: ui.ImageByteFormat.png);
+        if (png == null) {
+          throw const FormatException('No pudimos preparar la foto.');
+        }
+        return png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes);
+      } finally {
+        image.dispose();
+      }
+    } finally {
+      codec.dispose();
     }
   }
 
@@ -111,37 +150,45 @@ class _ScanScreenState extends State<ScanScreen> {
     await _findCode(value);
   }
 
-  Future<void> _photo({bool estimate = false}) async {
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      builder: (sheet) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (estimate)
-              const Padding(
-                padding: EdgeInsets.fromLTRB(24, 0, 24, 12),
-                child: Text(
-                  'Se enviará una versión reducida de la foto al servicio de IA. Revisa la porción y los valores antes de guardar.',
-                ),
+  Future<void> _photo({bool meal = false, ImageSource? direct}) async {
+    final estimate = meal && GeminiService.instance.isConfigured;
+    final source = !estimate && direct != null
+        ? direct
+        : await showModalBottomSheet<ImageSource>(
+            context: context,
+            builder: (sheet) => SafeArea(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (estimate)
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(24, 0, 24, 12),
+                      child: Text(
+                        'Se enviará una versión reducida de la foto al servicio de IA. Revisa la porción y los valores antes de guardar.',
+                      ),
+                    ),
+                  ListTile(
+                    leading: const Icon(Icons.photo_camera_outlined),
+                    title: const Text('Tomar foto'),
+                    onTap: () => Navigator.pop(sheet, ImageSource.camera),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.photo_library_outlined),
+                    title: const Text('Elegir de la galería'),
+                    onTap: () => Navigator.pop(sheet, ImageSource.gallery),
+                  ),
+                ],
               ),
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('Tomar foto'),
-              onTap: () => Navigator.pop(sheet, ImageSource.camera),
             ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Elegir de la galería'),
-              onTap: () => Navigator.pop(sheet, ImageSource.gallery),
-            ),
-          ],
-        ),
-      ),
-    );
+          );
     if (!mounted || source == null || _busy) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _pendingPhoto = null;
+      _status = null;
+    });
     XFile? file;
+    Uint8List? photo;
     try {
       file = await _picker.pickImage(
         source: source,
@@ -150,6 +197,7 @@ class _ScanScreenState extends State<ScanScreen> {
         imageQuality: estimate ? 72 : 90,
         requestFullMetadata: false,
       );
+      if (file != null) photo = await _makeThumbnail(file);
     } catch (_) {
       if (mounted) {
         setState(() => _status = 'No se pudo abrir la cámara o galería.');
@@ -158,7 +206,8 @@ class _ScanScreenState extends State<ScanScreen> {
       if (mounted) setState(() => _busy = false);
     }
     final image = file;
-    if (!mounted || image == null) return;
+    if (!mounted || image == null || photo == null) return;
+    setState(() => _pendingPhoto = photo);
     if (estimate) {
       await _run(
         () async {
@@ -173,19 +222,23 @@ class _ScanScreenState extends State<ScanScreen> {
             jpeg ? 'image/jpeg' : 'image/png',
           );
         },
-        'No se pudo estimar el plato. Puedes ingresar los alimentos manualmente.',
+        'No se pudo estimar el plato. Puedes guardarlo con esta foto.',
+        photo: photo,
       );
-    } else {
+    } else if (!meal) {
       await _run(
         () => readFoodLabel(image.path),
-        'No pudimos leer una tabla completa. Usa una etiqueta con valores por 100 g o 100 ml, o ingresa los datos.',
+        'No pudimos leer los valores por 100 g o 100 ml de la etiqueta.',
+        photo: photo,
       );
+    } else {
+      await _confirm(photo: photo);
     }
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Escanear alimento')),
+    appBar: AppBar(title: const Text('Cámara y escáner')),
     body: SafeArea(
       top: false,
       child: ResponsiveBody(
@@ -193,15 +246,67 @@ class _ScanScreenState extends State<ScanScreen> {
           padding: const EdgeInsets.fromLTRB(22, 12, 22, 32),
           children: [
             AppCard(
+              color: fill,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const PageTitle(
-                    'Código de barras',
-                    subtitle: 'Busca el producto en Open Food Facts.',
+                  const PageTitle('Foto de tu comida'),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: _busy
+                              ? null
+                              : () => _photo(
+                                  meal: true,
+                                  direct: ImageSource.camera,
+                                ),
+                          icon: const Icon(Icons.photo_camera_outlined),
+                          label: const Text(
+                            'Tomar foto',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton.outlined(
+                        tooltip: 'Elegir de la galería',
+                        onPressed: _busy
+                            ? null
+                            : () => _photo(
+                                meal: true,
+                                direct: ImageSource.gallery,
+                              ),
+                        icon: const Icon(Icons.photo_library_outlined),
+                        style: IconButton.styleFrom(
+                          minimumSize: const Size.square(52),
+                          side: const BorderSide(color: line),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
+                  if (GeminiService.instance.isConfigured)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 10),
+                      child: Text(
+                        'Puedes confirmar la estimación antes de guardar.',
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const PageTitle('Código de barras'),
                   const SizedBox(height: 16),
-                  FilledButton.icon(
+                  OutlinedButton.icon(
                     onPressed: _busy ? null : _camera,
                     icon: const Icon(Icons.qr_code_scanner_rounded),
                     label: const Text('Abrir escáner'),
@@ -230,26 +335,20 @@ class _ScanScreenState extends State<ScanScreen> {
               icon: const Icon(Icons.document_scanner_outlined),
               label: const Text('Leer etiqueta nutricional'),
             ),
-            if (GeminiService.instance.isConfigured) ...[
+            if (_pendingPhoto case final photo?) ...[
               const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: _busy ? null : () => _photo(estimate: true),
-                icon: const Icon(Icons.photo_camera_outlined),
-                label: const Text('Estimar plato con IA'),
+              ListTile(
+                leading: Image.memory(
+                  photo,
+                  width: 52,
+                  height: 52,
+                  fit: BoxFit.cover,
+                ),
+                title: const Text('Registrar con esta foto'),
+                trailing: const Icon(Icons.arrow_forward_rounded),
+                onTap: _busy ? null : () => _confirm(photo: photo),
               ),
             ],
-            const SizedBox(height: 12),
-            TextButton(
-              onPressed: _busy
-                  ? null
-                  : () async {
-                      if (await openFoodEditor(context, widget.day) &&
-                          context.mounted) {
-                        Navigator.pop(context, true);
-                      }
-                    },
-              child: const Text('Ingresar manualmente'),
-            ),
             if (_busy) const LinearProgressIndicator(),
             if (_status case final status?)
               Padding(

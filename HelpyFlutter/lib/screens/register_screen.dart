@@ -16,6 +16,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _emailCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
   bool _obscure = true;
+  String? _error;
 
   @override
   void dispose() {
@@ -34,7 +35,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
     if (!mounted) return;
     if (error != null) {
-      showToast(context, error, error: true);
+      setState(() => _error = error);
     } else {
       Navigator.of(context).popUntil((r) => r.isFirst);
     }
@@ -55,13 +56,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 'Crear cuenta',
                 subtitle: 'Tus datos se guardan en este dispositivo.',
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 24),
+              const Divider(),
+              const SizedBox(height: 20),
               TextField(
                 controller: _nameCtrl,
                 textCapitalization: TextCapitalization.words,
                 textInputAction: TextInputAction.next,
                 autofillHints: const [AutofillHints.name],
-                decoration: const InputDecoration(labelText: 'Nombre'),
+                decoration: const InputDecoration(
+                  labelText: 'Nombre',
+                  prefixIcon: Icon(Icons.person_outline_rounded),
+                ),
               ),
               const SizedBox(height: 12),
               TextField(
@@ -72,6 +78,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 autofillHints: const [AutofillHints.email],
                 decoration: const InputDecoration(
                   labelText: 'Correo electrónico',
+                  prefixIcon: Icon(Icons.alternate_email_rounded),
                 ),
               ),
               const SizedBox(height: 12),
@@ -83,8 +90,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 onSubmitted: (_) => busy ? null : _submit(),
                 decoration: InputDecoration(
                   labelText: 'Contraseña',
+                  prefixIcon: const Icon(Icons.lock_outline_rounded),
                   helperText: 'Mínimo 6 caracteres',
                   suffixIcon: IconButton(
+                    tooltip: _obscure
+                        ? 'Mostrar contraseña'
+                        : 'Ocultar contraseña',
                     icon: Icon(
                       _obscure
                           ? Icons.visibility_off_outlined
@@ -95,6 +106,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   ),
                 ),
               ),
+              if (_error case final error?) ...[
+                const SizedBox(height: 10),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    error,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 24),
               FilledButton(
                 onPressed: busy ? null : _submit,

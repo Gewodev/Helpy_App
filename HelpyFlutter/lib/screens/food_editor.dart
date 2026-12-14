@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/food_result.dart';
@@ -7,21 +8,36 @@ import '../widgets/common_widgets.dart';
 
 Future<bool> openFoodEditor(
   BuildContext context,
-  DateTime day, [
+  DateTime day, {
   FoodResult? food,
-]) async {
+  String? initialName,
+  Uint8List? photo,
+}) async {
   return await Navigator.of(context).push<bool>(
         MaterialPageRoute(
-          builder: (_) => FoodEditor(day: day, food: food),
+          builder: (_) => FoodEditor(
+            day: day,
+            food: food,
+            initialName: initialName,
+            photo: photo,
+          ),
         ),
       ) ??
       false;
 }
 
 class FoodEditor extends StatefulWidget {
-  const FoodEditor({super.key, required this.day, this.food});
+  const FoodEditor({
+    super.key,
+    required this.day,
+    this.food,
+    this.initialName,
+    this.photo,
+  });
   final DateTime day;
   final FoodResult? food;
+  final String? initialName;
+  final Uint8List? photo;
 
   @override
   State<FoodEditor> createState() => _FoodEditorState();
@@ -29,7 +45,9 @@ class FoodEditor extends StatefulWidget {
 
 class _FoodEditorState extends State<FoodEditor> {
   final _form = GlobalKey<FormState>();
-  late final _name = TextEditingController(text: widget.food?.name);
+  late final _name = TextEditingController(
+    text: widget.food?.name ?? widget.initialName,
+  );
   late final _portion = TextEditingController(text: _byWeight ? '100' : '1');
   final _calories = TextEditingController();
   final _protein = TextEditingController();
@@ -98,6 +116,7 @@ class _FoodEditorState extends State<FoodEditor> {
         _number(_carbs.text)?.round() ?? 0,
         _number(_fat.text)?.round() ?? 0,
         at: date,
+        photo: widget.photo,
       );
       if (mounted) Navigator.pop(context, true);
     } catch (_) {
@@ -148,6 +167,18 @@ class _FoodEditorState extends State<FoodEditor> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(22, 12, 22, 36),
               children: [
+                if (widget.photo case final photo?) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.memory(
+                      photo,
+                      height: 140,
+                      fit: BoxFit.cover,
+                      semanticLabel: 'Foto del alimento',
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 if (food != null) ...[
                   AppCard(
                     child: Column(

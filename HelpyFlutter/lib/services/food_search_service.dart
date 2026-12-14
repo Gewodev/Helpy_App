@@ -36,6 +36,9 @@ class FoodSearchService {
   FoodSearchService._();
 
   http.Client? _client;
+  final _recentQueries =
+      <String, ({DateTime at, Future<List<FoodResult>> result})>{};
+  final _searchStarts = <DateTime>[];
   static const _headers = {
     'User-Agent': 'Helpy/1.0 (https://github.com/Gewodev/Helpy_App)',
   };
@@ -78,28 +81,85 @@ class FoodSearchService {
     String query,
     Iterable<({FoodResult food, List<String> aliases})> catalog,
   ) {
-    String fold(String value) {
-      const accents = {'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u'};
-      return value.toLowerCase().replaceAllMapped(
-        RegExp('[áéíóú]'),
-        (m) => accents[m[0]]!,
-      );
-    }
-
-    final input = fold(query.trim());
+    final input = normalizeQuery(query);
     if (input.isEmpty) return catalog.map((row) => row.food).toList();
-    return catalog
-        .where((row) {
-          final names = [row.food.name, ...row.aliases].map(fold);
-          return input
-              .split(RegExp(r'\s+'))
-              .every((term) => names.any((name) => name.contains(term)));
-        })
-        .map((row) => row.food)
-        .toList();
+    final terms = input.split(' ');
+    final matches = <({FoodResult food, int rank, int position})>[];
+    var position = 0;
+    for (final row in catalog) {
+      final names = [
+        row.food.name,
+        ...row.aliases,
+      ].map(normalizeQuery).toList();
+      final rank = names.contains(input)
+          ? 0
+          : names.any((name) => name.startsWith(input))
+          ? 1
+          : terms.every((term) => names.any((name) => name.contains(term)))
+          ? 2
+          : null;
+      if (rank != null) {
+        matches.add((food: row.food, rank: rank, position: position));
+      }
+      position++;
+    }
+    matches.sort((a, b) {
+      final order = a.rank.compareTo(b.rank);
+      return order == 0 ? a.position.compareTo(b.position) : order;
+    });
+    return matches.map((row) => row.food).toList();
+  }
+
+  static String normalizeQuery(String value) {
+    const accents = {
+      'á': 'a',
+      'é': 'e',
+      'í': 'i',
+      'ó': 'o',
+      'ú': 'u',
+      'ü': 'u',
+    };
+    return value
+        .toLowerCase()
+        .replaceAllMapped(RegExp('[áéíóúü]'), (match) => accents[match[0]]!)
+        .replaceAll(RegExp(r'[^a-zñ0-9]+'), ' ')
+        .trim();
   }
 
   Future<List<FoodResult>> search(String query) async {
+    final key = normalizeQuery(query);
+    if (key.length < 2) return const [];
+    final now = DateTime.now();
+    _recentQueries.removeWhere(
+      (_, value) => now.difference(value.at) >= const Duration(minutes: 10),
+    );
+    final hit = _recentQueries[key];
+    if (hit != null) return hit.result;
+    _searchStarts.removeWhere(
+      (start) => now.difference(start) >= const Duration(minutes: 1),
+    );
+    if (_searchStarts.length >= 8) {
+      throw const FormatException(
+        'Espera un momento antes de consultar otro producto.',
+      );
+    }
+    _searchStarts.add(now);
+    if (_recentQueries.length >= 24) {
+      _recentQueries.remove(_recentQueries.keys.first);
+    }
+    final result = _searchProducts(query);
+    _recentQueries[key] = (at: now, result: result);
+    try {
+      return await result;
+    } catch (_) {
+      if (identical(_recentQueries[key]?.result, result)) {
+        _recentQueries.remove(key);
+      }
+      rethrow;
+    }
+  }
+
+  Future<List<FoodResult>> _searchProducts(String query) async {
     final page = await _read('/cgi/search.pl', {
       'search_terms': query,
       'search_simple': '1',

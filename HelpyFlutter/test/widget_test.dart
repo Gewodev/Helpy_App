@@ -1,10 +1,16 @@
+import 'dart:async';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:helpy_flutter/main.dart';
 import 'package:helpy_flutter/models/food_log.dart';
+import 'package:helpy_flutter/models/food_result.dart';
+import 'package:helpy_flutter/models/training_set.dart';
 import 'package:helpy_flutter/providers/app_provider.dart';
 import 'package:helpy_flutter/providers/auth_provider.dart';
 import 'package:helpy_flutter/screens/main_shell.dart';
+import 'package:helpy_flutter/screens/search_screen.dart';
+import 'package:helpy_flutter/screens/training_screen.dart';
 import 'package:helpy_flutter/services/food_search_service.dart';
 import 'package:helpy_flutter/theme/app_theme.dart';
 import 'package:helpy_flutter/widgets/muscle_map.dart';
@@ -37,13 +43,27 @@ void main() {
       await tester.tap(find.text(tab).last);
       await tester.pumpAndSettle();
       if (tab == 'Entreno') {
+        final atlas = find.text('Mapa muscular');
+        await tester.scrollUntilVisible(
+          atlas.hitTestable(),
+          130,
+          scrollable: find.descendant(
+            of: find.byType(TrainingScreen),
+            matching: find.byType(Scrollable),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(atlas);
+        await tester.pumpAndSettle();
         expect(find.byType(MuscleMap), findsOneWidget);
-        final posterior = find.text('Posterior');
+        final posterior = find.byTooltip('Vista posterior');
         await tester.ensureVisible(posterior);
         await tester.pumpAndSettle();
         await tester.tap(posterior);
         await tester.pumpAndSettle();
-        expect(find.text('Espalda alta y dorsales'), findsWidgets);
+        expect(find.text('Espalda alta y dorsales'), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
       }
       expect(tester.takeException(), isNull, reason: tab);
     }
@@ -61,10 +81,15 @@ void main() {
     );
     await tester.tap(find.text('Registrar alimento'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Ingresar manualmente'));
+    await tester.enterText(find.byType(TextField), 'Menú de prueba');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Crear «Menú de prueba»'));
     await tester.pumpAndSettle();
     final fields = find.byType(TextFormField);
-    await tester.enterText(fields.at(0), 'Menú de prueba');
+    expect(
+      tester.widget<TextFormField>(fields.at(0)).controller!.text,
+      'Menú de prueba',
+    );
     await tester.enterText(fields.at(1), '412');
     await tester.ensureVisible(find.text('Guardar'));
     await tester.tap(find.text('Guardar'));
@@ -74,6 +99,45 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('412'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('A late product result cannot replace a newer search', (
+    tester,
+  ) async {
+    await tester.runAsync(FoodSearchService.loadCatalog);
+    final response = Completer<List<FoodResult>>();
+    var calls = 0;
+    await tester.pumpWidget(
+      _host(
+        AppProvider(),
+        home: SearchScreen(
+          day: DateTime.now(),
+          findProducts: (_) {
+            calls++;
+            return response.future;
+          },
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), 'producto anterior');
+    await tester.pumpAndSettle();
+    expect(calls, 0);
+    await tester.tap(find.byTooltip('Buscar alimentos'));
+    await tester.pump();
+    expect(calls, 1);
+    await tester.enterText(find.byType(TextField), 'aguacate');
+    response.complete([
+      const FoodResult(
+        name: 'Resultado obsoleto',
+        calories: 20,
+        protein: 2,
+        carbs: 2,
+        fat: 0,
+      ),
+    ]);
+    await tester.pumpAndSettle();
+    expect(find.text('Resultado obsoleto'), findsNothing);
+    expect(find.text('Palta (aguacate)'), findsOneWidget);
   });
 
   testWidgets('Food search opens an offline result from a regional synonym', (
@@ -88,8 +152,6 @@ void main() {
     );
     await tester.tap(find.text('Registrar alimento'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Buscar alimento'));
-    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'aguacate');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Palta (aguacate)'));
@@ -97,9 +159,40 @@ void main() {
     expect(find.text('Valores de la porción'), findsOneWidget);
     expect(find.text('160'), findsOneWidget);
   });
+
+  testWidgets('New session adds another set and saves both together', (
+    tester,
+  ) async {
+    final diary = _TestDiary();
+    await tester.pumpWidget(_host(diary));
+    await tester.tap(find.text('Entreno'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Empezar sesión'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Añadir ejercicio'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Press de banca'));
+    await tester.pumpAndSettle();
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), '55');
+    await tester.enterText(fields.at(1), '10');
+    await tester.ensureVisible(find.text('Añadir serie'));
+    await tester.tap(find.text('Añadir serie'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Guardar sesión'));
+    await tester.pumpAndSettle();
+    expect(diary.training.map((set) => set.load), [55, 55]);
+    expect(diary.training.map((set) => set.reps), [10, 10]);
+    expect(diary.training.map((set) => set.sessionId).toSet().length, 1);
+    expect(tester.takeException(), isNull);
+  });
 }
 
-Widget _host(AppProvider diary, {double textScale = 1}) => MultiProvider(
+Widget _host(
+  AppProvider diary, {
+  double textScale = 1,
+  Widget home = const MainShell(),
+}) => MultiProvider(
   providers: [
     ChangeNotifierProvider(create: (_) => diary),
     ChangeNotifierProvider(create: (_) => AuthProvider()),
@@ -112,12 +205,22 @@ Widget _host(AppProvider diary, {double textScale = 1}) => MultiProvider(
       ).copyWith(textScaler: TextScaler.linear(textScale)),
       child: child!,
     ),
-    home: const MainShell(),
+    home: home,
   ),
 );
 
 class _TestDiary extends AppProvider {
   final _logs = <FoodLog>[];
+  final _sets = <TrainingSet>[];
+
+  @override
+  List<TrainingSet> get training => _sets;
+
+  @override
+  Future<void> addTrainingSession(List<TrainingSet> sets) async {
+    _sets.insertAll(0, sets);
+    notifyListeners();
+  }
 
   @override
   List<FoodLog> logsForDay(DateTime day) => _logs
@@ -138,6 +241,7 @@ class _TestDiary extends AppProvider {
     int carbs,
     int fat, {
     DateTime? at,
+    Uint8List? photo,
   }) async {
     _logs.add(
       FoodLog(
