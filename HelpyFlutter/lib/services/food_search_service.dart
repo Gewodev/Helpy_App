@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -33,12 +34,45 @@ String? normalizeRetailBarcode(String value, {bool upce = false}) {
 
 class FoodSearchService {
   static final instance = FoodSearchService._();
-  FoodSearchService._();
+  FoodSearchService._()
+    : _lookupBarcode = null,
+      _cacheBarcode = null,
+      _now = DateTime.now,
+      _retryDelay = const Duration(milliseconds: 400);
+
+  @visibleForTesting
+  FoodSearchService.forTest({
+    http.Client? client,
+    Future<String?> Function(String code)? lookupBarcode,
+    Future<void> Function(String code, String details)? cacheBarcode,
+    DateTime Function()? now,
+    Duration retryDelay = Duration.zero,
+  }) : this._withDeps(
+         client: client,
+         lookupBarcode: lookupBarcode,
+         cacheBarcode: cacheBarcode,
+         now: now ?? DateTime.now,
+         retryDelay: retryDelay,
+       );
+
+  FoodSearchService._withDeps({
+    required this._client,
+    required this._lookupBarcode,
+    required this._cacheBarcode,
+    required this._now,
+    required this._retryDelay,
+  });
 
   http.Client? _client;
+  final Future<String?> Function(String code)? _lookupBarcode;
+  final Future<void> Function(String code, String details)? _cacheBarcode;
+  final DateTime Function() _now;
+  final Duration _retryDelay;
+  DateTime? _rateLimitedUntil;
   final _recentQueries =
       <String, ({DateTime at, Future<List<FoodResult>> result})>{};
   final _searchStarts = <DateTime>[];
+  final _inFlightBarcodes = <String, Future<FoodResult?>>{};
   static const _headers = {
     'User-Agent': 'Helpy/1.0 (https://github.com/Gewodev/Helpy_App)',
   };
@@ -58,23 +92,28 @@ class FoodSearchService {
 
   static Future<Map<String, ({FoodResult food, List<String> aliases})>>
   _readCatalog() async {
-    final file = await rootBundle.loadString('assets/nutrition_catalog.json');
-    final rows = (jsonDecode(file) as List).cast<Map<String, dynamic>>();
-    return _catalogData = {
-      for (final row in rows)
-        row['id'] as String: (
-          food: FoodResult(
-            name: row['name'] as String,
-            source: 'USDA FoodData Central',
-            serving: '100 g',
-            calories: (row['calories'] as num).toDouble(),
-            protein: (row['protein'] as num).toDouble(),
-            carbs: (row['carbs'] as num).toDouble(),
-            fat: (row['fat'] as num).toDouble(),
+    try {
+      final file = await rootBundle.loadString('assets/nutrition_catalog.json');
+      final rows = (jsonDecode(file) as List).cast<Map<String, dynamic>>();
+      return _catalogData = {
+        for (final row in rows)
+          row['id'] as String: (
+            food: FoodResult(
+              name: row['name'] as String,
+              source: 'USDA FoodData Central',
+              serving: '100 g',
+              calories: (row['calories'] as num).toDouble(),
+              protein: (row['protein'] as num).toDouble(),
+              carbs: (row['carbs'] as num).toDouble(),
+              fat: (row['fat'] as num).toDouble(),
+            ),
+            aliases: (row['aliases'] as List).cast<String>(),
           ),
-          aliases: (row['aliases'] as List).cast<String>(),
-        ),
-    };
+      };
+    } catch (_) {
+      _catalog = null;
+      rethrow;
+    }
   }
 
   static List<FoodResult> localSearch(
@@ -126,15 +165,25 @@ class FoodSearchService {
         .trim();
   }
 
+  void _checkRateLimitCooldown(DateTime now) {
+    final until = _rateLimitedUntil;
+    if (until != null && now.isBefore(until)) {
+      throw const FormatException(
+        'El catálogo alcanzó su límite temporal. Intenta en unos segundos.',
+      );
+    }
+  }
+
   Future<List<FoodResult>> search(String query) async {
     final key = normalizeQuery(query);
     if (key.length < 2) return const [];
-    final now = DateTime.now();
+    final now = _now();
     _recentQueries.removeWhere(
       (_, value) => now.difference(value.at) >= const Duration(minutes: 10),
     );
     final hit = _recentQueries[key];
     if (hit != null) return hit.result;
+    _checkRateLimitCooldown(now);
     _searchStarts.removeWhere(
       (start) => now.difference(start) >= const Duration(minutes: 1),
     );
@@ -173,10 +222,28 @@ class FoodSearchService {
     return products.map(_fromProduct).whereType<FoodResult>().toList();
   }
 
-  Future<FoodResult?> byBarcode(String code) async {
-    final db = DatabaseHelper.instance;
+  Future<FoodResult?> byBarcode(String code) {
+    final clean = code.trim();
+    if (!RegExp(r'^\d{8,14}$').hasMatch(clean)) {
+      return SynchronousFuture(null);
+    }
+    final inFlight = _inFlightBarcodes[clean];
+    if (inFlight != null) return inFlight;
+    late final Future<FoodResult?> request;
+    request = _lookupOrFetchBarcode(clean).whenComplete(() {
+      if (identical(_inFlightBarcodes[clean], request)) {
+        _inFlightBarcodes.remove(clean);
+      }
+    });
+    _inFlightBarcodes[clean] = request;
+    return request;
+  }
+
+  Future<FoodResult?> _lookupOrFetchBarcode(String code) async {
     try {
-      final cached = await db.lookupBarcode(code);
+      final cached = await (_lookupBarcode != null
+          ? _lookupBarcode(code)
+          : DatabaseHelper.instance.lookupBarcode(code));
       if (cached != null) {
         final result = _fromProduct(jsonDecode(cached));
         if (result != null) return result;
@@ -190,7 +257,12 @@ class FoodSearchService {
     final result = _fromProduct(product);
     if (result != null) {
       try {
-        await db.cacheBarcode(code, jsonEncode(product));
+        final encoded = jsonEncode(product);
+        if (_cacheBarcode != null) {
+          await _cacheBarcode(code, encoded);
+        } else {
+          await DatabaseHelper.instance.cacheBarcode(code, encoded);
+        }
       } catch (_) {}
     }
     return result;
@@ -200,17 +272,56 @@ class FoodSearchService {
     String path,
     Map<String, String> query,
   ) async {
-    final response = await (_client ??= http.Client())
-        .get(
-          Uri.https('world.openfoodfacts.org', path, query),
-          headers: _headers,
-        )
-        .timeout(const Duration(seconds: 10));
-    if (response.statusCode == 404) return null;
-    if (response.statusCode != 200) {
+    final client = _client ??= http.Client();
+    final uri = Uri.https('world.openfoodfacts.org', path, query);
+    for (var attempt = 0; attempt < 2; attempt++) {
+      _checkRateLimitCooldown(_now());
+      final http.Response response;
+      try {
+        response = await client
+            .get(uri, headers: _headers)
+            .timeout(const Duration(seconds: 10));
+      } on Exception {
+        if (attempt == 0) {
+          if (_retryDelay > Duration.zero) {
+            await Future<void>.delayed(_retryDelay);
+          }
+          continue;
+        }
+        throw const FormatException(
+          'No pudimos conectar con Open Food Facts. Revisa tu conexión.',
+        );
+      }
+      if (response.statusCode == 404) return null;
+      if (response.statusCode == 429) {
+        final raw = int.tryParse(response.headers['retry-after']?.trim() ?? '');
+        final seconds = (raw ?? 30).clamp(10, 120);
+        _rateLimitedUntil = _now().add(Duration(seconds: seconds));
+        throw const FormatException(
+          'El catálogo alcanzó su límite temporal. Intenta en unos segundos.',
+        );
+      }
+      if (response.statusCode == 502 ||
+          response.statusCode == 503 ||
+          response.statusCode == 504) {
+        if (attempt == 0) {
+          if (_retryDelay > Duration.zero) {
+            await Future<void>.delayed(_retryDelay);
+          }
+          continue;
+        }
+        throw const FormatException('Catálogo no disponible');
+      }
+      if (response.statusCode != 200) {
+        throw const FormatException('Catálogo no disponible');
+      }
+      try {
+        final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+        if (decoded is Map<String, dynamic>) return decoded;
+      } catch (_) {}
       throw const FormatException('Catálogo no disponible');
     }
-    return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    throw const FormatException('Catálogo no disponible');
   }
 
   FoodResult? _fromProduct(Object? raw) {
@@ -241,7 +352,9 @@ class FoodSearchService {
         fat > 100) {
       return null;
     }
-    final unit = raw['product_quantity_unit'] == 'ml' ? 'ml' : 'g';
+    final unit = raw['product_quantity_unit']?.toString().toLowerCase() == 'ml'
+        ? 'ml'
+        : 'g';
     return FoodResult(
       name: names.first,
       brand: raw['brands'] is String

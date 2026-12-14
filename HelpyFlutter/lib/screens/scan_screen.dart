@@ -35,11 +35,16 @@ class _ScanScreenState extends State<ScanScreen> {
   Future<void> _recoverImage() async {
     try {
       final response = await _picker.retrieveLostData();
-      final file = response.files?.firstOrNull;
-      if (mounted && file != null) {
-        setState(() => _status = 'Recuperamos la última foto.');
-        final thumbnail = await _makeThumbnail(file);
-        if (mounted) setState(() => _pendingPhoto = thumbnail);
+      final file = response.file ?? response.files?.firstOrNull;
+      if (response.isEmpty || response.exception != null || file == null) {
+        return;
+      }
+      final thumbnail = await _makeThumbnail(file);
+      if (mounted && _pendingPhoto == null) {
+        setState(() {
+          _status = 'Recuperamos la última foto.';
+          _pendingPhoto = thumbnail;
+        });
       }
     } catch (_) {
       // Some platforms do not need to recover picker data.
@@ -95,27 +100,31 @@ class _ScanScreenState extends State<ScanScreen> {
     final buffer = await ui.ImmutableBuffer.fromUint8List(
       await file.readAsBytes(),
     );
-    final codec = await ui.instantiateImageCodecWithSize(
-      buffer,
-      getTargetSize: (width, height) => width >= height && width > 192
-          ? const ui.TargetImageSize(width: 192)
-          : height > 192
-          ? const ui.TargetImageSize(height: 192)
-          : const ui.TargetImageSize(),
-    );
     try {
-      final image = (await codec.getNextFrame()).image;
+      final codec = await ui.instantiateImageCodecWithSize(
+        buffer,
+        getTargetSize: (width, height) => width >= height && width > 192
+            ? const ui.TargetImageSize(width: 192)
+            : height > 192
+            ? const ui.TargetImageSize(height: 192)
+            : const ui.TargetImageSize(),
+      );
       try {
-        final png = await image.toByteData(format: ui.ImageByteFormat.png);
-        if (png == null) {
-          throw const FormatException('No pudimos preparar la foto.');
+        final image = (await codec.getNextFrame()).image;
+        try {
+          final png = await image.toByteData(format: ui.ImageByteFormat.png);
+          if (png == null) {
+            throw const FormatException('No pudimos preparar la foto.');
+          }
+          return png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes);
+        } finally {
+          image.dispose();
         }
-        return png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes);
       } finally {
-        image.dispose();
+        codec.dispose();
       }
     } finally {
-      codec.dispose();
+      buffer.dispose();
     }
   }
 
@@ -212,8 +221,16 @@ class _ScanScreenState extends State<ScanScreen> {
       await _run(
         () async {
           final bytes = await image.readAsBytes();
-          final jpeg = bytes.length > 2 && bytes[0] == 0xff && bytes[1] == 0xd8;
-          final png = bytes.length > 8 && bytes[0] == 0x89 && bytes[1] == 0x50;
+          final jpeg =
+              bytes.length >= 3 &&
+              bytes[0] == 0xff &&
+              bytes[1] == 0xd8 &&
+              bytes[2] == 0xff;
+          const pngSig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+          var png = bytes.length >= 8;
+          for (var i = 0; i < 8 && png; i++) {
+            png = bytes[i] == pngSig[i];
+          }
           if (!jpeg && !png) {
             throw const FormatException('Elige una imagen JPG o PNG.');
           }

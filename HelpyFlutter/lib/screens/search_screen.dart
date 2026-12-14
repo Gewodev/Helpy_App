@@ -121,21 +121,23 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     final query = _search.text.trim();
-    final recent = context
-        .watch<AppProvider>()
-        .recentFoods
-        .take(80)
-        .map(
-          (log) => FoodResult(
-            name: log.name,
-            source: 'Tu diario',
-            serving: 'porción',
-            calories: log.calories.toDouble(),
-            protein: log.protein.toDouble(),
-            carbs: log.carbs.toDouble(),
-            fat: log.fat.toDouble(),
-          ),
-        );
+    final seenRecent = <String>{};
+    final recent = <FoodResult>[];
+    for (final log in context.watch<AppProvider>().recentFoods.take(80)) {
+      final key = FoodSearchService.normalizeQuery(log.name);
+      if (key.isEmpty || !seenRecent.add(key)) continue;
+      recent.add(
+        FoodResult(
+          name: log.name,
+          source: 'Tu diario',
+          serving: 'porción',
+          calories: log.calories.toDouble(),
+          protein: log.protein.toDouble(),
+          carbs: log.carbs.toDouble(),
+          fat: log.fat.toDouble(),
+        ),
+      );
+    }
     final matches = <String, FoodResult>{};
     for (final food in [
       ...FoodSearchService.localSearch(

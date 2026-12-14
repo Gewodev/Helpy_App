@@ -59,6 +59,7 @@ class _FoodEditorState extends State<FoodEditor> {
       widget.food?.serving == '100 g' || widget.food?.serving == '100 ml';
   double? _number(String? raw) =>
       double.tryParse((raw ?? '').trim().replaceAll(',', '.'));
+  String _fmt(double v) => v == v.roundToDouble() ? '${v.round()}' : '$v';
 
   @override
   void initState() {
@@ -146,7 +147,7 @@ class _FoodEditorState extends State<FoodEditor> {
       if (!isRequired && (raw?.trim().isEmpty ?? true)) return null;
       final value = _number(raw);
       return value == null || !value.isFinite || value < min || value > max
-          ? 'Ingresa un valor entre $min y $max.'
+          ? 'Ingresa un valor entre ${_fmt(min)} y ${_fmt(max)}.'
           : null;
     },
   );
@@ -154,6 +155,7 @@ class _FoodEditorState extends State<FoodEditor> {
   @override
   Widget build(BuildContext context) {
     final food = widget.food;
+    final isEstimate = food?.source?.startsWith('Estimación') ?? false;
     final portionLabel = _byWeight
         ? 'Cantidad (${food!.serving!.split(' ').last})'
         : 'Porciones';
@@ -190,7 +192,9 @@ class _FoodEditorState extends State<FoodEditor> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          '${food.calories.round()} kcal por ${food.serving}. Puedes corregir los valores antes de guardar.',
+                          isEstimate
+                              ? '${food.calories.round()} kcal aproximadas (${food.serving ?? 'porción'}). Es una estimación visual orientativa: revisa la porción y los valores antes de guardar.'
+                              : '${food.calories.round()} kcal por ${food.serving ?? 'porción'}. Puedes corregir los valores antes de guardar.',
                           style: const TextStyle(color: inkSoft),
                         ),
                         if (food.details case final details?) ...[

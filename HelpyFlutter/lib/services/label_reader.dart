@@ -15,12 +15,18 @@ Future<FoodResult?> readFoodLabel(String imagePath) async {
 
 FoodResult? parseFoodLabel(String text) {
   final normalized = text
+      .replaceAll('\r', '')
       .toLowerCase()
+      .replaceAll('á', 'a')
+      .replaceAll('é', 'e')
       .replaceAll('í', 'i')
-      .replaceAll('é', 'e');
+      .replaceAll('ó', 'o')
+      .replaceAll('ú', 'u');
   final basis = RegExp(r'\b100\s*(ml|g)\b').allMatches(normalized).toList();
   if (basis.length != 1 ||
-      RegExp(r'\bpor\s+porci[oó]n\b').hasMatch(normalized)) {
+      RegExp(
+        r'\b(?:por\s+(?:porcion|racion)|per\s+serving)\b',
+      ).hasMatch(normalized)) {
     return null;
   }
   double? metric(String titles, String units) {
@@ -41,9 +47,9 @@ FoodResult? parseFoodLabel(String text) {
   }
 
   final kcal = metric('energia|valor energetico|calorias|energy', 'kcal');
-  final protein = metric(r'proteinas?|protein', 'g');
+  final protein = metric(r'proteinas?|proteins?', 'g');
   final carbs = metric(
-    r'carbohidratos(?: totales?)?|hidratos de carbono|carbohydrate',
+    r'carbohidratos(?: totales?)?|hidratos de carbono|carbohydrates?',
     'g',
   );
   final fat = metric(

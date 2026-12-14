@@ -27,6 +27,14 @@ void main() {
       calculatePhotoNutrition(photo, catalog)?.details,
       contains('por confirmar'),
     );
+    expect(
+      calculatePhotoNutrition(photo, catalog)?.source,
+      startsWith('Estimación'),
+    );
+    expect(
+      calculatePhotoNutrition(photo, catalog)?.serving,
+      'porción estimada',
+    );
     expect(calculatePhotoNutrition(photo, const {}), isNull);
   });
   test(
@@ -91,6 +99,29 @@ Proteínas 6 3 g
 '''),
       isNull,
     );
+    expect(
+      parseFoodLabel(
+        'Per 100 g per serving\nEnergy 200 kcal\nTotal fat 5 g\nCarbohydrates 20 g\nProteins 10 g',
+      ),
+      isNull,
+    );
+    expect(
+      parseFoodLabel(
+        'Por 100 g\nPor ración\nEnergía 200 kcal\nGrasas 5 g\nCarbohidratos 20 g\nProteínas 10 g',
+      ),
+      isNull,
+    );
+  });
+
+  test('reads English plural headers and CRLF line endings per 100 g', () {
+    final label = parseFoodLabel(
+      'Nutrition per 100 g\r\nEnergy 180 kcal\r\nTotal fat 4.5 g\r\nCarbohydrates 22 g\r\nProteins 11.5 g',
+    );
+    expect(label?.calories, 180);
+    expect(label?.fat, 4.5);
+    expect(label?.carbs, 22);
+    expect(label?.protein, 11.5);
+    expect(label?.serving, '100 g');
   });
 
   test(

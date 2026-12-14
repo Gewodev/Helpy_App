@@ -6,8 +6,30 @@ import 'food_search_service.dart';
 
 class GeminiService {
   static final instance = GeminiService();
-  static const _endpoint = String.fromEnvironment('HELPY_PHOTO_API');
-  final _client = http.Client();
+  static const _defaultEndpoint = String.fromEnvironment('HELPY_PHOTO_API');
+
+  GeminiService({
+    String? endpoint,
+    http.Client? client,
+    Future<Map<String, ({FoodResult food, List<String> aliases})>> Function()?
+    loadCatalog,
+  }) : this._withDeps(
+         endpoint: endpoint ?? _defaultEndpoint,
+         client: client,
+         loadCatalog: loadCatalog ?? FoodSearchService.loadCatalog,
+       );
+
+  GeminiService._withDeps({
+    required this._endpoint,
+    required this._client,
+    required this._loadCatalog,
+  });
+
+  final String _endpoint;
+  http.Client? _client;
+  final Future<Map<String, ({FoodResult food, List<String> aliases})>>
+  Function()
+  _loadCatalog;
 
   Uri? get _uri {
     final uri = Uri.tryParse(_endpoint);
@@ -21,16 +43,41 @@ class GeminiService {
   Future<FoodResult?> analyzeFoodImage(Uint8List bytes, String mimeType) async {
     final uri = _uri;
     if (uri == null) throw StateError('Estimación de platos no configurada');
+    if (mimeType != 'image/jpeg' && mimeType != 'image/png') {
+      throw const FormatException('Elige una imagen JPG o PNG.');
+    }
     if (bytes.isEmpty || bytes.length > 1500000) {
       throw const FormatException('La imagen debe pesar menos de 1,5 MB.');
     }
-    final response = await _client
-        .post(uri, headers: {'Content-Type': mimeType}, body: bytes)
-        .timeout(const Duration(seconds: 18));
-    if (response.statusCode == 422) return null;
-    if (response.statusCode == 429) {
+    final http.Response response;
+    try {
+      response = await (_client ??= http.Client())
+          .post(uri, headers: {'Content-Type': mimeType}, body: bytes)
+          .timeout(const Duration(seconds: 18));
+    } on Exception {
       throw const FormatException(
-        'Se alcanzó el límite de análisis por ahora.',
+        'No pudimos conectar con el servicio de estimación. Puedes guardar la foto manualmente.',
+      );
+    }
+    if (response.statusCode == 422) return null;
+    if (response.statusCode == 413) {
+      throw const FormatException('La imagen debe pesar menos de 1,5 MB.');
+    }
+    if (response.statusCode == 415) {
+      throw const FormatException('Elige una imagen JPG o PNG.');
+    }
+    if (response.statusCode == 429) {
+      String? code;
+      try {
+        final err = jsonDecode(utf8.decode(response.bodyBytes));
+        if (err is Map && err['error'] is String) {
+          code = err['error'] as String;
+        }
+      } catch (_) {}
+      throw FormatException(
+        code == 'daily_limit'
+            ? 'Se alcanzó el límite diario de análisis por hoy.'
+            : 'Se alcanzó el límite de análisis por ahora.',
       );
     }
     if (response.statusCode != 200) {
@@ -38,9 +85,16 @@ class GeminiService {
         'La estimación no está disponible por ahora.',
       );
     }
-    final json = jsonDecode(utf8.decode(response.bodyBytes));
+    final Object? json;
+    try {
+      json = jsonDecode(utf8.decode(response.bodyBytes));
+    } catch (_) {
+      throw const FormatException(
+        'La estimación no está disponible por ahora.',
+      );
+    }
     if (json is! Map<String, dynamic>) return null;
-    final catalog = await FoodSearchService.loadCatalog();
+    final catalog = await _loadCatalog();
     return calculatePhotoNutrition(json, {
       for (final item in catalog.entries) item.key: item.value.food,
     });

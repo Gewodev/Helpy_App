@@ -3,6 +3,7 @@ import catalog from '../HelpyFlutter/assets/nutrition_catalog.json';
 
 const maxImageBytes = 1_500_000;
 const supportedImages = new Set(['image/jpeg', 'image/png']);
+const catalogIds = new Set(catalog.map(({ id }) => id));
 const json = (value, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
 
 const schema = {
@@ -41,8 +42,11 @@ export class DailyBudget extends DurableObject {
 }
 
 function validImage(bytes, mime) {
-  if (mime === 'image/jpeg') return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-  return [137, 80, 78, 71, 13, 10, 26, 10].every((value, index) => bytes[index] === value);
+  if (mime === 'image/jpeg') {
+    return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  }
+  const pngSig = [137, 80, 78, 71, 13, 10, 26, 10];
+  return bytes.length >= pngSig.length && pngSig.every((value, index) => bytes[index] === value);
 }
 
 async function readImage(body) {
@@ -85,7 +89,7 @@ export default {
     if (new URL(request.url).pathname !== '/estimate') return json({ error: 'not_found' }, 404);
     if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
-    const mime = request.headers.get('Content-Type');
+    const mime = request.headers.get('Content-Type')?.split(';', 1)[0].trim().toLowerCase();
     if (!supportedImages.has(mime) || !request.body) return json({ error: 'invalid_image' }, 415);
     if (Number(request.headers.get('Content-Length')) > maxImageBytes) {
       return json({ error: 'image_too_large' }, 413);
@@ -141,17 +145,28 @@ export default {
       const result = await response.json();
       const text = result.candidates?.[0]?.content?.parts?.find((part) => !part.thought && part.text)?.text;
       if (!text) return json({ error: 'unidentified_food' }, 422);
-      const { identified, name, ingredients } = JSON.parse(text);
-      const ids = new Set(catalog.map(({ id }) => id));
+      let parsed;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        return json({ error: 'unidentified_food' }, 422);
+      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return json({ error: 'unidentified_food' }, 422);
+      }
+      const { identified, name, ingredients } = parsed;
       if (identified !== true || typeof name !== 'string' || !name.trim() || name.length > 100 ||
           !Array.isArray(ingredients) || ingredients.length < 1 || ingredients.length > 8 ||
-          !ingredients.every((part) => part && ids.has(part.id) && Number.isFinite(part.grams) &&
+          !ingredients.every((part) => part && catalogIds.has(part.id) && Number.isFinite(part.grams) &&
             part.grams >= 1 && part.grams <= 900 && Number.isFinite(part.confidence) &&
             part.confidence >= 0 && part.confidence <= 1) ||
           ingredients.reduce((total, part) => total + part.grams, 0) > 1500) {
         return json({ error: 'unidentified_food' }, 422);
       }
-      return json({ name, ingredients });
+      return json({
+        name: name.trim(),
+        ingredients: ingredients.map(({ id, grams, confidence }) => ({ id, grams, confidence })),
+      });
     } catch {
       return json({ error: 'unavailable' }, 502);
     }
