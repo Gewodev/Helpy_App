@@ -1,8 +1,11 @@
 import 'package:flutter/foundation.dart';
 import '../database/database_helper.dart';
+import '../models/focus_session.dart';
 import '../models/food_log.dart';
+import '../models/habit.dart';
 import '../models/training_set.dart';
 import '../models/user_profile.dart';
+import '../models/workout_routine.dart';
 import '../services/health_service.dart';
 
 class AppProvider extends ChangeNotifier {
@@ -16,6 +19,7 @@ class AppProvider extends ChangeNotifier {
   final Future<StepsReading> Function({bool requestPermission}) _readSteps;
 
   static const historyDays = 35;
+  static const habitHistoryDays = 84;
   static const waterGoal = 8;
   static const _maxCachedPhotos = 48;
 
@@ -30,6 +34,10 @@ class AppProvider extends ChangeNotifier {
   UserProfile? _profile;
   List<FoodLog> _foodLogs = const [];
   List<TrainingSet> _training = const [];
+  List<Habit> _habits = const [];
+  Map<int, Set<int>> _habitDays = const {};
+  List<FocusSession> _focusSessions = const [];
+  List<WorkoutRoutine> _customRoutines = const [];
   Map<int, int> _waterByDay = const {};
   List<({DateTime date, double weight})> _weights = const [];
   StepsReading _steps = const StepsReading(StepsStatus.unknown);
@@ -45,6 +53,13 @@ class AppProvider extends ChangeNotifier {
   UserProfile get profile => _profile ?? UserProfile.defaults;
   Iterable<FoodLog> get recentFoods => _foodLogs;
   List<TrainingSet> get training => _training;
+  List<Habit> get habits => _habits;
+  List<FocusSession> get focusSessions => _focusSessions;
+  List<WorkoutRoutine> get customRoutines => _customRoutines;
+  List<WorkoutRoutine> get allRoutines => [
+    ..._customRoutines,
+    ...builtInRoutines,
+  ];
   List<({DateTime date, double weight})> get weightHistory => _weights;
   StepsReading get steps => _steps;
   bool get stepsLoading => _stepsLoading;
@@ -59,6 +74,13 @@ class AppProvider extends ChangeNotifier {
   int get _recentStart {
     final now = DateTime.now();
     return dayKey(DateTime(now.year, now.month, now.day - historyDays + 1));
+  }
+
+  int get _habitStart {
+    final now = DateTime.now();
+    return dayKey(
+      DateTime(now.year, now.month, now.day - habitHistoryDays + 1),
+    );
   }
 
   bool _active(int session) => !_disposed && session == _session;
@@ -90,6 +112,62 @@ class AppProvider extends ChangeNotifier {
   int caloriesForDay(DateTime day) =>
       logsForDay(day).fold(0, (sum, log) => sum + log.calories);
   int waterForDay(DateTime day) => _waterByDay[dayKey(day)] ?? 0;
+  Set<int> habitDaysFor(int habitId) => _habitDays[habitId] ?? const {};
+  bool isHabitDoneOn(int habitId, DateTime day) =>
+      (_habitDays[habitId] ?? const {}).contains(dayKey(day));
+  int habitsDoneCountOn(DateTime day) {
+    final key = dayKey(day);
+    var count = 0;
+    for (final habit in _habits) {
+      if ((_habitDays[habit.id] ?? const {}).contains(key)) count++;
+    }
+    return count;
+  }
+
+  int focusMinutesForDay(DateTime day) {
+    final start = dayKey(day);
+    final end = DateTime(
+      day.year,
+      day.month,
+      day.day + 1,
+    ).millisecondsSinceEpoch;
+    return _focusSessions
+        .where((s) => s.completedAt >= start && s.completedAt < end)
+        .fold(0, (sum, s) => sum + s.durationMinutes);
+  }
+
+  List<FocusSession> focusSessionsForDay(DateTime day) {
+    final start = dayKey(day);
+    final end = DateTime(
+      day.year,
+      day.month,
+      day.day + 1,
+    ).millisecondsSinceEpoch;
+    return _focusSessions
+        .where((s) => s.completedAt >= start && s.completedAt < end)
+        .toList();
+  }
+
+  int activityStreakDays(DateTime today) {
+    final clean = DateTime(today.year, today.month, today.day);
+    bool hasAny(DateTime d) {
+      final k = dayKey(d);
+      if (logsForDay(d).isNotEmpty || (_waterByDay[k] ?? 0) > 0) return true;
+      for (final days in _habitDays.values) {
+        if (days.contains(k)) return true;
+      }
+      return focusMinutesForDay(d) > 0;
+    }
+
+    final startOffset = hasAny(clean) ? 0 : 1;
+    var streak = 0;
+    for (var i = startOffset; i < historyDays; i++) {
+      final d = DateTime(clean.year, clean.month, clean.day - i);
+      if (!hasAny(d)) break;
+      streak++;
+    }
+    return streak;
+  }
 
   // Called by the proxy provider when the authenticated local account changes.
   void bindUser(int? userId) {
@@ -102,6 +180,10 @@ class AppProvider extends ChangeNotifier {
     _profile = null;
     _foodLogs = const [];
     _training = const [];
+    _habits = const [];
+    _habitDays = const {};
+    _focusSessions = const [];
+    _customRoutines = const [];
     _waterByDay = const {};
     _weights = const [];
     _steps = const StepsReading(StepsStatus.unknown);
@@ -139,11 +221,25 @@ class AppProvider extends ChangeNotifier {
   Future<void> _loadData(int userId, int session) async {
     final revision = _revision;
     final from = _recentStart;
-    final (logs, water, weights, training) = await (
+    final habitFrom = _habitStart;
+    final (
+      logs,
+      water,
+      weights,
+      training,
+      habits,
+      habitLogs,
+      focus,
+      routines,
+    ) = await (
       _db.getFoodLogs(userId, fromMs: from),
       _db.getWaterByDay(userId, fromMs: from),
       _db.getWeightHistory(userId),
       _db.getTrainingSets(userId),
+      _db.getHabits(userId),
+      _db.getHabitLogs(userId, fromDayKey: habitFrom),
+      _db.getFocusSessions(userId, fromMs: from),
+      _db.getWorkoutRoutines(userId),
     ).wait;
     if (!_active(session) || revision != _revision) return;
     _foodLogs = [...logs, ..._foodLogs.where((log) => log.timestamp < from)];
@@ -154,6 +250,17 @@ class AppProvider extends ChangeNotifier {
     };
     _weights = weights;
     _training = List.unmodifiable(training);
+    _habits = List.unmodifiable(habits);
+    final grouped = <int, Set<int>>{};
+    for (final entry in habitLogs) {
+      grouped.putIfAbsent(entry.habitId, () => <int>{}).add(entry.dayKey);
+    }
+    _habitDays = {
+      for (final entry in grouped.entries)
+        entry.key: Set.unmodifiable(entry.value),
+    };
+    _focusSessions = List.unmodifiable(focus);
+    _customRoutines = List.unmodifiable(routines);
   }
 
   Future<void> addTrainingSession(List<TrainingSet> sets) async {
@@ -387,6 +494,148 @@ class AppProvider extends ChangeNotifier {
     });
     _waterWrites = action.catchError((Object _) {});
     return action;
+  }
+
+  Future<void> addHabit(
+    String title, {
+    required String iconKey,
+    required int colorValue,
+    int targetDaysPerWeek = 7,
+  }) async {
+    final userId = _userId;
+    final session = _session;
+    if (userId == null) throw StateError('Sesión cerrada');
+    final draft = Habit(
+      title: title.trim(),
+      iconKey: iconKey,
+      colorValue: colorValue,
+      targetDaysPerWeek: targetDaysPerWeek,
+      createdAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    final id = await _db.insertHabit(userId, draft);
+    if (!_active(session)) return;
+    _revision++;
+    _habits = List.unmodifiable([
+      ..._habits,
+      Habit(
+        id: id,
+        title: draft.title,
+        iconKey: draft.iconKey,
+        colorValue: draft.colorValue,
+        targetDaysPerWeek: draft.targetDaysPerWeek,
+        createdAt: draft.createdAt,
+      ),
+    ]);
+    _notify();
+  }
+
+  Future<void> deleteHabit(int habitId) async {
+    final userId = _userId;
+    final session = _session;
+    if (userId == null) throw StateError('Sesión cerrada');
+    await _db.deleteHabit(userId, habitId);
+    if (!_active(session)) return;
+    _revision++;
+    _habits = List.unmodifiable(_habits.where((h) => h.id != habitId));
+    _habitDays = {
+      for (final entry in _habitDays.entries)
+        if (entry.key != habitId) entry.key: entry.value,
+    };
+    _notify();
+  }
+
+  Future<bool> toggleHabit(int habitId, DateTime day) async {
+    final userId = _userId;
+    final session = _session;
+    if (userId == null) throw StateError('Sesión cerrada');
+    final key = dayKey(day);
+    final completed = await _db.toggleHabitLog(userId, habitId, key);
+    if (!_active(session)) return completed;
+    _revision++;
+    final updated = Set<int>.from(_habitDays[habitId] ?? const {});
+    if (completed) {
+      updated.add(key);
+    } else {
+      updated.remove(key);
+    }
+    _habitDays = {..._habitDays, habitId: Set.unmodifiable(updated)};
+    _notify();
+    return completed;
+  }
+
+  Future<void> addFocusSession({
+    required String label,
+    required int durationMinutes,
+    int treeStage = 4,
+  }) async {
+    final userId = _userId;
+    final session = _session;
+    if (userId == null) throw StateError('Sesión cerrada');
+    final draft = FocusSession(
+      label: label.trim().isEmpty ? 'Enfoque' : label.trim(),
+      durationMinutes: durationMinutes,
+      completedAt: DateTime.now().millisecondsSinceEpoch,
+      treeStage: treeStage,
+    );
+    final id = await _db.insertFocusSession(userId, draft);
+    if (!_active(session)) return;
+    _revision++;
+    _focusSessions = List.unmodifiable([
+      FocusSession(
+        id: id,
+        label: draft.label,
+        durationMinutes: draft.durationMinutes,
+        completedAt: draft.completedAt,
+        treeStage: draft.treeStage,
+      ),
+      ..._focusSessions,
+    ]);
+    _notify();
+  }
+
+  Future<void> addWorkoutRoutine({
+    required String name,
+    required String location,
+    required List<String> exerciseIds,
+  }) async {
+    final userId = _userId;
+    final session = _session;
+    if (userId == null) throw StateError('Sesión cerrada');
+    final draft = WorkoutRoutine(
+      name: name.trim(),
+      location: location,
+      exerciseIds: List.unmodifiable(exerciseIds),
+      isBuiltIn: false,
+      createdAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    final id = await _db.insertWorkoutRoutine(userId, draft);
+    if (!_active(session)) return;
+    _revision++;
+    _customRoutines = List.unmodifiable([
+      WorkoutRoutine(
+        id: id,
+        name: draft.name,
+        location: draft.location,
+        exerciseIds: draft.exerciseIds,
+        isBuiltIn: false,
+        createdAt: draft.createdAt,
+      ),
+      ..._customRoutines,
+    ]);
+    _notify();
+  }
+
+  Future<void> deleteWorkoutRoutine(int routineId) async {
+    final userId = _userId;
+    final session = _session;
+    if (userId == null) throw StateError('Sesión cerrada');
+    await _db.deleteWorkoutRoutine(userId, routineId);
+    if (!_active(session)) return;
+    _revision++;
+    _customRoutines = List.unmodifiable(
+      _customRoutines.where((r) => r.id != routineId),
+    );
+    _notify();
   }
 
   @override

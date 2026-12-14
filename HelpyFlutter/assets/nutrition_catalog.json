@@ -12,6 +12,29 @@
     ]
   },
   {
+    "id": "brown_rice",
+    "name": "Arroz integral cocido",
+    "calories": 112,
+    "protein": 2.32,
+    "carbs": 23.51,
+    "fat": 0.83,
+    "aliases": [
+      "arroz integral"
+    ]
+  },
+  {
+    "id": "oats",
+    "name": "Avena en hojuelas seca",
+    "calories": 389,
+    "protein": 16.89,
+    "carbs": 66.27,
+    "fat": 6.9,
+    "aliases": [
+      "avena",
+      "hojuelas de avena"
+    ]
+  },
+  {
     "id": "chicken",
     "name": "Pechuga de pollo asada",
     "calories": 165,
@@ -21,6 +44,91 @@
     "aliases": [
       "pollo",
       "pechuga"
+    ]
+  },
+  {
+    "id": "beef_lean",
+    "name": "Carne de res magra cocida",
+    "calories": 196,
+    "protein": 29.2,
+    "carbs": 0,
+    "fat": 8.0,
+    "aliases": [
+      "carne de res",
+      "bife",
+      "lomo"
+    ]
+  },
+  {
+    "id": "pork_loin",
+    "name": "Lomo de cerdo asado",
+    "calories": 143,
+    "protein": 26.2,
+    "carbs": 0,
+    "fat": 3.5,
+    "aliases": [
+      "cerdo",
+      "chancho",
+      "lomo de cerdo"
+    ]
+  },
+  {
+    "id": "turkey_breast",
+    "name": "Pechuga de pavo cocida",
+    "calories": 135,
+    "protein": 29.9,
+    "carbs": 0,
+    "fat": 1.1,
+    "aliases": [
+      "pavo",
+      "pechuga de pavo"
+    ]
+  },
+  {
+    "id": "tuna_water",
+    "name": "Atún al natural escurrido",
+    "calories": 116,
+    "protein": 25.5,
+    "carbs": 0,
+    "fat": 0.8,
+    "aliases": [
+      "atún",
+      "atún en agua"
+    ]
+  },
+  {
+    "id": "white_fish",
+    "name": "Pescado blanco a la plancha",
+    "calories": 105,
+    "protein": 22.8,
+    "carbs": 0,
+    "fat": 1.2,
+    "aliases": [
+      "pescado",
+      "merluza",
+      "tilapia"
+    ]
+  },
+  {
+    "id": "salmon",
+    "name": "Salmón atlántico cocido",
+    "calories": 206,
+    "protein": 22.1,
+    "carbs": 0,
+    "fat": 12.35,
+    "aliases": [
+      "salmón"
+    ]
+  },
+  {
+    "id": "tofu",
+    "name": "Tofu firme natural",
+    "calories": 76,
+    "protein": 8.08,
+    "carbs": 1.87,
+    "fat": 4.78,
+    "aliases": [
+      "tofu"
     ]
   },
   {
@@ -36,6 +144,80 @@
     ]
   },
   {
+    "id": "egg_scrambled",
+    "name": "Huevo revuelto cocido",
+    "calories": 149,
+    "protein": 9.99,
+    "carbs": 1.61,
+    "fat": 10.98,
+    "aliases": [
+      "huevo revuelto",
+      "huevos revueltos"
+    ]
+  },
+  {
+    "id": "egg_fried",
+    "name": "Huevo frito",
+    "calories": 196,
+    "protein": 13.61,
+    "carbs": 0.83,
+    "fat": 14.84,
+    "aliases": [
+      "huevo frito",
+      "huevo estrellado"
+    ]
+  },
+  {
+    "id": "greek_yogurt",
+    "name": "Yogur griego natural sin azúcar",
+    "calories": 59,
+    "protein": 10.19,
+    "carbs": 3.6,
+    "fat": 0.39,
+    "aliases": [
+      "yogur griego",
+      "yogurt griego",
+      "yogur"
+    ]
+  },
+  {
+    "id": "milk_whole",
+    "name": "Leche entera",
+    "calories": 61,
+    "protein": 3.15,
+    "carbs": 4.8,
+    "fat": 3.25,
+    "aliases": [
+      "leche",
+      "leche entera"
+    ]
+  },
+  {
+    "id": "milk_skim",
+    "name": "Leche descremada",
+    "calories": 34,
+    "protein": 3.37,
+    "carbs": 4.96,
+    "fat": 0.08,
+    "aliases": [
+      "leche descremada",
+      "leche desnatada"
+    ]
+  },
+  {
+    "id": "fresh_cheese",
+    "name": "Queso fresco bajo en sal",
+    "calories": 264,
+    "protein": 17.6,
+    "carbs": 3.1,
+    "fat": 20.1,
+    "aliases": [
+      "queso fresco",
+      "queso blanco",
+      "queso"
+    ]
+  },
+  {
     "id": "banana",
     "name": "Plátano fresco",
     "calories": 89,
@@ -46,6 +228,18 @@
       "plátano",
       "banana",
       "banano"
+    ]
+  },
+  {
+    "id": "plantain_cooked",
+    "name": "Plátano maduro cocido",
+    "calories": 116,
+    "protein": 0.79,
+    "carbs": 31.15,
+    "fat": 0.18,
+    "aliases": [
+      "plátano maduro",
+      "maduro"
     ]
   },
   {
@@ -73,6 +267,18 @@
     ]
   },
   {
+    "id": "cassava",
+    "name": "Yuca cocida",
+    "calories": 160,
+    "protein": 1.36,
+    "carbs": 38.06,
+    "fat": 0.28,
+    "aliases": [
+      "yuca",
+      "mandioca"
+    ]
+  },
+  {
     "id": "quinoa",
     "name": "Quinua cocida",
     "calories": 120,
@@ -94,6 +300,77 @@
     "fat": 0.17,
     "aliases": [
       "manzana"
+    ]
+  },
+  {
+    "id": "orange",
+    "name": "Naranja fresca",
+    "calories": 47,
+    "protein": 0.94,
+    "carbs": 11.75,
+    "fat": 0.12,
+    "aliases": [
+      "naranja"
+    ]
+  },
+  {
+    "id": "strawberries",
+    "name": "Fresas frescas",
+    "calories": 32,
+    "protein": 0.67,
+    "carbs": 7.68,
+    "fat": 0.3,
+    "aliases": [
+      "fresa",
+      "fresas",
+      "frutilla"
+    ]
+  },
+  {
+    "id": "blueberries",
+    "name": "Arándanos frescos",
+    "calories": 57,
+    "protein": 0.74,
+    "carbs": 14.49,
+    "fat": 0.33,
+    "aliases": [
+      "arándanos",
+      "arándano"
+    ]
+  },
+  {
+    "id": "mango",
+    "name": "Mango fresco",
+    "calories": 60,
+    "protein": 0.82,
+    "carbs": 14.98,
+    "fat": 0.38,
+    "aliases": [
+      "mango"
+    ]
+  },
+  {
+    "id": "papaya",
+    "name": "Papaya fresca",
+    "calories": 43,
+    "protein": 0.47,
+    "carbs": 10.82,
+    "fat": 0.26,
+    "aliases": [
+      "papaya",
+      "lechosa"
+    ]
+  },
+  {
+    "id": "grapes",
+    "name": "Uvas frescas",
+    "calories": 69,
+    "protein": 0.72,
+    "carbs": 18.1,
+    "fat": 0.16,
+    "aliases": [
+      "uvas",
+      "uva"
     ]
   },
   {
@@ -123,28 +400,50 @@
     ]
   },
   {
-    "id": "peanut",
-    "name": "Maní crudo",
-    "calories": 567,
-    "protein": 25.8,
-    "carbs": 16.13,
-    "fat": 49.24,
+    "id": "corn_tortilla",
+    "name": "Tortilla de maíz",
+    "calories": 218,
+    "protein": 5.7,
+    "carbs": 44.64,
+    "fat": 2.85,
     "aliases": [
-      "maní",
-      "cacahuate",
-      "cacahuete"
+      "tortilla",
+      "tortilla de maíz"
     ]
   },
   {
-    "id": "lentil",
-    "name": "Lentejas cocidas",
-    "calories": 116,
-    "protein": 9.02,
-    "carbs": 20.13,
-    "fat": 0.38,
+    "id": "wheat_tortilla",
+    "name": "Tortilla de trigo",
+    "calories": 312,
+    "protein": 8.2,
+    "carbs": 51.6,
+    "fat": 7.9,
     "aliases": [
-      "lenteja",
-      "lentejas"
+      "tortilla de harina",
+      "wrap"
+    ]
+  },
+  {
+    "id": "arepa",
+    "name": "Arepa de maíz asada",
+    "calories": 219,
+    "protein": 4.9,
+    "carbs": 46.2,
+    "fat": 1.3,
+    "aliases": [
+      "arepa"
+    ]
+  },
+  {
+    "id": "bread",
+    "name": "Pan integral comercial",
+    "calories": 252,
+    "protein": 12.45,
+    "carbs": 42.71,
+    "fat": 3.5,
+    "aliases": [
+      "pan integral",
+      "pan"
     ]
   },
   {
@@ -161,6 +460,44 @@
     ]
   },
   {
+    "id": "lentil",
+    "name": "Lentejas cocidas",
+    "calories": 116,
+    "protein": 9.02,
+    "carbs": 20.13,
+    "fat": 0.38,
+    "aliases": [
+      "lenteja",
+      "lentejas"
+    ]
+  },
+  {
+    "id": "black_beans",
+    "name": "Frijoles negros cocidos",
+    "calories": 132,
+    "protein": 8.86,
+    "carbs": 23.71,
+    "fat": 0.54,
+    "aliases": [
+      "frijoles",
+      "frejoles",
+      "porotos",
+      "frijol"
+    ]
+  },
+  {
+    "id": "chickpeas",
+    "name": "Garbanzos cocidos",
+    "calories": 164,
+    "protein": 8.86,
+    "carbs": 27.42,
+    "fat": 2.59,
+    "aliases": [
+      "garbanzo",
+      "garbanzos"
+    ]
+  },
+  {
     "id": "broccoli",
     "name": "Brócoli cocido",
     "calories": 35,
@@ -169,6 +506,65 @@
     "fat": 0.41,
     "aliases": [
       "brócoli"
+    ]
+  },
+  {
+    "id": "spinach",
+    "name": "Espinaca cruda",
+    "calories": 23,
+    "protein": 2.86,
+    "carbs": 3.63,
+    "fat": 0.39,
+    "aliases": [
+      "espinaca",
+      "espinacas"
+    ]
+  },
+  {
+    "id": "lettuce",
+    "name": "Lechuga fresca",
+    "calories": 15,
+    "protein": 1.36,
+    "carbs": 2.87,
+    "fat": 0.15,
+    "aliases": [
+      "lechuga",
+      "ensalada verde"
+    ]
+  },
+  {
+    "id": "cucumber",
+    "name": "Pepino con piel",
+    "calories": 15,
+    "protein": 0.65,
+    "carbs": 3.63,
+    "fat": 0.11,
+    "aliases": [
+      "pepino"
+    ]
+  },
+  {
+    "id": "onion",
+    "name": "Cebolla cruda",
+    "calories": 40,
+    "protein": 1.1,
+    "carbs": 9.34,
+    "fat": 0.1,
+    "aliases": [
+      "cebolla"
+    ]
+  },
+  {
+    "id": "bell_pepper",
+    "name": "Pimiento rojo fresco",
+    "calories": 31,
+    "protein": 0.99,
+    "carbs": 6.03,
+    "fat": 0.3,
+    "aliases": [
+      "pimiento",
+      "pimentón",
+      "chile morrón"
     ]
   },
   {
@@ -195,6 +591,67 @@
     ]
   },
   {
+    "id": "peanut",
+    "name": "Maní crudo",
+    "calories": 567,
+    "protein": 25.8,
+    "carbs": 16.13,
+    "fat": 49.24,
+    "aliases": [
+      "maní",
+      "cacahuate",
+      "cacahuete"
+    ]
+  },
+  {
+    "id": "peanut_butter",
+    "name": "Crema de maní natural",
+    "calories": 588,
+    "protein": 25.09,
+    "carbs": 20.0,
+    "fat": 50.39,
+    "aliases": [
+      "mantequilla de maní",
+      "crema de cacahuate"
+    ]
+  },
+  {
+    "id": "almonds",
+    "name": "Almendras naturales",
+    "calories": 579,
+    "protein": 21.15,
+    "carbs": 21.55,
+    "fat": 49.93,
+    "aliases": [
+      "almendras",
+      "almendra"
+    ]
+  },
+  {
+    "id": "walnuts",
+    "name": "Nueces",
+    "calories": 654,
+    "protein": 15.23,
+    "carbs": 13.71,
+    "fat": 65.21,
+    "aliases": [
+      "nuez",
+      "nueces"
+    ]
+  },
+  {
+    "id": "chia",
+    "name": "Semillas de chía",
+    "calories": 486,
+    "protein": 16.54,
+    "carbs": 42.12,
+    "fat": 30.74,
+    "aliases": [
+      "chía",
+      "semillas de chía"
+    ]
+  },
+  {
     "id": "olive_oil",
     "name": "Aceite de oliva",
     "calories": 884,
@@ -202,44 +659,92 @@
     "carbs": 0,
     "fat": 100,
     "aliases": [
-      "aceite de oliva"
+      "aceite de oliva",
+      "aceite"
     ]
   },
   {
-    "id": "black_beans",
-    "name": "Frijoles negros cocidos",
-    "calories": 132,
-    "protein": 8.86,
-    "carbs": 23.71,
-    "fat": 0.54,
+    "id": "butter",
+    "name": "Mantequilla",
+    "calories": 717,
+    "protein": 0.85,
+    "carbs": 0.06,
+    "fat": 81.11,
     "aliases": [
-      "frijoles",
-      "frejoles",
-      "porotos",
-      "frijol"
+      "mantequilla",
+      "manteca"
     ]
   },
   {
-    "id": "salmon",
-    "name": "Salmón atlántico cocido",
-    "calories": 206,
-    "protein": 22.1,
-    "carbs": 0,
-    "fat": 12.35,
+    "id": "honey",
+    "name": "Miel de abeja",
+    "calories": 304,
+    "protein": 0.3,
+    "carbs": 82.4,
+    "fat": 0,
     "aliases": [
-      "salmón"
+      "miel"
     ]
   },
   {
-    "id": "bread",
-    "name": "Pan integral comercial",
-    "calories": 252,
-    "protein": 12.45,
-    "carbs": 42.71,
-    "fat": 3.5,
+    "id": "dark_chocolate",
+    "name": "Chocolate negro 70-85%",
+    "calories": 598,
+    "protein": 7.79,
+    "carbs": 45.9,
+    "fat": 42.63,
     "aliases": [
-      "pan integral",
-      "pan"
+      "chocolate amargo",
+      "chocolate negro"
+    ]
+  },
+  {
+    "id": "whey_protein",
+    "name": "Proteína de suero en polvo",
+    "calories": 385,
+    "protein": 78.0,
+    "carbs": 8.0,
+    "fat": 4.0,
+    "aliases": [
+      "proteína",
+      "whey",
+      "batido de proteína"
+    ]
+  },
+  {
+    "id": "coffee_milk",
+    "name": "Café con leche sin azúcar",
+    "calories": 42,
+    "protein": 2.2,
+    "carbs": 3.4,
+    "fat": 2.1,
+    "aliases": [
+      "café con leche",
+      "cortado"
+    ]
+  },
+  {
+    "id": "orange_juice",
+    "name": "Jugo de naranja natural",
+    "calories": 45,
+    "protein": 0.7,
+    "carbs": 10.4,
+    "fat": 0.2,
+    "aliases": [
+      "jugo de naranja",
+      "zumo de naranja"
+    ]
+  },
+  {
+    "id": "chicken_soup",
+    "name": "Sopa de pollo con verduras",
+    "calories": 46,
+    "protein": 4.2,
+    "carbs": 4.5,
+    "fat": 1.2,
+    "aliases": [
+      "sopa de pollo",
+      "caldo de pollo"
     ]
   }
 ]

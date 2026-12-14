@@ -7,7 +7,7 @@ import '../database/database_helper.dart';
 import '../models/food_result.dart';
 
 String? normalizeRetailBarcode(String value, {bool upce = false}) {
-  var code = value.trim();
+  var code = value.replaceAll(RegExp(r'[\s-]+'), '');
   if (!RegExp(r'^(?:\d{8}|\d{12}|\d{13}|\d{14})$').hasMatch(code)) return null;
   if (upce) {
     if (code.length != 8 || !(code.startsWith('0') || code.startsWith('1'))) {
@@ -77,7 +77,7 @@ class FoodSearchService {
     'User-Agent': 'Helpy/1.0 (https://github.com/Gewodev/Helpy_App)',
   };
   static const _fields =
-      'product_name,product_name_es,brands,nutriments,product_quantity_unit';
+      'product_name,product_name_es,generic_name,generic_name_es,brands,nutriments,product_quantity_unit,serving_size,serving_quantity';
 
   static Future<Map<String, ({FoodResult food, List<String> aliases})>>?
   _catalog;
@@ -251,10 +251,21 @@ class FoodSearchService {
     } catch (_) {
       // A cache failure must not prevent direct lookup.
     }
-    final product = (await _read('/api/v2/product/$code', {
+    var product = (await _read('/api/v2/product/$code', {
       'fields': _fields,
     }))?['product'];
-    final result = _fromProduct(product);
+    var result = _fromProduct(product);
+    // Some UPC-A entries on Open Food Facts are indexed as 12 digits without leading 0.
+    if (result == null && code.length == 13 && code.startsWith('0')) {
+      final altProduct = (await _read('/api/v2/product/${code.substring(1)}', {
+        'fields': _fields,
+      }))?['product'];
+      final altResult = _fromProduct(altProduct);
+      if (altResult != null) {
+        product = altProduct;
+        result = altResult;
+      }
+    }
     if (result != null) {
       try {
         final encoded = jsonEncode(product);
@@ -327,45 +338,95 @@ class FoodSearchService {
   FoodResult? _fromProduct(Object? raw) {
     if (raw is! Map || raw['nutriments'] is! Map) return null;
     final n = raw['nutriments'] as Map;
-    final names = [raw['product_name_es'], raw['product_name']]
-        .whereType<String>()
-        .map((name) => name.trim())
-        .where((name) => name.isNotEmpty);
+    final names = [
+      raw['product_name_es'],
+      raw['product_name'],
+      raw['generic_name_es'],
+      raw['generic_name'],
+    ].whereType<String>().map((name) => name.trim()).where((n) => n.isNotEmpty);
     if (names.isEmpty) return null;
-    double? read(String key) {
-      final value = double.tryParse('${n[key]}');
-      return value != null && value.isFinite && value >= 0 ? value : null;
-    }
 
-    final kj = read('energy-kj_100g') ?? read('energy_100g');
-    final kcal = read('energy-kcal_100g') ?? (kj == null ? null : kj / 4.184);
-    final protein = read('proteins_100g');
-    final carbs = read('carbohydrates_100g');
-    final fat = read('fat_100g');
-    if (kcal == null ||
-        protein == null ||
-        carbs == null ||
-        fat == null ||
-        kcal > 950 ||
-        protein > 100 ||
-        carbs > 100 ||
-        fat > 100) {
+    double? parsePositive(Object? candidate) {
+      if (candidate is num) {
+        final v = candidate.toDouble();
+        return v.isFinite && v >= 0 ? v : null;
+      }
+      if (candidate is String) {
+        final v = double.tryParse(candidate.trim().replaceAll(',', '.'));
+        return v != null && v.isFinite && v >= 0 ? v : null;
+      }
       return null;
     }
-    final unit = raw['product_quantity_unit']?.toString().toLowerCase() == 'ml'
-        ? 'ml'
-        : 'g';
+
+    double? read(String key) => parsePositive(n[key]);
+
+    final kj = read('energy-kj_100g') ?? read('energy_100g');
+    final kcalUnit = n['energy-kcal_unit']?.toString().trim().toLowerCase();
+    final kcalValue =
+        (kcalUnit == null || kcalUnit.isEmpty || kcalUnit == 'kcal')
+        ? read('energy-kcal_value')
+        : null;
+    var kcal =
+        read('energy-kcal_100g') ??
+        read('energy-kcal') ??
+        kcalValue ??
+        (kj == null ? null : kj / 4.184);
+    var protein = read('proteins_100g') ?? read('proteins');
+    var carbs = read('carbohydrates_100g') ?? read('carbohydrates');
+    var fat = read('fat_100g') ?? read('fat');
+
+    if (kcal == null && protein == null && carbs == null && fat == null) {
+      final servingQty = parsePositive(raw['serving_quantity']);
+      if (servingQty != null && servingQty > 0 && servingQty <= 2000) {
+        final factor = 100 / servingQty;
+        final kjServ = read('energy-kj_serving') ?? read('energy_serving');
+        final kcalServ =
+            read('energy-kcal_serving') ??
+            (kjServ == null ? null : kjServ / 4.184);
+        if (kcalServ != null) kcal = kcalServ * factor;
+        final pServ = read('proteins_serving');
+        final cServ = read('carbohydrates_serving');
+        final fServ = read('fat_serving');
+        if (pServ != null) protein = pServ * factor;
+        if (cServ != null) carbs = cServ * factor;
+        if (fServ != null) fat = fServ * factor;
+      }
+    }
+
+    if (kcal == null && (protein != null || carbs != null || fat != null)) {
+      kcal = (protein ?? 0) * 4 + (carbs ?? 0) * 4 + (fat ?? 0) * 9;
+    }
+    if (kcal == null) return null;
+
+    final p = protein ?? 0.0;
+    final c = carbs ?? 0.0;
+    final f = fat ?? 0.0;
+    if (kcal > 950 || p > 100 || c > 100 || f > 100) {
+      return null;
+    }
+
+    final qtyUnit = raw['product_quantity_unit']
+        ?.toString()
+        .trim()
+        .toLowerCase();
+    final servingText = raw['serving_size']?.toString() ?? '';
+    final isMl =
+        qtyUnit == 'ml' ||
+        (qtyUnit == null &&
+            RegExp(r'\bml\b', caseSensitive: false).hasMatch(servingText));
+    final unit = isMl ? 'ml' : 'g';
+    final rawBrand = raw['brands'] is String
+        ? (raw['brands'] as String).split(',').first.trim()
+        : '';
     return FoodResult(
       name: names.first,
-      brand: raw['brands'] is String
-          ? (raw['brands'] as String).split(',').first.trim()
-          : null,
+      brand: rawBrand.isEmpty ? null : rawBrand,
       serving: '100 $unit',
       source: 'Open Food Facts',
       calories: kcal,
-      protein: protein,
-      carbs: carbs,
-      fat: fat,
+      protein: p,
+      carbs: c,
+      fat: f,
     );
   }
 }

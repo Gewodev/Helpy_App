@@ -4,6 +4,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'providers/app_provider.dart';
 import 'providers/auth_provider.dart';
+import 'services/gemini_service.dart';
 import 'theme/app_colors.dart';
 import 'theme/app_theme.dart';
 import 'screens/onboarding_screen.dart';
@@ -26,6 +27,9 @@ Future<void> main() async {
 
   final auth = AuthProvider();
   await auth.checkSession();
+  try {
+    await GeminiService.instance.loadSavedEndpoint();
+  } catch (_) {}
 
   runApp(HelpyApp(authProvider: auth));
 }

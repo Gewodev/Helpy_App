@@ -5,9 +5,12 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart' as p;
+import '../models/focus_session.dart';
 import '../models/food_log.dart';
+import '../models/habit.dart';
 import '../models/training_set.dart';
 import '../models/user_profile.dart';
+import '../models/workout_routine.dart';
 
 /// Local SQLite store. All user data is scoped by `user_id`.
 class DatabaseHelper {
@@ -18,8 +21,9 @@ class DatabaseHelper {
   DatabaseHelper.forTest();
 
   static const int maxPhotoBytes = 512 * 1024;
-  static const _dbVersion = 5;
+  static const _dbVersion = 6;
   Future<Database>? _dbFuture;
+  bool _settingsTableEnsured = false;
 
   /// Single shared open future: avoids opening the DB twice on concurrent calls.
   Future<Database> get database => _dbFuture ??= _open();
@@ -29,6 +33,7 @@ class DatabaseHelper {
       return await _initDB('helpy_database.db');
     } catch (_) {
       _dbFuture = null;
+      _settingsTableEnsured = false;
       rethrow;
     }
   }
@@ -85,6 +90,7 @@ class DatabaseHelper {
     _createV3Tables(b);
     _createV4Tables(b);
     _createV5Columns(b);
+    _createV6Tables(b);
     await b.commit(noResult: true);
   }
 
@@ -181,6 +187,68 @@ class DatabaseHelper {
         await b.commit(noResult: true);
       }
     }
+    if (oldVersion < 6) {
+      final b = db.batch();
+      _createV6Tables(b);
+      await b.commit(noResult: true);
+    }
+  }
+
+  void _createV6Tables(Batch batch) {
+    batch.execute('''
+      CREATE TABLE IF NOT EXISTS habits (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        icon_key TEXT NOT NULL,
+        color_value INTEGER NOT NULL,
+        target_days INTEGER NOT NULL DEFAULT 7,
+        created_at INTEGER NOT NULL
+      )''');
+    batch.execute(
+      'CREATE INDEX IF NOT EXISTS idx_habits_user ON habits(user_id)',
+    );
+    batch.execute('''
+      CREATE TABLE IF NOT EXISTS habit_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        habit_id INTEGER NOT NULL REFERENCES habits(id) ON DELETE CASCADE,
+        day_key INTEGER NOT NULL,
+        completed_at INTEGER NOT NULL,
+        UNIQUE(habit_id, day_key)
+      )''');
+    batch.execute(
+      'CREATE INDEX IF NOT EXISTS idx_habit_logs_user_day ON habit_logs(user_id, day_key)',
+    );
+    batch.execute('''
+      CREATE TABLE IF NOT EXISTS focus_sessions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        label TEXT NOT NULL,
+        duration_minutes INTEGER NOT NULL CHECK(duration_minutes > 0),
+        completed_at INTEGER NOT NULL,
+        tree_stage INTEGER NOT NULL DEFAULT 4
+      )''');
+    batch.execute(
+      'CREATE INDEX IF NOT EXISTS idx_focus_user_ts ON focus_sessions(user_id, completed_at)',
+    );
+    batch.execute('''
+      CREATE TABLE IF NOT EXISTS workout_routines (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        location TEXT NOT NULL,
+        exercise_ids TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      )''');
+    batch.execute(
+      'CREATE INDEX IF NOT EXISTS idx_routines_user ON workout_routines(user_id)',
+    );
+    batch.execute('''
+      CREATE TABLE IF NOT EXISTS app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      )''');
   }
 
   void _createV5Columns(Batch batch) {
@@ -633,5 +701,167 @@ class DatabaseHelper {
         userId,
       ],
     );
+  }
+
+  // ---------------- Habits, Focus & Custom Routines (v6) ----------------
+
+  Future<List<Habit>> getHabits(int userId) async {
+    final db = await database;
+    final rows = await db.query(
+      'habits',
+      where: 'user_id = ?',
+      whereArgs: [userId],
+      orderBy: 'created_at ASC, id ASC',
+    );
+    return rows.map(Habit.fromRow).toList();
+  }
+
+  Future<int> insertHabit(int userId, Habit habit) async {
+    final db = await database;
+    return db.insert('habits', habit.toRow(userId));
+  }
+
+  Future<void> deleteHabit(int userId, int habitId) async {
+    final db = await database;
+    await db.delete(
+      'habits',
+      where: 'id = ? AND user_id = ?',
+      whereArgs: [habitId, userId],
+    );
+  }
+
+  Future<List<HabitLog>> getHabitLogs(
+    int userId, {
+    required int fromDayKey,
+  }) async {
+    final db = await database;
+    final rows = await db.query(
+      'habit_logs',
+      where: 'user_id = ? AND day_key >= ?',
+      whereArgs: [userId, fromDayKey],
+      orderBy: 'day_key DESC',
+    );
+    return rows.map(HabitLog.fromRow).toList();
+  }
+
+  Future<bool> toggleHabitLog(int userId, int habitId, int dayKey) async {
+    final db = await database;
+    return db.transaction((txn) async {
+      final ownsHabit = await txn.query(
+        'habits',
+        columns: ['id'],
+        where: 'id = ? AND user_id = ?',
+        whereArgs: [habitId, userId],
+        limit: 1,
+      );
+      if (ownsHabit.isEmpty) {
+        throw StateError('Hábito no disponible.');
+      }
+      final existing = await txn.query(
+        'habit_logs',
+        columns: ['id'],
+        where: 'user_id = ? AND habit_id = ? AND day_key = ?',
+        whereArgs: [userId, habitId, dayKey],
+        limit: 1,
+      );
+      if (existing.isNotEmpty) {
+        await txn.delete(
+          'habit_logs',
+          where: 'id = ? AND user_id = ?',
+          whereArgs: [existing.first['id'], userId],
+        );
+        return false;
+      }
+      await txn.insert('habit_logs', {
+        'user_id': userId,
+        'habit_id': habitId,
+        'day_key': dayKey,
+        'completed_at': DateTime.now().millisecondsSinceEpoch,
+      });
+      return true;
+    });
+  }
+
+  Future<List<FocusSession>> getFocusSessions(
+    int userId, {
+    required int fromMs,
+  }) async {
+    final db = await database;
+    final rows = await db.query(
+      'focus_sessions',
+      where: 'user_id = ? AND completed_at >= ?',
+      whereArgs: [userId, fromMs],
+      orderBy: 'completed_at DESC',
+    );
+    return rows.map(FocusSession.fromRow).toList();
+  }
+
+  Future<int> insertFocusSession(int userId, FocusSession session) async {
+    final db = await database;
+    return db.insert('focus_sessions', session.toRow(userId));
+  }
+
+  Future<List<WorkoutRoutine>> getWorkoutRoutines(int userId) async {
+    final db = await database;
+    final rows = await db.query(
+      'workout_routines',
+      where: 'user_id = ?',
+      whereArgs: [userId],
+      orderBy: 'created_at DESC, id DESC',
+    );
+    return rows.map(WorkoutRoutine.fromRow).toList();
+  }
+
+  Future<int> insertWorkoutRoutine(int userId, WorkoutRoutine routine) async {
+    final db = await database;
+    return db.insert('workout_routines', routine.toRow(userId));
+  }
+
+  Future<void> deleteWorkoutRoutine(int userId, int routineId) async {
+    final db = await database;
+    await db.delete(
+      'workout_routines',
+      where: 'id = ? AND user_id = ?',
+      whereArgs: [routineId, userId],
+    );
+  }
+
+  // ---------------- App Settings ----------------
+
+  Future<void> _ensureSettingsTable(Database db) async {
+    if (_settingsTableEnsured) return;
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      )''');
+    _settingsTableEnsured = true;
+  }
+
+  Future<String?> getSetting(String key) async {
+    final db = await database;
+    await _ensureSettingsTable(db);
+    final rows = await db.query(
+      'app_settings',
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: [key],
+      limit: 1,
+    );
+    return rows.firstOrNull?['value'] as String?;
+  }
+
+  Future<void> setSetting(String key, String? value) async {
+    final db = await database;
+    await _ensureSettingsTable(db);
+    final clean = value?.trim();
+    if (clean == null || clean.isEmpty) {
+      await db.delete('app_settings', where: 'key = ?', whereArgs: [key]);
+      return;
+    }
+    await db.insert('app_settings', {
+      'key': key,
+      'value': clean,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 }
