@@ -1,15 +1,19 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import '../models/food_log.dart';
 import '../models/food_result.dart';
+import '../services/food_rag_engine.dart';
 import '../services/food_search_service.dart';
 import '../services/gemini_service.dart';
 import '../services/label_reader.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 import 'food_editor.dart';
+import 'search_screen.dart';
 
 enum ScanEntryAction { hub, camera, gallery, barcode }
 
@@ -19,11 +23,13 @@ class ScanScreen extends StatefulWidget {
     required this.day,
     this.initialAction = ScanEntryAction.hub,
     this.gemini,
+    this.initialMealType,
   });
 
   final DateTime day;
   final ScanEntryAction initialAction;
   final GeminiService? gemini;
+  final String? initialMealType;
 
   @override
   State<ScanScreen> createState() => _ScanScreenState();
@@ -31,8 +37,10 @@ class ScanScreen extends StatefulWidget {
 
 class _ScanScreenState extends State<ScanScreen> {
   final _code = TextEditingController();
+  final _prompt = TextEditingController();
   final _picker = ImagePicker();
   bool _busy = false;
+  String? _busyMessage;
   String? _status;
   Uint8List? _pendingPhoto;
 
@@ -78,6 +86,7 @@ class _ScanScreenState extends State<ScanScreen> {
   @override
   void dispose() {
     _code.dispose();
+    _prompt.dispose();
     super.dispose();
   }
 
@@ -85,11 +94,13 @@ class _ScanScreenState extends State<ScanScreen> {
     Future<FoodResult?> Function() lookup,
     String notFound, {
     Uint8List? photo,
+    String busyMessage = 'Procesando…',
   }) async {
     if (_busy) return;
     FocusScope.of(context).unfocus();
     setState(() {
       _busy = true;
+      _busyMessage = busyMessage;
       _status = null;
     });
     try {
@@ -109,15 +120,75 @@ class _ScanScreenState extends State<ScanScreen> {
         );
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _busyMessage = null;
+        });
+      }
     }
   }
 
-  Future<void> _confirm({FoodResult? food, Uint8List? photo}) async {
-    if (await openFoodEditor(context, widget.day, food: food, photo: photo) &&
+  Future<void> _confirm({
+    FoodResult? food,
+    String? initialName,
+    Uint8List? photo,
+  }) async {
+    if (await openFoodEditor(
+          context,
+          widget.day,
+          food: food,
+          initialName: initialName,
+          photo: photo,
+          initialMealType: widget.initialMealType,
+        ) &&
         mounted) {
       Navigator.pop(context, true);
     }
+  }
+
+  Future<void> _estimatePrompt([String? rawPrompt]) async {
+    if (_busy) return;
+    final text = (rawPrompt ?? _prompt.text).trim();
+    if (text.length < 2) {
+      setState(() => _status = 'Describe tu plato o sus ingredientes.');
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _busy = true;
+      _busyMessage = 'Analizando ingredientes en catálogo…';
+      _status = null;
+    });
+    try {
+      final estimate = await FoodRagEngine.instance.analyzePrompt(text);
+      if (!mounted) return;
+      await _confirm(
+        food: estimate,
+        initialName: estimate == null ? text : null,
+        photo: _pendingPhoto,
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _busyMessage = null;
+        });
+      }
+    }
+  }
+
+  Future<void> _openLocalPlatePicker(Uint8List photo) async {
+    final choice =
+        await showModalBottomSheet<
+          ({FoodResult? food, String? name, bool open})
+        >(
+          context: context,
+          isScrollControlled: true,
+          builder: (_) => _LocalPlatePickerSheet(photo: photo),
+        );
+    if (!mounted || choice == null || !choice.open) return;
+    await _confirm(food: choice.food, initialName: choice.name, photo: photo);
   }
 
   Future<Uint8List> _makeThumbnail(XFile file) async {
@@ -170,6 +241,7 @@ class _ScanScreenState extends State<ScanScreen> {
         return catalog.byBarcode(upc);
       },
       'No encontramos información completa para este código. Puedes fotografiar la etiqueta.',
+      busyMessage: 'Consultando código de barras…',
     );
   }
 
@@ -304,6 +376,7 @@ class _ScanScreenState extends State<ScanScreen> {
     if (!mounted || _busy) return;
     setState(() {
       _busy = true;
+      _busyMessage = 'Preparando imagen…';
       _pendingPhoto = null;
       _status = null;
     });
@@ -323,7 +396,12 @@ class _ScanScreenState extends State<ScanScreen> {
         setState(() => _status = 'No se pudo abrir la cámara o galería.');
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _busyMessage = null;
+        });
+      }
     }
     final image = file;
     if (!mounted || image == null || photo == null) return;
@@ -352,30 +430,44 @@ class _ScanScreenState extends State<ScanScreen> {
         },
         'No se pudo estimar el plato. Puedes guardarlo con esta foto.',
         photo: photo,
+        busyMessage: 'Analizando plato con IA…',
       );
     } else if (!meal) {
       await _run(
         () => readFoodLabel(image.path),
         'No pudimos leer los valores por 100 g o 100 ml de la etiqueta.',
         photo: photo,
+        busyMessage: 'Leyendo etiqueta nutricional…',
       );
     } else {
-      await _confirm(photo: photo);
+      FoodResult? ocrMatch;
+      try {
+        ocrMatch = await readFoodLabel(image.path);
+      } catch (_) {
+        ocrMatch = null;
+      }
+      if (!mounted) return;
+      if (ocrMatch != null) {
+        await _confirm(food: ocrMatch, photo: photo);
+      } else {
+        await _openLocalPlatePicker(photo);
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
     final text = Theme.of(context).textTheme;
     final focusBarcode = widget.initialAction == ScanEntryAction.barcode;
     final barcodeCard = AppCard(
-      color: focusBarcode ? fill : surface,
+      color: focusBarcode ? c.tint : c.surface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              const Icon(Icons.qr_code_scanner_rounded, color: accent),
+              Icon(Icons.qr_code_scanner_rounded, color: c.accent),
               const SizedBox(width: 8),
               Expanded(child: Text('Código de barras', style: text.titleLarge)),
             ],
@@ -412,16 +504,22 @@ class _ScanScreenState extends State<ScanScreen> {
 
     final aiReady = _gemini.isConfigured;
     final photoCard = AppCard(
-      color: focusBarcode ? surface : fill,
+      color: focusBarcode ? c.surface : c.tint,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              const Icon(Icons.photo_camera_outlined, color: accent),
+              Icon(Icons.photo_camera_outlined, color: c.accent),
               const SizedBox(width: 8),
               Expanded(
                 child: Text('Foto de tu comida', style: text.titleLarge),
+              ),
+              PillBadge(
+                label: aiReady ? 'IA activa' : 'Privado local',
+                background: aiReady ? c.lime : c.surface,
+                foreground: aiReady ? Colors.white : c.ink,
+                borderColor: aiReady ? c.lime : c.border,
               ),
             ],
           ),
@@ -453,8 +551,8 @@ class _ScanScreenState extends State<ScanScreen> {
                 icon: const Icon(Icons.photo_library_outlined),
                 style: IconButton.styleFrom(
                   minimumSize: const Size.square(50),
-                  backgroundColor: surface,
-                  side: const BorderSide(color: line),
+                  backgroundColor: c.surface,
+                  side: BorderSide(color: c.border),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),
@@ -466,8 +564,88 @@ class _ScanScreenState extends State<ScanScreen> {
       ),
     );
 
+    final slot = widget.initialMealType == null
+        ? null
+        : mealSlotFor(widget.initialMealType!);
+    final ragCard = AppCard(
+      color: c.surface,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.auto_awesome_rounded, color: c.accent),
+              const SizedBox(width: 8),
+              Expanded(child: Text('Describir plato', style: text.titleLarge)),
+              PillBadge(
+                label: 'RAG local',
+                background: c.tint,
+                foreground: c.accent,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Escribe los ingredientes o porciones para estimar calorías y macros offline.',
+            style: text.bodyMedium,
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _prompt,
+            maxLength: 160,
+            textInputAction: TextInputAction.done,
+            onSubmitted: _busy ? null : (_) => _estimatePrompt(),
+            decoration: const InputDecoration(
+              labelText: 'Ej. 2 huevos con pan y aguacate',
+              counterText: '',
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final preset in const [
+                'Avena con plátano y leche',
+                'Pollo con arroz y aguacate',
+                '2 huevos con pan y aguacate',
+              ])
+                ActionChip(
+                  label: Text(preset),
+                  onPressed: _busy
+                      ? null
+                      : () {
+                          _prompt.text = preset;
+                          _estimatePrompt(preset);
+                        },
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: _busy ? null : () => _estimatePrompt(),
+            icon: const Icon(Icons.calculate_outlined),
+            label: const Text('Calcular porciones'),
+          ),
+        ],
+      ),
+    );
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Cámara y escáner')),
+      appBar: AppBar(
+        title: const Text('Cámara y escáner'),
+        actions: [
+          if (slot != null)
+            Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: PillBadge(
+                label: slot.label,
+                background: c.tint,
+                foreground: c.accent,
+              ),
+            ),
+        ],
+      ),
       body: SafeArea(
         top: false,
         child: ResponsiveBody(
@@ -478,10 +656,14 @@ class _ScanScreenState extends State<ScanScreen> {
                 barcodeCard,
                 const SizedBox(height: 12),
                 photoCard,
+                const SizedBox(height: 12),
+                ragCard,
               ] else ...[
                 photoCard,
                 const SizedBox(height: 12),
                 barcodeCard,
+                const SizedBox(height: 12),
+                ragCard,
               ],
               const SizedBox(height: 12),
               OutlinedButton.icon(
@@ -507,14 +689,58 @@ class _ScanScreenState extends State<ScanScreen> {
                       ),
                       const SizedBox(width: 12),
                       const Expanded(child: Text('Registrar con esta foto')),
-                      const Icon(Icons.arrow_forward_rounded, color: accent),
+                      Icon(Icons.arrow_forward_rounded, color: c.accent),
                     ],
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: _busy
+                        ? null
+                        : () async {
+                            final navigator = Navigator.of(context);
+                            final saved = await navigator.push<bool>(
+                              MaterialPageRoute(
+                                builder: (_) => SearchScreen(
+                                  day: widget.day,
+                                  initialMealType: widget.initialMealType,
+                                ),
+                              ),
+                            );
+                            if (saved == true && mounted) {
+                              navigator.pop(true);
+                            }
+                          },
+                    icon: const Icon(Icons.search_rounded, size: 18),
+                    label: const Text('Buscar plato para esta foto'),
                   ),
                 ),
               ],
               if (_busy) ...[
                 const SizedBox(height: 12),
-                const LinearProgressIndicator(),
+                AppCard(
+                  color: c.tint,
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (_busyMessage case final msg?) ...[
+                        Text(
+                          msg,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: c.accent,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                      const LinearProgressIndicator(),
+                    ],
+                  ),
+                ),
               ],
               if (_status case final status?)
                 Padding(
@@ -522,13 +748,10 @@ class _ScanScreenState extends State<ScanScreen> {
                   child: Semantics(
                     liveRegion: true,
                     child: AppCard(
-                      color: warningFill,
-                      borderColor: line,
+                      color: c.warningFill,
+                      borderColor: c.warning.withValues(alpha: 0.35),
                       padding: const EdgeInsets.all(14),
-                      child: Text(
-                        status,
-                        style: const TextStyle(color: warning),
-                      ),
+                      child: Text(status, style: TextStyle(color: c.warning)),
                     ),
                   ),
                 ),
@@ -558,107 +781,406 @@ class _BarcodeCameraState extends State<_BarcodeCamera> {
     detectionSpeed: DetectionSpeed.noDuplicates,
   );
   bool _reported = false;
+  bool _zoomed = false;
+  double _scanProgress = 0.2;
+  bool _movingDown = true;
+  Timer? _scanTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _scanTimer = Timer.periodic(const Duration(milliseconds: 36), (_) {
+      if (!mounted) return;
+      setState(() {
+        if (_movingDown) {
+          _scanProgress += 0.025;
+          if (_scanProgress >= 1.0) {
+            _scanProgress = 1.0;
+            _movingDown = false;
+          }
+        } else {
+          _scanProgress -= 0.025;
+          if (_scanProgress <= 0.0) {
+            _scanProgress = 0.0;
+            _movingDown = true;
+          }
+        }
+      });
+    });
+  }
 
   @override
   void dispose() {
+    _scanTimer?.cancel();
     _scanner.dispose();
     super.dispose();
   }
 
+  Future<void> _toggleZoom() async {
+    final next = !_zoomed;
+    try {
+      await _scanner.setZoomScale(next ? 0.5 : 0.0);
+    } catch (_) {
+      // Ignore camera devices without zoom support.
+    }
+    if (mounted) setState(() => _zoomed = next);
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Escanear código'),
-      backgroundColor: forestDeep,
-      foregroundColor: surface,
-      actions: [
-        IconButton(
-          tooltip: 'Cambiar cámara',
-          onPressed: _scanner.switchCamera,
-          icon: const Icon(Icons.cameraswitch_outlined),
-        ),
-        IconButton(
-          tooltip: 'Linterna',
-          onPressed: _scanner.toggleTorch,
-          icon: const Icon(Icons.flash_on_rounded),
-        ),
-      ],
-    ),
-    backgroundColor: Colors.black,
-    body: Stack(
-      children: [
-        Positioned.fill(
-          child: MobileScanner(
-            controller: _scanner,
-            onDetect: (capture) {
-              if (_reported) return;
-              for (final barcode in capture.barcodes) {
-                final raw = barcode.rawValue ?? '';
-                final code = barcode.format == BarcodeFormat.upcE
-                    ? (normalizeRetailBarcode(raw, upce: true) ??
-                          normalizeRetailBarcode(raw))
-                    : normalizeRetailBarcode(raw);
-                if (code == null) continue;
-                _reported = true;
-                HapticFeedback.mediumImpact();
-                Navigator.pop(context, code);
-                return;
-              }
-            },
-            errorBuilder: (_, _) => const Center(
-              child: Padding(
-                padding: EdgeInsets.all(22),
-                child: Text(
-                  'La cámara no está disponible. Vuelve para escribir el código.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white),
-                ),
-              ),
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    const cameraBg = Color(0xFF0A0A0C);
+    const cameraInk = Color(0xFFF5F5F7);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Escanear código'),
+        backgroundColor: cameraBg,
+        foregroundColor: cameraInk,
+        systemOverlayStyle: SystemUiOverlayStyle.light,
+        actions: [
+          TextButton(
+            onPressed: _toggleZoom,
+            style: TextButton.styleFrom(foregroundColor: cameraInk),
+            child: Text(
+              _zoomed ? '2×' : '1×',
+              style: const TextStyle(fontWeight: FontWeight.w800),
             ),
           ),
-        ),
-        const IgnorePointer(
-          child: Center(
-            child: FractionallySizedBox(
-              widthFactor: .78,
-              child: SizedBox(
-                height: 146,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    border: Border.fromBorderSide(
-                      BorderSide(width: 2.5, color: lime),
+          IconButton(
+            tooltip: 'Cambiar cámara',
+            onPressed: _scanner.switchCamera,
+            icon: const Icon(Icons.cameraswitch_outlined),
+          ),
+          IconButton(
+            tooltip: 'Linterna',
+            onPressed: _scanner.toggleTorch,
+            icon: const Icon(Icons.flash_on_rounded),
+          ),
+        ],
+      ),
+      backgroundColor: Colors.black,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final boxW = constraints.maxWidth * 0.78;
+          const boxH = 156.0;
+          final scanRect = Rect.fromCenter(
+            center: Offset(constraints.maxWidth / 2, constraints.maxHeight / 2),
+            width: boxW,
+            height: boxH,
+          );
+          return Stack(
+            children: [
+              Positioned.fill(
+                child: MobileScanner(
+                  controller: _scanner,
+                  scanWindow: scanRect,
+                  onDetect: (capture) {
+                    if (_reported) return;
+                    for (final barcode in capture.barcodes) {
+                      final raw = barcode.rawValue ?? '';
+                      final code = barcode.format == BarcodeFormat.upcE
+                          ? (normalizeRetailBarcode(raw, upce: true) ??
+                                normalizeRetailBarcode(raw))
+                          : normalizeRetailBarcode(raw);
+                      if (code == null) continue;
+                      _reported = true;
+                      HapticFeedback.mediumImpact();
+                      Navigator.pop(context, code);
+                      return;
+                    }
+                  },
+                  errorBuilder: (_, _) => const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(22),
+                      child: Text(
+                        'La cámara no está disponible. Vuelve para escribir el código.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.white),
+                      ),
                     ),
-                    borderRadius: BorderRadius.all(Radius.circular(20)),
                   ),
                 ),
               ),
-            ),
-          ),
-        ),
-        Positioned(
-          left: 24,
-          right: 24,
-          bottom: 40,
-          child: IgnorePointer(
-            child: Center(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: forestDeep.withValues(alpha: 0.85),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  child: Text(
-                    'Centra el código de barras dentro del recuadro',
-                    style: TextStyle(color: surface, fontSize: 13),
-                    textAlign: TextAlign.center,
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    painter: _ScannerViewfinderPainter(
+                      tokens: c,
+                      scanProgress: _scanProgress,
+                    ),
                   ),
                 ),
               ),
-            ),
+              Positioned(
+                left: 24,
+                right: 24,
+                bottom: 40,
+                child: IgnorePointer(
+                  child: Center(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: cameraBg.withValues(alpha: 0.88),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.16),
+                        ),
+                      ),
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
+                        child: Text(
+                          'Centra el código de barras dentro del recuadro',
+                          style: TextStyle(color: cameraInk, fontSize: 13),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _ScannerViewfinderPainter extends CustomPainter {
+  const _ScannerViewfinderPainter({
+    required this.tokens,
+    required this.scanProgress,
+  });
+
+  final HelpyTokens tokens;
+  final double scanProgress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width * 0.78;
+    const h = 156.0;
+    final box = Rect.fromCenter(
+      center: Offset(size.width / 2, size.height / 2),
+      width: w,
+      height: h,
+    );
+    final rbox = RRect.fromRectAndRadius(box, const Radius.circular(20));
+
+    final mask = Path()
+      ..addRect(Offset.zero & size)
+      ..addRRect(rbox)
+      ..fillType = PathFillType.evenOdd;
+    canvas.drawPath(
+      mask,
+      Paint()..color = const Color(0xFF0A0A0C).withValues(alpha: 0.58),
+    );
+
+    canvas.drawRRect(
+      rbox,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.24)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
+
+    final scanY = box.top + 14 + (box.height - 28) * scanProgress;
+    canvas.drawLine(
+      Offset(box.left + 16, scanY),
+      Offset(box.right - 16, scanY),
+      Paint()
+        ..color = tokens.lime.withValues(alpha: 0.85)
+        ..strokeWidth = 2.0
+        ..strokeCap = StrokeCap.round,
+    );
+
+    const c = 26.0;
+    const r = 18.0;
+    final p = Paint()
+      ..color = tokens.lime
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.5
+      ..strokeCap = StrokeCap.round;
+
+    final corners = Path()
+      ..moveTo(box.left, box.top + c)
+      ..lineTo(box.left, box.top + r)
+      ..quadraticBezierTo(box.left, box.top, box.left + r, box.top)
+      ..lineTo(box.left + c, box.top)
+      ..moveTo(box.right - c, box.top)
+      ..lineTo(box.right - r, box.top)
+      ..quadraticBezierTo(box.right, box.top, box.right, box.top + r)
+      ..lineTo(box.right, box.top + c)
+      ..moveTo(box.right, box.bottom - c)
+      ..lineTo(box.right, box.bottom - r)
+      ..quadraticBezierTo(box.right, box.bottom, box.right - r, box.bottom)
+      ..lineTo(box.right - c, box.bottom)
+      ..moveTo(box.left + c, box.bottom)
+      ..lineTo(box.left + r, box.bottom)
+      ..quadraticBezierTo(box.left, box.bottom, box.left, box.bottom - r)
+      ..lineTo(box.left, box.bottom - c);
+    canvas.drawPath(corners, p);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ScannerViewfinderPainter oldDelegate) =>
+      oldDelegate.tokens != tokens || oldDelegate.scanProgress != scanProgress;
+}
+
+class _LocalPlatePickerSheet extends StatefulWidget {
+  const _LocalPlatePickerSheet({required this.photo});
+
+  final Uint8List photo;
+
+  @override
+  State<_LocalPlatePickerSheet> createState() => _LocalPlatePickerSheetState();
+}
+
+class _LocalPlatePickerSheetState extends State<_LocalPlatePickerSheet> {
+  final _controller = TextEditingController();
+  List<FoodResult> _dishes = const [];
+  bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final items = await FoodRagEngine.instance.suggestDishes();
+    if (mounted) setState(() => _dishes = items.take(8).toList());
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _calculate() async {
+    final query = _controller.text.trim();
+    if (query.isEmpty || _loading) return;
+    setState(() => _loading = true);
+    final result = await FoodRagEngine.instance.analyzePrompt(query);
+    if (!mounted) return;
+    setState(() => _loading = false);
+    Navigator.pop(context, (
+      food: result,
+      name: result == null ? query : null,
+      open: true,
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    final text = Theme.of(context).textTheme;
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: Image.memory(
+                      widget.photo,
+                      width: 64,
+                      height: 64,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Foto lista para registrar',
+                          style: text.titleLarge,
+                        ),
+                        Text(
+                          'Describe el plato o elige una referencia local sin enviar tu imagen.',
+                          style: text.bodyMedium?.copyWith(color: c.inkSoft),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _controller,
+                      maxLength: 160,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => _calculate(),
+                      decoration: const InputDecoration(
+                        labelText: 'Ej. Pollo con arroz y aguacate',
+                        counterText: '',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: _loading ? null : _calculate,
+                    child: const Text('Calcular'),
+                  ),
+                ],
+              ),
+              if (_dishes.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text('Platos rápidos (offline)', style: text.titleMedium),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    for (final dish in _dishes)
+                      ActionChip(
+                        label: Text(
+                          '${dish.name} · ${dish.calories.round()} kcal',
+                        ),
+                        onPressed: () => Navigator.pop(context, (
+                          food: dish,
+                          name: null,
+                          open: true,
+                        )),
+                      ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 14),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.pop(context, (
+                  food: null,
+                  name: null,
+                  open: true,
+                )),
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('Ingresar valores manualmente'),
+              ),
+              const SizedBox(height: 4),
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancelar'),
+              ),
+            ],
           ),
         ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }

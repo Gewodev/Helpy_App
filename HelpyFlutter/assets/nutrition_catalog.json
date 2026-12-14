@@ -746,5 +746,103 @@
       "sopa de pollo",
       "caldo de pollo"
     ]
+  },
+  {
+    "id": "chicken_thigh",
+    "name": "Muslo o pierna de pollo asado",
+    "calories": 209,
+    "protein": 26.0,
+    "carbs": 0,
+    "fat": 10.9,
+    "aliases": [
+      "pierna de pollo",
+      "muslo de pollo",
+      "encuentro de pollo",
+      "presa de pollo"
+    ]
+  },
+  {
+    "id": "ground_beef",
+    "name": "Carne molida magra cocida",
+    "calories": 217,
+    "protein": 26.1,
+    "carbs": 0,
+    "fat": 11.7,
+    "aliases": [
+      "carne molida",
+      "carne picada"
+    ]
+  },
+  {
+    "id": "shrimp",
+    "name": "Camarones cocidos",
+    "calories": 99,
+    "protein": 24.0,
+    "carbs": 0.2,
+    "fat": 0.3,
+    "aliases": [
+      "camaron",
+      "gambas",
+      "langostinos"
+    ]
+  },
+  {
+    "id": "whole_bread",
+    "name": "Pan integral de molde",
+    "calories": 252,
+    "protein": 12.5,
+    "carbs": 42.7,
+    "fat": 3.5,
+    "aliases": [
+      "pan integral",
+      "tostada integral"
+    ]
+  },
+  {
+    "id": "cottage_cheese",
+    "name": "Requesón bajo en grasa",
+    "calories": 82,
+    "protein": 11.1,
+    "carbs": 3.4,
+    "fat": 2.3,
+    "aliases": [
+      "requeson",
+      "queso cottage"
+    ]
+  },
+  {
+    "id": "oat_milk",
+    "name": "Bebida vegetal de avena",
+    "calories": 48,
+    "protein": 1.0,
+    "carbs": 7.5,
+    "fat": 1.5,
+    "aliases": [
+      "leche de avena"
+    ]
+  },
+  {
+    "id": "lemon_juice",
+    "name": "Jugo de limón natural",
+    "calories": 22,
+    "protein": 0.4,
+    "carbs": 6.9,
+    "fat": 0.2,
+    "aliases": [
+      "limon",
+      "zumo de limon"
+    ]
+  },
+  {
+    "id": "tomato_sauce",
+    "name": "Salsa de tomate casera",
+    "calories": 29,
+    "protein": 1.3,
+    "carbs": 5.2,
+    "fat": 0.5,
+    "aliases": [
+      "salsa de tomate",
+      "pomodoro"
+    ]
   }
 ]

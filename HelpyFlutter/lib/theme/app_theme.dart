@@ -4,127 +4,156 @@ import 'package:flutter/services.dart';
 import 'app_colors.dart';
 
 class AppTheme {
-  static ThemeData get light {
+  static ThemeData get light =>
+      _build(brightness: Brightness.light, c: HelpyTokens.light);
+
+  static ThemeData get dark =>
+      _build(brightness: Brightness.dark, c: HelpyTokens.dark);
+
+  static ThemeData _build({
+    required Brightness brightness,
+    required HelpyTokens c,
+  }) {
+    final isDark = brightness == Brightness.dark;
     final base = ThemeData(
       useMaterial3: true,
-      brightness: Brightness.light,
+      brightness: brightness,
       fontFamily: 'Manrope',
     );
-    final text = base.textTheme.apply(bodyColor: ink, displayColor: ink);
+    final text = base.textTheme.apply(bodyColor: c.ink, displayColor: c.ink);
+    final scheme = isDark
+        ? ColorScheme.dark(
+            primary: c.accent,
+            onPrimary: c.onAccent,
+            secondary: c.lime,
+            onSecondary: c.onAccent,
+            secondaryContainer: c.tint,
+            onSecondaryContainer: c.ink,
+            surfaceContainerLowest: c.surface,
+            surfaceContainer: c.canvas,
+            surfaceContainerHighest: c.surfaceElevated,
+            surface: c.surface,
+            onSurface: c.ink,
+            onSurfaceVariant: c.inkSoft,
+            outline: c.border,
+            error: c.danger,
+          )
+        : ColorScheme.light(
+            primary: c.accent,
+            onPrimary: c.onAccent,
+            secondary: c.ink,
+            onSecondary: c.surface,
+            secondaryContainer: c.tint,
+            onSecondaryContainer: c.ink,
+            surfaceContainerLowest: c.surface,
+            surfaceContainer: c.canvas,
+            surfaceContainerHighest: c.tint,
+            surface: c.surface,
+            onSurface: c.ink,
+            onSurfaceVariant: c.inkSoft,
+            outline: c.border,
+            error: c.danger,
+          );
 
     return base.copyWith(
-      colorScheme: const ColorScheme.light(
-        primary: accent,
-        onPrimary: surface,
-        secondary: ink,
-        onSecondary: surface,
-        secondaryContainer: fill,
-        onSecondaryContainer: ink,
-        surfaceContainerLowest: surface,
-        surfaceContainer: bg,
-        surfaceContainerHighest: fill,
-        surface: surface,
-        onSurface: ink,
-        onSurfaceVariant: inkSoft,
-        outline: line,
-        error: danger,
-      ),
-      scaffoldBackgroundColor: bg,
-      textSelectionTheme: const TextSelectionThemeData(
-        cursorColor: accent,
-        selectionColor: fill,
-        selectionHandleColor: accent,
+      extensions: [c],
+      colorScheme: scheme,
+      scaffoldBackgroundColor: c.canvas,
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: c.accent,
+        selectionColor: c.tint,
+        selectionHandleColor: c.accent,
       ),
       splashFactory: InkRipple.splashFactory,
       textTheme: text
           .copyWith(
-            headlineLarge: const TextStyle(
+            headlineLarge: TextStyle(
               fontSize: 30,
               fontWeight: FontWeight.w800,
-              letterSpacing: -1.1,
-              height: 1.08,
-              color: ink,
+              letterSpacing: -1.2,
+              height: 1.06,
+              color: c.ink,
             ),
-            headlineSmall: const TextStyle(
+            headlineSmall: TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.w800,
               letterSpacing: -0.5,
-              color: ink,
+              color: c.ink,
             ),
-            titleLarge: const TextStyle(
+            titleLarge: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w700,
               letterSpacing: -0.3,
-              color: ink,
+              color: c.ink,
             ),
-            titleMedium: const TextStyle(
+            titleMedium: TextStyle(
               fontSize: 15.5,
               fontWeight: FontWeight.w700,
-              color: ink,
+              color: c.ink,
             ),
-            bodyLarge: const TextStyle(fontSize: 15.5, color: ink),
-            bodyMedium: const TextStyle(
+            bodyLarge: TextStyle(fontSize: 15.5, color: c.ink),
+            bodyMedium: TextStyle(
               fontSize: 13.5,
-              color: inkSoft,
-              height: 1.38,
+              color: c.inkSoft,
+              height: 1.4,
             ),
-            labelSmall: const TextStyle(
+            labelSmall: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w700,
               letterSpacing: 0.7,
-              color: inkFaint,
+              color: c.inkFaint,
             ),
           )
           .apply(fontFamily: 'Manrope'),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: bg,
+      appBarTheme: AppBarTheme(
+        backgroundColor: c.canvas,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
-        foregroundColor: ink,
+        foregroundColor: c.ink,
         centerTitle: false,
         titleTextStyle: TextStyle(
           fontFamily: 'Manrope',
           fontSize: 19,
           fontWeight: FontWeight.w700,
           letterSpacing: -0.4,
-          color: ink,
+          color: c.ink,
         ),
         systemOverlayStyle: SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
-          statusBarIconBrightness: Brightness.dark,
-          statusBarBrightness: Brightness.light,
+          statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+          statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
         ),
       ),
-      dividerTheme: const DividerThemeData(color: line, thickness: 1, space: 1),
+      dividerTheme: DividerThemeData(color: c.border, thickness: 1, space: 1),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: surface,
+        fillColor: c.surface,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 15,
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: line),
+          borderSide: BorderSide(color: c.border),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: line),
+          borderSide: BorderSide(color: c.border),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: accent, width: 1.8),
+          borderSide: BorderSide(color: c.accent, width: 1.8),
         ),
-        labelStyle: const TextStyle(color: inkSoft),
-        hintStyle: const TextStyle(color: inkFaint),
+        labelStyle: TextStyle(color: c.inkSoft),
+        hintStyle: TextStyle(color: c.inkFaint),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: accent,
-          foregroundColor: surface,
-          disabledBackgroundColor: ink.withValues(alpha: 0.14),
-          disabledForegroundColor: surface,
+          backgroundColor: c.accent,
+          foregroundColor: c.onAccent,
+          disabledBackgroundColor: c.ink.withValues(alpha: 0.14),
+          disabledForegroundColor: c.inkFaint,
           minimumSize: const Size.fromHeight(50),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
@@ -138,10 +167,10 @@ class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: ink,
-          backgroundColor: surface,
+          foregroundColor: c.ink,
+          backgroundColor: c.surface,
           minimumSize: const Size.fromHeight(50),
-          side: const BorderSide(color: line),
+          side: BorderSide(color: c.border),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
@@ -154,7 +183,7 @@ class AppTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: accent,
+          foregroundColor: c.accent,
           textStyle: const TextStyle(
             fontFamily: 'Manrope',
             fontSize: 14.5,
@@ -163,36 +192,120 @@ class AppTheme {
         ),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: surface,
-        selectedColor: fill,
-        side: const BorderSide(color: line),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-        labelStyle: const TextStyle(
+        backgroundColor: c.surface,
+        selectedColor: c.accent,
+        secondarySelectedColor: c.accent,
+        checkmarkColor: c.onAccent,
+        side: WidgetStateBorderSide.resolveWith(
+          (states) => BorderSide(
+            color: states.contains(WidgetState.selected) ? c.accent : c.border,
+          ),
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        labelStyle: TextStyle(
           fontFamily: 'Manrope',
           fontSize: 13,
           fontWeight: FontWeight.w600,
-          color: ink,
+          color: WidgetStateColor.resolveWith(
+            (states) =>
+                states.contains(WidgetState.selected) ? c.onAccent : c.ink,
+          ),
+        ),
+        secondaryLabelStyle: TextStyle(
+          fontFamily: 'Manrope',
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          color: WidgetStateColor.resolveWith(
+            (states) =>
+                states.contains(WidgetState.selected) ? c.onAccent : c.ink,
+          ),
+        ),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: SegmentedButton.styleFrom(
+          backgroundColor: c.surface,
+          foregroundColor: c.inkSoft,
+          selectedBackgroundColor: c.accent,
+          selectedForegroundColor: c.onAccent,
+          side: BorderSide(color: c.border),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          textStyle: const TextStyle(
+            fontFamily: 'Manrope',
+            fontSize: 13.5,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: accent,
-        contentTextStyle: const TextStyle(
+        backgroundColor: c.accent,
+        contentTextStyle: TextStyle(
           fontFamily: 'Manrope',
-          color: surface,
+          color: c.onAccent,
           fontSize: 14,
           fontWeight: FontWeight.w600,
         ),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
-      bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: surface,
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: c.surfaceElevated,
         surfaceTintColor: Colors.transparent,
         showDragHandle: true,
-        dragHandleColor: line,
-        shape: RoundedRectangleBorder(
+        dragHandleColor: c.border,
+        shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: c.surfaceElevated,
+        surfaceTintColor: Colors.transparent,
+        titleTextStyle: TextStyle(
+          fontFamily: 'Manrope',
+          fontSize: 19,
+          fontWeight: FontWeight.w800,
+          color: c.ink,
+        ),
+        contentTextStyle: TextStyle(
+          fontFamily: 'Manrope',
+          fontSize: 14,
+          color: c.inkSoft,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: BorderSide(color: c.border),
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: c.surfaceElevated,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: c.border),
+        ),
+        textStyle: TextStyle(
+          fontFamily: 'Manrope',
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: c.ink,
+        ),
+      ),
+      listTileTheme: ListTileThemeData(
+        iconColor: c.inkSoft,
+        textColor: c.ink,
+        subtitleTextStyle: TextStyle(
+          fontFamily: 'Manrope',
+          fontSize: 13,
+          color: c.inkSoft,
+        ),
+      ),
+      datePickerTheme: DatePickerThemeData(
+        backgroundColor: c.surfaceElevated,
+        surfaceTintColor: Colors.transparent,
+        headerBackgroundColor: c.accent,
+        headerForegroundColor: c.onAccent,
       ),
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {

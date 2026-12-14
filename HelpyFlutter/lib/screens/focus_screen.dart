@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -15,8 +14,15 @@ class FocusView extends StatefulWidget {
 }
 
 class _FocusViewState extends State<FocusView> {
-  static const _presets = [15, 25, 45, 60];
-  static const _tags = ['Estudio', 'Trabajo', 'Lectura', 'Proyecto'];
+  static const _presets = [5, 15, 25, 45, 60];
+  static const _tags = [
+    'Estudio',
+    'Lectura',
+    'Trabajo',
+    'Idiomas',
+    'Proyecto',
+    'Repaso',
+  ];
 
   int _durationMinutes = 25;
   int _remainingSeconds = 25 * 60;
@@ -187,6 +193,7 @@ class _FocusViewState extends State<FocusView> {
 
   @override
   Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
     final app = context.watch<AppProvider>();
     final now = DateTime.now();
     final todaySessions = app.focusSessionsForDay(now);
@@ -196,40 +203,74 @@ class _FocusViewState extends State<FocusView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppCard(
-          color: surface,
-          elevated: true,
-          padding: const EdgeInsets.all(20),
+        BezelCard(
+          color: c.surface,
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                alignment: WrapAlignment.center,
-                children: [
-                  for (final tag in _tags)
-                    ChoiceChip(
-                      label: Text(tag),
-                      selected: _tag == tag,
-                      onSelected: _running
-                          ? null
-                          : (_) => setState(() => _tag = tag),
-                    ),
-                ],
+              SizedBox(
+                height: 44,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    for (final tag in _tags)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(tag),
+                          selected: _tag == tag,
+                          onSelected: _running
+                              ? null
+                              : (_) => setState(() => _tag = tag),
+                        ),
+                      ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
+              Center(
+                child: Text(
+                  '$_tag · $_phaseLabel · ${(_progress * 100).round()}%',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: c.inkSoft,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
               Semantics(
                 label: 'Temporizador de enfoque $_tag',
                 value: _formatClock(_remainingSeconds),
-                child: _ChronographDial(
-                  size: 204,
-                  progress: _progress,
-                  darkBackground: false,
-                  clock: _formatClock(_remainingSeconds),
-                  status: '$_phaseLabel · ${(_progress * 100).round()}%',
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    _formatClock(_remainingSeconds),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 68,
+                      height: 1.0,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -2.5,
+                      color: c.ink,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: LinearProgressIndicator(
+                  value: _progress,
+                  minHeight: 5,
+                  color: c.accent,
+                  backgroundColor: c.tint,
+                ),
+              ),
+              const SizedBox(height: 18),
               if (!_running) ...[
                 Wrap(
                   spacing: 6,
@@ -284,13 +325,13 @@ class _FocusViewState extends State<FocusView> {
         ),
         const SizedBox(height: 14),
         AppCard(
-          color: fill,
+          color: c.tint,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  const Icon(Icons.timer_outlined, color: accent, size: 21),
+                  Icon(Icons.timer_outlined, color: c.accent, size: 21),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -318,8 +359,8 @@ class _FocusViewState extends State<FocusView> {
                       PillBadge(
                         label: '${s.label} · ${s.durationMinutes}m',
                         icon: Icons.timer_outlined,
-                        background: surface,
-                        borderColor: line,
+                        background: c.surface,
+                        borderColor: c.border,
                       ),
                   ],
                 ),
@@ -330,159 +371,6 @@ class _FocusViewState extends State<FocusView> {
       ],
     );
   }
-}
-
-class _ChronographDial extends StatelessWidget {
-  const _ChronographDial({
-    required this.size,
-    required this.progress,
-    required this.darkBackground,
-    required this.clock,
-    required this.status,
-  });
-
-  final double size;
-  final double progress;
-  final bool darkBackground;
-  final String clock;
-  final String status;
-
-  @override
-  Widget build(BuildContext context) {
-    final textColor = darkBackground ? surface : ink;
-    final subColor = darkBackground ? surface.withValues(alpha: 0.78) : inkSoft;
-    return SizedBox.square(
-      dimension: size,
-      child: CustomPaint(
-        painter: _ChronographDialPainter(
-          progress: progress,
-          darkBackground: darkBackground,
-        ),
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(28),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    clock,
-                    style: TextStyle(
-                      fontSize: 42,
-                      height: 1.0,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -1.4,
-                      color: textColor,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    status,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: subColor,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ChronographDialPainter extends CustomPainter {
-  const _ChronographDialPainter({
-    required this.progress,
-    required this.darkBackground,
-  });
-
-  final double progress;
-  final bool darkBackground;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final clamped = progress.isFinite ? progress.clamp(0.0, 1.0) : 0.0;
-    final center = Offset(size.width / 2, size.height / 2);
-    final outerR = (math.min(size.width, size.height) / 2) - 4;
-    if (outerR <= 16) return;
-
-    final trackColor = darkBackground ? surface.withValues(alpha: 0.16) : fill;
-    final tickColor = darkBackground ? surface.withValues(alpha: 0.25) : line;
-    final majorTickColor = darkBackground
-        ? lime.withValues(alpha: 0.65)
-        : inkSoft.withValues(alpha: 0.45);
-    final arcColor = darkBackground ? lime : accent;
-
-    // Subtle precision 60-second bezel ticks
-    for (var i = 0; i < 60; i++) {
-      final angle = -math.pi / 2 + (2 * math.pi * i / 60);
-      final major = i % 5 == 0;
-      final rOut = outerR;
-      final rIn = outerR - (major ? 9 : 4.5);
-      canvas.drawLine(
-        Offset(
-          center.dx + rIn * math.cos(angle),
-          center.dy + rIn * math.sin(angle),
-        ),
-        Offset(
-          center.dx + rOut * math.cos(angle),
-          center.dy + rOut * math.sin(angle),
-        ),
-        Paint()
-          ..color = major ? majorTickColor : tickColor
-          ..strokeWidth = major ? 2.0 : 1.1
-          ..strokeCap = StrokeCap.round,
-      );
-    }
-
-    final ringR = outerR - 18;
-    canvas.drawCircle(
-      center,
-      ringR,
-      Paint()
-        ..color = trackColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 9,
-    );
-
-    if (clamped > 0) {
-      final sweep = 2 * math.pi * clamped;
-      canvas.drawArc(
-        Rect.fromCircle(center: center, radius: ringR),
-        -math.pi / 2,
-        sweep,
-        false,
-        Paint()
-          ..color = arcColor
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 9
-          ..strokeCap = StrokeCap.round,
-      );
-
-      final tipAngle = -math.pi / 2 + sweep;
-      final tip = Offset(
-        center.dx + ringR * math.cos(tipAngle),
-        center.dy + ringR * math.sin(tipAngle),
-      );
-      canvas.drawCircle(
-        tip,
-        5.5,
-        Paint()..color = darkBackground ? surface : lime,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _ChronographDialPainter oldDelegate) =>
-      oldDelegate.progress != progress ||
-      oldDelegate.darkBackground != darkBackground;
 }
 
 class _LandscapeFocusScreen extends StatefulWidget {
@@ -523,133 +411,127 @@ class _LandscapeFocusScreenState extends State<_LandscapeFocusScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: forestDeep,
-    body: SafeArea(
-      child: ValueListenableBuilder<({int seconds, bool running})>(
-        valueListenable: widget.stateListenable,
-        builder: (context, value, _) {
-          final progress = widget.totalSeconds <= 0
-              ? 0.0
-              : ((widget.totalSeconds - value.seconds) / widget.totalSeconds)
-                    .clamp(0.0, 1.0);
-          final mins = (value.seconds ~/ 60).toString().padLeft(2, '0');
-          final secs = (value.seconds % 60).toString().padLeft(2, '0');
+  Widget build(BuildContext context) {
+    const bgCanvas = Color(0xFF0A0A0C);
+    const fgInk = Color(0xFFF5F5F7);
+    const fgSoft = Color(0xFFA1A1AA);
+    const azureAccent = Color(0xFF0A84FF);
+    return Scaffold(
+      backgroundColor: bgCanvas,
+      body: SafeArea(
+        child: ValueListenableBuilder<({int seconds, bool running})>(
+          valueListenable: widget.stateListenable,
+          builder: (context, value, _) {
+            final progress = widget.totalSeconds <= 0
+                ? 0.0
+                : ((widget.totalSeconds - value.seconds) / widget.totalSeconds)
+                      .clamp(0.0, 1.0);
+            final mins = (value.seconds ~/ 60).toString().padLeft(2, '0');
+            final secs = (value.seconds % 60).toString().padLeft(2, '0');
 
-          return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 18),
-            child: Row(
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
                     children: [
                       PillBadge(
                         label: widget.tag,
                         icon: Icons.timer_outlined,
-                        background: accent,
-                        foreground: lime,
+                        background: const Color(0xFF161618),
+                        foreground: fgInk,
+                        borderColor: const Color(0xFF2C2C32),
                       ),
-                      const SizedBox(height: 12),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
+                      const Spacer(),
+                      Text(
+                        '${(progress * 100).round()}% · ${value.running ? 'En curso' : 'En pausa'}',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: fgSoft,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.contain,
                         child: Text(
                           '$mins:$secs',
                           style: const TextStyle(
-                            fontSize: 82,
+                            fontSize: 140,
                             height: 1.0,
                             fontWeight: FontWeight.w800,
-                            letterSpacing: -3,
-                            color: surface,
+                            letterSpacing: -4.0,
+                            color: fgInk,
                             fontFeatures: [FontFeature.tabularFigures()],
                           ),
                         ),
                       ),
-                      const SizedBox(height: 14),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(999),
-                        child: LinearProgressIndicator(
-                          value: progress,
-                          minHeight: 8,
-                          color: lime,
-                          backgroundColor: accent,
+                    ),
+                  ),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      value: progress,
+                      minHeight: 5,
+                      color: azureAccent,
+                      backgroundColor: const Color(0xFF1E1E24),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 12,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: widget.onToggle,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: fgInk,
+                          foregroundColor: bgCanvas,
+                          minimumSize: const Size(136, 44),
                         ),
+                        icon: Icon(
+                          value.running
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded,
+                        ),
+                        label: Text(value.running ? 'Pausar' : 'Iniciar'),
                       ),
-                      const SizedBox(height: 18),
-                      Wrap(
-                        spacing: 10,
-                        runSpacing: 8,
-                        children: [
-                          FilledButton.icon(
-                            onPressed: widget.onToggle,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: lime,
-                              foregroundColor: ink,
-                              minimumSize: const Size(130, 44),
-                            ),
-                            icon: Icon(
-                              value.running
-                                  ? Icons.pause_rounded
-                                  : Icons.play_arrow_rounded,
-                            ),
-                            label: Text(value.running ? 'Pausar' : 'Iniciar'),
-                          ),
-                          OutlinedButton(
-                            onPressed: widget.onReset,
-                            style: OutlinedButton.styleFrom(
-                              backgroundColor: Colors.transparent,
-                              foregroundColor: surface,
-                              side: BorderSide(
-                                color: surface.withValues(alpha: 0.35),
-                              ),
-                              minimumSize: const Size(48, 44),
-                            ),
-                            child: const Icon(Icons.refresh_rounded),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: () => Navigator.pop(context),
-                            style: OutlinedButton.styleFrom(
-                              backgroundColor: Colors.transparent,
-                              foregroundColor: surface,
-                              side: BorderSide(
-                                color: surface.withValues(alpha: 0.35),
-                              ),
-                              minimumSize: const Size(100, 44),
-                            ),
-                            icon: const Icon(Icons.fullscreen_exit_rounded),
-                            label: const Text('Salir'),
-                          ),
-                        ],
+                      OutlinedButton(
+                        onPressed: widget.onReset,
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: Colors.transparent,
+                          foregroundColor: fgSoft,
+                          side: const BorderSide(color: Color(0xFF2C2C34)),
+                          minimumSize: const Size(52, 44),
+                        ),
+                        child: const Icon(Icons.refresh_rounded),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => Navigator.pop(context),
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: Colors.transparent,
+                          foregroundColor: fgInk,
+                          side: const BorderSide(color: Color(0xFF2C2C34)),
+                          minimumSize: const Size(110, 44),
+                        ),
+                        icon: const Icon(Icons.fullscreen_exit_rounded),
+                        label: const Text('Salir'),
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(width: 24),
-                Expanded(
-                  flex: 2,
-                  child: Center(
-                    child: LayoutBuilder(
-                      builder: (_, box) {
-                        final dialSize = math.min(box.maxWidth, box.maxHeight);
-                        return _ChronographDial(
-                          size: dialSize.clamp(120.0, 220.0),
-                          progress: progress,
-                          darkBackground: true,
-                          clock: '${(progress * 100).round()}%',
-                          status: value.running ? 'Enfoque' : 'Pausa',
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
+                ],
+              ),
+            );
+          },
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

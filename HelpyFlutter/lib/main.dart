@@ -6,6 +6,7 @@ import 'providers/app_provider.dart';
 import 'providers/auth_provider.dart';
 import 'theme/app_colors.dart';
 import 'theme/app_theme.dart';
+import 'theme/theme_controller.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/main_shell.dart';
 import 'screens/welcome_screen.dart';
@@ -16,16 +17,17 @@ Future<void> main() async {
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.dark,
       systemNavigationBarColor: Colors.transparent,
-      systemNavigationBarIconBrightness: Brightness.dark,
       systemNavigationBarContrastEnforced: false,
     ),
   );
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
   final auth = AuthProvider();
-  await auth.checkSession();
+  await Future.wait([
+    auth.checkSession(),
+    HelpyThemeController.instance.load(),
+  ]);
 
   runApp(HelpyApp(authProvider: auth));
 }
@@ -44,14 +46,19 @@ class HelpyApp extends StatelessWidget {
           update: (_, auth, app) => app!..bindUser(auth.userId),
         ),
       ],
-      child: MaterialApp(
-        title: 'Helpy',
-        locale: const Locale('es'),
-        supportedLocales: const [Locale('es')],
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.light,
-        home: const AppEntry(),
+      child: ListenableBuilder(
+        listenable: HelpyThemeController.instance,
+        builder: (context, _) => MaterialApp(
+          title: 'Helpy',
+          locale: const Locale('es'),
+          supportedLocales: const [Locale('es')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
+          themeMode: HelpyThemeController.instance.mode,
+          home: const AppEntry(),
+        ),
       ),
     );
   }
@@ -63,6 +70,7 @@ class AppEntry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
     final loggedIn = context.select<AuthProvider, bool>((a) => a.isLoggedIn);
     // select() => only rebuilds when these flags change, not on every data update.
     final (ready, onboarded, failed) = context
@@ -92,9 +100,9 @@ class AppEntry extends StatelessWidget {
         ),
       );
     } else if (!ready) {
-      page = const Scaffold(
+      page = Scaffold(
         body: Center(
-          child: CircularProgressIndicator(strokeWidth: 2, color: ink),
+          child: CircularProgressIndicator(strokeWidth: 2, color: c.accent),
         ),
       );
     } else if (!onboarded) {

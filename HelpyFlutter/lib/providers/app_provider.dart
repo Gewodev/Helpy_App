@@ -40,6 +40,8 @@ class AppProvider extends ChangeNotifier {
   List<WorkoutRoutine> _customRoutines = const [];
   Map<int, int> _waterByDay = const {};
   List<({DateTime date, double weight})> _weights = const [];
+  List<({DateTime date, double height})> _heights = const [];
+  Uint8List? _profilePhoto;
   StepsReading _steps = const StepsReading(StepsStatus.unknown);
   bool _stepsLoading = false;
   bool _pendingStepsPermission = false;
@@ -61,6 +63,8 @@ class AppProvider extends ChangeNotifier {
     ...builtInRoutines,
   ];
   List<({DateTime date, double weight})> get weightHistory => _weights;
+  List<({DateTime date, double height})> get heightHistory => _heights;
+  Uint8List? get profilePhoto => _profilePhoto;
   StepsReading get steps => _steps;
   bool get stepsLoading => _stepsLoading;
 
@@ -186,6 +190,8 @@ class AppProvider extends ChangeNotifier {
     _customRoutines = const [];
     _waterByDay = const {};
     _weights = const [];
+    _heights = const [];
+    _profilePhoto = null;
     _steps = const StepsReading(StepsStatus.unknown);
     _stepsLoading = false;
     _pendingStepsPermission = false;
@@ -222,25 +228,29 @@ class AppProvider extends ChangeNotifier {
     final revision = _revision;
     final from = _recentStart;
     final habitFrom = _habitStart;
+    final routinesFuture = _db.getWorkoutRoutines(userId);
     final (
       logs,
       water,
       weights,
+      heights,
+      avatar,
       training,
       habits,
       habitLogs,
       focus,
-      routines,
     ) = await (
       _db.getFoodLogs(userId, fromMs: from),
       _db.getWaterByDay(userId, fromMs: from),
       _db.getWeightHistory(userId),
+      _db.getHeightHistory(userId),
+      _db.getProfilePhoto(userId),
       _db.getTrainingSets(userId),
       _db.getHabits(userId),
       _db.getHabitLogs(userId, fromDayKey: habitFrom),
       _db.getFocusSessions(userId, fromMs: from),
-      _db.getWorkoutRoutines(userId),
     ).wait;
+    final routines = await routinesFuture;
     if (!_active(session) || revision != _revision) return;
     _foodLogs = [...logs, ..._foodLogs.where((log) => log.timestamp < from)];
     _waterByDay = {
@@ -249,6 +259,8 @@ class AppProvider extends ChangeNotifier {
       ...water,
     };
     _weights = weights;
+    _heights = heights;
+    _profilePhoto = avatar;
     _training = List.unmodifiable(training);
     _habits = List.unmodifiable(habits);
     final grouped = <int, Set<int>>{};
@@ -348,15 +360,46 @@ class AppProvider extends ChangeNotifier {
         _profile?.weight != profile.weight ||
         latestWeight == null ||
         dayKey(latestWeight.date) != dayKey(DateTime.now());
-    await _db.saveProfile(userId, profile, logWeight: logWeight);
+    final latestHeight = _heights.lastOrNull;
+    final logHeight =
+        _profile?.height != profile.height || latestHeight == null;
+    await _db.saveProfile(
+      userId,
+      profile,
+      logWeight: logWeight,
+      logHeight: logHeight,
+    );
     if (!_active(session)) return;
     _revision++;
     _profile = profile;
-    if (logWeight) {
-      final weights = await _db.getWeightHistory(userId);
+    if (logWeight || logHeight) {
+      final (weights, heights) = await (
+        _db.getWeightHistory(userId),
+        _db.getHeightHistory(userId),
+      ).wait;
       if (!_active(session)) return;
       _weights = weights;
+      _heights = heights;
     }
+    _notify();
+  }
+
+  Future<void> logBodyMetrics({
+    required double weight,
+    required double height,
+  }) {
+    final updated = profile.copyWith(weight: weight, height: height);
+    return saveProfile(updated);
+  }
+
+  Future<void> saveProfilePhoto(Uint8List? bytes) async {
+    final userId = _userId;
+    final session = _session;
+    if (userId == null) throw StateError('Sesión cerrada');
+    await _db.saveProfilePhoto(userId, bytes);
+    if (!_active(session)) return;
+    _revision++;
+    _profilePhoto = bytes;
     _notify();
   }
 
@@ -397,17 +440,20 @@ class AppProvider extends ChangeNotifier {
     int fat, {
     DateTime? at,
     Uint8List? photo,
+    String? mealType,
   }) async {
     final userId = _userId;
     final session = _session;
     if (userId == null) throw StateError('Sesión cerrada');
+    final when = at ?? DateTime.now();
     final log = FoodLog(
       name: name,
       calories: calories,
       protein: protein,
       carbs: carbs,
       fat: fat,
-      timestamp: (at ?? DateTime.now()).millisecondsSinceEpoch,
+      mealType: mealType ?? defaultMealTypeForTime(when),
+      timestamp: when.millisecondsSinceEpoch,
       hasPhoto: photo != null,
     );
     final id = await _db.insertFoodLog(userId, log, photo: photo);
@@ -501,6 +547,7 @@ class AppProvider extends ChangeNotifier {
     required String iconKey,
     required int colorValue,
     int targetDaysPerWeek = 7,
+    String? reminderTime,
   }) async {
     final userId = _userId;
     final session = _session;
@@ -510,21 +557,26 @@ class AppProvider extends ChangeNotifier {
       iconKey: iconKey,
       colorValue: colorValue,
       targetDaysPerWeek: targetDaysPerWeek,
+      reminderTime: reminderTime,
       createdAt: DateTime.now().millisecondsSinceEpoch,
     );
     final id = await _db.insertHabit(userId, draft);
     if (!_active(session)) return;
     _revision++;
+    _habits = List.unmodifiable([..._habits, draft.copyWith(id: id)]);
+    _notify();
+  }
+
+  Future<void> updateHabitReminder(int habitId, String? reminderTime) async {
+    final userId = _userId;
+    final session = _session;
+    if (userId == null) throw StateError('Sesión cerrada');
+    await _db.updateHabitReminder(userId, habitId, reminderTime);
+    if (!_active(session)) return;
+    _revision++;
     _habits = List.unmodifiable([
-      ..._habits,
-      Habit(
-        id: id,
-        title: draft.title,
-        iconKey: draft.iconKey,
-        colorValue: draft.colorValue,
-        targetDaysPerWeek: draft.targetDaysPerWeek,
-        createdAt: draft.createdAt,
-      ),
+      for (final h in _habits)
+        if (h.id == habitId) h.copyWith(reminderTime: reminderTime) else h,
     ]);
     _notify();
   }

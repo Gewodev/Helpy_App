@@ -349,3 +349,57 @@ test('sanitizes valid Gemini output and maps invalid/malformed/provider errors s
   assert.equal(res.status, 502);
   assert.deepEqual(await res.json(), { error: 'unavailable' });
 });
+
+test('exposes GET /health status without secrets and merges duplicate catalog ingredients', async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  const healthRes = await worker.fetch(
+    new Request('https://example.com/health', { method: 'GET' }),
+    createEnv().env,
+  );
+  assert.equal(healthRes.status, 200);
+  const health = await healthRes.json();
+  assert.equal(health.ok, true);
+  assert.equal(health.model, 'gemini-3.1-flash-lite');
+  assert.equal(health.configured, true);
+  assert.ok(health.catalogSize >= 60);
+
+  globalThis.fetch = async () =>
+    Response.json({
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                text: JSON.stringify({
+                  identified: true,
+                  name: 'Bowl mixto',
+                  ingredients: [
+                    { id: 'rice', grams: 100, confidence: 0.9 },
+                    { id: 'rice', grams: 50, confidence: 0.6 },
+                  ],
+                }),
+              },
+            ],
+          },
+        },
+      ],
+    });
+  const res = await worker.fetch(
+    new Request('https://example.com/estimate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/jpeg' },
+      body: jpegBytes,
+    }),
+    createEnv().env,
+  );
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.equal(data.ingredients.length, 1);
+  assert.equal(data.ingredients[0].id, 'rice');
+  assert.equal(data.ingredients[0].grams, 150);
+  assert.equal(data.ingredients[0].confidence, 0.8);
+});

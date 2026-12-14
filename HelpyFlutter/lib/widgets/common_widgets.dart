@@ -45,6 +45,40 @@ class FillScroll extends StatelessWidget {
   );
 }
 
+/// Subtle tactile scale feedback that never blocks child tap handlers.
+class TactileTap extends StatefulWidget {
+  const TactileTap({super.key, required this.child, this.enabled = true});
+
+  final Widget child;
+  final bool enabled;
+
+  @override
+  State<TactileTap> createState() => _TactileTapState();
+}
+
+class _TactileTapState extends State<TactileTap> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (!widget.enabled || _pressed == value) return;
+    setState(() => _pressed = value);
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    behavior: HitTestBehavior.translucent,
+    onPointerDown: (_) => _setPressed(true),
+    onPointerUp: (_) => _setPressed(false),
+    onPointerCancel: (_) => _setPressed(false),
+    child: AnimatedScale(
+      scale: widget.enabled && _pressed ? 0.982 : 1.0,
+      duration: const Duration(milliseconds: 110),
+      curve: Curves.easeOutCubic,
+      child: widget.child,
+    ),
+  );
+}
+
 /// Elevated-flat card with hairline border and Helpy rounded corners.
 class AppCard extends StatelessWidget {
   final Widget child;
@@ -68,12 +102,13 @@ class AppCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(borderRadius),
-      side: BorderSide(color: borderColor ?? line),
+      side: BorderSide(color: borderColor ?? c.border),
     );
     final card = Material(
-      color: color ?? surface,
+      color: color ?? c.surface,
       shape: shape,
       clipBehavior: Clip.antiAlias,
       child: onTap == null
@@ -83,19 +118,216 @@ class AppCard extends StatelessWidget {
               child: Padding(padding: padding, child: child),
             ),
     );
-    if (!elevated) return card;
-    return DecoratedBox(
+    return onTap == null ? card : TactileTap(child: card);
+  }
+}
+
+/// Architectural Apple flat inset container with crisp hairline borders (zero gradients).
+class BezelCard extends StatelessWidget {
+  const BezelCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(18),
+    this.color,
+    this.outerColor,
+    this.outerBorderColor,
+    this.innerBorderColor,
+    this.outerRadius = 24,
+    this.onTap,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final Color? color;
+  final Color? outerColor;
+  final Color? outerBorderColor;
+  final Color? innerBorderColor;
+  final double outerRadius;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    final innerRadius = math.max(8.0, outerRadius - 4);
+    final coreShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(innerRadius),
+      side: BorderSide(color: innerBorderColor ?? c.border),
+    );
+    final innerBody = Padding(padding: padding, child: child);
+    final core = Material(
+      color: color ?? c.surface,
+      shape: coreShape,
+      clipBehavior: Clip.antiAlias,
+      child: onTap == null
+          ? innerBody
+          : InkWell(onTap: onTap, child: innerBody),
+    );
+    final framed = DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(borderRadius),
-        boxShadow: [
-          BoxShadow(
-            color: accent.withValues(alpha: 0.06),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
+        color: outerColor ?? c.bezelOuter,
+        borderRadius: BorderRadius.circular(outerRadius),
+        border: Border.all(color: outerBorderColor ?? c.border),
+      ),
+      child: Padding(padding: const EdgeInsets.all(4), child: core),
+    );
+    return onTap == null ? framed : TactileTap(child: framed);
+  }
+}
+
+/// Executive pill CTA with Button-in-Button trailing circular icon disc.
+class ActionPillButton extends StatelessWidget {
+  const ActionPillButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.icon = Icons.arrow_forward_rounded,
+    this.busy = false,
+    this.backgroundColor,
+    this.foregroundColor,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData icon;
+  final bool busy;
+  final Color? backgroundColor;
+  final Color? foregroundColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    final disabled = onPressed == null;
+    final bgColor = disabled
+        ? c.ink.withValues(alpha: 0.14)
+        : (backgroundColor ?? c.accent);
+    final fgColor = disabled ? c.inkFaint : (foregroundColor ?? c.onAccent);
+
+    return TactileTap(
+      enabled: !disabled,
+      child: Material(
+        color: bgColor,
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: busy ? null : onPressed,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 54),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(22, 10, 10, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontFamily: 'Manrope',
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                        color: fgColor,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: fgColor.withValues(alpha: 0.14),
+                      shape: BoxShape.circle,
+                    ),
+                    child: SizedBox.square(
+                      dimension: 34,
+                      child: Center(
+                        child: busy
+                            ? SizedBox.square(
+                                dimension: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: fgColor,
+                                ),
+                              )
+                            : Icon(icon, size: 18, color: fgColor),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Consistent editorial section header with optional count or trailing action.
+class SectionHeader extends StatelessWidget {
+  const SectionHeader(this.title, {super.key, this.trailing, this.action});
+
+  final String title;
+  final String? trailing;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Row(
+      children: [
+        Expanded(child: Text(title, style: t.headlineSmall)),
+        if (action case final widget?)
+          widget
+        else if (trailing case final label?)
+          Text(
+            label,
+            style: t.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Clean hairline-separated grouped container adhering to Helpy card tokens.
+class GroupedSurface extends StatelessWidget {
+  const GroupedSurface({
+    super.key,
+    required this.children,
+    this.color,
+    this.borderColor,
+    this.borderRadius = 20,
+    this.elevated = false,
+  });
+
+  final List<Widget> children;
+  final Color? color;
+  final Color? borderColor;
+  final double borderRadius;
+  final bool elevated;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    return AppCard(
+      color: color ?? c.surface,
+      borderColor: borderColor ?? c.border,
+      borderRadius: borderRadius,
+      elevated: elevated,
+      padding: EdgeInsets.zero,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0)
+              Divider(
+                height: 1,
+                indent: 16,
+                endIndent: 16,
+                color: c.border.withValues(alpha: 0.75),
+              ),
+            children[i],
+          ],
         ],
       ),
-      child: card,
     );
   }
 }
@@ -131,89 +363,176 @@ class PageTitle extends StatelessWidget {
 }
 
 void showToast(BuildContext context, String message, {bool error = false}) {
+  final c = HelpyTokens.of(context);
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
-        content: Text(message),
-        backgroundColor: error ? danger : accent,
+        content: Text(
+          message,
+          style: TextStyle(color: error ? Colors.white : c.onAccent),
+        ),
+        backgroundColor: error ? c.danger : c.accent,
         duration: const Duration(seconds: 3),
       ),
     );
 }
 
-/// Transparent minimalist Helpy isotype.
+/// Transparent sculptural interlocking Helpy monogram, preserving two-tone depth in Dark Mode.
 class LogoMark extends StatelessWidget {
   final double size;
   const LogoMark({super.key, this.size = 48});
 
+  static const _darkInvertMatrix = ColorFilter.matrix(<double>[
+    -1,
+    0,
+    0,
+    0,
+    265,
+    0,
+    -1,
+    0,
+    0,
+    267,
+    0,
+    0,
+    -1,
+    0,
+    272,
+    0,
+    0,
+    0,
+    1,
+    0,
+  ]);
+
   @override
-  Widget build(BuildContext context) => Image.asset(
-    'assets/helpy-mark.png',
-    width: size,
-    height: size,
-    filterQuality: FilterQuality.high,
-    excludeFromSemantics: true,
-  );
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final img = Image.asset(
+      'assets/helpy-mark.png',
+      width: size,
+      height: size,
+      filterQuality: FilterQuality.high,
+      excludeFromSemantics: true,
+    );
+    if (!isDark) return img;
+    return ColorFiltered(colorFilter: _darkInvertMatrix, child: img);
+  }
 }
 
-/// Official Helpy wordmark with the smile in the "y".
+/// Sculptural Helpy brand lockup pairing our interlocking monogram with crisp Manrope typography.
 class HelpyLogotype extends StatelessWidget {
   final double height;
   const HelpyLogotype({super.key, this.height = 24});
 
   @override
-  Widget build(BuildContext context) => Image.asset(
-    'assets/helpy-logotipo.png',
-    height: height,
-    fit: BoxFit.contain,
-    filterQuality: FilterQuality.high,
-    semanticLabel: 'Helpy',
-  );
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    return Semantics(
+      label: 'Helpy',
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            LogoMark(size: height * 1.15),
+            const SizedBox(width: 8),
+            Text(
+              'Helpy',
+              style: TextStyle(
+                fontFamily: 'Manrope',
+                fontSize: height * 0.88,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.7,
+                height: 1.0,
+                color: c.ink,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
-/// Minimal Lima smile + dot mark from `helpy-isotipo.svg` for dark surfaces.
+/// Sculptural compact monogram emblem matching the Apple Graphite identity.
 class HelpySmileMark extends StatelessWidget {
-  const HelpySmileMark({super.key, this.size = 24, this.color = lime});
+  const HelpySmileMark({super.key, this.size = 22, this.color});
 
   final double size;
-  final Color color;
+  final Color? color;
 
   @override
-  Widget build(BuildContext context) => SizedBox.square(
-    dimension: size,
-    child: CustomPaint(painter: _HelpySmilePainter(color)),
-  );
+  Widget build(BuildContext context) => LogoMark(size: size);
 }
 
-class _HelpySmilePainter extends CustomPainter {
-  const _HelpySmilePainter(this.color);
+/// Minimalist Apple-crafted meat / chicken drumstick protein icon.
+class ProteinMeatIcon extends StatelessWidget {
+  const ProteinMeatIcon({super.key, this.size = 18, this.color});
+
+  final double size;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = color ?? HelpyTokens.of(context).protein;
+    return SizedBox.square(
+      dimension: size,
+      child: CustomPaint(painter: _ProteinDrumstickPainter(tint)),
+    );
+  }
+}
+
+class _ProteinDrumstickPainter extends CustomPainter {
+  const _ProteinDrumstickPainter(this.color);
+
   final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final s = size.width / 80;
-    final path = Path()
-      ..moveTo(20 * s, 41 * s)
-      ..cubicTo(28 * s, 53 * s, 41 * s, 57 * s, 52 * s, 50 * s)
-      ..cubicTo(56 * s, 48 * s, 59 * s, 44 * s, 61 * s, 39 * s);
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 5 * s
-        ..strokeCap = StrokeCap.round,
+    final s = math.min(size.width, size.height);
+    final fill = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+    final bonePaint = Paint()
+      ..color = color.withValues(alpha: 0.72)
+      ..strokeWidth = s * 0.14
+      ..strokeCap = StrokeCap.round;
+
+    // Bone handle angled bottom-left.
+    canvas.drawLine(
+      Offset(s * 0.42, s * 0.58),
+      Offset(s * 0.19, s * 0.81),
+      bonePaint,
     );
-    canvas.drawCircle(Offset(53 * s, 29 * s), 3.4 * s, Paint()..color = color);
+    canvas.drawCircle(Offset(s * 0.16, s * 0.76), s * 0.085, fill);
+    canvas.drawCircle(Offset(s * 0.24, s * 0.84), s * 0.085, fill);
+
+    // Sculpted meat body angled upper-right.
+    final meat = Path()
+      ..moveTo(s * 0.34, s * 0.54)
+      ..cubicTo(s * 0.25, s * 0.34, s * 0.44, s * 0.12, s * 0.68, s * 0.14)
+      ..cubicTo(s * 0.86, s * 0.15, s * 0.90, s * 0.35, s * 0.84, s * 0.50)
+      ..cubicTo(s * 0.76, s * 0.68, s * 0.50, s * 0.72, s * 0.34, s * 0.54)
+      ..close();
+    canvas.drawPath(meat, fill);
+
+    // Crisp Apple studio specular highlight.
+    canvas.drawCircle(
+      Offset(s * 0.68, s * 0.31),
+      s * 0.07,
+      Paint()..color = Colors.white.withValues(alpha: 0.42),
+    );
   }
 
   @override
-  bool shouldRepaint(covariant _HelpySmilePainter oldDelegate) =>
+  bool shouldRepaint(covariant _ProteinDrumstickPainter oldDelegate) =>
       oldDelegate.color != color;
 }
 
-/// Clean circular progress ring (Cal AI-style) with rounded stroke caps.
+/// Animated circular progress ring with rounded stroke caps.
 class CircularProgressRing extends StatelessWidget {
   const CircularProgressRing({
     super.key,
@@ -221,7 +540,7 @@ class CircularProgressRing extends StatelessWidget {
     required this.size,
     required this.strokeWidth,
     required this.color,
-    this.trackColor = fill,
+    this.trackColor,
     this.child,
     this.semanticsLabel,
   });
@@ -230,12 +549,13 @@ class CircularProgressRing extends StatelessWidget {
   final double size;
   final double strokeWidth;
   final Color color;
-  final Color trackColor;
+  final Color? trackColor;
   final Widget? child;
   final String? semanticsLabel;
 
   @override
   Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
     final clamped = progress.isFinite ? progress.clamp(0.0, 1.0) : 0.0;
     return Semantics(
       label: semanticsLabel,
@@ -243,14 +563,20 @@ class CircularProgressRing extends StatelessWidget {
       child: SizedBox(
         width: size,
         height: size,
-        child: CustomPaint(
-          painter: _RingPainter(
-            progress: clamped,
-            strokeWidth: strokeWidth,
-            color: color,
-            trackColor: trackColor,
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: clamped, end: clamped),
+          duration: const Duration(milliseconds: 360),
+          curve: Curves.easeOutQuart,
+          builder: (context, animatedProgress, childWidget) => CustomPaint(
+            painter: _RingPainter(
+              progress: animatedProgress,
+              strokeWidth: strokeWidth,
+              color: color,
+              trackColor: trackColor ?? c.tint,
+            ),
+            child: Center(child: childWidget),
           ),
-          child: Center(child: child),
+          child: child,
         ),
       ),
     );
@@ -311,50 +637,54 @@ class PillBadge extends StatelessWidget {
     super.key,
     required this.label,
     this.icon,
-    this.background = fill,
-    this.foreground = accent,
+    this.background,
+    this.foreground,
     this.borderColor,
   });
 
   final String label;
   final IconData? icon;
-  final Color background;
-  final Color foreground;
+  final Color? background;
+  final Color? foreground;
   final Color? borderColor;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: background,
-      borderRadius: BorderRadius.circular(999),
-      border: borderColor == null ? null : Border.all(color: borderColor!),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 14, color: foreground),
-            const SizedBox(width: 4),
-          ],
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: foreground,
-                fontFeatures: const [FontFeature.tabularFigures()],
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    final fg = foreground ?? c.ink;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: background ?? c.tint,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: borderColor ?? c.border),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 13.5, color: fg),
+              const SizedBox(width: 4),
+            ],
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: fg,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 const kSpanishMonths = [

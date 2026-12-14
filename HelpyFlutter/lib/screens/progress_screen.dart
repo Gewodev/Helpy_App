@@ -8,21 +8,26 @@ import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 
 class ProgressScreen extends StatelessWidget {
-  const ProgressScreen({super.key});
+  const ProgressScreen({super.key, this.embedded = false});
+
+  final bool embedded;
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    child: ResponsiveBody(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
-        children: const [
-          PageTitle('Progreso'),
-          SizedBox(height: 18),
-          ProgressChartsSection(),
-        ],
+  Widget build(BuildContext context) {
+    if (embedded) return const ProgressChartsSection();
+    return SafeArea(
+      child: ResponsiveBody(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+          children: const [
+            PageTitle('Progreso'),
+            SizedBox(height: 18),
+            ProgressChartsSection(),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class ProgressChartsSection extends StatefulWidget {
@@ -37,6 +42,7 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
 
   @override
   Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
     final app = context.watch<AppProvider>();
     final now = DateTime.now();
     final dates = List.generate(
@@ -135,7 +141,14 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
               : '${average.round()} kcal de promedio · ${registered.length} ${registered.length == 1 ? 'día registrado' : 'días registrados'}',
           chart: average == null
               ? null
-              : _bars(dates, kcal, accent, 'kcal', goal: app.targetCalories),
+              : _bars(
+                  c,
+                  dates,
+                  kcal,
+                  c.accent,
+                  'kcal',
+                  goal: app.targetCalories,
+                ),
         ),
         const SizedBox(height: 12),
         _ChartCard(
@@ -143,7 +156,7 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
           icon: Icons.monitor_weight_outlined,
           summary:
               '${profile.weight.toStringAsFixed(1)} kg · IMC estimado ${profile.bmi.toStringAsFixed(1)}',
-          chart: weights.isEmpty ? null : _weightChart(dates, weights),
+          chart: weights.isEmpty ? null : _weightChart(c, dates, weights),
           footer: weights.length < 2
               ? Text(
                   'Actualiza tu peso desde Objetivo y medidas para ver la evolución.',
@@ -161,9 +174,10 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
           chart: water.every((v) => v == 0)
               ? null
               : _bars(
+                  c,
                   dates,
                   water,
-                  cWater,
+                  c.water,
                   'vasos',
                   goal: AppProvider.waterGoal,
                 ),
@@ -172,7 +186,7 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
     );
   }
 
-  FlTitlesData _axis(List<DateTime> dates) => FlTitlesData(
+  FlTitlesData _axis(HelpyTokens c, List<DateTime> dates) => FlTitlesData(
     topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
     rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
     leftTitles: AxisTitles(
@@ -184,7 +198,7 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
           padding: const EdgeInsets.only(right: 5),
           child: Text(
             value.round().toString(),
-            style: const TextStyle(color: inkSoft, fontSize: 11),
+            style: TextStyle(color: c.inkSoft, fontSize: 11),
           ),
         ),
       ),
@@ -210,7 +224,7 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
             padding: const EdgeInsets.only(top: 6),
             child: Text(
               '${day.day}/${day.month}',
-              style: const TextStyle(color: inkSoft, fontSize: 10),
+              style: TextStyle(color: c.inkSoft, fontSize: 10),
             ),
           );
         },
@@ -218,12 +232,13 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
     ),
   );
 
-  FlGridData get _grid => FlGridData(
+  FlGridData _grid(HelpyTokens c) => FlGridData(
     drawVerticalLine: false,
-    getDrawingHorizontalLine: (_) => const FlLine(color: line, strokeWidth: 1),
+    getDrawingHorizontalLine: (_) => FlLine(color: c.border, strokeWidth: 1),
   );
 
   Widget _bars(
+    HelpyTokens c,
     List<DateTime> dates,
     List<int> values,
     Color color,
@@ -235,8 +250,8 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
       BarChartData(
         minY: 0,
         maxY: max * 1.18,
-        titlesData: _axis(dates),
-        gridData: _grid,
+        titlesData: _axis(c, dates),
+        gridData: _grid(c),
         borderData: FlBorderData(show: false),
         extraLinesData: ExtraLinesData(
           horizontalLines: [
@@ -250,11 +265,12 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
         ),
         barTouchData: BarTouchData(
           touchTooltipData: BarTouchTooltipData(
+            getTooltipColor: (_) => c.heroBg,
             getTooltipItem: (group, groupIndex, rod, rodIndex) {
               final day = dates[group.x];
               return BarTooltipItem(
                 '${day.day}/${day.month}\n${rod.toY.round()} $units',
-                const TextStyle(color: surface, fontWeight: FontWeight.w600),
+                TextStyle(color: c.heroInk, fontWeight: FontWeight.w600),
               );
             },
             fitInsideHorizontally: true,
@@ -269,10 +285,10 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
                 BarChartRodData(
                   toY: values[i].toDouble(),
                   width: dates.length == 7 ? 16 : 4,
-                  color: i == values.length - 1 ? color : fill,
+                  color: i == values.length - 1 ? color : c.tint,
                   borderSide: i == values.length - 1
                       ? BorderSide.none
-                      : BorderSide(color: color.withValues(alpha: 0.25)),
+                      : BorderSide(color: color.withValues(alpha: 0.28)),
                   borderRadius: const BorderRadius.vertical(
                     top: Radius.circular(4),
                   ),
@@ -285,21 +301,29 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
     );
   }
 
-  Widget _weightChart(List<DateTime> dates, List<FlSpot> weights) => LineChart(
+  Widget _weightChart(
+    HelpyTokens c,
+    List<DateTime> dates,
+    List<FlSpot> weights,
+  ) => LineChart(
     LineChartData(
       minX: 0,
       maxX: dates.length - 1.0,
       minY: weights.map((v) => v.y).reduce(math.min).floorToDouble() - 1,
       maxY: weights.map((v) => v.y).reduce(math.max).ceilToDouble() + 1,
-      titlesData: _axis(dates),
-      gridData: _grid,
+      titlesData: _axis(c, dates),
+      gridData: _grid(c),
       borderData: FlBorderData(show: false),
       lineBarsData: [
         LineChartBarData(
           spots: weights,
-          color: accent,
+          color: c.accent,
           barWidth: 2.5,
           isStrokeCapRound: true,
+          belowBarData: BarAreaData(
+            show: true,
+            color: c.lime.withValues(alpha: 0.12),
+          ),
         ),
       ],
     ),
@@ -315,31 +339,41 @@ class _MiniStat extends StatelessWidget {
   final IconData icon;
 
   @override
-  Widget build(BuildContext context) => AppCard(
-    padding: const EdgeInsets.all(12),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 18, color: accent),
-        const SizedBox(height: 6),
-        Text(
-          value,
-          style: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w800,
-            fontFeatures: [FontFeature.tabularFigures()],
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    return AppCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(color: c.tint, shape: BoxShape.circle),
+            child: Padding(
+              padding: const EdgeInsets.all(7),
+              child: Icon(icon, size: 16, color: c.accent),
+            ),
           ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          label,
-          style: const TextStyle(fontSize: 11.5, color: inkSoft),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ],
-    ),
-  );
+          const SizedBox(height: 8),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: c.ink,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: TextStyle(fontSize: 11.5, color: c.inkSoft),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _ChartCard extends StatelessWidget {
@@ -357,27 +391,33 @@ class _ChartCard extends StatelessWidget {
   final Widget? footer;
 
   @override
-  Widget build(BuildContext context) => AppCard(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(icon, size: 22, color: accent),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(title, style: Theme.of(context).textTheme.titleLarge),
-            ),
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 22, color: c.accent),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(summary),
+          if (chart case final visual?) ...[
+            const SizedBox(height: 16),
+            SizedBox(height: 155, width: double.infinity, child: visual),
           ],
-        ),
-        const SizedBox(height: 6),
-        Text(summary),
-        if (chart case final visual?) ...[
-          const SizedBox(height: 16),
-          SizedBox(height: 155, width: double.infinity, child: visual),
+          if (footer case final note?) ...[const SizedBox(height: 8), note],
         ],
-        if (footer case final note?) ...[const SizedBox(height: 8), note],
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }

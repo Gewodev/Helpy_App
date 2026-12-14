@@ -1,20 +1,28 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../models/food_log.dart';
 import '../models/food_result.dart';
 import '../providers/app_provider.dart';
+import '../services/food_rag_engine.dart';
 import '../services/food_search_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 import 'food_editor.dart';
 import 'scan_screen.dart';
 
-enum _SearchScope { all, recent, basics }
+enum _SearchScope { all, recent, basics, protein, carbs, produce, dairy }
 
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key, required this.day, this.findProducts});
+  const SearchScreen({
+    super.key,
+    required this.day,
+    this.findProducts,
+    this.initialMealType,
+  });
 
   final DateTime day;
   final Future<List<FoodResult>> Function(String)? findProducts;
+  final String? initialMealType;
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
@@ -111,13 +119,144 @@ class _SearchScreenState extends State<SearchScreen> {
       widget.day,
       food: result,
       initialName: _search.text.trim(),
+      initialMealType: widget.initialMealType,
     );
     if (saved && mounted) Navigator.pop(context, true);
   }
 
+  Future<void> _analyzeRagPrompt(String prompt) async {
+    final estimate = await FoodRagEngine.instance.analyzePrompt(prompt);
+    if (!mounted) return;
+    await _edit(estimate);
+  }
+
+  bool _quickAdding = false;
+
+  Future<void> _quickAdd(FoodResult result) async {
+    if (_quickAdding || _loading) return;
+    setState(() => _quickAdding = true);
+    final provider = context.read<AppProvider>();
+    final now = DateTime.now();
+    final at = isSameDay(widget.day, now)
+        ? now
+        : DateTime(widget.day.year, widget.day.month, widget.day.day, 12);
+    final amount = (result.serving == '100 g' || result.serving == '100 ml')
+        ? 100.0
+        : 1.0;
+    final totals = result.forPortion(amount);
+    try {
+      await provider.addFood(
+        result.name,
+        totals.calories,
+        totals.protein,
+        totals.carbs,
+        totals.fat,
+        at: at,
+        mealType: widget.initialMealType ?? defaultMealTypeForTime(at),
+      );
+      if (mounted) Navigator.pop(context, true);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _quickAdding = false);
+      showToast(context, 'No se pudo guardar el alimento.', error: true);
+    }
+  }
+
+  static bool _matchesCategory(_SearchScope scope, FoodResult food) {
+    if (scope == _SearchScope.all ||
+        scope == _SearchScope.recent ||
+        scope == _SearchScope.basics) {
+      return true;
+    }
+    final text = FoodSearchService.normalizeQuery(
+      '${food.name} ${food.brand ?? ''}',
+    );
+    switch (scope) {
+      case _SearchScope.protein:
+        final proteinRatio = food.calories <= 0
+            ? 0.0
+            : (food.protein * 4) / food.calories;
+        return proteinRatio >= 0.30 ||
+            const [
+              'pollo',
+              'pavo',
+              'atun',
+              'huevo',
+              'res',
+              'carne',
+              'salmon',
+              'cerdo',
+              'tofu',
+              'pescado',
+              'merluza',
+              'camaron',
+              'pechuga',
+              'lenteja',
+            ].any(text.contains);
+      case _SearchScope.carbs:
+        final carbRatio = food.calories <= 0
+            ? 0.0
+            : (food.carbs * 4) / food.calories;
+        return carbRatio >= 0.50 ||
+            const [
+              'arroz',
+              'avena',
+              'pan',
+              'pasta',
+              'papa',
+              'camote',
+              'quinoa',
+              'tortilla',
+              'fideo',
+              'cereal',
+            ].any(text.contains);
+      case _SearchScope.produce:
+        return const [
+          'manzana',
+          'platano',
+          'banano',
+          'naranja',
+          'fresa',
+          'arandano',
+          'palta',
+          'aguacate',
+          'tomate',
+          'lechuga',
+          'espinaca',
+          'brocoli',
+          'zanahoria',
+          'pepino',
+          'verdura',
+          'ensalada',
+          'cebolla',
+          'pimiento',
+          'fruta',
+        ].any(text.contains);
+      case _SearchScope.dairy:
+        return const [
+          'leche',
+          'yogur',
+          'yogurt',
+          'queso',
+          'requeson',
+          'kefir',
+          'mantequilla',
+        ].any(text.contains);
+      case _SearchScope.all:
+      case _SearchScope.recent:
+      case _SearchScope.basics:
+        return true;
+    }
+  }
+
   Future<void> _scan() async {
     final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => ScanScreen(day: widget.day)),
+      MaterialPageRoute(
+        builder: (_) => ScanScreen(
+          day: widget.day,
+          initialMealType: widget.initialMealType,
+        ),
+      ),
     );
     if (saved == true && mounted) Navigator.pop(context, true);
   }
@@ -155,18 +294,44 @@ class _SearchScreenState extends State<SearchScreen> {
         ...FoodSearchService.localSearch(
           query,
           _staples,
-        ).take(query.isEmpty ? 12 : 24),
-      if (_scope == _SearchScope.all) ..._products,
+        ).take(query.isEmpty ? 20 : 28),
+      if (_scope == _SearchScope.all ||
+          _scope == _SearchScope.protein ||
+          _scope == _SearchScope.carbs ||
+          _scope == _SearchScope.produce ||
+          _scope == _SearchScope.dairy)
+        ..._products,
     ]) {
+      if (!_matchesCategory(_scope, food)) continue;
       matches.putIfAbsent(
         FoodSearchService.normalizeQuery('${food.name} ${food.brand ?? ''}'),
         () => food,
       );
     }
+    final c = HelpyTokens.of(context);
     final text = Theme.of(context).textTheme;
+    final slot = widget.initialMealType == null
+        ? null
+        : mealSlotFor(widget.initialMealType!);
+    final canRagPrompt =
+        query.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length >= 2 &&
+        !RegExp(r'^\d+$').hasMatch(query);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Buscar alimento')),
+      appBar: AppBar(
+        title: const Text('Buscar alimento'),
+        actions: [
+          if (slot != null)
+            Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: PillBadge(
+                label: slot.label,
+                background: c.tint,
+                foreground: c.accent,
+              ),
+            ),
+        ],
+      ),
       body: SafeArea(
         top: false,
         child: ResponsiveBody(
@@ -215,10 +380,11 @@ class _SearchScreenState extends State<SearchScreen> {
                       onPressed: _scan,
                       style: IconButton.styleFrom(
                         minimumSize: const Size.square(50),
-                        backgroundColor: fill,
-                        foregroundColor: accent,
+                        backgroundColor: c.tint,
+                        foregroundColor: c.accent,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
+                          side: BorderSide(color: c.border),
                         ),
                       ),
                       icon: const Icon(Icons.qr_code_scanner_rounded),
@@ -236,6 +402,10 @@ class _SearchScreenState extends State<SearchScreen> {
                       (scope: _SearchScope.all, label: 'Todos'),
                       (scope: _SearchScope.recent, label: 'Recientes'),
                       (scope: _SearchScope.basics, label: 'Básicos'),
+                      (scope: _SearchScope.protein, label: 'Proteínas'),
+                      (scope: _SearchScope.carbs, label: 'Carbos'),
+                      (scope: _SearchScope.produce, label: 'Frutas y veg.'),
+                      (scope: _SearchScope.dairy, label: 'Lácteos'),
                     ])
                       Padding(
                         padding: const EdgeInsets.only(right: 8),
@@ -260,7 +430,55 @@ class _SearchScreenState extends State<SearchScreen> {
                       ScrollViewKeyboardDismissBehavior.onDrag,
                   padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
                   children: [
-                    if (matches.isNotEmpty)
+                    if (canRagPrompt) ...[
+                      AppCard(
+                        color: c.tint,
+                        onTap: () => _analyzeRagPrompt(query),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: c.surface,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.all(8),
+                                child: Icon(
+                                  Icons.auto_awesome_rounded,
+                                  color: c.accent,
+                                  size: 20,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Calcular «$query»',
+                                    style: text.titleMedium,
+                                  ),
+                                  Text(
+                                    'Estima ingredientes y macros en tu teléfono sin conexión',
+                                    style: text.bodyMedium?.copyWith(
+                                      color: c.inkSoft,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Icon(Icons.chevron_right_rounded, color: c.accent),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    if (matches.isNotEmpty) ...[
                       Padding(
                         padding: const EdgeInsets.only(bottom: 10),
                         child: Row(
@@ -273,20 +491,26 @@ class _SearchScreenState extends State<SearchScreen> {
                                 style: text.titleMedium,
                               ),
                             ),
-                            Text(
-                              '${matches.length}',
-                              style: const TextStyle(
-                                color: inkSoft,
-                                fontWeight: FontWeight.w700,
-                                fontFeatures: [FontFeature.tabularFigures()],
-                              ),
+                            PillBadge(
+                              label: '${matches.length}',
+                              background: c.tint,
+                              foreground: c.accent,
                             ),
                           ],
                         ),
                       ),
-                    for (final food in matches.values) ...[
-                      _FoodSearchRow(food: food, onTap: () => _edit(food)),
-                      const SizedBox(height: 10),
+                      GroupedSurface(
+                        children: [
+                          for (final food in matches.values)
+                            _FoodSearchRow(
+                              food: food,
+                              busy: _quickAdding,
+                              onTap: () => _edit(food),
+                              onQuickAdd: () => _quickAdd(food),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
                     ],
                     if (_notice case final notice?)
                       Padding(
@@ -294,11 +518,12 @@ class _SearchScreenState extends State<SearchScreen> {
                         child: Semantics(
                           liveRegion: true,
                           child: AppCard(
-                            color: warningFill,
+                            color: c.warningFill,
+                            borderColor: c.warning.withValues(alpha: 0.35),
                             padding: const EdgeInsets.all(14),
                             child: Text(
                               notice,
-                              style: const TextStyle(color: warning),
+                              style: TextStyle(color: c.warning),
                             ),
                           ),
                         ),
@@ -312,7 +537,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       ),
                     const SizedBox(height: 4),
                     AppCard(
-                      color: fill,
+                      color: c.tint,
                       onTap: _edit,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 14,
@@ -320,16 +545,16 @@ class _SearchScreenState extends State<SearchScreen> {
                       ),
                       child: Row(
                         children: [
-                          const DecoratedBox(
+                          DecoratedBox(
                             decoration: BoxDecoration(
-                              color: surface,
+                              color: c.surface,
                               shape: BoxShape.circle,
                             ),
                             child: Padding(
-                              padding: EdgeInsets.all(8),
+                              padding: const EdgeInsets.all(8),
                               child: Icon(
                                 Icons.edit_outlined,
-                                color: accent,
+                                color: c.accent,
                                 size: 20,
                               ),
                             ),
@@ -345,10 +570,7 @@ class _SearchScreenState extends State<SearchScreen> {
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          const Icon(
-                            Icons.chevron_right_rounded,
-                            color: accent,
-                          ),
+                          Icon(Icons.chevron_right_rounded, color: c.accent),
                         ],
                       ),
                     ),
@@ -364,78 +586,93 @@ class _SearchScreenState extends State<SearchScreen> {
 }
 
 class _FoodSearchRow extends StatelessWidget {
-  const _FoodSearchRow({required this.food, required this.onTap});
+  const _FoodSearchRow({
+    required this.food,
+    required this.onTap,
+    required this.onQuickAdd,
+    this.busy = false,
+  });
 
   final FoodResult food;
   final VoidCallback onTap;
+  final VoidCallback onQuickAdd;
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
     final text = Theme.of(context).textTheme;
-    return AppCard(
+    return InkWell(
       onTap: onTap,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  food.name,
-                  style: text.titleMedium,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  [
-                    if (food.brand case final brand? when brand.isNotEmpty)
-                      brand,
-                    food.serving ?? 'porción',
-                  ].join(' · '),
-                  style: text.bodyMedium,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    PillBadge(label: '${food.calories.round()} kcal'),
-                    Text(
-                      'P ${food.protein.round()}g · C ${food.carbs.round()}g · G ${food.fat.round()}g',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: inkSoft,
-                        fontFeatures: [FontFeature.tabularFigures()],
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    food.name,
+                    style: text.titleMedium,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    [
+                      if (food.brand case final brand? when brand.isNotEmpty)
+                        brand,
+                      food.serving ?? 'porción',
+                    ].join(' · '),
+                    style: text.bodyMedium,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      PillBadge(
+                        label: '${food.calories.round()} kcal',
+                        background: c.tint,
+                        foreground: c.ink,
+                        borderColor: c.border,
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                      Text(
+                        'P ${food.protein.round()}g · C ${food.carbs.round()}g · G ${food.fat.round()}g',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: c.inkSoft,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(width: 8),
-          DecoratedBox(
-            decoration: const BoxDecoration(
-              color: fill,
-              shape: BoxShape.circle,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: const Icon(
+            const SizedBox(width: 6),
+            IconButton(
+              tooltip: 'Añadir',
+              onPressed: busy ? null : onQuickAdd,
+              style: IconButton.styleFrom(
+                backgroundColor: c.accent,
+                foregroundColor: c.onAccent,
+                minimumSize: const Size.square(38),
+                padding: EdgeInsets.zero,
+              ),
+              icon: const Icon(
                 Icons.add_rounded,
                 semanticLabel: 'Añadir',
-                color: accent,
                 size: 20,
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

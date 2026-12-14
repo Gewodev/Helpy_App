@@ -5,9 +5,9 @@ import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
+import 'habits_screen.dart';
 import 'home_screen.dart';
 import 'profile_screen.dart';
-import 'progress_screen.dart';
 import 'scan_screen.dart';
 import 'search_screen.dart';
 import 'training_screen.dart';
@@ -89,88 +89,94 @@ class _MainShellState extends State<MainShell> {
     final choice = await showModalBottomSheet<_AddOption>(
       context: context,
       isScrollControlled: true,
-      builder: (sheet) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Añadir alimento',
-                          style: TextStyle(
-                            fontSize: 21,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.4,
+      builder: (sheet) {
+        final c = HelpyTokens.of(sheet);
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Añadir alimento',
+                            style: TextStyle(
+                              fontSize: 21,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.4,
+                              color: c.ink,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          isSameDay(day, now) ? 'Hoy · $date' : date,
-                          style: const TextStyle(color: inkSoft, fontSize: 13),
-                        ),
-                      ],
+                          const SizedBox(height: 2),
+                          Text(
+                            isSameDay(day, now) ? 'Hoy · $date' : date,
+                            style: TextStyle(color: c.inkSoft, fontSize: 13),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  DecoratedBox(
-                    decoration: const BoxDecoration(
-                      color: fill,
-                      shape: BoxShape.circle,
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: c.tint,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: c.border),
+                      ),
+                      child: IconButton(
+                        tooltip: 'Cerrar',
+                        onPressed: () => Navigator.pop(sheet),
+                        icon: Icon(Icons.close_rounded, color: c.ink),
+                      ),
                     ),
-                    child: IconButton(
-                      tooltip: 'Cerrar',
-                      onPressed: () => Navigator.pop(sheet),
-                      icon: const Icon(Icons.close_rounded, color: ink),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                _SheetActionTile(
+                  icon: Icons.photo_camera_outlined,
+                  title: 'Tomar foto',
+                  subtitle: 'Captura tu comida',
+                  highlighted: true,
+                  onTap: () => Navigator.pop(sheet, _AddOption.camera),
+                ),
+                const SizedBox(height: 12),
+                GroupedSurface(
+                  children: [
+                    _SheetActionTile(
+                      icon: Icons.search_rounded,
+                      title: 'Buscar alimento',
+                      subtitle: 'Alimento, marca o código',
+                      onTap: () => Navigator.pop(sheet, _AddOption.search),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              _SheetActionTile(
-                icon: Icons.photo_camera_outlined,
-                title: 'Tomar foto',
-                subtitle: 'Captura tu comida',
-                highlighted: true,
-                onTap: () => Navigator.pop(sheet, _AddOption.camera),
-              ),
-              const SizedBox(height: 8),
-              _SheetActionTile(
-                icon: Icons.search_rounded,
-                title: 'Buscar alimento',
-                subtitle: 'Alimento, marca o código',
-                onTap: () => Navigator.pop(sheet, _AddOption.search),
-              ),
-              const SizedBox(height: 8),
-              _SheetActionTile(
-                icon: Icons.qr_code_scanner_rounded,
-                title: 'Escanear código',
-                subtitle: 'Código de barras del producto',
-                onTap: () => Navigator.pop(sheet, _AddOption.barcode),
-              ),
-              const SizedBox(height: 8),
-              _SheetActionTile(
-                icon: Icons.photo_library_outlined,
-                title: 'Elegir de la galería',
-                subtitle: 'Usa una foto que ya tienes',
-                onTap: () => Navigator.pop(sheet, _AddOption.gallery),
-              ),
-              const SizedBox(height: 8),
-              _SheetActionTile(
-                icon: Icons.edit_outlined,
-                title: 'Crear alimento',
-                subtitle: 'Completa sus valores nutricionales',
-                onTap: () => Navigator.pop(sheet, _AddOption.manual),
-              ),
-            ],
+                    _SheetActionTile(
+                      icon: Icons.qr_code_scanner_rounded,
+                      title: 'Escanear código',
+                      subtitle: 'Código de barras del producto',
+                      onTap: () => Navigator.pop(sheet, _AddOption.barcode),
+                    ),
+                    _SheetActionTile(
+                      icon: Icons.photo_library_outlined,
+                      title: 'Elegir de la galería',
+                      subtitle: 'Usa una foto que ya tienes',
+                      onTap: () => Navigator.pop(sheet, _AddOption.gallery),
+                    ),
+                    _SheetActionTile(
+                      icon: Icons.edit_outlined,
+                      title: 'Crear alimento',
+                      subtitle: 'Completa sus valores nutricionales',
+                      onTap: () => Navigator.pop(sheet, _AddOption.manual),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
     if (!mounted || choice == null) return;
 
@@ -230,14 +236,20 @@ class _MainShellState extends State<MainShell> {
     final day = _selectedDay ?? now;
     final tabs = [
       HomeScreen(day: day, today: now, onDateChanged: _selectDay),
-      const ProgressScreen(),
+      const HabitsScreen(),
       const TrainingScreen(),
       const ProfileScreen(),
     ];
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark.copyWith(
-        systemNavigationBarIconBrightness: Brightness.dark,
-      ),
+      value: (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+          .copyWith(
+            statusBarColor: Colors.transparent,
+            systemNavigationBarColor: Colors.transparent,
+            systemNavigationBarIconBrightness: isDark
+                ? Brightness.light
+                : Brightness.dark,
+          ),
       child: Scaffold(
         body: IndexedStack(
           index: _tab,
@@ -277,44 +289,48 @@ class _SheetActionTile extends StatelessWidget {
   final bool highlighted;
 
   @override
-  Widget build(BuildContext context) => AppCard(
-    color: highlighted ? lime : surface,
-    borderColor: highlighted ? limeBorder : line,
-    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-    onTap: onTap,
-    child: Row(
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(6),
-          child: Icon(icon, size: 22, color: ink),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: ink,
-                ),
-              ),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: highlighted ? ink.withValues(alpha: 0.78) : inkSoft,
-                ),
-              ),
-            ],
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    final fg = highlighted ? c.onAccent : c.ink;
+    final sub = highlighted ? c.onAccent.withValues(alpha: 0.74) : c.inkSoft;
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(6),
+            child: Icon(icon, size: 22, color: fg),
           ),
-        ),
-        Icon(Icons.chevron_right_rounded, color: highlighted ? ink : inkSoft),
-      ],
-    ),
-  );
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: fg,
+                  ),
+                ),
+                Text(subtitle, style: TextStyle(fontSize: 12.5, color: sub)),
+              ],
+            ),
+          ),
+          Icon(Icons.chevron_right_rounded, color: sub),
+        ],
+      ),
+    );
+    if (!highlighted) return InkWell(onTap: onTap, child: row);
+    return AppCard(
+      color: c.accent,
+      borderColor: c.accent,
+      padding: EdgeInsets.zero,
+      onTap: onTap,
+      child: row,
+    );
+  }
 }
 
 class _HelpyBottomBar extends StatelessWidget {
@@ -330,6 +346,8 @@ class _HelpyBottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final bottomPad = MediaQuery.paddingOf(context).bottom;
     final compactScale = MediaQuery.textScalerOf(context).scale(12) > 15;
     final barHeight = (compactScale ? 78.0 : 72.0) + bottomPad;
@@ -345,25 +363,25 @@ class _HelpyBottomBar extends StatelessWidget {
             top: 10,
             bottom: 0,
             child: DecoratedBox(
-              decoration: const BoxDecoration(
-                color: surface,
-                border: Border(top: BorderSide(color: line)),
+              decoration: BoxDecoration(
+                color: c.surfaceElevated,
+                border: Border(top: BorderSide(color: c.border)),
               ),
               child: Padding(
                 padding: EdgeInsets.only(bottom: bottomPad),
                 child: Row(
                   children: [
                     _NavSlot(
-                      icon: Icons.article_outlined,
-                      selectedIcon: Icons.article_rounded,
+                      icon: Icons.home_outlined,
+                      selectedIcon: Icons.home_rounded,
                       label: 'Diario',
                       selected: selectedIndex == 0,
                       onTap: () => onTabSelected(0),
                     ),
                     _NavSlot(
-                      icon: Icons.bar_chart_outlined,
-                      selectedIcon: Icons.bar_chart_rounded,
-                      label: 'Progreso',
+                      icon: Icons.task_alt_outlined,
+                      selectedIcon: Icons.task_alt_rounded,
+                      label: 'Hábitos',
                       selected: selectedIndex == 1,
                       onTap: () => onTabSelected(1),
                     ),
@@ -396,19 +414,37 @@ class _HelpyBottomBar extends StatelessWidget {
                 label: 'Añadir alimento',
                 child: Tooltip(
                   message: 'Añadir alimento',
-                  child: Material(
-                    color: lime,
-                    shape: const CircleBorder(
-                      side: BorderSide(color: limeBorder, width: 1.5),
-                    ),
-                    elevation: 2,
-                    shadowColor: accent.withValues(alpha: 0.18),
-                    child: InkWell(
-                      onTap: onCenterPressed,
-                      customBorder: const CircleBorder(),
-                      child: const SizedBox.square(
-                        dimension: 54,
-                        child: Icon(Icons.add_rounded, size: 28, color: accent),
+                  child: TactileTap(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: c.canvas, width: 3),
+                        boxShadow: [
+                          if (!isDark)
+                            BoxShadow(
+                              color: c.ink.withValues(alpha: 0.12),
+                              blurRadius: 10,
+                              offset: const Offset(0, 3),
+                            ),
+                        ],
+                      ),
+                      child: Material(
+                        color: c.accent,
+                        shape: CircleBorder(
+                          side: BorderSide(color: c.border, width: 0.8),
+                        ),
+                        child: InkWell(
+                          onTap: onCenterPressed,
+                          customBorder: const CircleBorder(),
+                          child: SizedBox.square(
+                            dimension: 54,
+                            child: Icon(
+                              Icons.add_rounded,
+                              size: 28,
+                              color: c.onAccent,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -438,37 +474,52 @@ class _NavSlot extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Expanded(
-    child: Semantics(
-      selected: selected,
-      button: true,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                selected ? selectedIcon : icon,
-                size: 22,
-                color: selected ? accent : inkFaint,
-              ),
-              const SizedBox(height: 3),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                  color: selected ? accent : inkFaint,
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    final activeColor = c.accent;
+    return Expanded(
+      child: Semantics(
+        selected: selected,
+        button: true,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: selected ? c.tint : Colors.transparent,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Icon(
+                    selected ? selectedIcon : icon,
+                    size: 21,
+                    color: selected ? activeColor : c.inkFaint,
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 2),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                    color: selected ? activeColor : c.inkFaint,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

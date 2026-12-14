@@ -86,7 +86,25 @@ function toBase64(bytes) {
 
 export default {
   async fetch(request, env) {
-    if (new URL(request.url).pathname !== '/estimate') return json({ error: 'not_found' }, 404);
+    const allowedModels = new Set([
+      'gemini-3.1-flash-lite',
+      'gemini-2.5-flash-lite',
+      'gemini-2.5-flash',
+    ]);
+    const modelName = allowedModels.has(env.GEMINI_MODEL)
+      ? env.GEMINI_MODEL
+      : 'gemini-3.1-flash-lite';
+    const pathname = new URL(request.url).pathname;
+    if (pathname === '/health') {
+      if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
+      return json({
+        ok: true,
+        model: modelName,
+        catalogSize: catalog.length,
+        configured: Boolean(env.GEMINI_API_KEY),
+      });
+    }
+    if (pathname !== '/estimate') return json({ error: 'not_found' }, 404);
     if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
     const mime = request.headers.get('Content-Type')?.split(';', 1)[0].trim().toLowerCase();
@@ -113,7 +131,7 @@ export default {
       }
 
       const response = await fetch(
-        'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent',
+        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
@@ -157,16 +175,33 @@ export default {
       }
       const { identified, name, ingredients } = parsed;
       if (identified !== true || typeof name !== 'string' || !name.trim() || name.length > 100 ||
-          !Array.isArray(ingredients) || ingredients.length < 1 || ingredients.length > 8 ||
-          !ingredients.every((part) => part && catalogIds.has(part.id) && Number.isFinite(part.grams) &&
-            part.grams >= 1 && part.grams <= 900 && Number.isFinite(part.confidence) &&
-            part.confidence >= 0 && part.confidence <= 1) ||
-          ingredients.reduce((total, part) => total + part.grams, 0) > 1500) {
+          !Array.isArray(ingredients) || ingredients.length < 1 || ingredients.length > 8) {
+        return json({ error: 'unidentified_food' }, 422);
+      }
+      const mergedMap = new Map();
+      for (const part of ingredients) {
+        if (!part || typeof part !== 'object' || !catalogIds.has(part.id) ||
+            !Number.isFinite(part.grams) || part.grams < 1 || part.grams > 900 ||
+            !Number.isFinite(part.confidence) || part.confidence < 0 || part.confidence > 1) {
+          return json({ error: 'unidentified_food' }, 422);
+        }
+        const prev = mergedMap.get(part.id);
+        if (!prev) {
+          mergedMap.set(part.id, { id: part.id, grams: part.grams, confidence: part.confidence });
+        } else {
+          const nextGrams = prev.grams + part.grams;
+          if (nextGrams > 900) return json({ error: 'unidentified_food' }, 422);
+          prev.confidence = Number(((prev.confidence * prev.grams + part.confidence * part.grams) / nextGrams).toFixed(3));
+          prev.grams = nextGrams;
+        }
+      }
+      const merged = [...mergedMap.values()];
+      if (merged.reduce((total, part) => total + part.grams, 0) > 1500) {
         return json({ error: 'unidentified_food' }, 422);
       }
       return json({
         name: name.trim(),
-        ingredients: ingredients.map(({ id, grams, confidence }) => ({ id, grams, confidence })),
+        ingredients: merged,
       });
     } catch {
       return json({ error: 'unavailable' }, 502);

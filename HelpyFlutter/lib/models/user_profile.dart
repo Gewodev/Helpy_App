@@ -5,6 +5,8 @@ class UserProfile {
   final String sex; // 'M' | 'F'
   final String mainGoal;
   final String activityLevel;
+  final double? targetWeight;
+  final double weeklyRate; // kg/week (e.g. 0.25, 0.5, 0.75)
 
   const UserProfile({
     required this.age,
@@ -13,6 +15,8 @@ class UserProfile {
     required this.sex,
     required this.mainGoal,
     required this.activityLevel,
+    this.targetWeight,
+    this.weeklyRate = 0.5,
   });
 
   static const defaults = UserProfile(
@@ -22,7 +26,11 @@ class UserProfile {
     sex: 'M',
     mainGoal: 'Bajar Grasa',
     activityLevel: 'Ligeramente Activo',
+    targetWeight: null,
+    weeklyRate: 0.5,
   );
+
+  static const _keepTarget = Object();
 
   UserProfile copyWith({
     double? age,
@@ -31,6 +39,8 @@ class UserProfile {
     String? sex,
     String? mainGoal,
     String? activityLevel,
+    Object? targetWeight = _keepTarget,
+    double? weeklyRate,
   }) => UserProfile(
     age: age ?? this.age,
     weight: weight ?? this.weight,
@@ -38,6 +48,10 @@ class UserProfile {
     sex: sex ?? this.sex,
     mainGoal: mainGoal ?? this.mainGoal,
     activityLevel: activityLevel ?? this.activityLevel,
+    targetWeight: identical(targetWeight, _keepTarget)
+        ? this.targetWeight
+        : (targetWeight as num?)?.toDouble(),
+    weeklyRate: weeklyRate ?? this.weeklyRate,
   );
 
   Map<String, Object?> toMap(int userId) => {
@@ -48,6 +62,8 @@ class UserProfile {
     'sex': sex,
     'main_goal': mainGoal,
     'activity_level': activityLevel,
+    'target_weight': targetWeight,
+    'weekly_rate': weeklyRate,
     'updated_at': DateTime.now().millisecondsSinceEpoch,
   };
 
@@ -58,6 +74,8 @@ class UserProfile {
     sex: (m['sex'] as String?) ?? 'M',
     mainGoal: m['main_goal'] as String,
     activityLevel: m['activity_level'] as String,
+    targetWeight: (m['target_weight'] as num?)?.toDouble(),
+    weeklyRate: ((m['weekly_rate'] as num?)?.toDouble() ?? 0.5).clamp(0.1, 1.2),
   );
 
   // ---- Derived metrics (Mifflin-St Jeor) ----
@@ -87,10 +105,18 @@ class UserProfile {
   }
 
   double get caloricAdjustment => switch (mainGoal) {
-    'Bajar Grasa' => -500,
-    'Aumentar Masa Muscular' => 300,
+    'Bajar Grasa' => -(weeklyRate * 1000).clamp(200, 850).toDouble(),
+    'Aumentar Masa Muscular' => (weeklyRate * 600).clamp(150, 500).toDouble(),
     _ => 0,
   };
+
+  int? get estimatedWeeksToGoal {
+    final target = targetWeight;
+    if (target == null || weeklyRate <= 0) return null;
+    final diff = (target - weight).abs();
+    if (diff < 0.25) return null;
+    return (diff / weeklyRate).ceil();
+  }
 
   int get targetCalories =>
       (tdee + caloricAdjustment).clamp(1200, 6000).round();

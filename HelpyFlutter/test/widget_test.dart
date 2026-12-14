@@ -12,15 +12,24 @@ import 'package:helpy_flutter/models/user_profile.dart';
 import 'package:helpy_flutter/providers/app_provider.dart';
 import 'package:helpy_flutter/providers/auth_provider.dart';
 import 'package:helpy_flutter/screens/food_editor.dart';
+import 'package:helpy_flutter/screens/habits_screen.dart';
+import 'package:helpy_flutter/screens/home_screen.dart';
 import 'package:helpy_flutter/screens/main_shell.dart';
 import 'package:helpy_flutter/screens/onboarding_screen.dart';
+import 'package:helpy_flutter/screens/profile_screen.dart';
 import 'package:helpy_flutter/screens/scan_screen.dart';
 import 'package:helpy_flutter/screens/search_screen.dart';
 import 'package:helpy_flutter/screens/training_screen.dart';
+import 'package:helpy_flutter/screens/welcome_screen.dart';
+import 'package:helpy_flutter/screens/workout_screen.dart';
+import 'package:helpy_flutter/services/food_rag_engine.dart';
 import 'package:helpy_flutter/services/food_search_service.dart';
 import 'package:helpy_flutter/services/gemini_service.dart';
+import 'package:helpy_flutter/theme/app_colors.dart';
 import 'package:helpy_flutter/theme/app_theme.dart';
+import 'package:helpy_flutter/theme/theme_controller.dart';
 import 'package:helpy_flutter/widgets/exercise_animation.dart';
+import 'package:helpy_flutter/widgets/exercise_character.dart';
 import 'package:helpy_flutter/widgets/muscle_map.dart';
 import 'package:provider/provider.dart';
 
@@ -33,9 +42,9 @@ void main() {
     expect(logoBytes.lengthInBytes, greaterThan(1000));
     expect(markBytes.lengthInBytes, greaterThan(1000));
     expect(isotypeSvg, contains('<svg'));
-    expect(isotypeSvg, contains('#19382D'));
-    expect(isotypeSvg, contains('#E7F392'));
-    expect(isotypeSvg, contains('M20 41'));
+    expect(isotypeSvg, contains('#1D1D1F'));
+    expect(isotypeSvg, contains('#5C6470'));
+    expect(isotypeSvg, contains('M55.92 7.28'));
     expect(isotypeSvg, isNot(contains('<rect')));
   });
 
@@ -62,25 +71,32 @@ void main() {
       await tester.runAsync(AnatomyAtlas.load);
       await tester.pumpWidget(_host(AppProvider(), textScale: 1.45));
 
-      // Verify exact prototype bottom navigation order and single registration CTA.
+      // Verify exact bottom navigation order and single registration CTA.
       final navX = [
-        for (final label in ['Diario', 'Progreso', 'Entreno', 'Perfil'])
+        for (final label in ['Diario', 'Hábitos', 'Entreno', 'Perfil'])
           tester.getCenter(find.text(label)).dx,
       ];
       expect(navX, orderedEquals([...navX]..sort()));
       expect(find.byTooltip('Añadir alimento'), findsOneWidget);
       expect(find.byTooltip('Modo concentración'), findsNothing);
       expect(find.text('Música de enfoque'), findsNothing);
-      expect(find.text('Hábitos'), findsNothing);
 
-      for (final tab in ['Diario', 'Progreso', 'Entreno', 'Perfil']) {
+      for (final tab in ['Diario', 'Hábitos', 'Entreno', 'Perfil']) {
         await tester.tap(find.text(tab));
         await tester.pumpAndSettle();
 
-        if (tab == 'Progreso') {
-          expect(find.text('Energía diaria'), findsOneWidget);
-          expect(find.text('Hidratación'), findsWidgets);
-          expect(find.text('Enfoque hoy'), findsNothing);
+        if (tab == 'Hábitos') {
+          await tester.tap(find.text('Enfoque'));
+          await tester.pumpAndSettle();
+          expect(
+            find.text('Modo horizontal pantalla completa'),
+            findsOneWidget,
+          );
+          expect(find.text('Música de enfoque'), findsNothing);
+          expect(find.text('Spotify'), findsNothing);
+          expect(find.text('YouTube Music'), findsNothing);
+          await tester.tap(find.text('Hábitos').first);
+          await tester.pumpAndSettle();
         }
 
         if (tab == 'Entreno') {
@@ -110,24 +126,12 @@ void main() {
         }
 
         if (tab == 'Perfil') {
-          final secondary = find.text('Hábitos y enfoque');
-          await tester.scrollUntilVisible(
-            secondary,
-            130,
-            scrollable: find.byType(Scrollable).first,
-          );
-          await tester.tap(secondary);
+          await tester.tap(find.text('Progreso'));
           await tester.pumpAndSettle();
-          await tester.tap(find.text('Enfoque'));
-          await tester.pumpAndSettle();
-          expect(
-            find.text('Modo horizontal pantalla completa'),
-            findsOneWidget,
-          );
-          expect(find.text('Música de enfoque'), findsNothing);
-          expect(find.text('Spotify'), findsNothing);
-          expect(find.text('YouTube Music'), findsNothing);
-          await tester.pageBack();
+          expect(find.text('Energía diaria'), findsOneWidget);
+          expect(find.text('Hidratación'), findsWidgets);
+          expect(find.text('Enfoque hoy'), findsNothing);
+          await tester.tap(find.text('Mi cuenta'));
           await tester.pumpAndSettle();
         }
         expect(tester.takeException(), isNull, reason: tab);
@@ -166,11 +170,15 @@ void main() {
       final fields = find.byType(TextFormField);
       await tester.enterText(fields.at(0), 'Menú de prueba');
       await tester.enterText(fields.at(1), '412');
-      await tester.ensureVisible(find.text('Guardar'));
-      await tester.tap(find.text('Guardar'));
+      await tester.tap(find.text('Desayuno'));
+      await tester.pumpAndSettle();
+      final saveButton = find.textContaining('Agregar a');
+      await tester.ensureVisible(saveButton);
+      await tester.tap(saveButton);
       await tester.pumpAndSettle();
 
       expect(diary.logsForDay(yesterday).single.calories, 412);
+      expect(diary.logsForDay(yesterday).single.mealType, 'desayuno');
       expect(diary.logsForDay(DateTime.now()), isEmpty);
       expect(find.textContaining('412'), findsWidgets);
       await tester.scrollUntilVisible(
@@ -326,7 +334,16 @@ void main() {
 
       await tester.tap(find.text('Palta (aguacate)'));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Valores de la porción'),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Valores de la porción'), findsOneWidget);
+      expect(find.textContaining('160'), findsWidgets);
+      expect(find.text('Ajustar valores'), findsOneWidget);
+      await tester.tap(find.text('Ajustar valores'));
+      await tester.pumpAndSettle();
       expect(find.text('160'), findsWidgets);
       expect(find.textContaining('USDA'), findsNothing);
       expect(find.textContaining('Open Food Facts'), findsNothing);
@@ -357,25 +374,14 @@ void main() {
   });
 
   testWidgets(
-    'Discreet Perfil route opens habits and marks a starter habit completed',
+    'Hábitos tab creates and marks a starter habit completed cleanly',
     (tester) async {
       final diary = _TestDiary();
       await tester.pumpWidget(_host(diary));
-      await tester.tap(find.text('Perfil'));
+      await tester.tap(find.text('Hábitos'));
       await tester.pumpAndSettle();
 
-      final entry = find.text('Hábitos y enfoque');
-      await tester.scrollUntilVisible(
-        entry,
-        220,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.ensureVisible(entry);
-      await tester.pumpAndSettle();
-      await tester.tap(entry);
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('+ Beber 2 L de agua'));
+      await tester.tap(find.text('Beber 2 L de agua'));
       await tester.pumpAndSettle();
       expect(diary.habits.length, 1);
 
@@ -391,6 +397,12 @@ void main() {
       final diary = _TestDiary();
       await tester.pumpWidget(_host(diary));
       await tester.tap(find.text('Entreno'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Empezar sesión'),
+        220,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Empezar sesión'));
       await tester.pumpAndSettle();
@@ -493,11 +505,254 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'Dark mode renders WelcomeScreen, MainShell and theme toggle without overflow at 320dp 145%',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 620);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      HelpyThemeController.instance.resetForTest(ThemeMode.dark);
+      addTearDown(() => HelpyThemeController.instance.resetForTest());
+
+      await tester.pumpWidget(
+        _host(
+          AppProvider(),
+          textScale: 1.45,
+          themeMode: ThemeMode.dark,
+          home: const WelcomeScreen(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Crear cuenta'), findsOneWidget);
+      expect(find.text('Iniciar sesión'), findsOneWidget);
+      await tester.tap(find.byTooltip('Cambiar tema'));
+      await tester.pumpAndSettle();
+      expect(HelpyThemeController.instance.mode, ThemeMode.light);
+      expect(tester.takeException(), isNull);
+
+      HelpyThemeController.instance.resetForTest(ThemeMode.dark);
+      await tester.pumpWidget(
+        _host(_TestDiary(), textScale: 1.45, themeMode: ThemeMode.dark),
+      );
+      await tester.pumpAndSettle();
+
+      for (final tab in ['Diario', 'Hábitos', 'Entreno', 'Perfil']) {
+        await tester.tap(find.text(tab));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'dark-$tab');
+      }
+
+      final profileScroll = find
+          .descendant(
+            of: find.byType(ProfileScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      final darkChoice = find.text('Oscuro');
+      await tester.scrollUntilVisible(
+        find.text('Conexiones'),
+        150,
+        scrollable: profileScroll,
+      );
+      await tester.ensureVisible(darkChoice);
+      await tester.pumpAndSettle();
+      await tester.tap(darkChoice);
+      await tester.pumpAndSettle();
+      expect(HelpyThemeController.instance.mode, ThemeMode.dark);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Cal AI Diario macro rings and Fitia 1-tap quick-add work smoothly',
+    (tester) async {
+      final diary = _TestDiary();
+      final today = DateTime.now();
+      await tester.pumpWidget(
+        _host(
+          diary,
+          home: Scaffold(
+            body: HomeScreen(day: today, today: today, onDateChanged: (_) {}),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Calorías restantes'), findsOneWidget);
+      expect(find.text('Proteínas'), findsOneWidget);
+      expect(find.text('Carbos'), findsOneWidget);
+      expect(find.text('Grasas'), findsOneWidget);
+
+      await tester.pumpWidget(_host(diary, home: SearchScreen(day: today)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Proteínas'));
+      await tester.pumpAndSettle();
+      final addBtns = find.byTooltip('Añadir');
+      expect(addBtns, findsWidgets);
+      await tester.tap(addBtns.first);
+      await tester.pumpAndSettle();
+      expect(diary.logsForDay(today), isNotEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'GuidedWorkoutScreen warmup, steppers and rest chronograph save sets',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 620);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final diary = _TestDiary();
+      await tester.pumpWidget(
+        _host(
+          diary,
+          textScale: 1.45,
+          home: GuidedWorkoutScreen(
+            routineName: 'Empuje guía',
+            exercises: [exercises.first],
+            targetSets: 2,
+            targetReps: 8,
+            defaultLoadKg: 20,
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Movilidad articular'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('^Temporizador ')), findsOneWidget);
+      await tester.ensureVisible(find.text('Saltar calentamiento'));
+      await tester.pump();
+      await tester.tap(find.text('Saltar calentamiento'));
+      await tester.pump();
+      expect(find.byType(HelpyExerciseFigure), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('^Temporizador ')), findsOneWidget);
+      await tester.ensureVisible(find.text('Completar serie'));
+      await tester.pump();
+      await tester.tap(find.text('Completar serie'));
+      await tester.pump();
+      expect(find.text('Descanso entre series'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('^Temporizador ')), findsOneWidget);
+      await tester.ensureVisible(find.text('Saltar descanso'));
+      await tester.pump();
+      await tester.tap(find.text('Saltar descanso'));
+      await tester.pump();
+      expect(find.text('Serie 2 de 2'), findsOneWidget);
+      await tester.ensureVisible(find.text('Completar serie'));
+      await tester.pump();
+      await tester.tap(find.text('Completar serie'));
+      await tester.pumpAndSettle();
+      expect(diary.training.length, 2);
+      expect(diary.training.first.load, 20);
+      expect(diary.training.first.reps, 8);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  test(
+    'FoodRagEngine parses dishes and multi-ingredient Spanish prompts locally',
+    () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final dish = await FoodRagEngine.instance.analyzePrompt(
+        'arroz con pollo',
+      );
+      expect(dish, isNotNull);
+      expect(dish!.calories, greaterThan(300));
+      expect(dish.source, 'Estimación RAG local');
+
+      final prompt = await FoodRagEngine.instance.analyzePrompt(
+        '2 huevos con pan integral y medio aguacate',
+      );
+      expect(prompt, isNotNull);
+      expect(prompt!.protein, greaterThan(10));
+      expect(prompt.details, contains('g'));
+
+      final suggestions = await FoodRagEngine.instance.suggestDishes('salmon');
+      expect(suggestions, isNotEmpty);
+    },
+  );
+
+  testWidgets(
+    'HabitsScreen reminder preset persists schedule on created habit',
+    (tester) async {
+      final diary = _TestDiary();
+      await tester.pumpWidget(
+        _host(diary, home: const Scaffold(body: HabitsScreen())),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Nuevo hábito'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'Hidratación AM');
+      await tester.pump();
+      await Scrollable.ensureVisible(
+        tester.element(find.text('08:00')),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('08:00'));
+      await tester.pumpAndSettle();
+      await Scrollable.ensureVisible(
+        tester.element(find.text('Guardar hábito')),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Guardar hábito'));
+      await tester.pumpAndSettle();
+      expect(diary.habits.single.reminderTime, '08:00');
+      expect(find.text('Recordatorios pendientes'), findsOneWidget);
+      expect(find.textContaining('08:00'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'ChipTheme preserves readable contrast on ActionChip and ChoiceChip',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: Wrap(
+              children: [
+                ActionChip(label: const Text('Acción'), onPressed: () {}),
+                ChoiceChip(
+                  label: const Text('Inactivo'),
+                  selected: false,
+                  onSelected: (_) {},
+                ),
+                ChoiceChip(
+                  label: const Text('Activo'),
+                  selected: true,
+                  onSelected: (_) {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      final actionStyle = DefaultTextStyle.of(
+        tester.element(find.text('Acción')),
+      ).style;
+      final unselectedStyle = DefaultTextStyle.of(
+        tester.element(find.text('Inactivo')),
+      ).style;
+      final selectedStyle = DefaultTextStyle.of(
+        tester.element(find.text('Activo')),
+      ).style;
+
+      expect(actionStyle.color, HelpyTokens.light.ink);
+      expect(unselectedStyle.color, HelpyTokens.light.ink);
+      expect(selectedStyle.color, HelpyTokens.light.onAccent);
+    },
+  );
 }
 
 Widget _host(
   AppProvider diary, {
   double textScale = 1,
+  ThemeMode themeMode = ThemeMode.light,
   Widget home = const MainShell(),
 }) => MultiProvider(
   providers: [
@@ -506,6 +761,8 @@ Widget _host(
   ],
   child: MaterialApp(
     theme: AppTheme.light,
+    darkTheme: AppTheme.dark,
+    themeMode: themeMode,
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(
         context,
@@ -522,8 +779,36 @@ class _TestDiary extends AppProvider {
   final _habits = <Habit>[];
   final _habitDays = <int, Set<int>>{};
   final _focus = <FocusSession>[];
+  final _heights = <({DateTime date, double height})>[];
+  Uint8List? _avatarPhoto;
   UserProfile? savedProfile;
   int _nextId = 1;
+
+  @override
+  Uint8List? get profilePhoto => _avatarPhoto;
+
+  @override
+  List<({DateTime date, double height})> get heightHistory => _heights;
+
+  @override
+  Future<void> saveProfilePhoto(Uint8List? bytes) async {
+    _avatarPhoto = bytes;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> logBodyMetrics({
+    required double weight,
+    required double height,
+  }) async {
+    final base = savedProfile ?? UserProfile.defaults;
+    savedProfile = base.copyWith(weight: weight, height: height);
+    _heights.add((date: DateTime.now(), height: height));
+    notifyListeners();
+  }
+
+  @override
+  UserProfile get profile => savedProfile ?? super.profile;
 
   @override
   Future<void> saveProfile(UserProfile profile) async {
@@ -558,6 +843,7 @@ class _TestDiary extends AppProvider {
     required String iconKey,
     required int colorValue,
     int targetDaysPerWeek = 7,
+    String? reminderTime,
   }) async {
     final id = _nextId++;
     _habits.add(
@@ -568,9 +854,19 @@ class _TestDiary extends AppProvider {
         colorValue: colorValue,
         targetDaysPerWeek: targetDaysPerWeek,
         createdAt: DateTime.now().millisecondsSinceEpoch,
+        reminderTime: reminderTime,
       ),
     );
     notifyListeners();
+  }
+
+  @override
+  Future<void> updateHabitReminder(int habitId, String? reminderTime) async {
+    final idx = _habits.indexWhere((h) => h.id == habitId);
+    if (idx >= 0) {
+      _habits[idx] = _habits[idx].copyWith(reminderTime: reminderTime);
+      notifyListeners();
+    }
   }
 
   @override
@@ -612,6 +908,7 @@ class _TestDiary extends AppProvider {
     int fat, {
     DateTime? at,
     Uint8List? photo,
+    String? mealType,
   }) async {
     _logs.add(
       FoodLog(
@@ -621,6 +918,7 @@ class _TestDiary extends AppProvider {
         protein: protein,
         carbs: carbs,
         fat: fat,
+        mealType: mealType ?? defaultMealTypeForTime(at ?? DateTime.now()),
         timestamp: (at ?? DateTime.now()).millisecondsSinceEpoch,
       ),
     );

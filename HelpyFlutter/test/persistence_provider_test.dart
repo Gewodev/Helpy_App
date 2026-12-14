@@ -37,6 +37,19 @@ void main() {
   });
 
   test(
+    'DatabaseHelper exposes schema v9 and rejects oversized avatars before DB access',
+    () {
+      expect(DatabaseHelper.schemaVersion, 9);
+      final db = DatabaseHelper.forTest();
+      final oversizedAvatar = Uint8List(DatabaseHelper.maxAvatarBytes + 1);
+      expect(
+        () => db.saveProfilePhoto(1, oversizedAvatar),
+        throwsArgumentError,
+      );
+    },
+  );
+
+  test(
     'AppProvider isolates state and discards late loads when user changes',
     () async {
       final db = _FakeDatabase();
@@ -399,6 +412,105 @@ void main() {
       app.dispose();
     },
   );
+
+  test(
+    'AppProvider persists and isolates v7 avatar photo, height history and reminders',
+    () async {
+      final db = _FakeDatabase()
+        ..profiles[1] = UserProfile.defaults
+        ..profiles[2] = UserProfile.defaults;
+      final app = AppProvider(
+        db: db,
+        readSteps: ({bool requestPermission = false}) async =>
+            const StepsReading(StepsStatus.noData),
+      );
+      app.bindUser(1);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      final photo = Uint8List.fromList([0xff, 0xd8, 0xff, 0x01, 0x02]);
+      await app.saveProfilePhoto(photo);
+      expect(app.profilePhoto, photo);
+
+      await app.logBodyMetrics(weight: 74.5, height: 179);
+      expect(app.profile.weight, 74.5);
+      expect(app.profile.height, 179);
+      expect(app.weightHistory.last.weight, 74.5);
+      expect(app.heightHistory.last.height, 179);
+
+      await app.addHabit(
+        'Tomar creatina',
+        iconKey: 'water',
+        colorValue: 0xFF0071E3,
+        reminderTime: '08:00',
+      );
+      final id = app.habits.single.id!;
+      expect(app.habits.single.reminderTime, '08:00');
+      await app.updateHabitReminder(id, '20:30');
+      expect(app.habits.single.reminderTime, '20:30');
+
+      expect(
+        () => db.saveProfilePhoto(
+          1,
+          Uint8List(DatabaseHelper.maxAvatarBytes + 1),
+        ),
+        throwsArgumentError,
+      );
+
+      app.bindUser(2);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(app.profilePhoto, isNull);
+      expect(app.heightHistory, isEmpty);
+      expect(app.habits, isEmpty);
+
+      app.dispose();
+    },
+  );
+
+  test(
+    'v8 models preserve meal slots, targetWeight, weeklyRate and estimatedWeeksToGoal',
+    () async {
+      final db = _FakeDatabase();
+      final app = AppProvider(db: db);
+      app.bindUser(1);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      final profile = UserProfile.defaults.copyWith(
+        mainGoal: 'Bajar Grasa',
+        weight: 80,
+        targetWeight: 72,
+        weeklyRate: 0.75,
+      );
+      await app.saveProfile(profile);
+      final loadedProfile = await db.getProfile(1);
+      expect(loadedProfile?.targetWeight, 72);
+      expect(loadedProfile?.weeklyRate, 0.75);
+      expect(loadedProfile?.caloricAdjustment, -750);
+      expect(loadedProfile?.estimatedWeeksToGoal, 11);
+
+      final roundTripProfile = UserProfile.fromMap(profile.toMap(1));
+      expect(roundTripProfile.targetWeight, 72);
+      expect(roundTripProfile.weeklyRate, 0.75);
+
+      await app.addFood('Yogur y fruta', 210, 12, 24, 6, mealType: 'merienda');
+      expect(app.logsForDay(DateTime.now()).single.mealType, 'merienda');
+      expect(
+        FoodLog.fromMap({
+          ...app.logsForDay(DateTime.now()).single.toMap(),
+          'meal_type': 'desayuno',
+        }).mealType,
+        'desayuno',
+      );
+      expect(
+        FoodLog.fromMap({
+          ...app.logsForDay(DateTime.now()).single.toMap(),
+          'meal_type': 'otro_invalido',
+        }).mealType,
+        'almuerzo',
+      );
+
+      app.dispose();
+    },
+  );
 }
 
 class _NullIdPhotoProvider extends AppProvider {
@@ -422,6 +534,9 @@ class _FakeDatabase extends DatabaseHelper {
   _FakeDatabase() : super.forTest();
 
   final profiles = <int, UserProfile>{};
+  final profilePhotos = <int, Uint8List>{};
+  final weights = <int, List<({DateTime date, double weight})>>{};
+  final heights = <int, List<({DateTime date, double height})>>{};
   final foods = <int, List<({FoodLog log, Uint8List? photo})>>{1: [], 2: []};
   final habits = <int, List<Habit>>{};
   final habitLogs = <int, List<HabitLog>>{};
@@ -437,6 +552,38 @@ class _FakeDatabase extends DatabaseHelper {
 
   @override
   Future<UserProfile?> getProfile(int userId) async => profiles[userId];
+
+  @override
+  Future<void> saveProfile(
+    int userId,
+    UserProfile profile, {
+    bool logWeight = true,
+    bool logHeight = false,
+  }) async {
+    profiles[userId] = profile;
+    final now = DateTime.now();
+    if (logWeight) {
+      (weights[userId] ??= []).add((date: now, weight: profile.weight));
+    }
+    if (logHeight) {
+      (heights[userId] ??= []).add((date: now, height: profile.height));
+    }
+  }
+
+  @override
+  Future<Uint8List?> getProfilePhoto(int userId) async => profilePhotos[userId];
+
+  @override
+  Future<void> saveProfilePhoto(int userId, Uint8List? photo) async {
+    if (photo != null && photo.length > DatabaseHelper.maxAvatarBytes) {
+      throw ArgumentError('La imagen de perfil supera el tamaño permitido.');
+    }
+    if (photo == null) {
+      profilePhotos.remove(userId);
+    } else {
+      profilePhotos[userId] = photo;
+    }
+  }
 
   @override
   Future<List<FoodLog>> getFoodLogs(
@@ -491,7 +638,13 @@ class _FakeDatabase extends DatabaseHelper {
   Future<List<({DateTime date, double weight})>> getWeightHistory(
     int userId, {
     int limit = 90,
-  }) async => const [];
+  }) async => weights[userId] ?? const [];
+
+  @override
+  Future<List<({DateTime date, double height})>> getHeightHistory(
+    int userId, {
+    int limit = 90,
+  }) async => heights[userId] ?? const [];
 
   @override
   Future<List<TrainingSet>> getTrainingSets(int userId) async => const [];
@@ -535,9 +688,24 @@ class _FakeDatabase extends DatabaseHelper {
         colorValue: habit.colorValue,
         targetDaysPerWeek: habit.targetDaysPerWeek,
         createdAt: habit.createdAt,
+        reminderTime: habit.reminderTime,
       ),
     );
     return id;
+  }
+
+  @override
+  Future<void> updateHabitReminder(
+    int userId,
+    int habitId,
+    String? reminderTime,
+  ) async {
+    final list = habits[userId];
+    if (list == null) return;
+    final idx = list.indexWhere((h) => h.id == habitId);
+    if (idx >= 0) {
+      list[idx] = list[idx].copyWith(reminderTime: reminderTime);
+    }
   }
 
   @override

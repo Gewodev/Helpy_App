@@ -21,7 +21,9 @@ class DatabaseHelper {
   DatabaseHelper.forTest();
 
   static const int maxPhotoBytes = 512 * 1024;
-  static const _dbVersion = 6;
+  static const int maxAvatarBytes = 256 * 1024;
+  static const int schemaVersion = 9;
+  static const int _dbVersion = schemaVersion;
   Future<Database>? _dbFuture;
 
   /// Single shared open future: avoids opening the DB twice on concurrent calls.
@@ -41,7 +43,20 @@ class DatabaseHelper {
     return openDatabase(
       path,
       version: _dbVersion,
-      onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
+      onConfigure: (db) async {
+        await db.execute('PRAGMA foreign_keys = ON');
+        try {
+          await db.rawQuery('PRAGMA busy_timeout = 5000');
+        } catch (_) {}
+      },
+      onOpen: (db) async {
+        try {
+          await db.rawQuery('PRAGMA journal_mode = WAL');
+          await db.rawQuery('PRAGMA synchronous = NORMAL');
+        } catch (_) {
+          // Some virtual or read-only backends reject WAL changes cleanly.
+        }
+      },
       onCreate: (db, _) => _createAll(db),
       onUpgrade: _upgradeDB,
     );
@@ -76,6 +91,7 @@ class DatabaseHelper {
         protein INTEGER NOT NULL,
         carbs INTEGER NOT NULL,
         fat INTEGER NOT NULL,
+        meal_type TEXT NOT NULL DEFAULT 'almuerzo',
         timestamp INTEGER NOT NULL
       )''');
     b.execute('''
@@ -89,6 +105,8 @@ class DatabaseHelper {
     _createV4Tables(b);
     _createV5Columns(b);
     _createV6Tables(b);
+    _createV7Tables(b);
+    _createV9Indexes(b);
     await b.commit(noResult: true);
   }
 
@@ -102,7 +120,10 @@ class DatabaseHelper {
         sex TEXT NOT NULL DEFAULT 'M',
         main_goal TEXT NOT NULL,
         activity_level TEXT NOT NULL,
-        updated_at INTEGER NOT NULL
+        target_weight REAL,
+        weekly_rate REAL NOT NULL DEFAULT 0.5,
+        updated_at INTEGER NOT NULL,
+        avatar_photo BLOB
       )''');
     b.execute('''
       CREATE TABLE IF NOT EXISTS weight_logs (
@@ -190,6 +211,82 @@ class DatabaseHelper {
       _createV6Tables(b);
       await b.commit(noResult: true);
     }
+    if (oldVersion < 7) {
+      final hasAvatar = await _hasColumn(db, 'profiles', 'avatar_photo');
+      final hasReminder = await _hasColumn(db, 'habits', 'reminder_time');
+      final b = db.batch();
+      if (!hasAvatar) {
+        b.execute('ALTER TABLE profiles ADD COLUMN avatar_photo BLOB');
+      }
+      if (!hasReminder) {
+        b.execute('ALTER TABLE habits ADD COLUMN reminder_time TEXT');
+      }
+      _createV7Tables(b);
+      await b.commit(noResult: true);
+    }
+    if (oldVersion < 8) {
+      final hasMealType = await _hasColumn(db, 'food_logs', 'meal_type');
+      final hasTargetWeight = await _hasColumn(db, 'profiles', 'target_weight');
+      final hasWeeklyRate = await _hasColumn(db, 'profiles', 'weekly_rate');
+      if (!hasMealType || !hasTargetWeight || !hasWeeklyRate) {
+        final b = db.batch();
+        if (!hasMealType) {
+          b.execute(
+            "ALTER TABLE food_logs ADD COLUMN meal_type TEXT NOT NULL DEFAULT 'almuerzo'",
+          );
+        }
+        if (!hasTargetWeight) {
+          b.execute('ALTER TABLE profiles ADD COLUMN target_weight REAL');
+        }
+        if (!hasWeeklyRate) {
+          b.execute(
+            'ALTER TABLE profiles ADD COLUMN weekly_rate REAL NOT NULL DEFAULT 0.5',
+          );
+        }
+        await b.commit(noResult: true);
+      }
+    }
+    if (oldVersion < 9) {
+      final b = db.batch();
+      _createV9Indexes(b);
+      await b.commit(noResult: true);
+    }
+  }
+
+  void _createV9Indexes(Batch batch) {
+    batch.execute(
+      'CREATE INDEX IF NOT EXISTS idx_training_user_session ON training_sets(user_id, session_id, timestamp)',
+    );
+    batch.execute(
+      'CREATE INDEX IF NOT EXISTS idx_training_user_exercise ON training_sets(user_id, exercise_id)',
+    );
+    batch.execute(
+      'CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)',
+    );
+    batch.execute(
+      'CREATE INDEX IF NOT EXISTS idx_users_google_id ON users(google_id)',
+    );
+    batch.execute(
+      'CREATE INDEX IF NOT EXISTS idx_barcode_fetched ON barcode_cache(fetched_at)',
+    );
+    batch.execute('''
+      CREATE TABLE IF NOT EXISTS app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      )''');
+  }
+
+  void _createV7Tables(Batch batch) {
+    batch.execute('''
+      CREATE TABLE IF NOT EXISTS height_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        height REAL NOT NULL,
+        timestamp INTEGER NOT NULL
+      )''');
+    batch.execute(
+      'CREATE INDEX IF NOT EXISTS idx_height_user_ts ON height_logs(user_id, timestamp)',
+    );
   }
 
   void _createV6Tables(Batch batch) {
@@ -201,6 +298,7 @@ class DatabaseHelper {
         icon_key TEXT NOT NULL,
         color_value INTEGER NOT NULL,
         target_days INTEGER NOT NULL DEFAULT 7,
+        reminder_time TEXT,
         created_at INTEGER NOT NULL
       )''');
     batch.execute(
@@ -306,11 +404,13 @@ class DatabaseHelper {
   Future<void> insertTrainingSets(int userId, List<TrainingSet> sets) async {
     if (sets.isEmpty) return;
     final db = await database;
-    final batch = db.batch();
-    for (final set in sets) {
-      batch.insert('training_sets', set.toRow(userId));
-    }
-    await batch.commit(noResult: true);
+    await db.transaction((txn) async {
+      final batch = txn.batch();
+      for (final set in sets) {
+        batch.insert('training_sets', set.toRow(userId));
+      }
+      await batch.commit(noResult: true);
+    });
   }
 
   Future<String?> lookupBarcode(String code) async {
@@ -541,20 +641,69 @@ class DatabaseHelper {
     int userId,
     UserProfile profile, {
     bool logWeight = true,
+    bool logHeight = false,
   }) async {
     final db = await database;
+    final now = DateTime.now().millisecondsSinceEpoch;
     await db.transaction((txn) async {
-      await txn.insert(
+      final existing = await txn.query(
         'profiles',
-        profile.toMap(userId),
-        conflictAlgorithm: ConflictAlgorithm.replace,
+        columns: ['avatar_photo'],
+        where: 'user_id = ?',
+        whereArgs: [userId],
+        limit: 1,
       );
+      final avatar = existing.firstOrNull?['avatar_photo'];
+      await txn.insert('profiles', {
+        ...profile.toMap(userId),
+        'avatar_photo': ?avatar,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
       if (logWeight) {
         await txn.insert('weight_logs', {
           'user_id': userId,
           'weight': profile.weight,
-          'timestamp': DateTime.now().millisecondsSinceEpoch,
+          'timestamp': now,
         });
+      }
+      if (logHeight) {
+        await txn.insert('height_logs', {
+          'user_id': userId,
+          'height': profile.height,
+          'timestamp': now,
+        });
+      }
+    });
+  }
+
+  Future<Uint8List?> getProfilePhoto(int userId) async {
+    final db = await database;
+    final rows = await db.query(
+      'profiles',
+      columns: ['avatar_photo'],
+      where: 'user_id = ?',
+      whereArgs: [userId],
+      limit: 1,
+    );
+    return rows.firstOrNull?['avatar_photo'] as Uint8List?;
+  }
+
+  Future<void> saveProfilePhoto(int userId, Uint8List? photo) async {
+    if (photo != null && photo.length > maxAvatarBytes) {
+      throw ArgumentError('La imagen de perfil supera el tamaño permitido.');
+    }
+    final db = await database;
+    await db.transaction((txn) async {
+      final updated = await txn.update(
+        'profiles',
+        {'avatar_photo': photo},
+        where: 'user_id = ?',
+        whereArgs: [userId],
+      );
+      if (updated == 0) {
+        await txn.insert('profiles', {
+          ...UserProfile.defaults.toMap(userId),
+          'avatar_photo': photo,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
     });
   }
@@ -581,6 +730,28 @@ class DatabaseHelper {
         .toList();
   }
 
+  Future<List<({DateTime date, double height})>> getHeightHistory(
+    int userId, {
+    int limit = 90,
+  }) async {
+    final db = await database;
+    final rows = await db.query(
+      'height_logs',
+      where: 'user_id = ?',
+      whereArgs: [userId],
+      orderBy: 'timestamp DESC',
+      limit: limit,
+    );
+    return rows.reversed
+        .map(
+          (r) => (
+            date: DateTime.fromMillisecondsSinceEpoch(r['timestamp'] as int),
+            height: (r['height'] as num).toDouble(),
+          ),
+        )
+        .toList();
+  }
+
   // ---------------- Food ----------------
 
   Future<List<FoodLog>> getFoodLogs(
@@ -598,6 +769,7 @@ class DatabaseHelper {
         'protein',
         'carbs',
         'fat',
+        'meal_type',
         'timestamp',
         'photo IS NOT NULL AS has_photo',
       ],
@@ -728,6 +900,20 @@ class DatabaseHelper {
     );
   }
 
+  Future<void> updateHabitReminder(
+    int userId,
+    int habitId,
+    String? reminderTime,
+  ) async {
+    final db = await database;
+    await db.update(
+      'habits',
+      {'reminder_time': reminderTime},
+      where: 'id = ? AND user_id = ?',
+      whereArgs: [habitId, userId],
+    );
+  }
+
   Future<List<HabitLog>> getHabitLogs(
     int userId, {
     required int fromDayKey,
@@ -822,5 +1008,31 @@ class DatabaseHelper {
       where: 'id = ? AND user_id = ?',
       whereArgs: [routineId, userId],
     );
+  }
+
+  Future<String?> getAppSetting(String key) async {
+    final db = await database;
+    final rows = await db.query(
+      'app_settings',
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: [key],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.first['value'] as String?;
+  }
+
+  Future<void> setAppSetting(String key, String value) async {
+    final db = await database;
+    await db.insert('app_settings', {
+      'key': key,
+      'value': value,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<bool> checkIntegrity() async {
+    final db = await database;
+    final rows = await db.rawQuery('PRAGMA quick_check');
+    return rows.length == 1 && rows.first.values.first == 'ok';
   }
 }

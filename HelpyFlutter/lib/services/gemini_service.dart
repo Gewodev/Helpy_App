@@ -139,13 +139,14 @@ FoodResult? calculatePhotoNutrition(
       return null;
     }
     final factor = amount / 100;
+    final partKcal = (food.calories * factor).round();
     kcal += food.calories * factor;
     proteins += food.protein * factor;
     carbs += food.carbs * factor;
     fat += food.fat * factor;
     total += amount;
     description.add(
-      '${food.name} · ${amount.round()} g${confidence < .75 ? ' (por confirmar)' : ''}',
+      '${food.name} · ${amount.round()} g · $partKcal kcal${confidence < .75 ? ' (por confirmar)' : ''}',
     );
   }
   if (total > 1500) return null;

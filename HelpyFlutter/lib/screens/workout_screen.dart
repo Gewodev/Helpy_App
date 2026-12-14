@@ -6,6 +6,8 @@ import '../models/training_set.dart';
 import '../providers/app_provider.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/exercise_character.dart';
+import '../widgets/muscle_map.dart';
 import 'exercise_library.dart';
 
 class WorkoutScreen extends StatefulWidget {
@@ -217,6 +219,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
     final text = Theme.of(context).textTheme;
     final rest =
         '${_seconds ~/ 60}:${(_seconds % 60).toString().padLeft(2, '0')}';
@@ -268,64 +271,87 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (_seconds > 0) ...[
-                      AppCard(
-                        color: accent,
-                        borderColor: accent,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
-                        ),
-                        child: Row(
+                      BezelCard(
+                        outerColor: c.bezelOuter,
+                        outerBorderColor: c.border,
+                        color: c.surface,
+                        innerBorderColor: c.border,
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const Icon(
-                              Icons.timer_outlined,
-                              color: lime,
-                              size: 20,
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.timer_outlined,
+                                  color: c.lime,
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Descanso · $rest',
+                                    style: TextStyle(
+                                      color: c.ink,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 16,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: () => _adjustRest(-15),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: c.lime,
+                                    minimumSize: const Size(44, 34),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                    ),
+                                  ),
+                                  child: const Text('-15s'),
+                                ),
+                                TextButton(
+                                  onPressed: () => _adjustRest(15),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: c.lime,
+                                    minimumSize: const Size(44, 34),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                    ),
+                                  ),
+                                  child: const Text('+15s'),
+                                ),
+                                TextButton(
+                                  onPressed: _stopRest,
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: c.ink,
+                                    minimumSize: const Size(48, 34),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                    ),
+                                  ),
+                                  child: const Text('Saltar'),
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Descanso · $rest',
-                                style: const TextStyle(
-                                  color: surface,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 16,
-                                  fontFeatures: [FontFeature.tabularFigures()],
+                            const SizedBox(height: 8),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(999),
+                              child: LinearProgressIndicator(
+                                value: _restPresetSeconds <= 0
+                                    ? 0
+                                    : (_seconds / _restPresetSeconds).clamp(
+                                        0.0,
+                                        1.0,
+                                      ),
+                                minHeight: 4.5,
+                                backgroundColor: c.tint,
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  c.lime,
                                 ),
                               ),
-                            ),
-                            TextButton(
-                              onPressed: () => _adjustRest(-15),
-                              style: TextButton.styleFrom(
-                                foregroundColor: lime,
-                                minimumSize: const Size(44, 34),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                ),
-                              ),
-                              child: const Text('-15s'),
-                            ),
-                            TextButton(
-                              onPressed: () => _adjustRest(15),
-                              style: TextButton.styleFrom(
-                                foregroundColor: lime,
-                                minimumSize: const Size(44, 34),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                ),
-                              ),
-                              child: const Text('+15s'),
-                            ),
-                            TextButton(
-                              onPressed: _stopRest,
-                              style: TextButton.styleFrom(
-                                foregroundColor: surface,
-                                minimumSize: const Size(48, 34),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                ),
-                              ),
-                              child: const Text('Saltar'),
                             ),
                           ],
                         ),
@@ -358,7 +384,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 12),
                             child: AppCard(
-                              color: fill,
+                              color: c.tint,
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 14,
                                 vertical: 10,
@@ -370,16 +396,16 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                                 children: [
                                   PillBadge(
                                     label: '$doneSets/$totalSets series ✓',
-                                    background: surface,
-                                    borderColor: line,
+                                    background: c.surface,
+                                    borderColor: c.border,
                                   ),
                                   Text(
                                     'Volumen: ${liveVolume.round()} kg',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w700,
-                                      color: accent,
-                                      fontFeatures: [
+                                      color: c.accent,
+                                      fontFeatures: const [
                                         FontFeature.tabularFigures(),
                                       ],
                                     ),
@@ -457,7 +483,9 @@ class _ExerciseBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
     final text = Theme.of(context).textTheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return AppCard(
       padding: const EdgeInsets.all(14),
       child: Column(
@@ -466,19 +494,29 @@ class _ExerciseBlock extends StatelessWidget {
           Row(
             children: [
               InkWell(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(12),
                 onTap: saving
                     ? null
                     : () => openExerciseDetail(context, entry.exercise),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Image.asset(
-                    entry.exercise.photo(0),
-                    width: 48,
-                    height: 44,
-                    fit: BoxFit.cover,
-                    cacheWidth: 120,
-                    excludeFromSemantics: true,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: isDark ? c.surfaceElevated : c.tint,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: c.border),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: ColorFiltered(
+                      colorFilter: ColorFilter.mode(c.ink, BlendMode.srcIn),
+                      child: Image.asset(
+                        entry.exercise.photo(0),
+                        width: 46,
+                        height: 40,
+                        fit: BoxFit.contain,
+                        cacheWidth: 140,
+                        excludeFromSemantics: true,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -487,10 +525,33 @@ class _ExerciseBlock extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(entry.exercise.name, style: text.titleMedium),
                     Text(
-                      '${entry.exercise.primary.label} · ${entry.exercise.equipment}',
-                      style: const TextStyle(fontSize: 12, color: inkSoft),
+                      entry.exercise.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.titleMedium,
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: const BoxDecoration(
+                            color: kMusclePrimaryHighlight,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(
+                            '${entry.exercise.primary.label} · ${entry.exercise.equipment}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12, color: c.inkSoft),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -500,16 +561,53 @@ class _ExerciseBlock extends StatelessWidget {
                 onPressed: saving
                     ? null
                     : () => openExerciseDetail(context, entry.exercise),
-                icon: const Icon(
-                  Icons.play_circle_outline_rounded,
-                  color: accent,
-                ),
+                icon: Icon(Icons.play_circle_outline_rounded, color: c.accent),
               ),
             ],
           ),
           const SizedBox(height: 10),
           const Divider(),
           const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 24,
+                  child: Text(
+                    '#',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: c.inkFaint,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    'Carga',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: c.inkFaint,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Repeticiones',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: c.inkFaint,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 76),
+              ],
+            ),
+          ),
           for (final (index, row) in entry.rows.indexed) ...[
             Builder(
               builder: (context) {
@@ -525,9 +623,9 @@ class _ExerciseBlock extends StatelessWidget {
                   margin: const EdgeInsets.only(bottom: 8),
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: row.done ? fill : bg.withValues(alpha: 0.6),
+                    color: row.done ? c.tint : c.canvas.withValues(alpha: 0.7),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: row.done ? success : line),
+                    border: Border.all(color: row.done ? c.success : c.border),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -541,10 +639,10 @@ class _ExerciseBlock extends StatelessWidget {
                                 Expanded(
                                   child: Text(
                                     'Previa · ${formatTrainingLoad(entry.previous[index].load)} kg × ${entry.previous[index].reps}',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 12,
-                                      color: inkSoft,
-                                      fontFeatures: [
+                                      color: c.inkSoft,
+                                      fontFeatures: const [
                                         FontFeature.tabularFigures(),
                                       ],
                                     ),
@@ -553,11 +651,11 @@ class _ExerciseBlock extends StatelessWidget {
                               else
                                 const Spacer(),
                               if (isPr)
-                                const PillBadge(
+                                PillBadge(
                                   label: 'PR',
-                                  background: lime,
-                                  foreground: accent,
-                                  borderColor: limeBorder,
+                                  background: c.accent,
+                                  foreground: c.onAccent,
+                                  borderColor: c.border,
                                 ),
                             ],
                           ),
@@ -569,10 +667,12 @@ class _ExerciseBlock extends StatelessWidget {
                             padding: const EdgeInsets.only(top: 13, right: 6),
                             child: Text(
                               '${index + 1}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontWeight: FontWeight.w800,
-                                color: accent,
-                                fontFeatures: [FontFeature.tabularFigures()],
+                                color: c.accent,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
                               ),
                             ),
                           ),
@@ -630,12 +730,14 @@ class _ExerciseBlock extends StatelessWidget {
                             tooltip: 'Completar serie ${index + 1}',
                             onPressed: saving ? null : () => onToggleDone(row),
                             style: IconButton.styleFrom(
-                              backgroundColor: row.done ? success : surface,
-                              foregroundColor: row.done ? surface : accent,
+                              backgroundColor: row.done ? c.success : c.surface,
+                              foregroundColor: row.done
+                                  ? Colors.white
+                                  : c.accent,
                               minimumSize: const Size.square(38),
                               padding: EdgeInsets.zero,
                               side: BorderSide(
-                                color: row.done ? success : line,
+                                color: row.done ? c.success : c.border,
                               ),
                             ),
                             icon: const Icon(Icons.check_rounded, size: 18),
@@ -647,10 +749,10 @@ class _ExerciseBlock extends StatelessWidget {
                               minimumSize: const Size.square(34),
                               padding: EdgeInsets.zero,
                             ),
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.close_rounded,
                               size: 18,
-                              color: inkFaint,
+                              color: c.inkFaint,
                             ),
                           ),
                         ],
@@ -721,5 +823,632 @@ class _SetDraft {
   void dispose() {
     weight.dispose();
     reps.dispose();
+  }
+}
+
+enum _GuidedStage { warmup, exercise, rest }
+
+class GuidedWorkoutScreen extends StatefulWidget {
+  const GuidedWorkoutScreen({
+    super.key,
+    required this.routineName,
+    required this.exercises,
+    this.targetSets = 3,
+    this.targetReps = 10,
+    this.defaultLoadKg = 0.0,
+    this.restSeconds = 60,
+  });
+
+  final String routineName;
+  final List<Exercise> exercises;
+  final int targetSets;
+  final int targetReps;
+  final double defaultLoadKg;
+  final int restSeconds;
+
+  @override
+  State<GuidedWorkoutScreen> createState() => _GuidedWorkoutScreenState();
+}
+
+class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
+  static const _warmups = [
+    (
+      title: 'Movilidad articular',
+      detail: 'Rotaciones suaves de hombros, cadera y tobillos sin impacto.',
+      seconds: 45,
+    ),
+    (
+      title: 'Activación de core',
+      detail: 'Mantén respiración fluida y zona media firme.',
+      seconds: 35,
+    ),
+    (
+      title: 'Series de aproximación',
+      detail: 'Prepara el patrón del primer ejercicio a carga ligera.',
+      seconds: 40,
+    ),
+  ];
+
+  final _started = DateTime.now();
+  final _loggedSets = <TrainingSet>[];
+  Timer? _timer;
+  bool _saving = false;
+  _GuidedStage _stage = _GuidedStage.warmup;
+  int _warmupIndex = 0;
+  int _exerciseIndex = 0;
+  int _setIndex = 1;
+  int _secondsLeft = _warmups.first.seconds;
+  int _totalStageSeconds = _warmups.first.seconds;
+  int _exerciseSeconds = 0;
+  late double _loadKg = widget.defaultLoadKg;
+  late int _reps = widget.targetReps;
+
+  @override
+  void initState() {
+    super.initState();
+    _startTicker();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _startTicker() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      if (_stage == _GuidedStage.exercise) {
+        setState(() => _exerciseSeconds++);
+        return;
+      }
+      if (_secondsLeft <= 1) {
+        if (_stage == _GuidedStage.warmup) {
+          _advanceWarmup();
+        } else if (_stage == _GuidedStage.rest) {
+          _advanceAfterRest();
+        }
+      } else {
+        setState(() => _secondsLeft--);
+      }
+    });
+  }
+
+  void _adjustClock(int delta) {
+    setState(() {
+      _secondsLeft = (_secondsLeft + delta).clamp(5, 300);
+      if (_secondsLeft > _totalStageSeconds) {
+        _totalStageSeconds = _secondsLeft;
+      }
+    });
+  }
+
+  void _advanceWarmup() {
+    if (_warmupIndex + 1 < _warmups.length) {
+      final next = _warmups[_warmupIndex + 1];
+      setState(() {
+        _warmupIndex++;
+        _secondsLeft = next.seconds;
+        _totalStageSeconds = next.seconds;
+      });
+    } else {
+      _skipWarmup();
+    }
+  }
+
+  void _skipWarmup() {
+    if (widget.exercises.isEmpty) {
+      _timer?.cancel();
+      Navigator.pop(context);
+      return;
+    }
+    setState(() {
+      _stage = _GuidedStage.exercise;
+      _exerciseSeconds = 0;
+      _loadKg =
+          widget.exercises.first.isHomeFriendly && widget.defaultLoadKg == 0.0
+          ? 0.0
+          : widget.defaultLoadKg;
+      _reps = widget.targetReps;
+    });
+    _startTicker();
+  }
+
+  void _completeSet() {
+    final current = widget.exercises[_exerciseIndex];
+    HapticFeedback.mediumImpact();
+    _loggedSets.add(
+      TrainingSet(
+        exerciseId: current.id,
+        load: _loadKg,
+        reps: _reps,
+        date: DateTime.now(),
+        sessionId: _started.microsecondsSinceEpoch,
+      ),
+    );
+    final isVeryLast =
+        _exerciseIndex + 1 >= widget.exercises.length &&
+        _setIndex >= widget.targetSets;
+    if (isVeryLast) {
+      _finishSession();
+      return;
+    }
+    setState(() {
+      _stage = _GuidedStage.rest;
+      _secondsLeft = widget.restSeconds;
+      _totalStageSeconds = widget.restSeconds;
+    });
+    _startTicker();
+  }
+
+  void _advanceAfterRest() {
+    setState(() {
+      if (_setIndex < widget.targetSets) {
+        _setIndex++;
+      } else if (_exerciseIndex + 1 < widget.exercises.length) {
+        _exerciseIndex++;
+        _setIndex = 1;
+        _reps = widget.targetReps;
+      }
+      _exerciseSeconds = 0;
+      _stage = _GuidedStage.exercise;
+    });
+    _startTicker();
+  }
+
+  Future<void> _finishSession() async {
+    if (_saving) return;
+    _timer?.cancel();
+    if (_loggedSets.isEmpty) {
+      Navigator.pop(context);
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await context.read<AppProvider>().addTrainingSession(_loggedSets);
+      if (mounted) {
+        showToast(context, 'Rutina completada y guardada.');
+        Navigator.pop(context);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      showToast(context, 'No se pudo guardar la rutina.', error: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    final text = Theme.of(context).textTheme;
+    final currentExercise = widget.exercises.isNotEmpty
+        ? widget.exercises[_exerciseIndex]
+        : exercises.first;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.routineName),
+        actions: [
+          if (_loggedSets.isNotEmpty)
+            TextButton(
+              onPressed: _saving ? null : _finishSession,
+              child: const Text('Finalizar'),
+            ),
+        ],
+      ),
+      body: SafeArea(
+        top: false,
+        child: ResponsiveBody(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+            child: switch (_stage) {
+              _GuidedStage.warmup => _buildWarmup(c, text, currentExercise),
+              _GuidedStage.exercise => _buildExercise(c, text, currentExercise),
+              _GuidedStage.rest => _buildRest(c, text, currentExercise),
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  static String _formatClock(int totalSeconds) {
+    final mins = totalSeconds ~/ 60;
+    final secs = totalSeconds % 60;
+    if (mins == 0) return '${secs}s';
+    return '$mins:${secs.toString().padLeft(2, '0')}';
+  }
+
+  Widget _buildTopRightTimer(
+    HelpyTokens c, {
+    required double progress,
+    required String label,
+    required Color ringColor,
+  }) {
+    return Semantics(
+      label: 'Temporizador $label',
+      child: CircularProgressRing(
+        progress: progress,
+        size: 64,
+        strokeWidth: 5,
+        color: ringColor,
+        trackColor: c.tint,
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w800,
+            color: c.ink,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ),
+    );
+  }
+
+  double _figureHeight(BuildContext context) =>
+      (MediaQuery.sizeOf(context).height * 0.31).clamp(160.0, 256.0);
+
+  Widget _buildWarmup(HelpyTokens c, TextTheme text, Exercise leadExercise) {
+    final step = _warmups[_warmupIndex];
+    final warmupExercise =
+        switch (_warmupIndex) {
+          0 => exerciseById['Arm_Circles'],
+          1 => exerciseById['Jumping_Jacks'],
+          _ => exerciseById['Worlds_Greatest_Stretch'],
+        } ??
+        leadExercise;
+    final ratio = _totalStageSeconds <= 0
+        ? 0.0
+        : (_secondsLeft / _totalStageSeconds).clamp(0.0, 1.0);
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    PillBadge(
+                      label:
+                          'Calentamiento · Paso ${_warmupIndex + 1} de ${_warmups.length}',
+                      background: c.tint,
+                      foreground: c.accent,
+                      borderColor: c.border,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(step.title, style: text.headlineSmall),
+                    const SizedBox(height: 4),
+                    Text(step.detail, style: text.bodyMedium),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              _buildTopRightTimer(
+                c,
+                progress: ratio,
+                label: '$_secondsLeft s',
+                ringColor: c.lime,
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          BezelCard(
+            color: c.surface,
+            innerBorderColor: c.border,
+            padding: const EdgeInsets.all(14),
+            child: HelpyExerciseFigure(
+              exercise: warmupExercise,
+              height: _figureHeight(context),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 10,
+            runSpacing: 6,
+            children: [
+              OutlinedButton(
+                onPressed: () => _adjustClock(5),
+                child: const Text('+5 s'),
+              ),
+              OutlinedButton(
+                onPressed: _advanceWarmup,
+                child: const Text('Siguiente paso'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ActionPillButton(
+            label: 'Saltar calentamiento',
+            icon: Icons.skip_next_rounded,
+            onPressed: _skipWarmup,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildExercise(HelpyTokens c, TextTheme text, Exercise exercise) {
+    final weightKg = context.read<AppProvider>().profile.weight;
+    final setKcal = estimatedExerciseKcal(
+      exercise: exercise,
+      weightKg: weightKg,
+      sets: 1,
+      reps: _reps,
+    ).round();
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        PillBadge(
+                          label:
+                              'Ejercicio ${_exerciseIndex + 1} de ${widget.exercises.length}',
+                          background: c.tint,
+                          foreground: c.accent,
+                          borderColor: c.border,
+                        ),
+                        PillBadge(
+                          label: 'Serie $_setIndex de ${widget.targetSets}',
+                          background: c.accent,
+                          foreground: c.onAccent,
+                          borderColor: c.border,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(exercise.name, style: text.headlineSmall),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${exercise.primary.label} · Tempo ${exercise.tempo} · ~$setKcal kcal/serie',
+                      style: text.bodyMedium,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              _buildTopRightTimer(
+                c,
+                progress: (_exerciseSeconds % 60) / 60.0,
+                label: _formatClock(_exerciseSeconds),
+                ringColor: c.accent,
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          BezelCard(
+            color: c.surface,
+            innerBorderColor: c.border,
+            padding: const EdgeInsets.all(14),
+            child: HelpyExerciseFigure(
+              exercise: exercise,
+              height: _figureHeight(context),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              PillBadge(
+                label: exercise.primary.label,
+                background: c.protein.withValues(alpha: 0.14),
+                foreground: c.protein,
+              ),
+              for (final sec in exercise.secondary) PillBadge(label: sec.label),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _GuidedStepperCard(
+                  label: 'Carga',
+                  value: '${formatTrainingLoad(_loadKg)} kg',
+                  onMinus: _loadKg <= 0
+                      ? null
+                      : () => setState(
+                          () => _loadKg = (_loadKg - 2.5).clamp(0, 300),
+                        ),
+                  onPlus: () =>
+                      setState(() => _loadKg = (_loadKg + 2.5).clamp(0, 300)),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _GuidedStepperCard(
+                  label: 'Repeticiones',
+                  value: '$_reps rep',
+                  onMinus: _reps <= 1 ? null : () => setState(() => _reps--),
+                  onPlus: _reps >= 50 ? null : () => setState(() => _reps++),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          ActionPillButton(
+            label: _saving ? 'Guardando…' : 'Completar serie',
+            busy: _saving,
+            icon: Icons.check_rounded,
+            onPressed: _saving ? null : _completeSet,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRest(HelpyTokens c, TextTheme text, Exercise current) {
+    final ratio = _totalStageSeconds <= 0
+        ? 0.0
+        : (_secondsLeft / _totalStageSeconds).clamp(0.0, 1.0);
+    final upcoming = _setIndex < widget.targetSets
+        ? current
+        : (_exerciseIndex + 1 < widget.exercises.length
+              ? widget.exercises[_exerciseIndex + 1]
+              : current);
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    PillBadge(
+                      label: 'Descanso entre series',
+                      background: c.tint,
+                      foreground: c.accent,
+                      borderColor: c.border,
+                    ),
+                    const SizedBox(height: 8),
+                    Text('Recupera el aliento', style: text.headlineSmall),
+                    const SizedBox(height: 4),
+                    Text(
+                      _setIndex < widget.targetSets
+                          ? 'Siguiente: ${current.name} · Serie ${_setIndex + 1}'
+                          : (_exerciseIndex + 1 < widget.exercises.length
+                                ? 'Siguiente ejercicio: ${widget.exercises[_exerciseIndex + 1].name}'
+                                : 'Cierre de sesión'),
+                      style: text.bodyMedium,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              _buildTopRightTimer(
+                c,
+                progress: ratio,
+                label: '$_secondsLeft s',
+                ringColor: c.lime,
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          BezelCard(
+            color: c.surface,
+            innerBorderColor: c.border,
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              children: [
+                HelpyExerciseFigure(
+                  exercise: upcoming,
+                  height: _figureHeight(context),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  upcoming.breathing,
+                  textAlign: TextAlign.center,
+                  style: text.bodyMedium?.copyWith(color: c.inkSoft),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              OutlinedButton(
+                onPressed: () => _adjustClock(-5),
+                child: const Text('-5 s'),
+              ),
+              OutlinedButton(
+                onPressed: () => _adjustClock(5),
+                child: const Text('+5 s'),
+              ),
+              OutlinedButton(
+                onPressed: () => _adjustClock(15),
+                child: const Text('+15 s'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ActionPillButton(
+            label: 'Saltar descanso',
+            icon: Icons.play_arrow_rounded,
+            onPressed: _advanceAfterRest,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GuidedStepperCard extends StatelessWidget {
+  const _GuidedStepperCard({
+    required this.label,
+    required this.value,
+    required this.onMinus,
+    required this.onPlus,
+  });
+
+  final String label;
+  final String value;
+  final VoidCallback? onMinus;
+  final VoidCallback? onPlus;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    return AppCard(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      child: Column(
+        children: [
+          Text(label, style: TextStyle(fontSize: 12, color: c.inkSoft)),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              color: c.ink,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconButton.outlined(
+                onPressed: onMinus,
+                icon: const Icon(Icons.remove_rounded, size: 17),
+                style: IconButton.styleFrom(
+                  minimumSize: const Size.square(34),
+                  padding: EdgeInsets.zero,
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.outlined(
+                onPressed: onPlus,
+                icon: const Icon(Icons.add_rounded, size: 17),
+                style: IconButton.styleFrom(
+                  minimumSize: const Size.square(34),
+                  padding: EdgeInsets.zero,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 }

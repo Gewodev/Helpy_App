@@ -55,6 +55,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   int _age = 26;
   double _weight = 70.0;
   double _height = 170.0;
+  double? _targetWeight;
+  double _weeklyRate = 0.5;
   String? _sex;
   String _goal = 'Mantener Peso';
   String _activity = 'Ligeramente Activo';
@@ -69,6 +71,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       _age = profile.age.round().clamp(18, 120);
       _weight = profile.weight.clamp(25.0, 350.0);
       _height = profile.height.clamp(100.0, 250.0);
+      _targetWeight = profile.targetWeight;
+      _weeklyRate = profile.weeklyRate;
       _sex = profile.sex;
       if (_goals.any((g) => g.value == profile.mainGoal)) {
         _goal = profile.mainGoal;
@@ -94,6 +98,22 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   double? _parseNum(String raw) =>
       double.tryParse(raw.trim().replaceAll(',', '.'));
 
+  double _defaultTargetForGoal(String goal) => switch (goal) {
+    'Bajar Grasa' => (_weight - 5.0).clamp(35.0, 340.0),
+    'Aumentar Masa Muscular' => (_weight + 4.0).clamp(35.0, 340.0),
+    _ => _weight,
+  };
+
+  double _clampTarget(double value) {
+    if (_goal == 'Bajar Grasa') {
+      return value.clamp(35.0, (_weight - 1.0).clamp(35.0, 340.0));
+    }
+    if (_goal == 'Aumentar Masa Muscular') {
+      return value.clamp((_weight + 1.0).clamp(35.0, 340.0), 340.0);
+    }
+    return _weight;
+  }
+
   UserProfile get _previewProfile => UserProfile(
     age: _age.toDouble(),
     weight: _weight.clamp(25.0, 350.0),
@@ -101,12 +121,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     sex: _sex ?? 'M',
     mainGoal: _goal,
     activityLevel: _activity,
+    targetWeight: _goal == 'Mantener Peso'
+        ? null
+        : _clampTarget(_targetWeight ?? _defaultTargetForGoal(_goal)),
+    weeklyRate: _weeklyRate,
   );
 
   void _setWeight(double next, {bool updateText = true}) {
     final clamped = next.clamp(25.0, 350.0);
     setState(() {
       _weight = (clamped * 2).round() / 2;
+      if (_targetWeight != null) {
+        _targetWeight = _clampTarget(_targetWeight!);
+      }
       _stepError = null;
     });
     if (updateText) {
@@ -181,6 +208,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       sex: _sex!,
       mainGoal: _goal,
       activityLevel: _activity,
+      targetWeight: _goal == 'Mantener Peso'
+          ? null
+          : _clampTarget(_targetWeight ?? _defaultTargetForGoal(_goal)),
+      weeklyRate: _weeklyRate,
     );
     setState(() => _busy = true);
     try {
@@ -199,9 +230,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
   }
 
-  Widget _stepBody() {
+  Widget _stepBody(HelpyTokens c) {
     switch (_step) {
       case 0:
+        final target = _goal == 'Mantener Peso'
+            ? null
+            : _clampTarget(_targetWeight ?? _defaultTargetForGoal(_goal));
+        final weeks = _previewProfile.estimatedWeeksToGoal;
         return Column(
           key: const ValueKey('step-0'),
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -210,7 +245,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               'Tu objetivo',
               subtitle: 'Personalizamos tu meta diaria según lo que buscas.',
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
             for (final option in _goals) ...[
               _SelectableOptionCard(
                 icon: option.icon,
@@ -219,10 +254,114 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 selected: _goal == option.value,
                 onTap: () => setState(() {
                   _goal = option.value;
+                  _targetWeight = option.value == 'Mantener Peso'
+                      ? null
+                      : _defaultTargetForGoal(option.value);
                   _stepError = null;
                 }),
               ),
               const SizedBox(height: 10),
+            ],
+            if (target != null) ...[
+              const SizedBox(height: 4),
+              AppCard(
+                color: c.tint,
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Peso objetivo',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: c.ink,
+                                ),
+                              ),
+                              Text(
+                                weeks == null
+                                    ? 'Ajusta tu meta en kg'
+                                    : 'Plazo estimado: ~$weeks sem',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: c.inkSoft,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton.outlined(
+                          onPressed: () => setState(
+                            () => _targetWeight = _clampTarget(target - 0.5),
+                          ),
+                          style: IconButton.styleFrom(
+                            minimumSize: const Size.square(34),
+                            padding: EdgeInsets.zero,
+                          ),
+                          icon: const Icon(Icons.remove_rounded, size: 17),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Text(
+                            '${_formatWeight(target)} kg',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: c.ink,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
+                        IconButton.outlined(
+                          onPressed: () => setState(
+                            () => _targetWeight = _clampTarget(target + 0.5),
+                          ),
+                          style: IconButton.styleFrom(
+                            minimumSize: const Size.square(34),
+                            padding: EdgeInsets.zero,
+                          ),
+                          icon: const Icon(Icons.add_rounded, size: 17),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Ritmo semanal',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: c.inkSoft,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final pace in [
+                          (val: 0.25, label: '0,25 kg · Suave'),
+                          (val: 0.5, label: '0,5 kg · Óptimo'),
+                          (val: 0.75, label: '0,75 kg · Intenso'),
+                        ])
+                          ChoiceChip(
+                            label: Text(pace.label),
+                            selected: (_weeklyRate - pace.val).abs() < 0.05,
+                            onSelected: (_) =>
+                                setState(() => _weeklyRate = pace.val),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
             ],
           ],
         );
@@ -279,23 +418,23 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 children: [
                   Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           'Edad',
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
-                            color: inkSoft,
+                            color: c.inkSoft,
                           ),
                         ),
                       ),
                       Text(
                         '$_age años',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 22,
                           fontWeight: FontWeight.w800,
-                          color: ink,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                          color: c.ink,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ],
@@ -305,8 +444,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     value: _age.toDouble(),
                     min: 18,
                     max: 120,
-                    activeColor: accent,
-                    inactiveColor: fill,
+                    activeColor: c.accent,
+                    inactiveColor: c.tint,
                     onChanged: (v) => setState(() {
                       _age = v.round();
                       _stepError = null;
@@ -328,13 +467,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           '18 – 120 años',
                           textAlign: TextAlign.center,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12, color: inkSoft),
+                          style: TextStyle(fontSize: 12, color: c.inkSoft),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -416,14 +555,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
             const SizedBox(height: 12),
             AppCard(
-              color: fill,
+              color: c.tint,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.monitor_weight_outlined,
                     size: 20,
-                    color: accent,
+                    color: c.accent,
                   ),
                   const SizedBox(width: 10),
                   const Expanded(
@@ -432,13 +571,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       style: TextStyle(fontWeight: FontWeight.w700),
                     ),
                   ),
-                  Text(
-                    bmi.toStringAsFixed(1),
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: accent,
-                      fontFeatures: [FontFeature.tabularFigures()],
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        '${bmi.toStringAsFixed(1)} · ${_previewProfile.bmiCategory}',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: c.accent,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -472,9 +617,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               const SizedBox(height: 8),
             ],
             const SizedBox(height: 10),
-            AppCard(
-              color: accent,
-              borderColor: accent,
+            BezelCard(
+              outerColor: c.bezelOuter,
+              outerBorderColor: c.border,
+              color: c.surface,
+              innerBorderColor: c.border,
               padding: const EdgeInsets.all(18),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -485,35 +632,93 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         child: Text(
                           'Meta diaria estimada',
                           style: TextStyle(
-                            color: surface.withValues(alpha: 0.85),
+                            color: c.inkSoft,
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
-                      const HelpySmileMark(size: 20, color: lime),
+                      const LogoMark(size: 20),
                     ],
                   ),
                   const SizedBox(height: 6),
-                  Text(
-                    '${preview.targetCalories} kcal',
-                    style: const TextStyle(
-                      color: surface,
-                      fontSize: 30,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.8,
-                      fontFeatures: [FontFeature.tabularFigures()],
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Text(
+                          '${preview.targetCalories}',
+                          style: TextStyle(
+                            color: c.ink,
+                            fontSize: 34,
+                            height: 1.0,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -1.0,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          'kcal / día',
+                          style: TextStyle(
+                            color: c.inkSoft,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Proteínas ${preview.proteinGoal} g · Carbos ${preview.carbsGoal} g · Grasas ${preview.fatGoal} g',
-                    style: TextStyle(
-                      color: lime.withValues(alpha: 0.95),
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      PillBadge(label: 'TMB ${preview.bmr.round()} kcal'),
+                      PillBadge(label: 'Gasto ${preview.tdee.round()} kcal'),
+                      if (preview.targetWeight != null)
+                        PillBadge(
+                          label:
+                              'Meta ${_formatWeight(preview.targetWeight!)} kg${preview.estimatedWeeksToGoal != null ? ' · ~${preview.estimatedWeeksToGoal} sem' : ''}',
+                          background: c.tint,
+                          foreground: c.lime,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _PlanMacroChip(
+                          label: 'Proteína',
+                          grams: preview.proteinGoal,
+                          color: c.protein,
+                          iconWidget: ProteinMeatIcon(
+                            size: 14,
+                            color: c.protein,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: _PlanMacroChip(
+                          label: 'Carbos',
+                          grams: preview.carbsGoal,
+                          color: c.carbs,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: _PlanMacroChip(
+                          label: 'Grasas',
+                          grams: preview.fatGoal,
+                          color: c.fat,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -525,6 +730,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
     final header = Padding(
       padding: const EdgeInsets.fromLTRB(22, 12, 22, 8),
       child: Column(
@@ -545,11 +751,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   ],
                   Text(
                     'Paso ${_step + 1} de 4',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
-                      color: inkSoft,
-                      fontFeatures: [FontFeature.tabularFigures()],
+                      color: c.inkSoft,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ],
@@ -592,7 +798,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     duration: const Duration(milliseconds: 220),
                     height: 5,
                     decoration: BoxDecoration(
-                      color: i <= _step ? accent : fill,
+                      color: i <= _step ? c.accent : c.tint,
                       borderRadius: BorderRadius.circular(999),
                     ),
                   ),
@@ -622,19 +828,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   children: [
                     AnimatedSwitcher(
                       duration: const Duration(milliseconds: 200),
-                      child: _stepBody(),
+                      child: _stepBody(c),
                     ),
                     if (_stepError case final error?) ...[
                       const SizedBox(height: 12),
                       Semantics(
                         liveRegion: true,
                         child: AppCard(
-                          color: warningFill,
-                          borderColor: danger.withValues(alpha: 0.35),
+                          color: c.dangerFill,
+                          borderColor: c.danger.withValues(alpha: 0.4),
                           padding: const EdgeInsets.all(12),
                           child: Text(
                             error,
-                            style: const TextStyle(color: danger, fontSize: 13),
+                            style: TextStyle(color: c.danger, fontSize: 13),
                           ),
                         ),
                       ),
@@ -698,58 +904,65 @@ class _SelectableOptionCard extends StatelessWidget {
   final bool compact;
 
   @override
-  Widget build(BuildContext context) => AppCard(
-    color: selected ? fill : surface,
-    borderColor: selected ? accent : line,
-    padding: EdgeInsets.symmetric(horizontal: 14, vertical: compact ? 11 : 14),
-    onTap: onTap,
-    child: Row(
-      children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: selected ? accent : fill,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Padding(
-            padding: EdgeInsets.all(compact ? 8 : 10),
-            child: Icon(
-              icon,
-              size: compact ? 18 : 21,
-              color: selected ? lime : accent,
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    return AppCard(
+      color: selected ? c.tint : c.surface,
+      borderColor: selected ? c.accent : c.border,
+      padding: EdgeInsets.symmetric(
+        horizontal: 14,
+        vertical: compact ? 11 : 14,
+      ),
+      onTap: onTap,
+      child: Row(
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: selected ? c.accent : c.tint,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Padding(
+              padding: EdgeInsets.all(compact ? 8 : 10),
+              child: Icon(
+                icon,
+                size: compact ? 18 : 21,
+                color: selected ? c.onAccent : c.accent,
+              ),
             ),
           ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w700,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    color: c.ink,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: const TextStyle(fontSize: 12.5, color: inkSoft),
-              ),
-            ],
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: TextStyle(fontSize: 12.5, color: c.inkSoft),
+                ),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(width: 8),
-        Icon(
-          selected
-              ? Icons.check_circle_rounded
-              : Icons.radio_button_unchecked_rounded,
-          color: selected ? accent : line,
-          size: 20,
-        ),
-      ],
-    ),
-  );
+          const SizedBox(width: 8),
+          Icon(
+            selected
+                ? Icons.check_circle_rounded
+                : Icons.radio_button_unchecked_rounded,
+            color: selected ? c.accent : c.border,
+            size: 20,
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _SexChoiceCard extends StatelessWidget {
@@ -766,26 +979,29 @@ class _SexChoiceCard extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => AppCard(
-    color: selected ? accent : surface,
-    borderColor: selected ? accent : line,
-    padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
-    onTap: onTap,
-    child: Column(
-      children: [
-        Icon(icon, size: 28, color: selected ? lime : accent),
-        const SizedBox(height: 6),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 14.5,
-            fontWeight: FontWeight.w700,
-            color: selected ? surface : ink,
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    return AppCard(
+      color: selected ? c.tint : c.surface,
+      borderColor: selected ? c.accent : c.border,
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+      onTap: onTap,
+      child: Column(
+        children: [
+          Icon(icon, size: 28, color: selected ? c.lime : c.accent),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 14.5,
+              fontWeight: FontWeight.w700,
+              color: c.ink,
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 class _InteractiveMeasureCard extends StatelessWidget {
@@ -818,87 +1034,157 @@ class _InteractiveMeasureCard extends StatelessWidget {
   final ValueChanged<String> onTextChanged;
 
   @override
-  Widget build(BuildContext context) => AppCard(
-    padding: const EdgeInsets.all(16),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: inkSoft,
-                ),
-              ),
-            ),
-            Text(
-              valueLabel,
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-                color: ink,
-                fontFeatures: [FontFeature.tabularFigures()],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        Slider(
-          value: sliderValue,
-          min: minSlider,
-          max: maxSlider,
-          activeColor: accent,
-          inactiveColor: fill,
-          onChanged: onSliderChanged,
-        ),
-        Row(
-          children: [
-            OutlinedButton(
-              onPressed: onMinus,
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(46, 46),
-                padding: EdgeInsets.zero,
-              ),
-              child: Tooltip(
-                message: 'Reducir $title',
-                child: const Icon(Icons.remove_rounded),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: TextField(
-                controller: controller,
-                keyboardType: TextInputType.numberWithOptions(decimal: decimal),
-                textAlign: TextAlign.center,
-                onChanged: onTextChanged,
-                decoration: InputDecoration(
-                  labelText: '$title ($unit)',
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 12,
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    return AppCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: c.inkSoft,
                   ),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            OutlinedButton(
-              onPressed: onPlus,
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(46, 46),
-                padding: EdgeInsets.zero,
+              Text(
+                valueLabel,
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: c.ink,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
-              child: Tooltip(
-                message: 'Aumentar $title',
-                child: const Icon(Icons.add_rounded),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Slider(
+            value: sliderValue,
+            min: minSlider,
+            max: maxSlider,
+            activeColor: c.accent,
+            inactiveColor: c.tint,
+            onChanged: onSliderChanged,
+          ),
+          Row(
+            children: [
+              OutlinedButton(
+                onPressed: onMinus,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(46, 46),
+                  padding: EdgeInsets.zero,
+                ),
+                child: Tooltip(
+                  message: 'Reducir $title',
+                  child: const Icon(Icons.remove_rounded),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: controller,
+                  keyboardType: TextInputType.numberWithOptions(
+                    decimal: decimal,
+                  ),
+                  textAlign: TextAlign.center,
+                  onChanged: onTextChanged,
+                  decoration: InputDecoration(
+                    labelText: '$title ($unit)',
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 12,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                onPressed: onPlus,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(46, 46),
+                  padding: EdgeInsets.zero,
+                ),
+                child: Tooltip(
+                  message: 'Aumentar $title',
+                  child: const Icon(Icons.add_rounded),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PlanMacroChip extends StatelessWidget {
+  const _PlanMacroChip({
+    required this.label,
+    required this.grams,
+    required this.color,
+    this.iconWidget,
+  });
+
+  final String label;
+  final int grams;
+  final Color color;
+  final Widget? iconWidget;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: c.tint,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: c.border),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+        child: Column(
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (iconWidget != null) ...[
+                  iconWidget!,
+                  const SizedBox(width: 4),
+                ],
+                Flexible(
+                  child: Text(
+                    '${grams}g',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: c.ink,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: color,
               ),
             ),
           ],
         ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
