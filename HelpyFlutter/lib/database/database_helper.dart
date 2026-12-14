@@ -23,7 +23,6 @@ class DatabaseHelper {
   static const int maxPhotoBytes = 512 * 1024;
   static const _dbVersion = 6;
   Future<Database>? _dbFuture;
-  bool _settingsTableEnsured = false;
 
   /// Single shared open future: avoids opening the DB twice on concurrent calls.
   Future<Database> get database => _dbFuture ??= _open();
@@ -33,7 +32,6 @@ class DatabaseHelper {
       return await _initDB('helpy_database.db');
     } catch (_) {
       _dbFuture = null;
-      _settingsTableEnsured = false;
       rethrow;
     }
   }
@@ -824,44 +822,5 @@ class DatabaseHelper {
       where: 'id = ? AND user_id = ?',
       whereArgs: [routineId, userId],
     );
-  }
-
-  // ---------------- App Settings ----------------
-
-  Future<void> _ensureSettingsTable(Database db) async {
-    if (_settingsTableEnsured) return;
-    await db.execute('''
-      CREATE TABLE IF NOT EXISTS app_settings (
-        key TEXT PRIMARY KEY,
-        value TEXT NOT NULL
-      )''');
-    _settingsTableEnsured = true;
-  }
-
-  Future<String?> getSetting(String key) async {
-    final db = await database;
-    await _ensureSettingsTable(db);
-    final rows = await db.query(
-      'app_settings',
-      columns: ['value'],
-      where: 'key = ?',
-      whereArgs: [key],
-      limit: 1,
-    );
-    return rows.firstOrNull?['value'] as String?;
-  }
-
-  Future<void> setSetting(String key, String? value) async {
-    final db = await database;
-    await _ensureSettingsTable(db);
-    final clean = value?.trim();
-    if (clean == null || clean.isEmpty) {
-      await db.delete('app_settings', where: 'key = ?', whereArgs: [key]);
-      return;
-    }
-    await db.insert('app_settings', {
-      'key': key,
-      'value': clean,
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 }

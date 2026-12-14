@@ -5,9 +5,9 @@ import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
-import 'habits_screen.dart';
 import 'home_screen.dart';
 import 'profile_screen.dart';
+import 'progress_screen.dart';
 import 'scan_screen.dart';
 import 'search_screen.dart';
 import 'training_screen.dart';
@@ -23,7 +23,6 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int _tab = 0;
   final _visited = {0};
-  final _habitsSection = ValueNotifier<int>(0);
   DateTime? _selectedDay;
   int _dateRequest = 0;
   int _lastTodayKey = AppProvider.dayKey(DateTime.now());
@@ -58,7 +57,6 @@ class _MainShellState extends State<MainShell> {
   @override
   void dispose() {
     _lifecycle.dispose();
-    _habitsSection.dispose();
     super.dispose();
   }
 
@@ -77,10 +75,7 @@ class _MainShellState extends State<MainShell> {
     }
   }
 
-  void _openTab(int tab, {int? habitsSection}) {
-    if (habitsSection != null) {
-      _habitsSection.value = habitsSection;
-    }
+  void _openTab(int tab) {
     setState(() {
       _tab = tab;
       _visited.add(tab);
@@ -108,10 +103,11 @@ class _MainShellState extends State<MainShell> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'Registrar comida',
+                          'Añadir alimento',
                           style: TextStyle(
-                            fontSize: 19,
+                            fontSize: 21,
                             fontWeight: FontWeight.w800,
+                            letterSpacing: -0.4,
                           ),
                         ),
                         const SizedBox(height: 2),
@@ -122,18 +118,24 @@ class _MainShellState extends State<MainShell> {
                       ],
                     ),
                   ),
-                  IconButton(
-                    tooltip: 'Cerrar',
-                    onPressed: () => Navigator.pop(sheet),
-                    icon: const Icon(Icons.close_rounded),
+                  DecoratedBox(
+                    decoration: const BoxDecoration(
+                      color: fill,
+                      shape: BoxShape.circle,
+                    ),
+                    child: IconButton(
+                      tooltip: 'Cerrar',
+                      onPressed: () => Navigator.pop(sheet),
+                      icon: const Icon(Icons.close_rounded, color: ink),
+                    ),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               _SheetActionTile(
                 icon: Icons.photo_camera_outlined,
                 title: 'Tomar foto',
-                subtitle: 'Captura directa o estimación visual editable',
+                subtitle: 'Captura tu comida',
                 highlighted: true,
                 onTap: () => Navigator.pop(sheet, _AddOption.camera),
               ),
@@ -141,28 +143,28 @@ class _MainShellState extends State<MainShell> {
               _SheetActionTile(
                 icon: Icons.search_rounded,
                 title: 'Buscar alimento',
-                subtitle: 'Catálogo offline, recientes y código de barras',
+                subtitle: 'Alimento, marca o código',
                 onTap: () => Navigator.pop(sheet, _AddOption.search),
               ),
               const SizedBox(height: 8),
               _SheetActionTile(
                 icon: Icons.qr_code_scanner_rounded,
                 title: 'Escanear código',
-                subtitle: 'Lector de código de barras o etiqueta',
+                subtitle: 'Código de barras del producto',
                 onTap: () => Navigator.pop(sheet, _AddOption.barcode),
               ),
               const SizedBox(height: 8),
               _SheetActionTile(
                 icon: Icons.photo_library_outlined,
                 title: 'Elegir de la galería',
-                subtitle: 'Importa una foto ya tomada',
+                subtitle: 'Usa una foto que ya tienes',
                 onTap: () => Navigator.pop(sheet, _AddOption.gallery),
               ),
               const SizedBox(height: 8),
               _SheetActionTile(
                 icon: Icons.edit_outlined,
                 title: 'Crear alimento',
-                subtitle: 'Ingresa nombre, calorías y macros a mano',
+                subtitle: 'Completa sus valores nutricionales',
                 onTap: () => Navigator.pop(sheet, _AddOption.manual),
               ),
             ],
@@ -227,14 +229,8 @@ class _MainShellState extends State<MainShell> {
     final now = DateTime.now();
     final day = _selectedDay ?? now;
     final tabs = [
-      HomeScreen(
-        day: day,
-        today: now,
-        onDateChanged: _selectDay,
-        onOpenHabits: () => _openTab(1, habitsSection: 0),
-        onOpenFocus: () => _openTab(1, habitsSection: 1),
-      ),
-      HabitsScreen(sectionNotifier: _habitsSection),
+      HomeScreen(day: day, today: now, onDateChanged: _selectDay),
+      const ProgressScreen(),
       const TrainingScreen(),
       const ProfileScreen(),
     ];
@@ -282,23 +278,17 @@ class _SheetActionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AppCard(
-    color: highlighted ? fill : surface,
+    color: highlighted ? lime : surface,
+    borderColor: highlighted ? limeBorder : line,
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
     onTap: onTap,
     child: Row(
       children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: highlighted ? lime : fill,
-            borderRadius: BorderRadius.circular(12),
-            border: highlighted ? Border.all(color: limeBorder) : null,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Icon(icon, size: 22, color: accent),
-          ),
+        Padding(
+          padding: const EdgeInsets.all(6),
+          child: Icon(icon, size: 22, color: ink),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -308,16 +298,20 @@ class _SheetActionTile extends StatelessWidget {
                 style: const TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
+                  color: ink,
                 ),
               ),
               Text(
                 subtitle,
-                style: const TextStyle(fontSize: 12.5, color: inkSoft),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: highlighted ? ink.withValues(alpha: 0.78) : inkSoft,
+                ),
               ),
             ],
           ),
         ),
-        const Icon(Icons.chevron_right_rounded, color: inkSoft),
+        Icon(Icons.chevron_right_rounded, color: highlighted ? ink : inkSoft),
       ],
     ),
   );
@@ -360,16 +354,16 @@ class _HelpyBottomBar extends StatelessWidget {
                 child: Row(
                   children: [
                     _NavSlot(
-                      icon: Icons.home_outlined,
-                      selectedIcon: Icons.home_rounded,
-                      label: 'Inicio',
+                      icon: Icons.article_outlined,
+                      selectedIcon: Icons.article_rounded,
+                      label: 'Diario',
                       selected: selectedIndex == 0,
                       onTap: () => onTabSelected(0),
                     ),
                     _NavSlot(
-                      icon: Icons.check_circle_outline_rounded,
-                      selectedIcon: Icons.check_circle_rounded,
-                      label: 'Hábitos',
+                      icon: Icons.bar_chart_outlined,
+                      selectedIcon: Icons.bar_chart_rounded,
+                      label: 'Progreso',
                       selected: selectedIndex == 1,
                       onTap: () => onTabSelected(1),
                     ),

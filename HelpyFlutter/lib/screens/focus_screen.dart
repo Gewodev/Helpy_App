@@ -1,9 +1,9 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
-import '../services/music_launcher_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 
@@ -18,12 +18,10 @@ class _FocusViewState extends State<FocusView> {
   static const _presets = [15, 25, 45, 60];
   static const _tags = ['Estudio', 'Trabajo', 'Lectura', 'Proyecto'];
 
-  final _customUrlCtrl = TextEditingController();
   int _durationMinutes = 25;
   int _remainingSeconds = 25 * 60;
   String _tag = _tags.first;
   bool _running = false;
-  bool _useSpotify = true;
   DateTime? _endAt;
   Timer? _ticker;
   late final AppLifecycleListener _lifecycle;
@@ -38,7 +36,6 @@ class _FocusViewState extends State<FocusView> {
   void dispose() {
     _lifecycle.dispose();
     _ticker?.cancel();
-    _customUrlCtrl.dispose();
     super.dispose();
   }
 
@@ -48,19 +45,16 @@ class _FocusViewState extends State<FocusView> {
     return ((total - _remainingSeconds) / total).clamp(0.0, 1.0);
   }
 
-  int get _treeStage {
-    final p = _progress;
-    if (p >= 0.99) return 4;
-    if (p >= 0.7) return 3;
-    if (p >= 0.4) return 2;
-    if (p >= 0.15) return 1;
-    return 0;
-  }
-
   String _formatClock(int totalSeconds) {
     final m = totalSeconds ~/ 60;
     final s = totalSeconds % 60;
     return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+  }
+
+  String get _phaseLabel {
+    if (_running) return 'En curso';
+    if (_remainingSeconds < _durationMinutes * 60) return 'En pausa';
+    return 'Listo';
   }
 
   void _syncClock() {
@@ -191,18 +185,6 @@ class _FocusViewState extends State<FocusView> {
     notifier.dispose();
   }
 
-  Future<void> _launchMusic(String url) async {
-    final opened = await MusicLauncherService.instance.openUrl(url);
-    if (!mounted) return;
-    if (!opened) {
-      showToast(
-        context,
-        'Usa un enlace válido de Spotify o YouTube Music instalado en tu teléfono.',
-        error: true,
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppProvider>();
@@ -216,6 +198,7 @@ class _FocusViewState extends State<FocusView> {
       children: [
         AppCard(
           color: surface,
+          elevated: true,
           padding: const EdgeInsets.all(20),
           child: Column(
             children: [
@@ -234,48 +217,19 @@ class _FocusViewState extends State<FocusView> {
                     ),
                 ],
               ),
-              const SizedBox(height: 18),
-              CircularProgressRing(
-                progress: _progress,
-                size: 194,
-                strokeWidth: 10,
-                color: accent,
-                trackColor: fill,
-                semanticsLabel: 'Progreso del temporizador de enfoque',
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SizedBox(
-                          width: 96,
-                          height: 82,
-                          child: CustomPaint(
-                            painter: _ForestTreePainter(
-                              stage: _treeStage,
-                              progress: _progress,
-                              darkBackground: false,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          _formatClock(_remainingSeconds),
-                          style: const TextStyle(
-                            fontSize: 30,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -1,
-                            color: ink,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+              const SizedBox(height: 20),
+              Semantics(
+                label: 'Temporizador de enfoque $_tag',
+                value: _formatClock(_remainingSeconds),
+                child: _ChronographDial(
+                  size: 204,
+                  progress: _progress,
+                  darkBackground: false,
+                  clock: _formatClock(_remainingSeconds),
+                  status: '$_phaseLabel · ${(_progress * 100).round()}%',
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               if (!_running) ...[
                 Wrap(
                   spacing: 6,
@@ -336,7 +290,7 @@ class _FocusViewState extends State<FocusView> {
             children: [
               Row(
                 children: [
-                  const Icon(Icons.timelapse_rounded, color: accent, size: 21),
+                  const Icon(Icons.timer_outlined, color: accent, size: 21),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -363,7 +317,7 @@ class _FocusViewState extends State<FocusView> {
                     for (final s in todaySessions.take(8))
                       PillBadge(
                         label: '${s.label} · ${s.durationMinutes}m',
-                        icon: Icons.spa_outlined,
+                        icon: Icons.timer_outlined,
                         background: surface,
                         borderColor: line,
                       ),
@@ -373,101 +327,162 @@ class _FocusViewState extends State<FocusView> {
             ],
           ),
         ),
-        const SizedBox(height: 14),
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Icon(Icons.headphones_rounded, color: accent, size: 22),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text('Música de enfoque', style: text.titleLarge),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Abre tus listas directamente en Spotify o YouTube Music.',
-                style: text.bodyMedium,
-              ),
-              const SizedBox(height: 10),
-              SegmentedButton<bool>(
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(value: true, label: Text('Spotify')),
-                  ButtonSegment(value: false, label: Text('YouTube Music')),
-                ],
-                selected: {_useSpotify},
-                onSelectionChanged: (v) =>
-                    setState(() => _useSpotify = v.single),
-              ),
-              const SizedBox(height: 10),
-              for (final playlist in focusPlaylists) ...[
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: fill,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Icon(
-                        _useSpotify
-                            ? Icons.graphic_eq_rounded
-                            : Icons.play_circle_outline_rounded,
-                        color: accent,
-                      ),
-                    ),
-                  ),
-                  title: Text(playlist.title, style: text.titleMedium),
-                  subtitle: Text(playlist.subtitle),
-                  trailing: const Icon(Icons.open_in_new_rounded, size: 19),
-                  onTap: () => _launchMusic(
-                    _useSpotify
-                        ? playlist.spotifyUrl
-                        : playlist.youtubeMusicUrl,
-                  ),
-                ),
-              ],
-              const Divider(),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _customUrlCtrl,
-                      keyboardType: TextInputType.url,
-                      decoration: const InputDecoration(
-                        labelText: 'Enlace propio (Spotify o YT Music)',
-                        hintText: 'https://open.spotify.com/...',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filled(
-                    tooltip: 'Abrir enlace musical',
-                    onPressed: () => _launchMusic(_customUrlCtrl.text),
-                    style: IconButton.styleFrom(
-                      backgroundColor: accent,
-                      foregroundColor: surface,
-                      minimumSize: const Size.square(50),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    icon: const Icon(Icons.play_arrow_rounded),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
       ],
     );
   }
+}
+
+class _ChronographDial extends StatelessWidget {
+  const _ChronographDial({
+    required this.size,
+    required this.progress,
+    required this.darkBackground,
+    required this.clock,
+    required this.status,
+  });
+
+  final double size;
+  final double progress;
+  final bool darkBackground;
+  final String clock;
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final textColor = darkBackground ? surface : ink;
+    final subColor = darkBackground ? surface.withValues(alpha: 0.78) : inkSoft;
+    return SizedBox.square(
+      dimension: size,
+      child: CustomPaint(
+        painter: _ChronographDialPainter(
+          progress: progress,
+          darkBackground: darkBackground,
+        ),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    clock,
+                    style: TextStyle(
+                      fontSize: 42,
+                      height: 1.0,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -1.4,
+                      color: textColor,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    status,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: subColor,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ChronographDialPainter extends CustomPainter {
+  const _ChronographDialPainter({
+    required this.progress,
+    required this.darkBackground,
+  });
+
+  final double progress;
+  final bool darkBackground;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final clamped = progress.isFinite ? progress.clamp(0.0, 1.0) : 0.0;
+    final center = Offset(size.width / 2, size.height / 2);
+    final outerR = (math.min(size.width, size.height) / 2) - 4;
+    if (outerR <= 16) return;
+
+    final trackColor = darkBackground ? surface.withValues(alpha: 0.16) : fill;
+    final tickColor = darkBackground ? surface.withValues(alpha: 0.25) : line;
+    final majorTickColor = darkBackground
+        ? lime.withValues(alpha: 0.65)
+        : inkSoft.withValues(alpha: 0.45);
+    final arcColor = darkBackground ? lime : accent;
+
+    // Subtle precision 60-second bezel ticks
+    for (var i = 0; i < 60; i++) {
+      final angle = -math.pi / 2 + (2 * math.pi * i / 60);
+      final major = i % 5 == 0;
+      final rOut = outerR;
+      final rIn = outerR - (major ? 9 : 4.5);
+      canvas.drawLine(
+        Offset(
+          center.dx + rIn * math.cos(angle),
+          center.dy + rIn * math.sin(angle),
+        ),
+        Offset(
+          center.dx + rOut * math.cos(angle),
+          center.dy + rOut * math.sin(angle),
+        ),
+        Paint()
+          ..color = major ? majorTickColor : tickColor
+          ..strokeWidth = major ? 2.0 : 1.1
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+
+    final ringR = outerR - 18;
+    canvas.drawCircle(
+      center,
+      ringR,
+      Paint()
+        ..color = trackColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 9,
+    );
+
+    if (clamped > 0) {
+      final sweep = 2 * math.pi * clamped;
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: ringR),
+        -math.pi / 2,
+        sweep,
+        false,
+        Paint()
+          ..color = arcColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 9
+          ..strokeCap = StrokeCap.round,
+      );
+
+      final tipAngle = -math.pi / 2 + sweep;
+      final tip = Offset(
+        center.dx + ringR * math.cos(tipAngle),
+        center.dy + ringR * math.sin(tipAngle),
+      );
+      canvas.drawCircle(
+        tip,
+        5.5,
+        Paint()..color = darkBackground ? surface : lime,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ChronographDialPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.darkBackground != darkBackground;
 }
 
 class _LandscapeFocusScreen extends StatefulWidget {
@@ -518,15 +533,6 @@ class _LandscapeFocusScreenState extends State<_LandscapeFocusScreen> {
               ? 0.0
               : ((widget.totalSeconds - value.seconds) / widget.totalSeconds)
                     .clamp(0.0, 1.0);
-          final stage = progress >= 0.99
-              ? 4
-              : progress >= 0.7
-              ? 3
-              : progress >= 0.4
-              ? 2
-              : progress >= 0.15
-              ? 1
-              : 0;
           final mins = (value.seconds ~/ 60).toString().padLeft(2, '0');
           final secs = (value.seconds % 60).toString().padLeft(2, '0');
 
@@ -542,7 +548,7 @@ class _LandscapeFocusScreenState extends State<_LandscapeFocusScreen> {
                     children: [
                       PillBadge(
                         label: widget.tag,
-                        icon: Icons.spa_outlined,
+                        icon: Icons.timer_outlined,
                         background: accent,
                         foreground: lime,
                       ),
@@ -581,7 +587,7 @@ class _LandscapeFocusScreenState extends State<_LandscapeFocusScreen> {
                             onPressed: widget.onToggle,
                             style: FilledButton.styleFrom(
                               backgroundColor: lime,
-                              foregroundColor: forestDeep,
+                              foregroundColor: ink,
                               minimumSize: const Size(130, 44),
                             ),
                             icon: Icon(
@@ -625,15 +631,17 @@ class _LandscapeFocusScreenState extends State<_LandscapeFocusScreen> {
                 Expanded(
                   flex: 2,
                   child: Center(
-                    child: AspectRatio(
-                      aspectRatio: 1,
-                      child: CustomPaint(
-                        painter: _ForestTreePainter(
-                          stage: stage,
+                    child: LayoutBuilder(
+                      builder: (_, box) {
+                        final dialSize = math.min(box.maxWidth, box.maxHeight);
+                        return _ChronographDial(
+                          size: dialSize.clamp(120.0, 220.0),
                           progress: progress,
                           darkBackground: true,
-                        ),
-                      ),
+                          clock: '${(progress * 100).round()}%',
+                          status: value.running ? 'Enfoque' : 'Pausa',
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -644,141 +652,4 @@ class _LandscapeFocusScreenState extends State<_LandscapeFocusScreen> {
       ),
     ),
   );
-}
-
-class _ForestTreePainter extends CustomPainter {
-  const _ForestTreePainter({
-    required this.stage,
-    required this.progress,
-    required this.darkBackground,
-  });
-
-  final int stage;
-  final double progress;
-  final bool darkBackground;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final cx = size.width / 2;
-    final baseY = size.height * 0.86;
-    final lineStroke = darkBackground
-        ? surface.withValues(alpha: 0.72)
-        : accent;
-    final leafPrimary = darkBackground
-        ? lime.withValues(alpha: 0.88)
-        : accent.withValues(alpha: 0.85);
-    final leafSecondary = darkBackground
-        ? const Color(0xFF7BB789)
-        : success.withValues(alpha: 0.75);
-
-    // Horizon baseline (restrained architectural ground line)
-    canvas.drawLine(
-      Offset(cx - size.width * 0.28, baseY),
-      Offset(cx + size.width * 0.28, baseY),
-      Paint()
-        ..color = lineStroke.withValues(alpha: 0.28)
-        ..strokeWidth = 1.8
-        ..strokeCap = StrokeCap.round,
-    );
-
-    if (stage == 0) {
-      // Minimalist seed bud at horizon
-      final seed = Path()
-        ..moveTo(cx, baseY - size.height * 0.20)
-        ..cubicTo(
-          cx + size.width * 0.08,
-          baseY - size.height * 0.12,
-          cx + size.width * 0.07,
-          baseY - size.height * 0.02,
-          cx,
-          baseY - 2,
-        )
-        ..cubicTo(
-          cx - size.width * 0.07,
-          baseY - size.height * 0.02,
-          cx - size.width * 0.08,
-          baseY - size.height * 0.12,
-          cx,
-          baseY - size.height * 0.20,
-        );
-      canvas.drawPath(seed, Paint()..color = leafSecondary);
-      return;
-    }
-
-    final growth = (0.45 + progress * 0.55).clamp(0.45, 1.0);
-    final stemHeight = size.height * (0.28 + stage * 0.095) * growth;
-    final topY = baseY - stemHeight;
-
-    // Fine botanical stem
-    canvas.drawLine(
-      Offset(cx, baseY),
-      Offset(cx, topY),
-      Paint()
-        ..color = lineStroke
-        ..strokeWidth = 2.4
-        ..strokeCap = StrokeCap.round,
-    );
-
-    void drawLeaf(double y, double dir, double len, double tilt, Color color) {
-      final tipX = cx + dir * len;
-      final tipY = y - len * tilt;
-      final leaf = Path()
-        ..moveTo(cx, y)
-        ..quadraticBezierTo(
-          cx + dir * len * 0.48,
-          y - len * (0.42 + tilt * 0.4),
-          tipX,
-          tipY,
-        )
-        ..quadraticBezierTo(
-          cx + dir * len * 0.52,
-          y + len * (0.14 - tilt * 0.3),
-          cx,
-          y,
-        );
-      canvas.drawPath(leaf, Paint()..color = color);
-    }
-
-    // Symmetrical botanical leaf pairs by stage (1..4)
-    final pairs = stage.clamp(1, 3);
-    for (var i = 0; i < pairs; i++) {
-      final y = baseY - stemHeight * (0.34 + i * 0.25);
-      final span = size.width * (0.23 - i * 0.035);
-      final color = i.isEven ? leafPrimary : leafSecondary;
-      drawLeaf(y, -1, span, 0.45, color);
-      drawLeaf(y - size.height * 0.03, 1, span * 0.95, 0.48, leafSecondary);
-    }
-
-    if (stage >= 3) {
-      // Apical crown leaf pointing upward
-      final crown = Path()
-        ..moveTo(cx, topY)
-        ..cubicTo(
-          cx - size.width * 0.08,
-          topY - size.height * 0.08,
-          cx - size.width * 0.05,
-          topY - size.height * 0.16,
-          cx,
-          topY - size.height * 0.19,
-        )
-        ..cubicTo(
-          cx + size.width * 0.05,
-          topY - size.height * 0.16,
-          cx + size.width * 0.08,
-          topY - size.height * 0.08,
-          cx,
-          topY,
-        );
-      canvas.drawPath(
-        crown,
-        Paint()..color = stage == 4 ? leafPrimary : leafSecondary,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _ForestTreePainter oldDelegate) =>
-      oldDelegate.stage != stage ||
-      oldDelegate.progress != progress ||
-      oldDelegate.darkBackground != darkBackground;
 }

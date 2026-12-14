@@ -365,38 +365,33 @@ void main() {
   );
 
   test(
-    'normalizePhotoEndpoint and GeminiService custom HTTPS override validate safely',
+    'GeminiService enforces HTTPS host rules without runtime URL override',
     () {
-      expect(
-        normalizePhotoEndpoint('https://helpy-photo.workers.dev'),
-        'https://helpy-photo.workers.dev/estimate',
-      );
-      expect(
-        normalizePhotoEndpoint('https://helpy-photo.workers.dev/estimate'),
-        'https://helpy-photo.workers.dev/estimate',
-      );
-      expect(normalizePhotoEndpoint('http://helpy-photo.workers.dev'), isNull);
-      expect(normalizePhotoEndpoint('AIzaSyFakeKeyNotAnUrl'), isNull);
-      expect(normalizePhotoEndpoint('https://user@host/estimate'), isNull);
+      final unconfigured = GeminiService(endpoint: '');
+      expect(unconfigured.isConfigured, isFalse);
+      expect(unconfigured.configuredHost, isNull);
 
-      final gemini = GeminiService(endpoint: '');
-      expect(gemini.isConfigured, isFalse);
-      expect(gemini.setCustomEndpoint('AIzaSyFakeKeyNotAnUrl'), isFalse);
-      expect(gemini.isConfigured, isFalse);
-
-      expect(
-        gemini.setCustomEndpoint('https://helpy-photo.workers.dev'),
-        isTrue,
+      final insecure = GeminiService(
+        endpoint: 'http://helpy-photo.workers.dev/estimate',
       );
-      expect(gemini.isConfigured, isTrue);
-      expect(
-        gemini.effectiveEndpoint,
-        'https://helpy-photo.workers.dev/estimate',
-      );
-      expect(gemini.configuredHost, 'helpy-photo.workers.dev');
+      expect(insecure.isConfigured, isFalse);
+      expect(insecure.configuredHost, isNull);
 
-      expect(gemini.setCustomEndpoint(null), isTrue);
-      expect(gemini.isConfigured, isFalse);
+      final userInfo = GeminiService(
+        endpoint: 'https://user@helpy-photo.workers.dev/estimate',
+      );
+      expect(userInfo.isConfigured, isFalse);
+      expect(userInfo.configuredHost, isNull);
+
+      final apiKeyLike = GeminiService(endpoint: 'AIzaSyFakeKeyNotAnUrl');
+      expect(apiKeyLike.isConfigured, isFalse);
+      expect(apiKeyLike.configuredHost, isNull);
+
+      final configured = GeminiService(
+        endpoint: 'https://helpy-photo.workers.dev/estimate',
+      );
+      expect(configured.isConfigured, isTrue);
+      expect(configured.configuredHost, 'helpy-photo.workers.dev');
     },
   );
 

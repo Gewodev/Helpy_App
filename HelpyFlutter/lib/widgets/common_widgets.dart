@@ -172,6 +172,47 @@ class HelpyLogotype extends StatelessWidget {
   );
 }
 
+/// Minimal Lima smile + dot mark from `helpy-isotipo.svg` for dark surfaces.
+class HelpySmileMark extends StatelessWidget {
+  const HelpySmileMark({super.key, this.size = 24, this.color = lime});
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: CustomPaint(painter: _HelpySmilePainter(color)),
+  );
+}
+
+class _HelpySmilePainter extends CustomPainter {
+  const _HelpySmilePainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width / 80;
+    final path = Path()
+      ..moveTo(20 * s, 41 * s)
+      ..cubicTo(28 * s, 53 * s, 41 * s, 57 * s, 52 * s, 50 * s)
+      ..cubicTo(56 * s, 48 * s, 59 * s, 44 * s, 61 * s, 39 * s);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 5 * s
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawCircle(Offset(53 * s, 29 * s), 3.4 * s, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(covariant _HelpySmilePainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
 /// Clean circular progress ring (Cal AI-style) with rounded stroke caps.
 class CircularProgressRing extends StatelessWidget {
   const CircularProgressRing({

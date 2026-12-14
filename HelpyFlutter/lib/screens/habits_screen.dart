@@ -9,9 +9,10 @@ import '../widgets/common_widgets.dart';
 import 'focus_screen.dart';
 
 class HabitsScreen extends StatefulWidget {
-  const HabitsScreen({super.key, this.sectionNotifier});
+  const HabitsScreen({super.key, this.sectionNotifier, this.embedded = false});
 
   final ValueNotifier<int>? sectionNotifier;
+  final bool embedded;
 
   @override
   State<HabitsScreen> createState() => _HabitsScreenState();
@@ -306,6 +307,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
     final text = Theme.of(context).textTheme;
 
     return SafeArea(
+      top: !widget.embedded,
       child: ResponsiveBody(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
@@ -314,7 +316,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
               _section == 0 ? 'Hábitos' : 'Concentración',
               subtitle: _section == 0
                   ? 'Constancia diaria y mapas de progreso'
-                  : 'Temporizador bosque y música de enfoque',
+                  : 'Temporizador de precisión sin distracciones',
             ),
             const SizedBox(height: 14),
             SegmentedButton<int>(
@@ -327,7 +329,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
                 ),
                 ButtonSegment(
                   value: 1,
-                  icon: Icon(Icons.spa_outlined, size: 18),
+                  icon: Icon(Icons.timer_outlined, size: 18),
                   label: Text('Enfoque'),
                 ),
               ],
@@ -339,7 +341,8 @@ class _HabitsScreenState extends State<HabitsScreen> {
               const FocusView()
             else ...[
               AppCard(
-                color: fill,
+                color: accent,
+                borderColor: accent,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -349,14 +352,14 @@ class _HabitsScreenState extends State<HabitsScreen> {
                           progress: progress,
                           size: 60,
                           strokeWidth: 6.5,
-                          color: accent,
-                          trackColor: surface,
+                          color: lime,
+                          trackColor: surface.withValues(alpha: 0.2),
                           child: Text(
                             total == 0 ? '0%' : '${(progress * 100).round()}%',
                             style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w800,
-                              color: accent,
+                              color: surface,
                               fontFeatures: [FontFeature.tabularFigures()],
                             ),
                           ),
@@ -370,24 +373,30 @@ class _HabitsScreenState extends State<HabitsScreen> {
                                 total == 0
                                     ? 'Empieza con 1 hábito'
                                     : '$doneToday de $total completados hoy',
-                                style: text.titleMedium,
+                                style: text.titleMedium?.copyWith(
+                                  color: surface,
+                                ),
                               ),
                               const SizedBox(height: 2),
                               Text(
                                 total == 0
                                     ? 'Mantén acciones cortas y medibles cada día.'
                                     : 'Toca el círculo de cada tarjeta para registrar hoy.',
-                                style: text.bodyMedium,
+                                style: text.bodyMedium?.copyWith(
+                                  color: surface.withValues(alpha: 0.82),
+                                ),
                               ),
                             ],
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
                     FilledButton.icon(
                       onPressed: _openCreateHabit,
                       style: FilledButton.styleFrom(
+                        backgroundColor: lime,
+                        foregroundColor: ink,
                         minimumSize: const Size.fromHeight(44),
                       ),
                       icon: const Icon(Icons.add_rounded, size: 19),

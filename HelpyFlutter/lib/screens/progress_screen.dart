@@ -65,11 +65,13 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
     final profile = app.profile;
     final text = Theme.of(context).textTheme;
     final weekWorkouts = weeklySessionCount(app.training, now);
-    final focusToday = app.focusMinutesForDay(now);
+    final totalWater = water.reduce((a, b) => a + b);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Text('Últimos $_days días', style: text.bodyMedium),
+        const SizedBox(height: 10),
         SegmentedButton<int>(
           showSelectedIcon: false,
           segments: const [
@@ -115,9 +117,9 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
                 SizedBox(
                   width: cardW,
                   child: _MiniStat(
-                    'Enfoque hoy',
-                    '$focusToday min',
-                    Icons.spa_outlined,
+                    'Hidratación',
+                    '$totalWater ${totalWater == 1 ? 'vaso' : 'vasos'}',
+                    Icons.water_drop_outlined,
                   ),
                 ),
               ],
@@ -267,7 +269,10 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
                 BarChartRodData(
                   toY: values[i].toDouble(),
                   width: dates.length == 7 ? 16 : 4,
-                  color: color,
+                  color: i == values.length - 1 ? color : fill,
+                  borderSide: i == values.length - 1
+                      ? BorderSide.none
+                      : BorderSide(color: color.withValues(alpha: 0.25)),
                   borderRadius: const BorderRadius.vertical(
                     top: Radius.circular(4),
                   ),

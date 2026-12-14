@@ -40,7 +40,7 @@ class WelcomeScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'Nutrición, hábitos, enfoque y fuerza en un solo lugar.',
+                  'Nutrición, hidratación y fuerza en un solo lugar.',
                   style: t.bodyLarge?.copyWith(color: inkSoft),
                 ),
                 const Spacer(),

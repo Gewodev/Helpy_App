@@ -6,107 +6,8 @@ import '../services/gemini_service.dart';
 import '../services/health_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
+import 'habits_screen.dart';
 import 'onboarding_screen.dart';
-import 'progress_screen.dart';
-
-Future<void> showPhotoAiConfigDialog(BuildContext context) async {
-  final gemini = GeminiService.instance;
-  final controller = TextEditingController(
-    text: gemini.hasCustomEndpoint ? gemini.effectiveEndpoint : '',
-  );
-  String? errorText;
-
-  Future<void> submit(BuildContext dialogContext, StateSetter setState) async {
-    final normalized = normalizePhotoEndpoint(controller.text);
-    if (normalized == null) {
-      setState(() {
-        errorText =
-            'Usa una URL HTTPS válida del Worker. No ingreses claves API.';
-      });
-      return;
-    }
-    try {
-      await gemini.saveCustomEndpoint(normalized);
-      if (dialogContext.mounted) Navigator.pop(dialogContext);
-      if (context.mounted) {
-        showToast(context, 'Estimación con IA configurada');
-      }
-    } catch (_) {
-      if (dialogContext.mounted) {
-        setState(() {
-          errorText = 'No se pudo guardar la dirección en este dispositivo.';
-        });
-      }
-    }
-  }
-
-  await showDialog<void>(
-    context: context,
-    builder: (dialog) => StatefulBuilder(
-      builder: (dialogContext, setState) => AlertDialog(
-        title: const Text('Estimación visual por foto'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Conecta el endpoint HTTPS de tu Worker de Helpy (photo-api). Tu clave de Gemini permanece segura en el servidor.',
-                style: TextStyle(color: inkSoft, fontSize: 13),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: controller,
-                keyboardType: TextInputType.url,
-                textInputAction: TextInputAction.done,
-                autocorrect: false,
-                onChanged: (_) {
-                  if (errorText != null) setState(() => errorText = null);
-                },
-                onSubmitted: (_) => submit(dialogContext, setState),
-                decoration: InputDecoration(
-                  labelText: 'URL del Worker HTTPS',
-                  hintText: 'https://helpy-photo.workers.dev/estimate',
-                  errorText: errorText,
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          if (gemini.hasCustomEndpoint)
-            TextButton(
-              onPressed: () async {
-                try {
-                  await gemini.saveCustomEndpoint(null);
-                  if (dialogContext.mounted) Navigator.pop(dialogContext);
-                  if (context.mounted) {
-                    showToast(context, 'Estimación con IA desactivada');
-                  }
-                } catch (_) {
-                  if (dialogContext.mounted) {
-                    setState(() {
-                      errorText = 'No se pudo actualizar la configuración.';
-                    });
-                  }
-                }
-              },
-              child: const Text('Desactivar'),
-            ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancelar'),
-          ),
-          TextButton(
-            onPressed: () => submit(dialogContext, setState),
-            child: const Text('Guardar'),
-          ),
-        ],
-      ),
-    ),
-  );
-  controller.dispose();
-}
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -247,6 +148,7 @@ class ProfileScreen extends StatelessWidget {
     final healthName = Theme.of(context).platform == TargetPlatform.iOS
         ? 'Apple Salud'
         : 'Health Connect';
+    final photoHost = GeminiService.instance.configuredHost;
 
     return SafeArea(
       child: ResponsiveBody(
@@ -259,7 +161,7 @@ class ProfileScreen extends StatelessWidget {
               color: fill,
               child: Row(
                 children: [
-                  const LogoMark(size: 48),
+                  const LogoMark(size: 52),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
@@ -280,10 +182,6 @@ class ProfileScreen extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 22),
-            Text('Progreso', style: text.headlineSmall),
-            const SizedBox(height: 10),
-            const ProgressChartsSection(),
             const SizedBox(height: 22),
             Text('Objetivo y medidas', style: text.headlineSmall),
             const SizedBox(height: 10),
@@ -341,28 +239,45 @@ class ProfileScreen extends StatelessWidget {
                     ),
                   ),
                   const Divider(),
-                  ValueListenableBuilder<int>(
-                    valueListenable: GeminiService.instance.configRevision,
-                    builder: (context, _, _) {
-                      final gemini = GeminiService.instance;
-                      return ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(
-                          Icons.auto_awesome_outlined,
-                          color: accent,
-                        ),
-                        title: const Text('Estimación visual por foto'),
-                        subtitle: Text(
-                          gemini.isConfigured
-                              ? 'Activa · ${gemini.configuredHost} (consentimiento previo)'
-                              : 'Modo local activo · Toca para conectar tu Worker HTTPS',
-                        ),
-                        trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () => showPhotoAiConfigDialog(context),
-                      );
-                    },
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(
+                      Icons.auto_awesome_outlined,
+                      color: accent,
+                    ),
+                    title: const Text('Estimación visual por foto'),
+                    subtitle: Text(
+                      photoHost != null
+                          ? 'Activa · $photoHost (consentimiento previo)'
+                          : 'Modo local activo (sin servicio externo en esta compilación)',
+                    ),
                   ),
                 ],
+              ),
+            ),
+            const SizedBox(height: 22),
+            Text('Herramientas opcionales', style: text.headlineSmall),
+            const SizedBox(height: 10),
+            AppCard(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+              onTap: () => Navigator.push<void>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => Scaffold(
+                    appBar: AppBar(title: const Text('Hábitos y enfoque')),
+                    body: const HabitsScreen(embedded: true),
+                  ),
+                ),
+              ),
+              child: const ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  Icons.check_circle_outline_rounded,
+                  color: accent,
+                ),
+                title: Text('Hábitos y enfoque'),
+                subtitle: Text('Seguimiento opcional y temporizador sereno'),
+                trailing: Icon(Icons.chevron_right_rounded),
               ),
             ),
             const SizedBox(height: 12),

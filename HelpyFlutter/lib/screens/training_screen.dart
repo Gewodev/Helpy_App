@@ -196,6 +196,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
             const PageTitle(
               'Entrenamiento',
               subtitle: 'Fuerza, técnica y recuperación muscular',
+              trailing: LogoMark(size: 38),
             ),
             const SizedBox(height: 16),
             AppCard(
@@ -261,7 +262,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                     ),
                     style: FilledButton.styleFrom(
                       backgroundColor: lime,
-                      foregroundColor: forestDeep,
+                      foregroundColor: ink,
                     ),
                     child: const Text('Empezar sesión'),
                   ),

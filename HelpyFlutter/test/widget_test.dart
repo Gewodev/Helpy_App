@@ -8,14 +8,17 @@ import 'package:helpy_flutter/models/food_log.dart';
 import 'package:helpy_flutter/models/food_result.dart';
 import 'package:helpy_flutter/models/habit.dart';
 import 'package:helpy_flutter/models/training_set.dart';
+import 'package:helpy_flutter/models/user_profile.dart';
 import 'package:helpy_flutter/providers/app_provider.dart';
 import 'package:helpy_flutter/providers/auth_provider.dart';
 import 'package:helpy_flutter/screens/food_editor.dart';
 import 'package:helpy_flutter/screens/main_shell.dart';
+import 'package:helpy_flutter/screens/onboarding_screen.dart';
 import 'package:helpy_flutter/screens/scan_screen.dart';
 import 'package:helpy_flutter/screens/search_screen.dart';
 import 'package:helpy_flutter/screens/training_screen.dart';
 import 'package:helpy_flutter/services/food_search_service.dart';
+import 'package:helpy_flutter/services/gemini_service.dart';
 import 'package:helpy_flutter/theme/app_theme.dart';
 import 'package:helpy_flutter/widgets/exercise_animation.dart';
 import 'package:helpy_flutter/widgets/muscle_map.dart';
@@ -25,9 +28,14 @@ void main() {
   test('Official Helpy brand assets are bundled cleanly', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     final logoBytes = await rootBundle.load('assets/helpy-logotipo.png');
+    final markBytes = await rootBundle.load('assets/helpy-mark.png');
     final isotypeSvg = await rootBundle.loadString('assets/helpy-isotipo.svg');
     expect(logoBytes.lengthInBytes, greaterThan(1000));
+    expect(markBytes.lengthInBytes, greaterThan(1000));
     expect(isotypeSvg, contains('<svg'));
+    expect(isotypeSvg, contains('#19382D'));
+    expect(isotypeSvg, contains('#E7F392'));
+    expect(isotypeSvg, contains('M20 41'));
     expect(isotypeSvg, isNot(contains('<rect')));
   });
 
@@ -45,7 +53,7 @@ void main() {
   );
 
   testWidgets(
-    'Main tabs, central sheet and atlas fit 320dp phone at 145% text scale',
+    'Approved navigation order, central + sheet and atlas fit 320dp phone at 145% text scale',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(320, 620);
@@ -54,16 +62,25 @@ void main() {
       await tester.runAsync(AnatomyAtlas.load);
       await tester.pumpWidget(_host(AppProvider(), textScale: 1.45));
 
-      for (final tab in ['Inicio', 'Hábitos', 'Entreno', 'Perfil']) {
-        await tester.tap(find.text(tab).last);
+      // Verify exact prototype bottom navigation order and single registration CTA.
+      final navX = [
+        for (final label in ['Diario', 'Progreso', 'Entreno', 'Perfil'])
+          tester.getCenter(find.text(label)).dx,
+      ];
+      expect(navX, orderedEquals([...navX]..sort()));
+      expect(find.byTooltip('Añadir alimento'), findsOneWidget);
+      expect(find.byTooltip('Modo concentración'), findsNothing);
+      expect(find.text('Música de enfoque'), findsNothing);
+      expect(find.text('Hábitos'), findsNothing);
+
+      for (final tab in ['Diario', 'Progreso', 'Entreno', 'Perfil']) {
+        await tester.tap(find.text(tab));
         await tester.pumpAndSettle();
 
-        if (tab == 'Hábitos') {
-          await tester.tap(find.text('Enfoque'));
-          await tester.pumpAndSettle();
-          expect(find.text('Música de enfoque'), findsOneWidget);
-          await tester.tap(find.text('Hábitos').first);
-          await tester.pumpAndSettle();
+        if (tab == 'Progreso') {
+          expect(find.text('Energía diaria'), findsOneWidget);
+          expect(find.text('Hidratación'), findsWidgets);
+          expect(find.text('Enfoque hoy'), findsNothing);
         }
 
         if (tab == 'Entreno') {
@@ -91,6 +108,28 @@ void main() {
           await tester.pageBack();
           await tester.pumpAndSettle();
         }
+
+        if (tab == 'Perfil') {
+          final secondary = find.text('Hábitos y enfoque');
+          await tester.scrollUntilVisible(
+            secondary,
+            130,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.tap(secondary);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Enfoque'));
+          await tester.pumpAndSettle();
+          expect(
+            find.text('Modo horizontal pantalla completa'),
+            findsOneWidget,
+          );
+          expect(find.text('Música de enfoque'), findsNothing);
+          expect(find.text('Spotify'), findsNothing);
+          expect(find.text('YouTube Music'), findsNothing);
+          await tester.pageBack();
+          await tester.pumpAndSettle();
+        }
         expect(tester.takeException(), isNull, reason: tab);
       }
 
@@ -103,7 +142,7 @@ void main() {
       expect(find.text('Crear alimento'), findsOneWidget);
       await tester.tap(find.byTooltip('Cerrar'));
       await tester.pumpAndSettle();
-      expect(find.text('Registrar comida'), findsNothing);
+      expect(find.text('Añadir alimento'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -144,21 +183,92 @@ void main() {
     },
   );
 
-  testWidgets('Central add sheet routes barcode scan option to ScanScreen', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_host(_TestDiary()));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'Central add sheet routes camera, barcode and gallery options to ScanScreen',
+    (tester) async {
+      const pickerChannel = MethodChannel('plugins.flutter.io/image_picker');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        pickerChannel,
+        (_) async => null,
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          pickerChannel,
+          null,
+        ),
+      );
 
-    await tester.tap(find.byTooltip('Añadir alimento'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Escanear código'));
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(_host(_TestDiary()));
+      await tester.pumpAndSettle();
 
-    expect(find.byType(ScanScreen), findsOneWidget);
-    expect(find.text('Abrir escáner'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      for (final option in [
+        (label: 'Escanear código', action: ScanEntryAction.barcode),
+        (label: 'Tomar foto', action: ScanEntryAction.camera),
+        (label: 'Elegir de la galería', action: ScanEntryAction.gallery),
+      ]) {
+        await tester.tap(find.byTooltip('Añadir alimento'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(option.label));
+        await tester.pumpAndSettle();
+
+        final screen = tester.widget<ScanScreen>(find.byType(ScanScreen));
+        expect(screen.initialAction, option.action);
+        expect(find.text('Abrir escáner'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+      }
+    },
+  );
+
+  testWidgets(
+    'AI photo consent shows explicit destination host and stays local without HELPY_PHOTO_API',
+    (tester) async {
+      await tester.pumpWidget(
+        _host(
+          _TestDiary(),
+          home: ScanScreen(
+            day: DateTime.now(),
+            gemini: GeminiService(
+              endpoint: 'https://photo.helpy.test/estimate',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Tomar foto'));
+      await tester.pumpAndSettle();
+      expect(find.text('Analizar plato con IA'), findsOneWidget);
+      expect(
+        find.textContaining('copia reducida de la foto a photo.helpy.test'),
+        findsOneWidget,
+      );
+      expect(find.text('Continuar con IA'), findsOneWidget);
+      expect(find.text('Usar foto sin IA'), findsOneWidget);
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+
+      await tester.pumpWidget(
+        _host(
+          _TestDiary(),
+          home: ScanScreen(
+            day: DateTime.now(),
+            gemini: GeminiService(endpoint: ''),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Guarda una foto privada en tu dispositivo junto con tus valores.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Conectar IA de fotos'), findsNothing);
+    },
+  );
 
   testWidgets('A late product result cannot replace a newer search', (
     tester,
@@ -246,22 +356,34 @@ void main() {
     expect(find.text('Balance de energía'), findsOneWidget);
   });
 
-  testWidgets('Habits tab creates a starter habit and marks it completed', (
-    tester,
-  ) async {
-    final diary = _TestDiary();
-    await tester.pumpWidget(_host(diary));
-    await tester.tap(find.text('Hábitos').last);
-    await tester.pumpAndSettle();
+  testWidgets(
+    'Discreet Perfil route opens habits and marks a starter habit completed',
+    (tester) async {
+      final diary = _TestDiary();
+      await tester.pumpWidget(_host(diary));
+      await tester.tap(find.text('Perfil'));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.text('+ Beber 2 L de agua'));
-    await tester.pumpAndSettle();
-    expect(diary.habits.length, 1);
+      final entry = find.text('Hábitos y enfoque');
+      await tester.scrollUntilVisible(
+        entry,
+        220,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(entry);
+      await tester.pumpAndSettle();
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Marcar Beber 2 L de agua hoy'));
-    await tester.pumpAndSettle();
-    expect(diary.habitsDoneCountOn(DateTime.now()), 1);
-  });
+      await tester.tap(find.text('+ Beber 2 L de agua'));
+      await tester.pumpAndSettle();
+      expect(diary.habits.length, 1);
+
+      await tester.tap(find.byTooltip('Marcar Beber 2 L de agua hoy'));
+      await tester.pumpAndSettle();
+      expect(diary.habitsDoneCountOn(DateTime.now()), 1);
+    },
+  );
 
   testWidgets(
     'New session adds another set, starts rest and saves atomically',
@@ -313,6 +435,64 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
     expect(find.text('Final'), findsOneWidget);
   });
+
+  testWidgets(
+    'Interactive 4-step OnboardingScreen fits 320dp at 145% scale and saves profile',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 620);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final diary = _TestDiary();
+      await tester.pumpWidget(
+        _host(diary, textScale: 1.45, home: const OnboardingScreen()),
+      );
+      await tester.pumpAndSettle();
+
+      // Step 1: Objective
+      expect(find.text('Paso 1 de 4'), findsOneWidget);
+      await tester.tap(find.text('Bajar Grasa'));
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+
+      // Step 2: Sex + Age (verify sex guard works, then pick)
+      expect(find.text('Paso 2 de 4'), findsOneWidget);
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Paso 2 de 4'), findsOneWidget);
+      await tester.ensureVisible(find.text('Masculino'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Masculino'));
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+
+      // Step 3: Weight + Height + live BMI
+      expect(find.text('Paso 3 de 4'), findsOneWidget);
+      expect(find.text('IMC estimado'), findsOneWidget);
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+
+      // Step 4: Activity + live Bosque goal preview
+      expect(find.text('Paso 4 de 4'), findsOneWidget);
+      await tester.ensureVisible(find.text('Moderadamente Activo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Moderadamente Activo'));
+      await tester.scrollUntilVisible(
+        find.text('Meta diaria estimada'),
+        160,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Meta diaria estimada'), findsOneWidget);
+      await tester.tap(find.text('Guardar perfil'));
+      await tester.pumpAndSettle();
+
+      expect(diary.savedProfile?.mainGoal, 'Bajar Grasa');
+      expect(diary.savedProfile?.sex, 'M');
+      expect(diary.savedProfile?.activityLevel, 'Moderadamente Activo');
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 Widget _host(
@@ -342,7 +522,14 @@ class _TestDiary extends AppProvider {
   final _habits = <Habit>[];
   final _habitDays = <int, Set<int>>{};
   final _focus = <FocusSession>[];
+  UserProfile? savedProfile;
   int _nextId = 1;
+
+  @override
+  Future<void> saveProfile(UserProfile profile) async {
+    savedProfile = profile;
+    notifyListeners();
+  }
 
   @override
   List<TrainingSet> get training => _sets;

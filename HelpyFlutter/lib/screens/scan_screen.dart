@@ -10,7 +10,6 @@ import '../services/label_reader.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 import 'food_editor.dart';
-import 'profile_screen.dart';
 
 enum ScanEntryAction { hub, camera, gallery, barcode }
 
@@ -19,10 +18,12 @@ class ScanScreen extends StatefulWidget {
     super.key,
     required this.day,
     this.initialAction = ScanEntryAction.hub,
+    this.gemini,
   });
 
   final DateTime day;
   final ScanEntryAction initialAction;
+  final GeminiService? gemini;
 
   @override
   State<ScanScreen> createState() => _ScanScreenState();
@@ -34,6 +35,8 @@ class _ScanScreenState extends State<ScanScreen> {
   bool _busy = false;
   String? _status;
   Uint8List? _pendingPhoto;
+
+  GeminiService get _gemini => widget.gemini ?? GeminiService.instance;
 
   @override
   void initState() {
@@ -183,94 +186,100 @@ class _ScanScreenState extends State<ScanScreen> {
   Future<({ImageSource source, bool useAi})?> _askPhotoConsent({
     required bool canEstimate,
     ImageSource? fixedSource,
-  }) => showModalBottomSheet<({ImageSource source, bool useAi})>(
-    context: context,
-    isScrollControlled: true,
-    builder: (sheet) => SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(22, 6, 22, 22),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Analizar plato con IA',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+  }) {
+    final host = _gemini.configuredHost;
+    return showModalBottomSheet<({ImageSource source, bool useAi})>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(22, 6, 22, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Analizar plato con IA',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                   ),
+                  IconButton(
+                    tooltip: 'Cerrar',
+                    onPressed: () => Navigator.pop(sheet),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                canEstimate && host != null
+                    ? 'Si aceptas, se enviará una copia reducida de la foto a $host para estimar ingredientes y gramos. Podrás revisar y corregir todo antes de guardar.'
+                    : 'Elige de dónde tomar la imagen para adjuntarla en tu diario.',
+                style: Theme.of(sheet).textTheme.bodyMedium,
+              ),
+              const SizedBox(height: 16),
+              if (canEstimate && fixedSource != null) ...[
+                FilledButton.icon(
+                  onPressed: () =>
+                      Navigator.pop(sheet, (source: fixedSource, useAi: true)),
+                  icon: const Icon(Icons.auto_awesome_outlined),
+                  label: const Text('Continuar con IA'),
                 ),
-                IconButton(
-                  tooltip: 'Cerrar',
-                  onPressed: () => Navigator.pop(sheet),
-                  icon: const Icon(Icons.close_rounded),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: () =>
+                      Navigator.pop(sheet, (source: fixedSource, useAi: false)),
+                  icon: const Icon(Icons.photo_outlined),
+                  label: const Text('Usar foto sin IA'),
                 ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              canEstimate
-                  ? 'Si aceptas, se enviará una copia reducida de la foto para estimar ingredientes y gramos. Podrás revisar y corregir todo antes de guardar.'
-                  : 'Elige de dónde tomar la imagen para adjuntarla en tu diario.',
-              style: Theme.of(sheet).textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 16),
-            if (canEstimate && fixedSource != null) ...[
-              FilledButton.icon(
-                onPressed: () =>
-                    Navigator.pop(sheet, (source: fixedSource, useAi: true)),
-                icon: const Icon(Icons.auto_awesome_outlined),
-                label: const Text('Continuar con IA'),
-              ),
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: () =>
-                    Navigator.pop(sheet, (source: fixedSource, useAi: false)),
-                icon: const Icon(Icons.photo_outlined),
-                label: const Text('Usar foto sin IA'),
-              ),
-            ] else ...[
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.photo_camera_outlined),
-                title: const Text('Tomar foto'),
-                onTap: () => Navigator.pop(sheet, (
-                  source: ImageSource.camera,
-                  useAi: canEstimate,
-                )),
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.photo_library_outlined),
-                title: const Text('Elegir de la galería'),
-                onTap: () => Navigator.pop(sheet, (
-                  source: ImageSource.gallery,
-                  useAi: canEstimate,
-                )),
-              ),
-              if (canEstimate)
-                TextButton(
-                  onPressed: () => Navigator.pop(sheet, (
+              ] else ...[
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.photo_camera_outlined),
+                  title: const Text('Tomar foto'),
+                  onTap: () => Navigator.pop(sheet, (
                     source: ImageSource.camera,
-                    useAi: false,
+                    useAi: canEstimate,
                   )),
-                  child: const Text('Usar cámara sin IA'),
                 ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.photo_library_outlined),
+                  title: const Text('Elegir de la galería'),
+                  onTap: () => Navigator.pop(sheet, (
+                    source: ImageSource.gallery,
+                    useAi: canEstimate,
+                  )),
+                ),
+                if (canEstimate)
+                  TextButton(
+                    onPressed: () => Navigator.pop(sheet, (
+                      source: ImageSource.camera,
+                      useAi: false,
+                    )),
+                    child: const Text('Usar cámara sin IA'),
+                  ),
+              ],
+              const SizedBox(height: 6),
+              TextButton(
+                onPressed: () => Navigator.pop(sheet),
+                child: const Text('Cancelar'),
+              ),
             ],
-            const SizedBox(height: 6),
-            TextButton(
-              onPressed: () => Navigator.pop(sheet),
-              child: const Text('Cancelar'),
-            ),
-          ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   Future<void> _photo({bool meal = false, ImageSource? direct}) async {
-    final canEstimate = meal && GeminiService.instance.isConfigured;
+    final canEstimate = meal && _gemini.isConfigured;
     final ImageSource source;
     final bool useAi;
 
@@ -336,7 +345,7 @@ class _ScanScreenState extends State<ScanScreen> {
           if (!jpeg && !png) {
             throw const FormatException('Elige una imagen JPG o PNG.');
           }
-          return GeminiService.instance.analyzeFoodImage(
+          return _gemini.analyzeFoodImage(
             bytes,
             jpeg ? 'image/jpeg' : 'image/png',
           );
@@ -401,82 +410,60 @@ class _ScanScreenState extends State<ScanScreen> {
       ),
     );
 
-    final photoCard = ValueListenableBuilder<int>(
-      valueListenable: GeminiService.instance.configRevision,
-      builder: (context, _, _) {
-        final aiReady = GeminiService.instance.isConfigured;
-        return AppCard(
-          color: focusBarcode ? surface : fill,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    final aiReady = _gemini.isConfigured;
+    final photoCard = AppCard(
+      color: focusBarcode ? surface : fill,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  const Icon(Icons.photo_camera_outlined, color: accent),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text('Foto de tu comida', style: text.titleLarge),
-                  ),
-                ],
+              const Icon(Icons.photo_camera_outlined, color: accent),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text('Foto de tu comida', style: text.titleLarge),
               ),
-              const SizedBox(height: 6),
-              Text(
-                aiReady
-                    ? 'Captura tu plato para estimar ingredientes y confirmar tus macros.'
-                    : 'Guarda una foto privada en tu dispositivo junto con tus valores.',
-                style: text.bodyMedium,
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: _busy
-                          ? null
-                          : () =>
-                                _photo(meal: true, direct: ImageSource.camera),
-                      icon: const Icon(Icons.photo_camera_outlined),
-                      label: const Text(
-                        'Tomar foto',
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.outlined(
-                    tooltip: 'Elegir de la galería',
-                    onPressed: _busy
-                        ? null
-                        : () => _photo(meal: true, direct: ImageSource.gallery),
-                    icon: const Icon(Icons.photo_library_outlined),
-                    style: IconButton.styleFrom(
-                      minimumSize: const Size.square(50),
-                      backgroundColor: surface,
-                      side: const BorderSide(color: line),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              if (!aiReady) ...[
-                const SizedBox(height: 6),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: _busy
-                        ? null
-                        : () => showPhotoAiConfigDialog(context),
-                    icon: const Icon(Icons.auto_awesome_outlined, size: 17),
-                    label: const Text('Conectar IA de fotos'),
-                  ),
-                ),
-              ],
             ],
           ),
-        );
-      },
+          const SizedBox(height: 6),
+          Text(
+            aiReady
+                ? 'Captura tu plato para estimar ingredientes con ${_gemini.configuredHost} y confirmar tus macros.'
+                : 'Guarda una foto privada en tu dispositivo junto con tus valores.',
+            style: text.bodyMedium,
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: _busy
+                      ? null
+                      : () => _photo(meal: true, direct: ImageSource.camera),
+                  icon: const Icon(Icons.photo_camera_outlined),
+                  label: const Text('Tomar foto', textAlign: TextAlign.center),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.outlined(
+                tooltip: 'Elegir de la galería',
+                onPressed: _busy
+                    ? null
+                    : () => _photo(meal: true, direct: ImageSource.gallery),
+                icon: const Icon(Icons.photo_library_outlined),
+                style: IconButton.styleFrom(
+                  minimumSize: const Size.square(50),
+                  backgroundColor: surface,
+                  side: const BorderSide(color: line),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
 
     return Scaffold(

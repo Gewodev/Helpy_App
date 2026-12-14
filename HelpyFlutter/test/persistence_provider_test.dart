@@ -13,7 +13,6 @@ import 'package:helpy_flutter/providers/app_provider.dart';
 import 'package:helpy_flutter/providers/auth_provider.dart';
 import 'package:helpy_flutter/screens/home_screen.dart';
 import 'package:helpy_flutter/services/health_service.dart';
-import 'package:helpy_flutter/services/music_launcher_service.dart';
 import 'package:helpy_flutter/theme/app_theme.dart';
 import 'package:provider/provider.dart';
 
@@ -398,40 +397,6 @@ void main() {
       expect(app.customRoutines, isEmpty);
 
       app.dispose();
-    },
-  );
-
-  test(
-    'MusicLauncherService validates Spotify and YouTube Music URLs',
-    () async {
-      String? openedUrl;
-      final launcher = MusicLauncherService(
-        opener: (url) async {
-          openedUrl = url;
-          return true;
-        },
-      );
-
-      expect(
-        isAllowedMusicUrl('https://open.spotify.com/playlist/123'),
-        isTrue,
-      );
-      expect(
-        isAllowedMusicUrl('https://music.youtube.com/watch?v=abc'),
-        isTrue,
-      );
-      expect(isAllowedMusicUrl('spotify:playlist:abc'), isTrue);
-      expect(isAllowedMusicUrl('https://evil.example.com/phish'), isFalse);
-      expect(isAllowedMusicUrl('javascript:alert(1)'), isFalse);
-
-      expect(await launcher.openUrl('https://evil.example.com/phish'), isFalse);
-      expect(openedUrl, isNull);
-
-      expect(
-        await launcher.openUrl('https://open.spotify.com/search/lofi'),
-        isTrue,
-      );
-      expect(openedUrl, 'https://open.spotify.com/search/lofi');
     },
   );
 }
