@@ -17,21 +17,38 @@ Usa nombres en minúsculas con guiones y evita crear varias ramas para el mismo 
 
 ## Preparar un cambio
 
-Desde la raíz, crea una rama a partir de `dev`.
+Desde la raíz, crea una rama desde la versión remota de `dev`.
 
 ~~~sh
 git fetch origin
-git switch dev
-git pull --ff-only
-git switch -c fix/escaneo-codigo
+git switch -c fix/escaneo-codigo origin/dev
 ~~~
 
 1. Haz commits con un alcance claro. Describe qué cambió en mensajes como `fix: validar códigos de barras antes de consultar el catálogo`.
-2. Ejecuta `dart analyze` y `flutter test` desde `HelpyFlutter`. Si el cambio afecta Android, comprueba también que `flutter build apk --debug` termina y prueba el flujo en un dispositivo o emulador.
-3. Sube la rama con `git push -u origin fix/escaneo-codigo` y abre una pull request hacia `dev`. Vincula la incidencia si existe, explica cómo verificaste el cambio y agrega capturas cuando cambie la interfaz.
+2. Ejecuta el formato, el análisis y las pruebas del [README](README.md#verificación-antes-de-una-pull-request). Si el cambio afecta Android, prueba también el flujo en un dispositivo o emulador.
+3. Sube la rama con `git push -u origin fix/escaneo-codigo` y abre una pull request hacia `dev`. Vincula la incidencia y explica cómo verificaste el cambio.
 4. Abre una pull request de `dev` a `main` para integrar un conjunto de cambios verificado. Conserva el historial compartido al integrar estas dos ramas.
 
-Un reporte de error debe indicar versión, dispositivo o emulador, pasos para reproducirlo, resultado esperado y resultado observado. En incidencias de diseño, añade dimensiones de pantalla y escala de texto cuando sean relevantes. [Abrir una incidencia](https://github.com/Gewodev/Helpy_App/issues/new)
+## Evidencia que ayuda a revisar
+
+| Cambio | Evidencia |
+| --- | --- |
+| Diseño o navegación | Capturas de los estados que cambian y verificación en una pantalla pequeña, con la escala de texto indicada. |
+| Persistencia | Versión de SQLite de origen y de destino, con una prueba de migración que conserve datos existentes. |
+| Cámara, catálogo o IA | Caso de éxito, cancelación y comportamiento sin permiso, sin red o sin servicio configurado. Usa datos de prueba. |
+| Android | Modelo o emulador, versión de Android y resultado de instalación o actualización. |
+
+Para reportar un fallo, incluye la versión, los pasos para reproducirlo y los resultados esperado y observado. Usa capturas y registros sin datos personales ni credenciales. [Abrir una incidencia](https://github.com/Gewodev/Helpy_App/issues/new)
+
+## Etiquetas de GitHub
+
+Elige una etiqueta de tipo, como `bug`, `enhancement` o `documentation`, y la etiqueta de área del flujo afectado. Las áreas disponibles incluyen nutrición, diseño, escáner, entrenamiento, actividad, datos, integraciones, Android e iOS. Usa `accessibility` si el problema impide operar la interfaz con una tecnología de asistencia.
+
+- **Alta.** Bloquea un flujo principal, compromete datos o impide publicar una versión.
+- **Media.** Afecta un flujo frecuente, con una alternativa disponible.
+- **Baja.** Ajuste visual o de documentación que permite seguir usando el flujo.
+
+Usa `good first issue` para tareas acotadas con un resultado verificable. [Ver etiquetas](https://github.com/Gewodev/Helpy_App/labels)
 
 ## Versiones
 
