@@ -34,16 +34,22 @@ flutter:
   uses-material-design: true
   assets:
     - assets/helpy-mark.png
+    - assets/helpy-logotipo.png
+    - assets/helpy-isotipo.svg
     - assets/nutrition_catalog.json
     - assets/anatomy/atlas.json
     - assets/anatomy/LICENSE.txt
     - assets/exercises/
   fonts:
-    - family: Plus Jakarta Sans
+    - family: Manrope
       fonts:
-        - asset: assets/fonts/PlusJakartaSans-Regular.ttf
+        - asset: assets/fonts/Manrope-Medium.ttf
           weight: 400
-        - asset: assets/fonts/PlusJakartaSans-SemiBold.ttf
+        - asset: assets/fonts/Manrope-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Manrope-SemiBold.ttf
           weight: 600
-        - asset: assets/fonts/PlusJakartaSans-Bold.ttf
+        - asset: assets/fonts/Manrope-ExtraBold.ttf
           weight: 700
+        - asset: assets/fonts/Manrope-ExtraBold.ttf
+          weight: 800
