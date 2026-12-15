@@ -27,11 +27,13 @@ class SearchScreen extends StatefulWidget {
     required this.day,
     this.findProducts,
     this.initialMealType,
+    this.selectIngredient = false,
   });
 
   final DateTime day;
   final Future<List<FoodResult>> Function(String)? findProducts;
   final String? initialMealType;
+  final bool selectIngredient;
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
@@ -58,7 +60,7 @@ class _SearchScreenState extends State<SearchScreen> {
       final local = await FoodSearchService.loadCatalog();
       if (mounted) {
         setState(() {
-          _staples = local.values;
+          _staples = local.values.where((row) => row.food.serving == '100 g');
           _dishes = FoodRagEngine.catalogDishes(local);
         });
       }
@@ -271,6 +273,7 @@ class _SearchScreenState extends State<SearchScreen> {
         builder: (_) => ScanScreen(
           day: widget.day,
           initialMealType: widget.initialMealType,
+          initialAction: ScanEntryAction.capture,
         ),
       ),
     );
@@ -280,9 +283,15 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     final query = _search.text.trim();
+    final isPicker = widget.selectIngredient;
     final seenRecent = <String>{};
     final recent = <FoodResult>[];
-    for (final log in context.watch<AppProvider>().recentFoods.take(80)) {
+    final recentLogs = isPicker
+        ? const <FoodLog>[]
+        : context.select<AppProvider, List<FoodLog>>(
+            (app) => app.recentFoods.take(80).toList(),
+          );
+    for (final log in recentLogs) {
       final key = FoodSearchService.normalizeQuery(log.name);
       if (key.isEmpty || !seenRecent.add(key)) continue;
       recent.add(
@@ -300,7 +309,8 @@ class _SearchScreenState extends State<SearchScreen> {
     final includeRecent =
         _scope != _SearchScope.basics && _scope != _SearchScope.dishes;
     final includeDishes =
-        _scope == _SearchScope.all || _scope == _SearchScope.dishes;
+        !isPicker &&
+        (_scope == _SearchScope.all || _scope == _SearchScope.dishes);
     final includeBasics =
         _scope != _SearchScope.recent && _scope != _SearchScope.dishes;
     final matches = <String, FoodResult>{};
@@ -309,17 +319,16 @@ class _SearchScreenState extends State<SearchScreen> {
         ...FoodSearchService.localSearch(
           query,
           recent.map((food) => (food: food, aliases: const <String>[])),
-        ).take(8),
+        ).where((food) => _matchesCategory(_scope, food)).take(8),
       if (includeDishes && (query.isNotEmpty || _scope == _SearchScope.dishes))
         ...FoodSearchService.localSearch(
           query,
           _dishes,
         ).take(query.isEmpty ? 20 : 12),
       if (includeBasics)
-        ...FoodSearchService.localSearch(
-          query,
-          _staples,
-        ).take(query.isEmpty ? 20 : 28),
+        ...FoodSearchService.localSearch(query, _staples)
+            .where((food) => _matchesCategory(_scope, food))
+            .take(query.isEmpty ? 20 : 28),
       if (includeDishes && query.isEmpty && _scope == _SearchScope.all)
         ..._dishes.take(8).map((entry) => entry.food),
       if (_scope == _SearchScope.all ||
@@ -330,6 +339,7 @@ class _SearchScreenState extends State<SearchScreen> {
         ..._products,
     ]) {
       if (!_matchesCategory(_scope, food)) continue;
+      if (isPicker && food.serving != '100 g') continue;
       matches.putIfAbsent(
         FoodSearchService.normalizeQuery('${food.name} ${food.brand ?? ''}'),
         () => food,
@@ -337,16 +347,18 @@ class _SearchScreenState extends State<SearchScreen> {
     }
     final c = HelpyTokens.of(context);
     final text = Theme.of(context).textTheme;
+    final canShowSuggestions = query.isEmpty && _scope == _SearchScope.all;
     final slot = widget.initialMealType == null
         ? null
         : mealSlotFor(widget.initialMealType!);
     final canRagPrompt =
+        !isPicker &&
         query.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length >= 2 &&
         !RegExp(r'^\d+$').hasMatch(query);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Buscar alimento'),
+        title: Text(isPicker ? 'Añadir ingrediente' : 'Buscar alimento'),
         actions: [
           if (slot != null)
             Padding(
@@ -376,7 +388,9 @@ class _SearchScreenState extends State<SearchScreen> {
                         onSubmitted: (_) => _submit(),
                         onChanged: (_) => _edited(),
                         decoration: InputDecoration(
-                          labelText: 'Alimento, marca o código',
+                          labelText: isPicker
+                              ? 'Ingrediente o marca'
+                              : 'Alimento, marca o código',
                           counterText: '',
                           prefixIcon: IconButton(
                             tooltip: 'Buscar alimentos',
@@ -401,38 +415,43 @@ class _SearchScreenState extends State<SearchScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    IconButton.filledTonal(
-                      tooltip: 'Escanear o tomar foto',
-                      onPressed: _scan,
-                      style: IconButton.styleFrom(
-                        minimumSize: const Size.square(50),
-                        backgroundColor: c.tint,
-                        foregroundColor: c.accent,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          side: BorderSide(color: c.border),
+                    if (!isPicker) ...[
+                      const SizedBox(width: 8),
+                      IconButton.filledTonal(
+                        tooltip: 'Escanear o tomar foto',
+                        onPressed: _scan,
+                        style: IconButton.styleFrom(
+                          minimumSize: const Size.square(50),
+                          backgroundColor: c.tint,
+                          foregroundColor: c.accent,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            side: BorderSide(color: c.border),
+                          ),
                         ),
+                        icon: const Icon(Icons.photo_camera_outlined),
                       ),
-                      icon: const Icon(Icons.qr_code_scanner_rounded),
-                    ),
+                    ],
                   ],
                 ),
               ),
               SizedBox(
-                height: 40,
+                height: MediaQuery.textScalerOf(context).scale(14) + 34,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   children: [
                     for (final option in [
                       (scope: _SearchScope.all, label: 'Todos'),
-                      (scope: _SearchScope.dishes, label: 'Platos'),
+                      if (!isPicker)
+                        (scope: _SearchScope.dishes, label: 'Platos'),
                       (scope: _SearchScope.protein, label: 'Proteínas'),
                       (scope: _SearchScope.carbs, label: 'Carbos'),
-                      (scope: _SearchScope.basics, label: 'Básicos'),
-                      (scope: _SearchScope.recent, label: 'Recientes'),
-                      (scope: _SearchScope.produce, label: 'Frutas y veg.'),
+                      if (!isPicker)
+                        (scope: _SearchScope.basics, label: 'Básicos'),
+                      if (!isPicker)
+                        (scope: _SearchScope.recent, label: 'Recientes'),
+                      (scope: _SearchScope.produce, label: 'Frutas y verduras'),
                       (scope: _SearchScope.dairy, label: 'Lácteos'),
                     ])
                       Padding(
@@ -440,6 +459,15 @@ class _SearchScreenState extends State<SearchScreen> {
                         child: ChoiceChip(
                           label: Text(option.label),
                           selected: _scope == option.scope,
+                          showCheckmark: false,
+                          backgroundColor: c.surface,
+                          selectedColor: c.accent,
+                          side: BorderSide(
+                            color: _scope == option.scope ? c.accent : c.border,
+                          ),
+                          labelStyle: text.labelLarge?.copyWith(
+                            color: _scope == option.scope ? c.onAccent : c.ink,
+                          ),
                           onSelected: (_) =>
                               setState(() => _scope = option.scope),
                         ),
@@ -507,34 +535,29 @@ class _SearchScreenState extends State<SearchScreen> {
                       const SizedBox(height: 12),
                     ],
                     if (matches.isNotEmpty) ...[
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                query.isEmpty
-                                    ? 'Sugeridos para ti'
-                                    : 'Resultados',
-                                style: text.titleMedium,
-                              ),
-                            ),
-                            PillBadge(
-                              label: '${matches.length}',
-                              background: c.tint,
-                              foreground: c.accent,
-                            ),
-                          ],
+                      if (canShowSuggestions || query.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: SectionHeader(
+                            canShowSuggestions
+                                ? (isPicker
+                                      ? 'Ingredientes'
+                                      : 'Sugeridos para ti')
+                                : 'Resultados',
+                          ),
                         ),
-                      ),
                       GroupedSurface(
                         children: [
                           for (final food in matches.values)
                             _FoodSearchRow(
                               food: food,
                               busy: _quickAdding,
-                              onTap: () => _edit(food),
-                              onQuickAdd: () => _quickAdd(food),
+                              onTap: () => isPicker
+                                  ? Navigator.pop(context, food)
+                                  : _edit(food),
+                              onQuickAdd: () => isPicker
+                                  ? Navigator.pop(context, food)
+                                  : _quickAdd(food),
                             ),
                         ],
                       ),
@@ -556,7 +579,7 @@ class _SearchScreenState extends State<SearchScreen> {
                           ),
                         ),
                       )
-                    else if (query.isNotEmpty && matches.isEmpty && !_loading)
+                    else if (matches.isEmpty && !_loading && query.isNotEmpty)
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: 12),
                         child: Text(
@@ -564,44 +587,45 @@ class _SearchScreenState extends State<SearchScreen> {
                         ),
                       ),
                     const SizedBox(height: 4),
-                    AppCard(
-                      color: c.tint,
-                      onTap: _edit,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                      child: Row(
-                        children: [
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: c.surface,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.all(8),
-                              child: Icon(
-                                Icons.edit_outlined,
-                                color: c.accent,
-                                size: 20,
+                    if (!isPicker)
+                      AppCard(
+                        color: c.tint,
+                        onTap: _edit,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: c.surface,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.all(8),
+                                child: Icon(
+                                  Icons.edit_outlined,
+                                  color: c.accent,
+                                  size: 20,
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              query.isEmpty
-                                  ? 'Crear alimento'
-                                  : 'Crear «$query»',
-                              style: text.titleMedium,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                query.isEmpty
+                                    ? 'Crear alimento'
+                                    : 'Crear «$query»',
+                                style: text.titleMedium,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                          ),
-                          Icon(Icons.chevron_right_rounded, color: c.accent),
-                        ],
+                            Icon(Icons.chevron_right_rounded, color: c.accent),
+                          ],
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -700,20 +724,16 @@ class _FoodSearchRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 6),
-            IconButton(
-              tooltip: 'Añadir',
+            IconButton.filledTonal(
+              tooltip: 'Añadir ${food.name}',
               onPressed: busy ? null : onQuickAdd,
               style: IconButton.styleFrom(
-                backgroundColor: c.accent,
-                foregroundColor: c.onAccent,
-                minimumSize: const Size.square(38),
+                backgroundColor: c.tint,
+                foregroundColor: c.accent,
+                minimumSize: const Size.square(42),
                 padding: EdgeInsets.zero,
               ),
-              icon: const Icon(
-                Icons.add_rounded,
-                semanticLabel: 'Añadir',
-                size: 20,
-              ),
+              icon: const Icon(Icons.add_rounded, size: 20),
             ),
           ],
         ),

@@ -68,6 +68,15 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
         if (perDay[AppProvider.dayKey(dates[i])] case final weight?)
           FlSpot(i.toDouble(), weight),
     ];
+    final heightPerDay = {
+      for (final entry in app.heightHistory)
+        AppProvider.dayKey(entry.date): entry.height,
+    };
+    final heights = [
+      for (var i = 0; i < dates.length; i++)
+        if (heightPerDay[AppProvider.dayKey(dates[i])] case final height?)
+          FlSpot(i.toDouble(), height),
+    ];
     final profile = app.profile;
     final text = Theme.of(context).textTheme;
     final weekWorkouts = weeklySessionCount(app.training, now);
@@ -107,8 +116,9 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
                 SizedBox(
                   width: cardW,
                   child: _MiniStat(
-                    'Peso e IMC',
-                    '${profile.weight.toStringAsFixed(1)} kg · ${profile.bmi.toStringAsFixed(1)}',
+                    profile.isTeenPlan ? 'Peso y estatura' : 'Peso e IMC',
+                    '${profile.weight.toStringAsFixed(1)} kg · '
+                    '${profile.isTeenPlan ? '${profile.height.round()} cm' : profile.bmi.toStringAsFixed(1)}',
                     Icons.monitor_weight_outlined,
                   ),
                 ),
@@ -155,14 +165,22 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
           title: 'Peso',
           icon: Icons.monitor_weight_outlined,
           summary:
-              '${profile.weight.toStringAsFixed(1)} kg · IMC estimado ${profile.bmi.toStringAsFixed(1)}',
-          chart: weights.isEmpty ? null : _weightChart(c, dates, weights),
+              '${profile.weight.toStringAsFixed(1)} kg'
+              '${profile.isTeenPlan ? '' : ' · IMC estimado ${profile.bmi.toStringAsFixed(1)}'}',
+          chart: weights.isEmpty ? null : _measureChart(c, dates, weights),
           footer: weights.length < 2
               ? Text(
                   'Actualiza tu peso desde Objetivo y medidas para ver la evolución.',
                   style: text.bodyMedium,
                 )
               : null,
+        ),
+        const SizedBox(height: 12),
+        _ChartCard(
+          title: 'Estatura',
+          icon: Icons.straighten_rounded,
+          summary: '${profile.height.round()} cm',
+          chart: heights.isEmpty ? null : _measureChart(c, dates, heights),
         ),
         const SizedBox(height: 12),
         _ChartCard(
@@ -245,7 +263,7 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
     String units, {
     required int goal,
   }) {
-    final max = math.max(values.reduce(math.max), goal).toDouble();
+    final max = math.max(1, math.max(values.reduce(math.max), goal)).toDouble();
     return BarChart(
       BarChartData(
         minY: 0,
@@ -255,12 +273,13 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
         borderData: FlBorderData(show: false),
         extraLinesData: ExtraLinesData(
           horizontalLines: [
-            HorizontalLine(
-              y: goal.toDouble(),
-              color: color.withValues(alpha: .45),
-              strokeWidth: 1,
-              dashArray: [4, 4],
-            ),
+            if (goal > 0)
+              HorizontalLine(
+                y: goal.toDouble(),
+                color: color.withValues(alpha: .45),
+                strokeWidth: 1,
+                dashArray: [4, 4],
+              ),
           ],
         ),
         barTouchData: BarTouchData(
@@ -301,22 +320,22 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
     );
   }
 
-  Widget _weightChart(
+  Widget _measureChart(
     HelpyTokens c,
     List<DateTime> dates,
-    List<FlSpot> weights,
+    List<FlSpot> measures,
   ) => LineChart(
     LineChartData(
       minX: 0,
       maxX: dates.length - 1.0,
-      minY: weights.map((v) => v.y).reduce(math.min).floorToDouble() - 1,
-      maxY: weights.map((v) => v.y).reduce(math.max).ceilToDouble() + 1,
+      minY: measures.map((v) => v.y).reduce(math.min).floorToDouble() - 1,
+      maxY: measures.map((v) => v.y).reduce(math.max).ceilToDouble() + 1,
       titlesData: _axis(c, dates),
       gridData: _grid(c),
       borderData: FlBorderData(show: false),
       lineBarsData: [
         LineChartBarData(
-          spots: weights,
+          spots: measures,
           color: c.accent,
           barWidth: 2.5,
           isStrokeCapRound: true,

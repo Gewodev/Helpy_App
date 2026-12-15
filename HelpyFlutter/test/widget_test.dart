@@ -35,6 +35,9 @@ import 'package:helpy_flutter/widgets/muscle_map.dart';
 import 'package:provider/provider.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(FoodSearchService.loadCatalog);
+
   test('Official Helpy brand assets are bundled cleanly', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     final logoBytes = await rootBundle.load('assets/helpy-logotipo.png');
@@ -78,7 +81,7 @@ void main() {
           tester.getCenter(find.text(label)).dx,
       ];
       expect(navX, orderedEquals([...navX]..sort()));
-      expect(find.byTooltip('Añadir alimento'), findsOneWidget);
+      expect(find.byTooltip('Añadir registro'), findsOneWidget);
       expect(find.byTooltip('Modo concentración'), findsNothing);
       expect(find.text('Música de enfoque'), findsNothing);
 
@@ -90,10 +93,10 @@ void main() {
           await tester.tap(find.text('Enfoque'));
           await tester.pumpAndSettle();
           expect(
-            find.text('Modo horizontal pantalla completa'),
+            find.byTooltip('Modo horizontal pantalla completa'),
             findsOneWidget,
           );
-          expect(find.text('Bloc de notas'), findsOneWidget);
+          expect(find.text('Bloc de notas'), findsNothing);
           expect(find.text('Registro de enfoque de hoy'), findsNothing);
           expect(find.text('Música de enfoque'), findsNothing);
           expect(find.text('Spotify'), findsNothing);
@@ -145,16 +148,14 @@ void main() {
         expect(tester.takeException(), isNull, reason: tab);
       }
 
-      await tester.tap(find.byTooltip('Añadir alimento'));
+      await tester.tap(find.byTooltip('Añadir registro'));
       await tester.pumpAndSettle();
-      expect(find.text('Tomar foto'), findsOneWidget);
-      expect(find.text('Buscar alimento'), findsOneWidget);
-      expect(find.text('Escanear código'), findsOneWidget);
-      expect(find.text('Elegir de la galería'), findsOneWidget);
-      expect(find.text('Crear alimento'), findsOneWidget);
+      expect(find.text('Registrar comida'), findsOneWidget);
+      expect(find.text('Registrar hábito'), findsOneWidget);
+      expect(find.text('Empezar rutina'), findsOneWidget);
       await tester.tap(find.byTooltip('Cerrar'));
       await tester.pumpAndSettle();
-      expect(find.text('Añadir alimento'), findsNothing);
+      expect(find.text('Registrar comida'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -170,9 +171,13 @@ void main() {
       await tester.tap(find.text('${yesterday.day}').first);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('Añadir alimento'));
+      await tester.tap(find.byTooltip('Añadir registro'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Crear alimento'));
+      await tester.tap(find.text('Registrar comida'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Menú de prueba');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Crear «Menú de prueba»'));
       await tester.pumpAndSettle();
 
       final fields = find.byType(TextFormField);
@@ -205,41 +210,26 @@ void main() {
   );
 
   testWidgets(
-    'Central add sheet routes camera, barcode and gallery options to ScanScreen',
+    'Central food action reaches capture with the selected diary date',
     (tester) async {
-      const pickerChannel = MethodChannel('plugins.flutter.io/image_picker');
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        pickerChannel,
-        (_) async => null,
-      );
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          pickerChannel,
-          null,
-        ),
-      );
-
       await tester.pumpWidget(_host(_TestDiary()));
       await tester.pumpAndSettle();
 
-      for (final option in [
-        (label: 'Escanear código', action: ScanEntryAction.barcode),
-        (label: 'Tomar foto', action: ScanEntryAction.camera),
-        (label: 'Elegir de la galería', action: ScanEntryAction.gallery),
-      ]) {
-        await tester.tap(find.byTooltip('Añadir alimento'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text(option.label));
-        await tester.pumpAndSettle();
+      final yesterday = DateTime.now().subtract(const Duration(days: 1));
+      await tester.tap(find.text('${yesterday.day}').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Añadir registro'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Registrar comida'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Escanear o tomar foto'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
 
-        final screen = tester.widget<ScanScreen>(find.byType(ScanScreen));
-        expect(screen.initialAction, option.action);
-        expect(find.text('Abrir escáner'), findsOneWidget);
-        expect(tester.takeException(), isNull);
-
-        await tester.pageBack();
-        await tester.pumpAndSettle();
-      }
+      final screen = tester.widget<ScanScreen>(find.byType(ScanScreen));
+      expect(screen.initialAction, ScanEntryAction.capture);
+      expect(AppProvider.dayKey(screen.day), AppProvider.dayKey(yesterday));
+      expect(tester.takeException(), isNull);
     },
   );
 
@@ -294,7 +284,6 @@ void main() {
   testWidgets('A late product result cannot replace a newer search', (
     tester,
   ) async {
-    await tester.runAsync(FoodSearchService.loadCatalog);
     final response = Completer<List<FoodResult>>();
     var calls = 0;
     await tester.pumpWidget(
@@ -333,11 +322,10 @@ void main() {
   testWidgets(
     'Food search resolves regional synonym without exposing provider names',
     (tester) async {
-      await tester.runAsync(FoodSearchService.loadCatalog);
       await tester.pumpWidget(_host(_TestDiary()));
-      await tester.tap(find.byTooltip('Añadir alimento'));
+      await tester.tap(find.byTooltip('Añadir registro'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Buscar alimento'));
+      await tester.tap(find.text('Registrar comida'));
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField), 'aguacate');
@@ -354,10 +342,7 @@ void main() {
       );
       expect(find.text('Valores de la porción'), findsOneWidget);
       expect(find.textContaining('160'), findsWidgets);
-      expect(find.text('Ajustar valores'), findsOneWidget);
-      await tester.tap(find.text('Ajustar valores'));
-      await tester.pumpAndSettle();
-      expect(find.text('160'), findsWidgets);
+      expect(find.text('Ajustar valores'), findsNothing);
       expect(find.textContaining('USDA'), findsNothing);
       expect(find.textContaining('Open Food Facts'), findsNothing);
     },
@@ -383,7 +368,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('Open Food Facts'), findsNothing);
-    expect(find.text('Balance de energía'), findsOneWidget);
+    expect(find.text('Valores de la porción'), findsOneWidget);
   });
 
   testWidgets(
@@ -394,6 +379,10 @@ void main() {
       await tester.tap(find.text('Hábitos'));
       await tester.pumpAndSettle();
 
+      await tester.ensureVisible(find.text('Plantillas rápidas'));
+      await tester.tap(find.text('Plantillas rápidas'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Beber 2 L de agua'));
       await tester.tap(find.text('Beber 2 L de agua'));
       await tester.pumpAndSettle();
       expect(diary.habits.length, 1);
@@ -580,37 +569,36 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Cal AI Diario macro rings and Fitia 1-tap quick-add work smoothly',
-    (tester) async {
-      final diary = _TestDiary();
-      final today = DateTime.now();
-      await tester.pumpWidget(
-        _host(
-          diary,
-          home: Scaffold(
-            body: HomeScreen(day: today, today: today, onDateChanged: (_) {}),
-          ),
+  testWidgets('Diario shows macros and search can add a protein in one tap', (
+    tester,
+  ) async {
+    final diary = _TestDiary();
+    final today = DateTime.now();
+    await tester.pumpWidget(
+      _host(
+        diary,
+        home: Scaffold(
+          body: HomeScreen(day: today, today: today, onDateChanged: (_) {}),
         ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Calorías restantes'), findsOneWidget);
-      expect(find.text('Proteínas'), findsOneWidget);
-      expect(find.text('Carbos'), findsOneWidget);
-      expect(find.text('Grasas'), findsOneWidget);
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Calorías restantes'), findsOneWidget);
+    expect(find.text('Proteínas'), findsOneWidget);
+    expect(find.text('Carbos'), findsOneWidget);
+    expect(find.text('Grasas'), findsOneWidget);
 
-      await tester.pumpWidget(_host(diary, home: SearchScreen(day: today)));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Proteínas'));
-      await tester.pumpAndSettle();
-      final addBtns = find.byTooltip('Añadir');
-      expect(addBtns, findsWidgets);
-      await tester.tap(addBtns.first);
-      await tester.pumpAndSettle();
-      expect(diary.logsForDay(today), isNotEmpty);
-      expect(tester.takeException(), isNull);
-    },
-  );
+    await tester.pumpWidget(_host(diary, home: SearchScreen(day: today)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Proteínas'));
+    await tester.pumpAndSettle();
+    final addBtns = find.byTooltip(RegExp(r'^Añadir .+'));
+    expect(addBtns, findsWidgets);
+    await tester.tap(addBtns.first);
+    await tester.pumpAndSettle();
+    expect(diary.logsForDay(today), isNotEmpty);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'GuidedWorkoutScreen warmup, steppers and rest chronograph save sets via summary',
@@ -676,7 +664,7 @@ void main() {
   );
 
   testWidgets(
-    'GuidedWorkoutScreen 3-2-1 countdown advances cleanly when skipping immediately',
+    'GuidedWorkoutScreen countdown advances cleanly when skipped from five',
     (tester) async {
       final diary = _TestDiary();
       await tester.pumpWidget(
@@ -691,7 +679,7 @@ void main() {
       );
       await tester.pump();
       expect(find.text('Prepárate'), findsOneWidget);
-      expect(find.text('3'), findsOneWidget);
+      expect(find.text('5'), findsOneWidget);
       await tester.tap(find.text('Empezar ya'));
       await tester.pump();
       expect(find.text('Calentamiento · 1 de 3'), findsOneWidget);
@@ -734,7 +722,7 @@ void main() {
   );
 
   testWidgets(
-    'FoodEditor displays structured Ingredients breakdown and scales live with slider',
+    'FoodEditor scales structured ingredients when changing the portion',
     (tester) async {
       TestWidgetsFlutterBinding.ensureInitialized();
       final aji = (await FoodRagEngine.instance.analyzePrompt(
@@ -754,8 +742,9 @@ void main() {
       );
       expect(find.text('Ingredientes de la porción'), findsOneWidget);
       expect(find.textContaining('Arroz blanco'), findsOneWidget);
-      await tester.ensureVisible(find.text('2×'));
-      await tester.tap(find.text('2×'));
+      final portion = find.widgetWithText(TextFormField, 'Porciones');
+      await tester.ensureVisible(portion);
+      await tester.enterText(portion, '2');
       await tester.pumpAndSettle();
       expect(find.textContaining('300 g'), findsWidgets);
     },
@@ -795,7 +784,7 @@ void main() {
       await tester.tap(find.text('Guardar hábito'));
       await tester.pumpAndSettle();
       expect(diary.habits.single.reminderTime, '08:00');
-      expect(find.text('Recordatorios pendientes'), findsOneWidget);
+      expect(find.text('Hidratación AM'), findsOneWidget);
       expect(find.textContaining('08:00'), findsWidgets);
       expect(tester.takeException(), isNull);
     },
@@ -844,7 +833,7 @@ void main() {
   );
 
   testWidgets(
-    'FoodEditor ingredient toggle, gram customization and inline meal dropdown work live',
+    'FoodEditor ingredient removal, gram customization and meal dropdown work live',
     (tester) async {
       final diary = _TestDiary();
       const sampleDish = FoodResult(
@@ -895,8 +884,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('Plato compuesto'), findsOneWidget);
-      expect(find.text('453'), findsWidgets);
+      expect(find.textContaining('Plato compuesto'), findsNothing);
+      expect(find.text('453 kcal', findRichText: true), findsOneWidget);
 
       await tester.scrollUntilVisible(
         find.text('Arroz blanco'),
@@ -904,25 +893,27 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
-      expect(find.text('Condimento'), findsOneWidget);
-      expect(find.textContaining('P 47 g'), findsWidgets);
-
-      await tester.tap(find.byTooltip('Más Salsa de soya'));
+      final edit = find.byTooltip('Editar cantidad de Salsa de soya');
+      await tester.ensureVisible(edit);
+      await tester.tap(edit);
       await tester.pumpAndSettle();
-      expect(find.text('25 g'), findsOneWidget);
-
-      await tester.tap(find.text('Arroz blanco'));
-      await tester.pumpAndSettle();
-      expect(find.text('Excluido de la porción'), findsOneWidget);
-      expect(find.text('2/3'), findsOneWidget);
-
-      await tester.scrollUntilVisible(
-        find.text('Valores de la porción'),
-        160,
-        scrollable: find.byType(Scrollable).first,
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Cantidad (g)'),
+        '25',
       );
+      await tester.tap(find.text('Guardar cantidad'));
       await tester.pumpAndSettle();
-      expect(find.text('261 kcal'), findsOneWidget);
+      expect(find.textContaining('25 g ·'), findsOneWidget);
+
+      final remove = find.byTooltip('Quitar Arroz blanco de la porción');
+      await tester.ensureVisible(remove);
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      expect(find.text('Arroz blanco'), findsNothing);
+
+      await tester.ensureVisible(find.text('Valores de la porción'));
+      await tester.pumpAndSettle();
+      expect(find.text('261 kcal', findRichText: true), findsOneWidget);
 
       await tester.tap(find.byTooltip('Momento del día'));
       await tester.pumpAndSettle();

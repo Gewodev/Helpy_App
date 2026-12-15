@@ -35,6 +35,27 @@ const { default: worker, DailyBudget } = await import('./worker.mjs');
 const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
 const pngBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0]);
 
+const internalToken = 'test-credential-long-enough-for-local-tests';
+
+function internalRequest(url, init = {}) {
+  const headers = new Headers(init.headers);
+  headers.set('Authorization', `Bearer ${internalToken}`);
+  return new Request(url, { ...init, headers });
+}
+
+test('rejects anonymous photos and stops after the configured 100 requests', async () => {
+  const { env, budgetStore } = createEnv({ dailyLimit: '100' });
+  const response = await worker.fetch(new Request('https://example.com/estimate', {
+    method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: jpegBytes,
+  }), env);
+  assert.equal(response.status, 401);
+  assert.equal(budgetStore.size, 0);
+
+  const budget = env.DAILY_BUDGET.getByName('photo-requests');
+  for (let index = 0; index < 100; index++) assert.equal(await budget.take(100), true);
+  assert.equal(await budget.take(100), false);
+});
+
 function createEnv({
   apiKey = 'test-fake-key',
   dailyLimit = '12',
@@ -58,6 +79,7 @@ function createEnv({
   return {
     env: {
       GEMINI_API_KEY: apiKey,
+      INTERNAL_PHOTO_TOKEN: internalToken,
       DAILY_PHOTO_LIMIT: dailyLimit,
       CLIENT_RATE: {
         limit: async () => ({ success: rateAllowed }),
@@ -73,15 +95,15 @@ function createEnv({
 test('rejects invalid path, method, media type, magic bytes, and payload limits', async () => {
   const { env } = createEnv();
 
-  let res = await worker.fetch(new Request('https://example.com/other', { method: 'POST' }), env);
+  let res = await worker.fetch(internalRequest('https://example.com/other', { method: 'POST' }), env);
   assert.equal(res.status, 404);
   assert.equal(res.headers.get('Cache-Control'), 'no-store');
 
-  res = await worker.fetch(new Request('https://example.com/estimate', { method: 'GET' }), env);
+  res = await worker.fetch(internalRequest('https://example.com/estimate', { method: 'GET' }), env);
   assert.equal(res.status, 405);
 
   res = await worker.fetch(
-    new Request('https://example.com/estimate', {
+    internalRequest('https://example.com/estimate', {
       method: 'POST',
       headers: { 'Content-Type': 'image/webp' },
       body: jpegBytes,
@@ -92,7 +114,7 @@ test('rejects invalid path, method, media type, magic bytes, and payload limits'
   assert.deepEqual(await res.json(), { error: 'invalid_image' });
 
   res = await worker.fetch(
-    new Request('https://example.com/estimate', {
+    internalRequest('https://example.com/estimate', {
       method: 'POST',
       headers: { 'Content-Type': 'image/jpeg', 'Content-Length': '1500001' },
       body: jpegBytes,
@@ -111,7 +133,7 @@ test('rejects invalid path, method, media type, magic bytes, and payload limits'
     },
   });
   res = await worker.fetch(
-    new Request('https://example.com/estimate', {
+    internalRequest('https://example.com/estimate', {
       method: 'POST',
       headers: { 'Content-Type': 'image/jpeg' },
       body: oversizedStream,
@@ -123,7 +145,7 @@ test('rejects invalid path, method, media type, magic bytes, and payload limits'
 
   // Invalid magic bytes for declared MIME.
   res = await worker.fetch(
-    new Request('https://example.com/estimate', {
+    internalRequest('https://example.com/estimate', {
       method: 'POST',
       headers: { 'Content-Type': 'image/png' },
       body: jpegBytes,
@@ -137,7 +159,7 @@ test('rejects invalid path, method, media type, magic bytes, and payload limits'
 test('returns 503 when key or quota config is missing/invalid and 429 on CLIENT_RATE limit', async () => {
   const noKey = createEnv({ apiKey: '' }).env;
   let res = await worker.fetch(
-    new Request('https://example.com/estimate', {
+    internalRequest('https://example.com/estimate', {
       method: 'POST',
       headers: { 'Content-Type': 'image/jpeg' },
       body: jpegBytes,
@@ -148,7 +170,7 @@ test('returns 503 when key or quota config is missing/invalid and 429 on CLIENT_
 
   const badQuota = createEnv({ dailyLimit: '101' }).env;
   res = await worker.fetch(
-    new Request('https://example.com/estimate', {
+    internalRequest('https://example.com/estimate', {
       method: 'POST',
       headers: { 'Content-Type': 'image/jpeg' },
       body: jpegBytes,
@@ -159,7 +181,7 @@ test('returns 503 when key or quota config is missing/invalid and 429 on CLIENT_
 
   const rateLimited = createEnv({ rateAllowed: false }).env;
   res = await worker.fetch(
-    new Request('https://example.com/estimate', {
+    internalRequest('https://example.com/estimate', {
       method: 'POST',
       headers: { 'Content-Type': 'image/jpeg' },
       body: jpegBytes,
@@ -195,7 +217,7 @@ test('DailyBudget enforces daily quota atomically and resets on new UTC date', a
   try {
     for (let i = 0; i < 2; i++) {
       const res = await worker.fetch(
-        new Request('https://example.com/estimate', {
+        internalRequest('https://example.com/estimate', {
           method: 'POST',
           headers: { 'Content-Type': 'image/jpeg; charset=binary' },
           body: jpegBytes,
@@ -206,7 +228,7 @@ test('DailyBudget enforces daily quota atomically and resets on new UTC date', a
     }
 
     const blocked = await worker.fetch(
-      new Request('https://example.com/estimate', {
+      internalRequest('https://example.com/estimate', {
         method: 'POST',
         headers: { 'Content-Type': 'image/png' },
         body: pngBytes,
@@ -219,7 +241,7 @@ test('DailyBudget enforces daily quota atomically and resets on new UTC date', a
     // Simulate previous UTC day usage: counter should reset for today.
     budgetStore.set('usage', { date: '2020-01-01', count: 2 });
     const nextDay = await worker.fetch(
-      new Request('https://example.com/estimate', {
+      internalRequest('https://example.com/estimate', {
         method: 'POST',
         headers: { 'Content-Type': 'image/png' },
         body: pngBytes,
@@ -263,7 +285,7 @@ test('sanitizes valid Gemini output and maps invalid/malformed/provider errors s
       ],
     });
   let res = await worker.fetch(
-    new Request('https://example.com/estimate', {
+    internalRequest('https://example.com/estimate', {
       method: 'POST',
       headers: { 'Content-Type': 'image/jpeg' },
       body: jpegBytes,
@@ -285,7 +307,7 @@ test('sanitizes valid Gemini output and maps invalid/malformed/provider errors s
       candidates: [{ content: { parts: [{ text: '{not-valid-json' }] } }],
     });
   res = await worker.fetch(
-    new Request('https://example.com/estimate', {
+    internalRequest('https://example.com/estimate', {
       method: 'POST',
       headers: { 'Content-Type': 'image/jpeg' },
       body: jpegBytes,
@@ -315,7 +337,7 @@ test('sanitizes valid Gemini output and maps invalid/malformed/provider errors s
       ],
     });
   res = await worker.fetch(
-    new Request('https://example.com/estimate', {
+    internalRequest('https://example.com/estimate', {
       method: 'POST',
       headers: { 'Content-Type': 'image/jpeg' },
       body: jpegBytes,
@@ -327,7 +349,7 @@ test('sanitizes valid Gemini output and maps invalid/malformed/provider errors s
   // 4. Provider 429 -> 429 provider_rate_limit; provider 500 -> 502 unavailable.
   globalThis.fetch = async () => new Response('quota', { status: 429 });
   res = await worker.fetch(
-    new Request('https://example.com/estimate', {
+    internalRequest('https://example.com/estimate', {
       method: 'POST',
       headers: { 'Content-Type': 'image/jpeg' },
       body: jpegBytes,
@@ -339,7 +361,7 @@ test('sanitizes valid Gemini output and maps invalid/malformed/provider errors s
 
   globalThis.fetch = async () => new Response('down', { status: 500 });
   res = await worker.fetch(
-    new Request('https://example.com/estimate', {
+    internalRequest('https://example.com/estimate', {
       method: 'POST',
       headers: { 'Content-Type': 'image/jpeg' },
       body: jpegBytes,
@@ -357,13 +379,13 @@ test('exposes GET /health status without secrets and merges duplicate catalog in
   });
 
   const healthRes = await worker.fetch(
-    new Request('https://example.com/health', { method: 'GET' }),
+    internalRequest('https://example.com/health', { method: 'GET' }),
     createEnv().env,
   );
   assert.equal(healthRes.status, 200);
   const health = await healthRes.json();
   assert.equal(health.ok, true);
-  assert.equal(health.model, 'gemini-3.1-flash-lite');
+  assert.equal(health.model, 'gemini-3.5-flash-lite');
   assert.equal(health.configured, true);
   assert.ok(health.catalogSize >= 60);
 
@@ -389,7 +411,7 @@ test('exposes GET /health status without secrets and merges duplicate catalog in
       ],
     });
   const res = await worker.fetch(
-    new Request('https://example.com/estimate', {
+    internalRequest('https://example.com/estimate', {
       method: 'POST',
       headers: { 'Content-Type': 'image/jpeg' },
       body: jpegBytes,

@@ -79,9 +79,13 @@ class UserProfile {
   );
 
   // ---- Derived metrics (Mifflin-St Jeor) ----
+  static const teenGoal = 'Rutina adolescente';
+  bool get isTeenPlan => age < 18 || (age <= 18 && mainGoal == teenGoal);
+
   double get bmi => weight / ((height / 100) * (height / 100));
 
   String get bmiCategory {
+    if (isTeenPlan) return 'Etapa de crecimiento';
     final v = bmi;
     if (v < 18.5) return 'Bajo peso';
     if (v < 25) return 'Normal';
@@ -104,14 +108,18 @@ class UserProfile {
     return bmr * factor;
   }
 
-  double get caloricAdjustment => switch (mainGoal) {
-    'Bajar Grasa' => -(weeklyRate * 1000).clamp(200, 850).toDouble(),
-    'Recomposición Corporal' => -150.0,
-    'Aumentar Masa Muscular' => (weeklyRate * 600).clamp(150, 500).toDouble(),
-    _ => 0,
-  };
+  double get caloricAdjustment => isTeenPlan
+      ? 0
+      : switch (mainGoal) {
+          'Bajar Grasa' => -(weeklyRate * 1000).clamp(200, 850).toDouble(),
+          'Recomposición Corporal' => -150.0,
+          'Aumentar Masa Muscular' =>
+            (weeklyRate * 600).clamp(150, 500).toDouble(),
+          _ => 0,
+        };
 
   int? get estimatedWeeksToGoal {
+    if (isTeenPlan) return null;
     final target = targetWeight;
     if (target == null || weeklyRate <= 0) return null;
     final diff = (target - weight).abs();
@@ -120,7 +128,7 @@ class UserProfile {
   }
 
   int get targetCalories =>
-      (tdee + caloricAdjustment).clamp(1200, 6000).round();
+      isTeenPlan ? 0 : (tdee + caloricAdjustment).clamp(1200, 6000).round();
   int get proteinGoal {
     final multiplier = mainGoal == 'Recomposición Corporal' ? 2.0 : 1.6;
     final capRatio = mainGoal == 'Recomposición Corporal' ? 0.38 : 0.35;

@@ -549,8 +549,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.textContaining('estimación visual orientativa'),
-        findsOneWidget,
+        findsNothing,
       );
+      expect(find.text('Plato mixto'), findsOneWidget);
     },
   );
 

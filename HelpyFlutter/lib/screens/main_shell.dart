@@ -9,14 +9,14 @@ import '../widgets/common_widgets.dart';
 import 'habits_screen.dart';
 import 'home_screen.dart';
 import 'profile_screen.dart';
-import 'scan_screen.dart';
 import 'search_screen.dart';
 import 'training_screen.dart';
-import 'food_editor.dart';
 import 'workout_screen.dart';
 
 class MainShell extends StatefulWidget {
-  const MainShell({super.key});
+  const MainShell({super.key, this.now = DateTime.now});
+
+  final DateTime Function() now;
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -25,40 +25,58 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int _tab = 0;
   final _visited = {0};
+  int _habitEditorRequest = 0;
+  int _routinePickerRequest = 0;
   DateTime? _selectedDay;
   int _dateRequest = 0;
-  int _lastTodayKey = AppProvider.dayKey(DateTime.now());
+  late int _lastTodayKey;
+  Timer? _midnightTimer;
   int? _lastUserId;
   late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(
-      onResume: () {
-        if (!mounted) return;
-        final now = DateTime.now();
-        final todayKey = AppProvider.dayKey(now);
-        final app = context.read<AppProvider>();
-        if (todayKey != _lastTodayKey) {
-          _lastTodayKey = todayKey;
-          if (_selectedDay != null && isSameDay(_selectedDay!, now)) {
-            _selectedDay = null;
-          }
-          setState(() {});
-          unawaited(
-            app.refreshAll(day: _selectedDay).catchError((Object _) {}),
-          );
-        } else {
-          setState(() {});
-          app.syncSteps();
-        }
-      },
+    final now = widget.now();
+    _lastTodayKey = AppProvider.dayKey(now);
+    _scheduleMidnight(now);
+    _lifecycle = AppLifecycleListener(onResume: _updateCalendarDay);
+  }
+
+  void _scheduleMidnight(DateTime now) {
+    _midnightTimer?.cancel();
+    final midnight = DateTime(now.year, now.month, now.day + 1);
+    _midnightTimer = Timer(
+      midnight.difference(now) + const Duration(milliseconds: 5),
+      _updateCalendarDay,
+    );
+  }
+
+  void _updateCalendarDay() {
+    if (!mounted) return;
+    final now = widget.now();
+    _scheduleMidnight(now);
+    final todayKey = AppProvider.dayKey(now);
+    final app = context.read<AppProvider>();
+    if (todayKey == _lastTodayKey) {
+      app.syncSteps();
+      return;
+    }
+    setState(() {
+      _lastTodayKey = todayKey;
+      if (_selectedDay case final selected?
+          when AppProvider.dayKey(selected) >= todayKey) {
+        _selectedDay = null;
+      }
+    });
+    unawaited(
+      app.refreshAll(day: _selectedDay ?? now).catchError((Object _) {}),
     );
   }
 
   @override
   void dispose() {
+    _midnightTimer?.cancel();
     _lifecycle.dispose();
     super.dispose();
   }
@@ -72,9 +90,7 @@ class _MainShellState extends State<MainShell> {
         showToast(context, 'No se pudo cargar este día.', error: true);
         return;
       }
-      setState(
-        () => _selectedDay = isSameDay(day, DateTime.now()) ? null : day,
-      );
+      setState(() => _selectedDay = isSameDay(day, widget.now()) ? null : day);
     } catch (_) {
       if (mounted && request == _dateRequest) {
         showToast(context, 'No se pudo cargar este día.', error: true);
@@ -90,7 +106,7 @@ class _MainShellState extends State<MainShell> {
   }
 
   Future<void> _openAddSheet() async {
-    final now = DateTime.now();
+    final now = widget.now();
     final day = _selectedDay ?? now;
     final date = '${day.day} de ${kSpanishMonths[day.month - 1]}';
     final choice = await showModalBottomSheet<_AddOption>(
@@ -108,24 +124,14 @@ class _MainShellState extends State<MainShell> {
                 Row(
                   children: [
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Añadir alimento',
-                            style: TextStyle(
-                              fontSize: 21,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.4,
-                              color: c.ink,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            isSameDay(day, now) ? 'Hoy · $date' : date,
-                            style: TextStyle(color: c.inkSoft, fontSize: 13),
-                          ),
-                        ],
+                      child: Text(
+                        'Añadir registro',
+                        style: TextStyle(
+                          fontSize: 21,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.4,
+                          color: c.ink,
+                        ),
                       ),
                     ),
                     DecoratedBox(
@@ -143,39 +149,25 @@ class _MainShellState extends State<MainShell> {
                   ],
                 ),
                 const SizedBox(height: 14),
-                _SheetActionTile(
-                  icon: Icons.photo_camera_outlined,
-                  title: 'Tomar foto',
-                  subtitle: 'Captura tu comida',
-                  highlighted: true,
-                  onTap: () => Navigator.pop(sheet, _AddOption.camera),
-                ),
-                const SizedBox(height: 12),
                 GroupedSurface(
                   children: [
                     _SheetActionTile(
-                      icon: Icons.search_rounded,
-                      title: 'Buscar alimento',
-                      subtitle: 'Alimento, marca o código',
-                      onTap: () => Navigator.pop(sheet, _AddOption.search),
+                      icon: Icons.restaurant_rounded,
+                      title: 'Registrar comida',
+                      subtitle: isSameDay(day, now) ? 'Hoy · $date' : date,
+                      onTap: () => Navigator.pop(sheet, _AddOption.food),
                     ),
                     _SheetActionTile(
-                      icon: Icons.qr_code_scanner_rounded,
-                      title: 'Escanear código',
-                      subtitle: 'Código de barras del producto',
-                      onTap: () => Navigator.pop(sheet, _AddOption.barcode),
+                      icon: Icons.task_alt_rounded,
+                      title: 'Registrar hábito',
+                      subtitle: 'Crear un hábito',
+                      onTap: () => Navigator.pop(sheet, _AddOption.habit),
                     ),
                     _SheetActionTile(
-                      icon: Icons.photo_library_outlined,
-                      title: 'Elegir de la galería',
-                      subtitle: 'Usa una foto que ya tienes',
-                      onTap: () => Navigator.pop(sheet, _AddOption.gallery),
-                    ),
-                    _SheetActionTile(
-                      icon: Icons.edit_outlined,
-                      title: 'Crear alimento',
-                      subtitle: 'Completa sus valores nutricionales',
-                      onTap: () => Navigator.pop(sheet, _AddOption.manual),
+                      icon: Icons.fitness_center_rounded,
+                      title: 'Empezar rutina',
+                      subtitle: 'Elegir un entrenamiento guiado',
+                      onTap: () => Navigator.pop(sheet, _AddOption.routine),
                     ),
                   ],
                 ),
@@ -187,53 +179,20 @@ class _MainShellState extends State<MainShell> {
     );
     if (!mounted || choice == null) return;
 
-    final messenger = ScaffoldMessenger.of(context);
-    bool saved = false;
     switch (choice) {
-      case _AddOption.camera:
-        saved =
-            await Navigator.of(context).push<bool>(
-              MaterialPageRoute(
-                builder: (_) =>
-                    ScanScreen(day: day, initialAction: ScanEntryAction.camera),
-              ),
-            ) ??
-            false;
-      case _AddOption.search:
-        saved =
-            await Navigator.of(context).push<bool>(
-              MaterialPageRoute(builder: (_) => SearchScreen(day: day)),
-            ) ??
-            false;
-      case _AddOption.barcode:
-        saved =
-            await Navigator.of(context).push<bool>(
-              MaterialPageRoute(
-                builder: (_) => ScanScreen(
-                  day: day,
-                  initialAction: ScanEntryAction.barcode,
-                ),
-              ),
-            ) ??
-            false;
-      case _AddOption.gallery:
-        saved =
-            await Navigator.of(context).push<bool>(
-              MaterialPageRoute(
-                builder: (_) => ScanScreen(
-                  day: day,
-                  initialAction: ScanEntryAction.gallery,
-                ),
-              ),
-            ) ??
-            false;
-      case _AddOption.manual:
-        saved = await openFoodEditor(context, day);
-    }
-    if (mounted && saved) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Alimento registrado')),
-      );
+      case _AddOption.food:
+        final saved = await Navigator.of(
+          context,
+        ).push<bool>(MaterialPageRoute(builder: (_) => SearchScreen(day: day)));
+        if (mounted && saved == true) {
+          showToast(context, 'Alimento registrado');
+        }
+      case _AddOption.habit:
+        _habitEditorRequest++;
+        _openTab(1);
+      case _AddOption.routine:
+        _routinePickerRequest++;
+        _openTab(2);
     }
   }
 
@@ -248,12 +207,12 @@ class _MainShellState extends State<MainShell> {
         });
       }
     }
-    final now = DateTime.now();
+    final now = widget.now();
     final day = _selectedDay ?? now;
     final tabs = [
       HomeScreen(day: day, today: now, onDateChanged: _selectDay),
-      const HabitsScreen(),
-      const TrainingScreen(),
+      HabitsScreen(addRequest: _habitEditorRequest, active: _tab == 1),
+      TrainingScreen(routineRequest: _routinePickerRequest),
       const ProfileScreen(),
     ];
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -325,7 +284,7 @@ class _MainShellState extends State<MainShell> {
   }
 }
 
-enum _AddOption { camera, search, barcode, gallery, manual }
+enum _AddOption { food, habit, routine }
 
 class _SheetActionTile extends StatelessWidget {
   const _SheetActionTile({
@@ -333,56 +292,50 @@ class _SheetActionTile extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
-    this.highlighted = false,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
-  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
-    final fg = highlighted ? c.onAccent : c.ink;
-    final sub = highlighted ? c.onAccent.withValues(alpha: 0.74) : c.inkSoft;
-    final row = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      child: Row(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(6),
-            child: Icon(icon, size: 22, color: fg),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: fg,
-                  ),
-                ),
-                Text(subtitle, style: TextStyle(fontSize: 12.5, color: sub)),
-              ],
-            ),
-          ),
-          Icon(Icons.chevron_right_rounded, color: sub),
-        ],
-      ),
-    );
-    if (!highlighted) return InkWell(onTap: onTap, child: row);
-    return AppCard(
-      color: c.accent,
-      borderColor: c.accent,
-      padding: EdgeInsets.zero,
+    return InkWell(
       onTap: onTap,
-      child: row,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(6),
+              child: Icon(icon, size: 22, color: c.accent),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: c.ink,
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: TextStyle(fontSize: 12.5, color: c.inkSoft),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right_rounded, color: c.inkSoft),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -465,9 +418,9 @@ class _HelpyBottomBar extends StatelessWidget {
               padding: EdgeInsets.only(bottom: bottomPad),
               child: Semantics(
                 button: true,
-                label: 'Añadir alimento',
+                label: 'Añadir registro',
                 child: Tooltip(
-                  message: 'Añadir alimento',
+                  message: 'Añadir registro',
                   child: TactileTap(
                     child: DecoratedBox(
                       decoration: BoxDecoration(

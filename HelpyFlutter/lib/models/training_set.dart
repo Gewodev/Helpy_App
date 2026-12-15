@@ -6,7 +6,7 @@ const keptLegacySets = 250;
 
 String formatTrainingLoad(double value) => value
     .toStringAsFixed(value.truncateToDouble() == value ? 0 : 2)
-    .replaceFirst(RegExp(r'(\.\d)0$'), r'$1')
+    .replaceFirstMapped(RegExp(r'(\.\d)0$'), (match) => match[1]!)
     .replaceAll('.', ',');
 
 double? estimateOneRepMax(double load, int reps) {
@@ -121,15 +121,28 @@ class Exercise {
   final List<Muscle> secondary;
   final List<String> steps;
 
-  bool get isHomeFriendly =>
+  bool get usesBodyweight =>
       equipment == 'Peso corporal' ||
+      id == 'Captains_Chair_Knee_Raise' ||
+      id == 'Hanging_Knee_Raise';
+
+  bool get usesAssistance => id == 'Assisted_Dips' || id == 'Assisted_Chinups';
+
+  bool get hasAnimatedPreview =>
+      !usesAssistance &&
+      id != 'Captains_Chair_Knee_Raise' &&
+      id != 'Hanging_Knee_Raise' &&
+      id != 'Ab_Coaster_Knee_Tuck';
+
+  bool get isHomeFriendly =>
+      usesBodyweight ||
       equipment == 'Mancuernas' ||
       equipment == 'Calentamiento' ||
       equipment == 'Estiramiento';
 
   /// Effective bodyweight fraction mobilized on bodyweight movements.
   double get bodyweightFactor => switch (id) {
-    'Pullups' || 'Chinups' => 0.95,
+    'Pullups' || 'Chinups' || 'Assisted_Chinups' => 0.95,
     'Single_Leg_Calf_Raise' => 0.85,
     'Burpee' => 0.72,
     'Pike_Pushups' || 'Bench_Dips' => 0.68,
@@ -141,12 +154,14 @@ class Exercise {
     'Barbell_Squat' ||
     'Front_Squat' => 0.60,
     'Inverted_Row' => 0.58,
-    'Hanging_Leg_Raise' => 0.55,
+    'Hanging_Leg_Raise' ||
+    'Hanging_Knee_Raise' ||
+    'Captains_Chair_Knee_Raise' => 0.55,
     'Glute_Bridge' => 0.48,
     'Jumping_Jacks' || 'High_Knees' => 0.45,
     'Plank_Hold' || 'Side_Plank' || 'Mountain_Climbers' => 0.42,
     'Inchworm' || 'Bird_Dog' => 0.40,
-    'Chair_Dips' || 'Parallel_Bar_Dips' => 0.70,
+    'Chair_Dips' || 'Parallel_Bar_Dips' || 'Assisted_Dips' => 0.70,
     'Handstand_Pushups' || 'Elevated_Pike_Pushups' => 0.72,
     'Incline_Pushups' ||
     'Wide_Pushups' ||
@@ -649,6 +664,51 @@ class _ExerciseBiomechanics {
 }
 
 const Map<String, _ExerciseBiomechanics> _biomechanicsById = {
+  'Captains_Chair_Knee_Raise': _ExerciseBiomechanics(
+    met: 4.5,
+    tempo: '2-1-2',
+    breathing: 'Exhala al subir las rodillas e inhala durante el descenso.',
+    commonMistakes: [
+      'Balancear las piernas.',
+      'Perder el apoyo de los antebrazos.',
+    ],
+  ),
+  'Hanging_Knee_Raise': _ExerciseBiomechanics(
+    met: 4.5,
+    tempo: '2-1-2',
+    breathing: 'Exhala al elevar las rodillas e inhala al bajar con control.',
+    commonMistakes: [
+      'Usar impulso.',
+      'Arquear la zona lumbar para ganar altura.',
+    ],
+  ),
+  'Ab_Coaster_Knee_Tuck': _ExerciseBiomechanics(
+    met: 4.5,
+    tempo: '2-1-2',
+    breathing: 'Exhala al acercar la plataforma e inhala al regresar.',
+    commonMistakes: [
+      'Tirar con los brazos.',
+      'Soltar la plataforma de golpe al bajar.',
+    ],
+  ),
+  'Assisted_Dips': _ExerciseBiomechanics(
+    met: 4.5,
+    tempo: '2-1-2',
+    breathing: 'Inhala al descender y exhala al subir.',
+    commonMistakes: [
+      'Dejar caer el cuerpo.',
+      'Forzar la profundidad si incomoda el hombro.',
+    ],
+  ),
+  'Assisted_Chinups': _ExerciseBiomechanics(
+    met: 4.5,
+    tempo: '2-1-2',
+    breathing: 'Exhala al subir e inhala al extender los brazos.',
+    commonMistakes: [
+      'Impulsarse con las piernas.',
+      'Soltar el agarre antes de apoyar los pies.',
+    ],
+  ),
   'Barbell_Bench_Press_-_Medium_Grip': _ExerciseBiomechanics(
     met: 5.0,
     tempo: '3-1-1',
@@ -2315,6 +2375,70 @@ const exercises = [
       'Baja lento frenando el descenso antes de quedar totalmente en péndulo.',
     ],
   ),
+  // Body-Solid BFVK10 exercise sheet: https://bodysolid.com/content/BFVK10_PDS.pdf
+  Exercise(
+    'Captains_Chair_Knee_Raise',
+    'Elevación de rodillas en silla romana',
+    Muscle.core,
+    'Torre con respaldo',
+    [Muscle.obliques],
+    [
+      'Apoya los antebrazos en las almohadillas y la espalda en el respaldo.',
+      'Eleva las rodillas flexionadas hacia el pecho sin balancearte.',
+      'Baja lentamente hasta la posición inicial.',
+    ],
+  ),
+  // CrossFit movement standard: https://games-assets.crossfit.com/s3fs-public/2025-05/CFG25%20CC%20Workout%202%20Scorecard_V3_jioenvag_0.pdf#page=4
+  Exercise(
+    'Hanging_Knee_Raise',
+    'Elevación de rodillas colgado',
+    Muscle.core,
+    'Barra fija',
+    [Muscle.obliques, Muscle.forearms],
+    [
+      'Cuélgate de una barra fija con los hombros activos.',
+      'Lleva las rodillas flexionadas hacia el pecho sin tomar impulso.',
+      'Baja las piernas de forma controlada.',
+    ],
+  ),
+  // The Abs Company: https://theabscompany.com/pages/ab-coaster-ps500
+  Exercise(
+    'Ab_Coaster_Knee_Tuck',
+    'Elevación de rodillas en Ab Coaster',
+    Muscle.core,
+    'Ab Coaster',
+    [Muscle.obliques],
+    [
+      'Apoya los antebrazos en las almohadillas y arrodíllate sobre el carro.',
+      'Eleva el carro hacia el pecho con el abdomen y mantén el torso estable.',
+      'Desciende despacio sin golpear el tope.',
+    ],
+  ),
+  // Life Fitness: https://shop.lifefitness.com/products/hammer-strength-select-assist-dip-chin
+  Exercise(
+    'Assisted_Dips',
+    'Fondos asistidos en máquina',
+    Muscle.triceps,
+    'Máquina de fondos y dominadas asistidos',
+    [Muscle.chest, Muscle.shoulders],
+    [
+      'Selecciona el contrapeso y apoya las rodillas según las instrucciones de la máquina.',
+      'Sujeta las barras paralelas y flexiona los codos en un rango cómodo.',
+      'Empuja de forma controlada para volver a subir.',
+    ],
+  ),
+  Exercise(
+    'Assisted_Chinups',
+    'Dominadas supinas asistidas en máquina',
+    Muscle.lats,
+    'Máquina de fondos y dominadas asistidos',
+    [Muscle.biceps, Muscle.forearms],
+    [
+      'Selecciona el contrapeso y apoya las rodillas según las instrucciones de la máquina.',
+      'Sujeta las empuñaduras con las palmas hacia ti y tira llevando los codos hacia abajo.',
+      'Desciende lentamente sin soltar las empuñaduras.',
+    ],
+  ),
   Exercise(
     'Russian_Twist',
     'Giros rusos',
@@ -2825,7 +2949,8 @@ class TrainingSet {
 
   Exercise? get exercise =>
       exercises.where((item) => item.id == exerciseId).firstOrNull;
-  double? get oneRepMax => estimateOneRepMax(load, reps);
+  double? get oneRepMax =>
+      exercise?.usesAssistance == true ? null : estimateOneRepMax(load, reps);
 
   Map<String, Object?> toRow(int userId) => {
     'user_id': userId,
@@ -2867,6 +2992,7 @@ double weeklyTrainingVolume(Iterable<TrainingSet> sets, DateTime now) {
   var total = 0.0;
   for (final set in sets) {
     if (set.date.isBefore(cutoff)) continue;
+    if (set.exercise?.usesAssistance == true) continue;
     total += set.load * set.reps;
   }
   return total;
@@ -2908,12 +3034,7 @@ double algorithmicSetStimulus({
   required UserProfile profile,
 }) {
   final bw = profile.weight.clamp(35.0, 220.0);
-  final effectiveLoad = loadKg > 0
-      ? loadKg +
-            (exercise.equipment == 'Peso corporal'
-                ? bw * exercise.bodyweightFactor
-                : 0.0)
-      : math.max(bw * exercise.bodyweightFactor, bw * 0.28);
+  final effectiveLoad = _effectiveTrainingLoad(exercise, bw, loadKg);
   // Allometric strength scaling (M^(2/3)) + stature lever arm adjustment.
   final strengthBaseline = math.pow(bw, 0.67).toDouble() * 1.65;
   final heightLever = (profile.height.clamp(130.0, 220.0) / 172.0).clamp(
@@ -2926,6 +3047,17 @@ double algorithmicSetStimulus({
   return (intensityFactor * (0.65 + 0.35 * repDensity)).clamp(0.30, 2.20);
 }
 
+double _effectiveTrainingLoad(
+  Exercise exercise,
+  double bodyweight,
+  double loadKg,
+) {
+  final bodyLoad = bodyweight * exercise.bodyweightFactor;
+  if (exercise.usesAssistance) return math.max(0.0, bodyLoad - loadKg);
+  if (loadKg > 0) return loadKg + (exercise.usesBodyweight ? bodyLoad : 0.0);
+  return math.max(bodyLoad, bodyweight * 0.28);
+}
+
 /// Computes preview muscular load distribution for any routine configuration.
 Map<Muscle, double> previewRoutineMuscleLoad({
   required Iterable<Exercise> routineExercises,
@@ -2936,7 +3068,7 @@ Map<Muscle, double> previewRoutineMuscleLoad({
 }) {
   final map = <Muscle, double>{for (final m in Muscle.values) m: 0.0};
   for (final ex in routineExercises) {
-    final load = ex.equipment == 'Peso corporal' ? 0.0 : externalLoadKg;
+    final load = ex.usesBodyweight ? 0.0 : externalLoadKg;
     final perSet = algorithmicSetStimulus(
       exercise: ex,
       loadKg: load,
@@ -3021,10 +3153,7 @@ WeeklyMuscleSummary _computeWeeklySummary({
     if (share <= 0) continue;
     totalCount++;
 
-    final effectiveLoad = set.load > 0
-        ? set.load +
-              (ex.equipment == 'Peso corporal' ? bw * ex.bodyweightFactor : 0.0)
-        : math.max(bw * ex.bodyweightFactor, bw * 0.28);
+    final effectiveLoad = _effectiveTrainingLoad(ex, bw, set.load);
 
     if (!set.date.isBefore(weekStart) && !set.date.isAfter(now)) {
       weeklyCount++;
@@ -3036,7 +3165,7 @@ WeeklyMuscleSummary _computeWeeklySummary({
     final displayRm1 = set.oneRepMax ?? rm1;
     if (bestRm1 == null || displayRm1 > bestRm1) {
       bestRm1 = displayRm1;
-      bestLoad = set.load > 0 ? set.load : effectiveLoad;
+      bestLoad = set.load > 0 && !ex.usesAssistance ? set.load : effectiveLoad;
       bestReps = set.reps;
       bestName = ex.name;
     }

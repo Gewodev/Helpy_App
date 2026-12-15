@@ -1,10 +1,22 @@
 import { DurableObject } from 'cloudflare:workers';
-import catalog from '../HelpyFlutter/assets/nutrition_catalog.json';
+import entries from '../HelpyFlutter/assets/nutrition_catalog.json';
 
+const catalog = entries.filter(({ serving }) => serving !== 'porción');
 const maxImageBytes = 1_500_000;
 const supportedImages = new Set(['image/jpeg', 'image/png']);
 const catalogIds = new Set(catalog.map(({ id }) => id));
 const json = (value, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
+const encoder = new TextEncoder();
+
+async function isAuthorized(request, token) {
+  const authorization = request.headers.get('Authorization');
+  if (!authorization?.startsWith('Bearer ') || authorization.length > 512) return false;
+  const key = await crypto.subtle.importKey(
+    'raw', encoder.encode(token), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify'],
+  );
+  const expected = await crypto.subtle.sign('HMAC', key, encoder.encode(token));
+  return crypto.subtle.verify('HMAC', key, expected, encoder.encode(authorization.slice(7)));
+}
 
 const schema = {
   type: 'object',
@@ -17,7 +29,7 @@ const schema = {
       items: {
         type: 'object',
         properties: {
-          id: { type: 'string', enum: catalog.map(({ id }) => id) },
+          id: { type: 'string' },
           grams: { type: 'number' },
           confidence: { type: 'number' },
         },
@@ -87,13 +99,12 @@ function toBase64(bytes) {
 export default {
   async fetch(request, env) {
     const allowedModels = new Set([
+      'gemini-3.5-flash-lite',
       'gemini-3.1-flash-lite',
-      'gemini-2.5-flash-lite',
-      'gemini-2.5-flash',
     ]);
     const modelName = allowedModels.has(env.GEMINI_MODEL)
       ? env.GEMINI_MODEL
-      : 'gemini-3.1-flash-lite';
+      : 'gemini-3.5-flash-lite';
     const pathname = new URL(request.url).pathname;
     if (pathname === '/health') {
       if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
@@ -101,7 +112,7 @@ export default {
         ok: true,
         model: modelName,
         catalogSize: catalog.length,
-        configured: Boolean(env.GEMINI_API_KEY),
+        configured: Boolean(env.GEMINI_API_KEY && env.INTERNAL_PHOTO_TOKEN?.length >= 32),
       });
     }
     if (pathname !== '/estimate') return json({ error: 'not_found' }, 404);
@@ -114,11 +125,15 @@ export default {
     }
 
     const quota = Number(env.DAILY_PHOTO_LIMIT);
-    if (!env.GEMINI_API_KEY || !Number.isSafeInteger(quota) || quota < 1 || quota > 100) {
+    if (!env.GEMINI_API_KEY || !(env.INTERNAL_PHOTO_TOKEN?.length >= 32) ||
+        !Number.isSafeInteger(quota) || quota < 1 || quota > 100) {
       return json({ error: 'unavailable' }, 503);
     }
 
     try {
+      if (!(await isAuthorized(request, env.INTERNAL_PHOTO_TOKEN))) {
+        return json({ error: 'unauthorized' }, 401);
+      }
       const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
       if (!(await env.CLIENT_RATE.limit({ key: ip })).success) {
         return json({ error: 'rate_limited' }, 429);

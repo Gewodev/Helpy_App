@@ -1,0 +1,34 @@
+name: iOS
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: HelpyFlutter
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.0'
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build ios --release --no-codesign --no-pub
+      - name: Verify ML Kit models in the app
+        run: |
+          app=build/ios/iphoneos/Runner.app
+          for bundle in LatinOCRResources MLKitImageLabelingResources MLKitObjectDetectionCommonResources; do
+            test -d "$app/$bundle.bundle"
+          done

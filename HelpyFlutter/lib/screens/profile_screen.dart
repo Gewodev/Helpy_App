@@ -12,6 +12,7 @@ import '../theme/theme_controller.dart';
 import '../widgets/common_widgets.dart';
 import 'onboarding_screen.dart';
 import 'progress_screen.dart';
+import 'register_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -22,6 +23,47 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   int _section = 0;
+  bool _savingBackup = false;
+
+  Future<void> _saveBackup() async {
+    final backup = context.read<AuthProvider>().backup;
+    if (backup == null || _savingBackup) return;
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Guardar copia privada'),
+        content: const Text(
+          'Tu cuenta guardará una copia de tus registros y medidas, sin fotos. Esta copia reemplaza la anterior.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Guardar'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || approved != true || _savingBackup) return;
+    setState(() => _savingBackup = true);
+    try {
+      await backup.save();
+      if (mounted) showToast(context, 'Copia privada guardada.');
+    } catch (_) {
+      if (mounted) {
+        showToast(
+          context,
+          'No se pudo guardar la copia. Vuelve a iniciar sesión o inténtalo más tarde.',
+          error: true,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingBackup = false);
+    }
+  }
 
   Future<void> _pickAvatarPhoto(BuildContext context, AppProvider app) async {
     final choice =
@@ -553,7 +595,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     Text(profile.mainGoal, style: text.titleMedium),
                     const SizedBox(height: 6),
                     Text(
-                      '${profile.weight.toStringAsFixed(1)} kg · ${profile.height.round()} cm · ${profile.age.round()} años · Meta ${profile.targetCalories} kcal',
+                      '${profile.weight.toStringAsFixed(1)} kg · ${profile.height.round()} cm · ${profile.age.round()} años'
+                      '${profile.isTeenPlan ? '' : ' · Meta ${profile.targetCalories} kcal'}',
                       style: TextStyle(color: c.inkSoft),
                     ),
                     const SizedBox(height: 4),
@@ -561,7 +604,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       '${app.sportDiscipline} · ${app.weeklyTrainingDays} días/sem',
                       style: TextStyle(fontSize: 12.5, color: c.inkSoft),
                     ),
-                    if (profile.targetWeight != null) ...[
+                    if (!profile.isTeenPlan &&
+                        profile.targetWeight != null) ...[
                       const SizedBox(height: 4),
                       Text(
                         'Objetivo: ${profile.targetWeight!.toStringAsFixed(1)} kg (${profile.weeklyRate.toStringAsFixed(2).replaceAll('.', ',')} kg/sem${profile.estimatedWeeksToGoal != null ? ' · ~${profile.estimatedWeeksToGoal} sem' : ''})',
@@ -572,16 +616,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                       ),
                     ],
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        PillBadge(label: 'Prot. ${profile.proteinGoal} g'),
-                        PillBadge(label: 'Carb. ${profile.carbsGoal} g'),
-                        PillBadge(label: 'Grasas ${profile.fatGoal} g'),
-                      ],
-                    ),
+                    if (!profile.isTeenPlan) ...[
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          PillBadge(label: 'Prot. ${profile.proteinGoal} g'),
+                          PillBadge(label: 'Carb. ${profile.carbsGoal} g'),
+                          PillBadge(label: 'Grasas ${profile.fatGoal} g'),
+                        ],
+                      ),
+                    ],
                     const SizedBox(height: 10),
                     Wrap(
                       spacing: 8,
@@ -755,6 +801,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(height: 10),
               GroupedSurface(
                 children: [
+                  if (auth.cloudEnabled)
+                    ListTile(
+                      leading: Icon(Icons.cloud_outlined, color: c.accent),
+                      title: Text(
+                        auth.cloudUserId == null
+                            ? 'Conectar tu cuenta por correo'
+                            : 'Copia privada',
+                      ),
+                      subtitle: Text(
+                        auth.cloudUserId == null
+                            ? 'Conserva el historial de este perfil'
+                            : 'Guarda tus registros para restaurarlos en otro dispositivo',
+                      ),
+                      onTap: _savingBackup
+                          ? null
+                          : auth.cloudUserId == null
+                          ? () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const RegisterScreen(),
+                              ),
+                            )
+                          : _saveBackup,
+                    ),
                   ListTile(
                     leading: Icon(Icons.storage_outlined, color: c.accent),
                     title: const Text('Base de datos local'),

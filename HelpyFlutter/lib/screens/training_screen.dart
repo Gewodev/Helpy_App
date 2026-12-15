@@ -48,7 +48,9 @@ String? _formatRoutineSchedule(List<int> days, String? time) {
 }
 
 class TrainingScreen extends StatefulWidget {
-  const TrainingScreen({super.key});
+  const TrainingScreen({super.key, this.routineRequest = 0});
+
+  final int routineRequest;
 
   @override
   State<TrainingScreen> createState() => _TrainingScreenState();
@@ -57,6 +59,27 @@ class TrainingScreen extends StatefulWidget {
 class _TrainingScreenState extends State<TrainingScreen> {
   bool _showWeeklyIntensity = true;
   final _atlas = AnatomyAtlas.load();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.routineRequest > 0) _openRequestedPicker();
+  }
+
+  @override
+  void didUpdateWidget(covariant TrainingScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.routineRequest != oldWidget.routineRequest) {
+      _openRequestedPicker();
+    }
+  }
+
+  void _openRequestedPicker() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _openSessionChooser(context.read<AppProvider>(), routinesOnly: true);
+    });
+  }
 
   void _launchGuided(WorkoutRoutine routine, {double? overrideLoadKg}) {
     final items = routine.resolvedExercises;
@@ -128,9 +151,17 @@ class _TrainingScreenState extends State<TrainingScreen> {
     }
   }
 
-  Future<void> _openSessionChooser(AppProvider app) async {
-    final scheduledToday = app.routineScheduledFor(DateTime.now());
-    final routines = app.allRoutines;
+  Future<void> _openSessionChooser(
+    AppProvider app, {
+    bool routinesOnly = false,
+    bool templates = false,
+  }) async {
+    final scheduledToday = templates
+        ? null
+        : app.routineScheduledFor(DateTime.now());
+    final routines = templates
+        ? app.allRoutines.where((routine) => routine.isBuiltIn).toList()
+        : app.customRoutines;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -145,10 +176,14 @@ class _TrainingScreenState extends State<TrainingScreen> {
               children: [
                 Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'Elegir sesión',
-                        style: TextStyle(
+                        templates
+                            ? 'Plantillas de rutina'
+                            : routinesOnly
+                            ? 'Empezar rutina'
+                            : 'Elegir sesión',
+                        style: const TextStyle(
                           fontSize: 19,
                           fontWeight: FontWeight.w800,
                         ),
@@ -216,60 +251,87 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   ),
                   const SizedBox(height: 10),
                 ],
-                AppCard(
-                  onTap: () {
-                    Navigator.pop(sheet);
-                    Navigator.push<void>(
-                      context,
-                      MaterialPageRoute(builder: (_) => const WorkoutScreen()),
-                    );
-                  },
-                  padding: EdgeInsets.zero,
-                  child: ListTile(
-                    leading: Icon(Icons.edit_note_rounded, color: sc.accent),
-                    title: const Text(
-                      'Sesión libre',
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    subtitle: const Text(
-                      'Registra ejercicios y series a tu ritmo',
-                    ),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                const SectionHeader('Rutinas guiadas'),
-                const SizedBox(height: 6),
-                GroupedSurface(
-                  children: [
-                    for (final routine in routines.take(6))
-                      ListTile(
-                        dense: true,
-                        leading: Icon(
-                          _routineIcon(routine.iconKey),
-                          color: Color(
-                            routine.accentColorValue ?? sc.accent.toARGB32(),
-                          ),
-                          size: 20,
+                if (!routinesOnly && !templates)
+                  AppCard(
+                    onTap: () {
+                      Navigator.pop(sheet);
+                      Navigator.push<void>(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const WorkoutScreen(),
                         ),
-                        title: Text(
-                          routine.name,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        subtitle: Text(
-                          '${routine.location} · ~${routine.estimatedMinutes} min',
-                        ),
-                        trailing: Icon(
-                          Icons.play_arrow_rounded,
-                          color: sc.accent,
-                        ),
-                        onTap: () {
-                          Navigator.pop(sheet);
-                          _launchGuided(routine);
-                        },
+                      );
+                    },
+                    padding: EdgeInsets.zero,
+                    child: ListTile(
+                      leading: Icon(Icons.edit_note_rounded, color: sc.accent),
+                      title: const Text(
+                        'Sesión libre',
+                        style: TextStyle(fontWeight: FontWeight.w700),
                       ),
-                  ],
-                ),
+                      subtitle: const Text(
+                        'Registra ejercicios y series a tu ritmo',
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                    ),
+                  ),
+                if (!routinesOnly && !templates) ...[
+                  const SizedBox(height: 12),
+                  const SectionHeader('Rutinas guiadas'),
+                  const SizedBox(height: 6),
+                ],
+                if (routines.isEmpty)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Crear rutina'),
+                    onPressed: () {
+                      Navigator.pop(sheet);
+                      _openCreateRoutine();
+                    },
+                  )
+                else
+                  GroupedSurface(
+                    children: [
+                      for (final routine in routines)
+                        ListTile(
+                          dense: true,
+                          leading: Icon(
+                            _routineIcon(routine.iconKey),
+                            color: Color(
+                              routine.accentColorValue ?? sc.accent.toARGB32(),
+                            ),
+                            size: 20,
+                          ),
+                          title: Text(
+                            routine.name,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          subtitle: Text(
+                            '${routine.location} · ~${routine.estimatedMinutes} min',
+                          ),
+                          trailing: Icon(
+                            Icons.play_arrow_rounded,
+                            color: sc.accent,
+                          ),
+                          onTap: () {
+                            Navigator.pop(sheet);
+                            if (templates) {
+                              _openRoutinePreview(routine);
+                            } else {
+                              _launchGuided(routine);
+                            }
+                          },
+                        ),
+                    ],
+                  ),
+                if (!templates)
+                  TextButton(
+                    onPressed: () {
+                      Navigator.pop(sheet);
+                      _openSessionChooser(app, templates: true);
+                    },
+                    child: const Text('Ver plantillas de rutina'),
+                  ),
               ],
             ),
           ),
@@ -841,7 +903,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
       sessions.putIfAbsent(key, () => []).add(set);
     }
 
-    final routines = app.allRoutines;
+    final routines = app.customRoutines;
 
     final c = HelpyTokens.of(context);
     final text = Theme.of(context).textTheme;
@@ -954,27 +1016,23 @@ class _TrainingScreenState extends State<TrainingScreen> {
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Expanded(
-                                child: MuscleMap(
-                                  view: atlas.front,
-                                  loads: muscleLoads,
-                                  intensities: _showWeeklyIntensity
-                                      ? weeklyIntensities
-                                      : null,
-                                  onSelected: (_) {},
+                              for (final view in [atlas.front, atlas.back]) ...[
+                                if (view == atlas.back)
+                                  const SizedBox(width: 14),
+                                Flexible(
+                                  child: AspectRatio(
+                                    aspectRatio:
+                                        AnatomyView.width / AnatomyView.height,
+                                    child: MuscleMap(
+                                      view: view,
+                                      loads: muscleLoads,
+                                      intensities: _showWeeklyIntensity
+                                          ? weeklyIntensities
+                                          : null,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: MuscleMap(
-                                  view: atlas.back,
-                                  loads: muscleLoads,
-                                  intensities: _showWeeklyIntensity
-                                      ? weeklyIntensities
-                                      : null,
-                                  onSelected: (_) {},
-                                ),
-                              ),
+                              ],
                             ],
                           ),
                         );
@@ -1094,21 +1152,33 @@ class _TrainingScreenState extends State<TrainingScreen> {
               runSpacing: 4,
               children: [
                 Text('Rutinas', style: text.headlineSmall),
-                TextButton.icon(
-                  onPressed: _openCreateRoutine,
-                  style: TextButton.styleFrom(
-                    minimumSize: Size.zero,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 6,
+                if (routines.isNotEmpty)
+                  TextButton.icon(
+                    onPressed: _openCreateRoutine,
+                    style: TextButton.styleFrom(
+                      minimumSize: Size.zero,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 6,
+                      ),
                     ),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('Crear rutina'),
                   ),
-                  icon: const Icon(Icons.add_rounded, size: 18),
-                  label: const Text('Crear rutina'),
-                ),
               ],
             ),
             const SizedBox(height: 10),
+            if (routines.isEmpty)
+              AppCard(
+                onTap: _openCreateRoutine,
+                padding: EdgeInsets.zero,
+                child: ListTile(
+                  leading: Icon(Icons.add_rounded, color: c.accent),
+                  title: const Text('Crear rutina'),
+                  subtitle: const Text('Aún no tienes rutinas propias.'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                ),
+              ),
             for (final routine in routines) ...[
               _RoutineCard(
                 routine: routine,
@@ -1121,8 +1191,12 @@ class _TrainingScreenState extends State<TrainingScreen> {
               ),
               const SizedBox(height: 10),
             ],
-            const SizedBox(height: 6),
-            const SizedBox(height: 10),
+            TextButton.icon(
+              onPressed: () => _openSessionChooser(app, templates: true),
+              icon: const Icon(Icons.list_alt_rounded),
+              label: const Text('Ver plantillas de rutina'),
+            ),
+            const SizedBox(height: 16),
             AppCard(
               onTap: () => Navigator.push<void>(
                 context,
@@ -1999,7 +2073,7 @@ class _CreateRoutineSheetState extends State<_CreateRoutineSheet> {
   }
 
   bool _isBodyweight(Exercise ex) =>
-      ex.equipment == 'Peso corporal' ||
+      ex.usesBodyweight ||
       ex.equipment == 'Calentamiento' ||
       ex.equipment == 'Estiramiento';
 
@@ -2209,33 +2283,30 @@ class _CreateRoutineSheetState extends State<_CreateRoutineSheet> {
                     ),
                   ),
                   SizedBox(
-                    width: 86,
+                    width: 92,
                     height: 88,
                     child: FutureBuilder<AnatomyAtlas>(
                       future: widget.atlasFuture,
                       builder: (_, snapshot) {
                         final atlas = snapshot.data;
                         if (atlas == null) return const SizedBox.shrink();
-                        return IgnorePointer(
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: MuscleMap(
-                                  view: atlas.front,
-                                  loads: previewLoads,
-                                  onSelected: (_) {},
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              Expanded(
-                                child: MuscleMap(
-                                  view: atlas.back,
-                                  loads: previewLoads,
-                                  onSelected: (_) {},
+                        return Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            for (final view in [atlas.front, atlas.back]) ...[
+                              if (view == atlas.back) const SizedBox(width: 4),
+                              Flexible(
+                                child: AspectRatio(
+                                  aspectRatio:
+                                      AnatomyView.width / AnatomyView.height,
+                                  child: MuscleMap(
+                                    view: view,
+                                    loads: previewLoads,
+                                  ),
                                 ),
                               ),
                             ],
-                          ),
+                          ],
                         );
                       },
                     ),
@@ -2427,7 +2498,9 @@ class _CreateRoutineSheetState extends State<_CreateRoutineSheet> {
                             ),
                             if (spec.loadKg != null)
                               _MiniStepper(
-                                label: 'Carga',
+                                label: spec.exercise.usesAssistance
+                                    ? 'Asistencia'
+                                    : 'Carga',
                                 value: '${formatTrainingLoad(spec.loadKg!)} kg',
                                 onMinus: spec.loadKg! <= 0
                                     ? null

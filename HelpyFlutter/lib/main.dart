@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'providers/app_provider.dart';
 import 'providers/auth_provider.dart';
 import 'theme/app_colors.dart';
@@ -23,7 +24,16 @@ Future<void> main() async {
   );
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
-  final auth = AuthProvider();
+  const cloudUrl = String.fromEnvironment('SUPABASE_URL');
+  const cloudKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
+  SupabaseClient? cloud;
+  if (cloudUrl.isNotEmpty && cloudKey.isNotEmpty) {
+    cloud = (await Supabase.initialize(
+      url: cloudUrl,
+      publishableKey: cloudKey,
+    )).client;
+  }
+  final auth = AuthProvider(cloud: cloud);
   await Future.wait([
     auth.checkSession(),
     HelpyThemeController.instance.load(),

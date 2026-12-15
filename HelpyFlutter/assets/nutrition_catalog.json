@@ -1623,5 +1623,1784 @@
       "chancaca",
       "panela"
     ]
+  },
+  {
+    "id": "choclo_blanco",
+    "name": "Maíz dulce blanco cocido",
+    "calories": 97,
+    "protein": 3.34,
+    "carbs": 21.71,
+    "fat": 1.41,
+    "aliases": [
+      "choclo blanco",
+      "maíz blanco cocido"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/168539/nutrients"
+  },
+  {
+    "id": "harina_maiz_morado",
+    "name": "Harina integral de maíz azul o morado",
+    "calories": 364,
+    "protein": 8.75,
+    "carbs": 73.89,
+    "fat": 5.09,
+    "aliases": [
+      "harina de maíz morado",
+      "harina de maíz azul"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/168921/nutrients"
+  },
+  {
+    "id": "harina_maiz_blanco",
+    "name": "Harina integral de maíz blanco",
+    "calories": 361,
+    "protein": 6.93,
+    "carbs": 76.85,
+    "fat": 3.86,
+    "aliases": [
+      "harina de maíz blanco"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/169748/nutrients"
+  },
+  {
+    "id": "harina_maiz_amarillo",
+    "name": "Harina integral de maíz amarillo",
+    "calories": 361,
+    "protein": 6.93,
+    "carbs": 76.85,
+    "fat": 3.86,
+    "aliases": [
+      "harina de maíz amarillo"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/170290/nutrients"
+  },
+  {
+    "id": "maicena",
+    "name": "Almidón de maíz (maicena)",
+    "calories": 381,
+    "protein": 0.26,
+    "carbs": 91.27,
+    "fat": 0.05,
+    "aliases": [
+      "maicena",
+      "fécula de maíz"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/169698/nutrients"
+  },
+  {
+    "id": "mote_blanco_conserva",
+    "name": "Maíz blanco nixtamalizado en conserva",
+    "calories": 72,
+    "protein": 1.48,
+    "carbs": 14.26,
+    "fat": 0.88,
+    "aliases": [
+      "mote blanco enlatado",
+      "hominy blanco"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/169701/nutrients"
+  },
+  {
+    "id": "quinua_seca",
+    "name": "Quinua en grano seca",
+    "calories": 368,
+    "protein": 14.12,
+    "carbs": 64.16,
+    "fat": 6.07,
+    "aliases": [
+      "quinua cruda",
+      "quinoa seca"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/168874/nutrients"
+  },
+  {
+    "id": "kiwicha_seca",
+    "name": "Kiwicha en grano seca",
+    "calories": 371,
+    "protein": 13.56,
+    "carbs": 65.25,
+    "fat": 7.02,
+    "aliases": [
+      "amaranto crudo",
+      "kiwicha cruda",
+      "amaranto seco"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/170682/nutrients"
+  },
+  {
+    "id": "cebada_cocida",
+    "name": "Cebada perlada cocida",
+    "calories": 123,
+    "protein": 2.26,
+    "carbs": 28.22,
+    "fat": 0.44,
+    "aliases": [
+      "cebada cocida",
+      "cebada sancochada"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/170285/nutrients"
+  },
+  {
+    "id": "cebada_seca",
+    "name": "Cebada perlada seca",
+    "calories": 352,
+    "protein": 9.91,
+    "carbs": 77.72,
+    "fat": 1.16,
+    "aliases": [
+      "cebada perlada",
+      "cebada cruda"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/170284/nutrients"
+  },
+  {
+    "id": "trigo_mote",
+    "name": "Trigo khorasan cocido",
+    "calories": 132,
+    "protein": 5.71,
+    "carbs": 27.6,
+    "fat": 0.83,
+    "aliases": [
+      "trigo khorasan",
+      "mote de trigo khorasan"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/169744/nutrients"
+  },
+  {
+    "id": "mijo_cocido",
+    "name": "Mijo cocido",
+    "calories": 119,
+    "protein": 3.51,
+    "carbs": 23.67,
+    "fat": 1,
+    "aliases": [
+      "mijo",
+      "mijo sancochado"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/168871/nutrients"
+  },
+  {
+    "id": "frejol_rojo",
+    "name": "Frejol rojo cocido",
+    "calories": 127,
+    "protein": 8.67,
+    "carbs": 22.8,
+    "fat": 0.5,
+    "aliases": [
+      "frijol rojo",
+      "frejoles rojos"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/175194/nutrients"
+  },
+  {
+    "id": "frejol_blanco",
+    "name": "Frejol blanco cocido",
+    "calories": 139,
+    "protein": 9.73,
+    "carbs": 25.09,
+    "fat": 0.35,
+    "aliases": [
+      "frijol blanco",
+      "frejoles blancos"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/175203/nutrients"
+  },
+  {
+    "id": "frejol_rosado",
+    "name": "Frejol rosado cocido",
+    "calories": 149,
+    "protein": 9.06,
+    "carbs": 27.91,
+    "fat": 0.49,
+    "aliases": [
+      "frijol rosado",
+      "frejol rosado"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/175198/nutrients"
+  },
+  {
+    "id": "frejol_pinto",
+    "name": "Frejol pinto cocido",
+    "calories": 143,
+    "protein": 9.01,
+    "carbs": 26.22,
+    "fat": 0.65,
+    "aliases": [
+      "frijol pinto",
+      "frejol pinto"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/175200/nutrients"
+  },
+  {
+    "id": "frejol_castilla",
+    "name": "Frejol castilla cocido",
+    "calories": 116,
+    "protein": 7.73,
+    "carbs": 20.76,
+    "fat": 0.53,
+    "aliases": [
+      "frejol castilla",
+      "frijol castilla",
+      "frijol de carita"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/173759/nutrients"
+  },
+  {
+    "id": "frejol_borlotti",
+    "name": "Frejol borlotti cocido",
+    "calories": 136,
+    "protein": 9.34,
+    "carbs": 24.46,
+    "fat": 0.46,
+    "aliases": [
+      "frijol borlotti",
+      "frejol romano"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/173736/nutrients"
+  },
+  {
+    "id": "habas_secas_cocidas",
+    "name": "Habas maduras sancochadas",
+    "calories": 110,
+    "protein": 7.6,
+    "carbs": 19.65,
+    "fat": 0.4,
+    "aliases": [
+      "habas secas cocidas",
+      "habas maduras"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/173753/nutrients"
+  },
+  {
+    "id": "pallar_verde",
+    "name": "Pallar verde cocido",
+    "calories": 123,
+    "protein": 6.81,
+    "carbs": 23.64,
+    "fat": 0.32,
+    "aliases": [
+      "pallares verdes",
+      "pallar fresco sancochado"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/169135/nutrients"
+  },
+  {
+    "id": "arveja",
+    "name": "Arveja verde cocida",
+    "calories": 84,
+    "protein": 5.36,
+    "carbs": 15.63,
+    "fat": 0.22,
+    "aliases": [
+      "arvejas",
+      "guisantes",
+      "alverja",
+      "chícharo"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/170420/nutrients"
+  },
+  {
+    "id": "arveja_partida",
+    "name": "Arveja partida cocida",
+    "calories": 118,
+    "protein": 8.34,
+    "carbs": 21.1,
+    "fat": 0.39,
+    "aliases": [
+      "arveja seca cocida",
+      "alverja partida",
+      "arvejas partidas"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/172429/nutrients"
+  },
+  {
+    "id": "camote_sancochado",
+    "name": "Camote sancochado sin piel",
+    "calories": 76,
+    "protein": 1.37,
+    "carbs": 17.72,
+    "fat": 0.14,
+    "aliases": [
+      "camote hervido",
+      "camote sancochado"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/168484/nutrients"
+  },
+  {
+    "id": "taro_cocido",
+    "name": "Taro cocido",
+    "calories": 142,
+    "protein": 0.52,
+    "carbs": 34.6,
+    "fat": 0.11,
+    "aliases": [
+      "pituca cocida",
+      "malanga cocida",
+      "taro"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/168486/nutrients"
+  },
+  {
+    "id": "name_cocido",
+    "name": "Ñame cocido",
+    "calories": 116,
+    "protein": 1.49,
+    "carbs": 27.48,
+    "fat": 0.14,
+    "aliases": [
+      "ñame",
+      "ñame sancochado"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/170072/nutrients"
+  },
+  {
+    "id": "jicama",
+    "name": "Jícama cruda",
+    "calories": 38,
+    "protein": 0.72,
+    "carbs": 8.82,
+    "fat": 0.09,
+    "aliases": [
+      "jícama"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/170073/nutrients"
+  },
+  {
+    "id": "pina",
+    "name": "Piña fresca",
+    "calories": 50,
+    "protein": 0.54,
+    "carbs": 13.12,
+    "fat": 0.12,
+    "aliases": [
+      "piña",
+      "ananá"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/169124/nutrients"
+  },
+  {
+    "id": "mandarina",
+    "name": "Mandarina fresca",
+    "calories": 53,
+    "protein": 0.81,
+    "carbs": 13.34,
+    "fat": 0.31,
+    "aliases": [
+      "mandarina"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/169105/nutrients"
+  },
+  {
+    "id": "sandia",
+    "name": "Sandía fresca",
+    "calories": 30,
+    "protein": 0.61,
+    "carbs": 7.55,
+    "fat": 0.15,
+    "aliases": [
+      "sandía"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/167765/nutrients"
+  },
+  {
+    "id": "melon",
+    "name": "Melón cantalupo fresco",
+    "calories": 34,
+    "protein": 0.84,
+    "carbs": 8.16,
+    "fat": 0.19,
+    "aliases": [
+      "melón cantalupo",
+      "melón"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/169092/nutrients"
+  },
+  {
+    "id": "pera",
+    "name": "Pera fresca",
+    "calories": 57,
+    "protein": 0.36,
+    "carbs": 15.23,
+    "fat": 0.14,
+    "aliases": [
+      "pera"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/169118/nutrients"
+  },
+  {
+    "id": "durazno",
+    "name": "Durazno amarillo fresco",
+    "calories": 39,
+    "protein": 0.91,
+    "carbs": 9.54,
+    "fat": 0.25,
+    "aliases": [
+      "durazno",
+      "melocotón"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/169928/nutrients"
+  },
+  {
+    "id": "ciruela",
+    "name": "Ciruela fresca",
+    "calories": 46,
+    "protein": 0.7,
+    "carbs": 11.42,
+    "fat": 0.28,
+    "aliases": [
+      "ciruela"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/169949/nutrients"
+  },
+  {
+    "id": "granada",
+    "name": "Granada fresca",
+    "calories": 83,
+    "protein": 1.67,
+    "carbs": 18.7,
+    "fat": 1.17,
+    "aliases": [
+      "granada",
+      "granos de granada"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/169134/nutrients"
+  },
+  {
+    "id": "guayaba",
+    "name": "Guayaba fresca",
+    "calories": 68,
+    "protein": 2.55,
+    "carbs": 14.32,
+    "fat": 0.95,
+    "aliases": [
+      "guayaba"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/173044/nutrients"
+  },
+  {
+    "id": "guanabana",
+    "name": "Guanábana fresca",
+    "calories": 66,
+    "protein": 1,
+    "carbs": 16.84,
+    "fat": 0.3,
+    "aliases": [
+      "guanábana",
+      "graviola"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/167761/nutrients"
+  },
+  {
+    "id": "tamarindo",
+    "name": "Tamarindo crudo",
+    "calories": 239,
+    "protein": 2.8,
+    "carbs": 62.5,
+    "fat": 0.6,
+    "aliases": [
+      "tamarindo",
+      "pulpa de tamarindo sin azúcar"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/167763/nutrients"
+  },
+  {
+    "id": "chicozapote",
+    "name": "Chicozapote fresco",
+    "calories": 83,
+    "protein": 0.44,
+    "carbs": 19.96,
+    "fat": 1.1,
+    "aliases": [
+      "chicozapote",
+      "sapodilla"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/167759/nutrients"
+  },
+  {
+    "id": "feijoa",
+    "name": "Feijoa fresca",
+    "calories": 61,
+    "protein": 0.71,
+    "carbs": 15.21,
+    "fat": 0.42,
+    "aliases": [
+      "feijoa",
+      "guayaba del brasil"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/168176/nutrients"
+  },
+  {
+    "id": "caqui",
+    "name": "Caqui japonés fresco",
+    "calories": 70,
+    "protein": 0.58,
+    "carbs": 18.59,
+    "fat": 0.19,
+    "aliases": [
+      "caqui",
+      "kaki"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/169941/nutrients"
+  },
+  {
+    "id": "frambuesa",
+    "name": "Frambuesa fresca",
+    "calories": 52,
+    "protein": 1.2,
+    "carbs": 11.94,
+    "fat": 0.65,
+    "aliases": [
+      "frambuesa",
+      "frambuesas"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/167755/nutrients"
+  },
+  {
+    "id": "mora",
+    "name": "Mora fresca",
+    "calories": 43,
+    "protein": 1.39,
+    "carbs": 9.61,
+    "fat": 0.49,
+    "aliases": [
+      "mora",
+      "moras",
+      "zarzamora"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/173946/nutrients"
+  },
+  {
+    "id": "kiwi",
+    "name": "Kiwi verde fresco",
+    "calories": 61,
+    "protein": 1.14,
+    "carbs": 14.66,
+    "fat": 0.52,
+    "aliases": [
+      "kiwi"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/168153/nutrients"
+  },
+  {
+    "id": "beterraga",
+    "name": "Beterraga sancochada",
+    "calories": 44,
+    "protein": 1.68,
+    "carbs": 9.96,
+    "fat": 0.18,
+    "aliases": [
+      "beterraga",
+      "remolacha cocida",
+      "betarraga"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/169146/nutrients"
+  },
+  {
+    "id": "coliflor",
+    "name": "Coliflor cocida",
+    "calories": 23,
+    "protein": 1.84,
+    "carbs": 4.11,
+    "fat": 0.45,
+    "aliases": [
+      "coliflor",
+      "coliflor sancochada"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/170397/nutrients"
+  },
+  {
+    "id": "zapallito_italiano",
+    "name": "Zapallito italiano cocido",
+    "calories": 15,
+    "protein": 1.14,
+    "carbs": 2.69,
+    "fat": 0.36,
+    "aliases": [
+      "zapallito italiano",
+      "calabacín",
+      "zucchini"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/169292/nutrients"
+  },
+  {
+    "id": "zapallo_generico",
+    "name": "Zapallo cocido sin sal",
+    "calories": 20,
+    "protein": 0.72,
+    "carbs": 4.9,
+    "fat": 0.07,
+    "aliases": [
+      "calabaza cocida",
+      "auyama cocida"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/168449/nutrients"
+  },
+  {
+    "id": "chayote_cocido",
+    "name": "Chayote cocido",
+    "calories": 24,
+    "protein": 0.62,
+    "carbs": 5.09,
+    "fat": 0.48,
+    "aliases": [
+      "chayote",
+      "cidra cocida"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/170403/nutrients"
+  },
+  {
+    "id": "alcachofa",
+    "name": "Alcachofa cocida",
+    "calories": 53,
+    "protein": 2.89,
+    "carbs": 11.95,
+    "fat": 0.34,
+    "aliases": [
+      "alcachofa",
+      "alcaucil"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/168386/nutrients"
+  },
+  {
+    "id": "esparrago",
+    "name": "Espárrago cocido",
+    "calories": 22,
+    "protein": 2.4,
+    "carbs": 4.11,
+    "fat": 0.22,
+    "aliases": [
+      "espárrago",
+      "espárragos",
+      "espárrago sancochado"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/168390/nutrients"
+  },
+  {
+    "id": "rabanito",
+    "name": "Rabanito fresco",
+    "calories": 16,
+    "protein": 0.68,
+    "carbs": 3.4,
+    "fat": 0.1,
+    "aliases": [
+      "rabanito",
+      "rábano"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/169276/nutrients"
+  },
+  {
+    "id": "apio",
+    "name": "Apio fresco",
+    "calories": 14,
+    "protein": 0.69,
+    "carbs": 2.97,
+    "fat": 0.17,
+    "aliases": [
+      "apio"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/169988/nutrients"
+  },
+  {
+    "id": "poro",
+    "name": "Poro fresco",
+    "calories": 61,
+    "protein": 1.5,
+    "carbs": 14.15,
+    "fat": 0.3,
+    "aliases": [
+      "poro",
+      "puerro"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/169246/nutrients"
+  },
+  {
+    "id": "cebolla_china",
+    "name": "Cebolla china fresca",
+    "calories": 32,
+    "protein": 1.83,
+    "carbs": 7.34,
+    "fat": 0.19,
+    "aliases": [
+      "cebolla china",
+      "cebollín",
+      "cebolleta"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/170005/nutrients"
+  },
+  {
+    "id": "ajo",
+    "name": "Ajo crudo",
+    "calories": 149,
+    "protein": 6.36,
+    "carbs": 33.06,
+    "fat": 0.5,
+    "aliases": [
+      "ajo",
+      "diente de ajo"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/169230/nutrients"
+  },
+  {
+    "id": "perejil",
+    "name": "Perejil fresco",
+    "calories": 36,
+    "protein": 2.97,
+    "carbs": 6.33,
+    "fat": 0.79,
+    "aliases": [
+      "perejil"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/170416/nutrients"
+  },
+  {
+    "id": "hierbabuena",
+    "name": "Hierbabuena fresca",
+    "calories": 44,
+    "protein": 3.29,
+    "carbs": 8.41,
+    "fat": 0.73,
+    "aliases": [
+      "hierbabuena",
+      "menta verde"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/173475/nutrients"
+  },
+  {
+    "id": "comino",
+    "name": "Comino en semillas",
+    "calories": 375,
+    "protein": 17.81,
+    "carbs": 44.24,
+    "fat": 22.27,
+    "aliases": [
+      "comino"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/170923/nutrients"
+  },
+  {
+    "id": "pimienta_negra",
+    "name": "Pimienta negra",
+    "calories": 251,
+    "protein": 10.39,
+    "carbs": 63.95,
+    "fat": 3.26,
+    "aliases": [
+      "pimienta negra",
+      "pimienta molida"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/170931/nutrients"
+  },
+  {
+    "id": "curcuma",
+    "name": "Cúrcuma molida",
+    "calories": 312,
+    "protein": 9.68,
+    "carbs": 67.14,
+    "fat": 3.25,
+    "aliases": [
+      "cúrcuma",
+      "palillo"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/172231/nutrients"
+  },
+  {
+    "id": "pimenton_seco",
+    "name": "Páprika molida",
+    "calories": 282,
+    "protein": 14.14,
+    "carbs": 53.99,
+    "fat": 12.89,
+    "aliases": [
+      "páprika",
+      "pimentón dulce"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/171329/nutrients"
+  },
+  {
+    "id": "canela",
+    "name": "Canela molida",
+    "calories": 247,
+    "protein": 3.99,
+    "carbs": 80.59,
+    "fat": 1.24,
+    "aliases": [
+      "canela",
+      "canela en polvo"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/171320/nutrients"
+  },
+  {
+    "id": "clavo_olor",
+    "name": "Clavo de olor molido",
+    "calories": 274,
+    "protein": 5.97,
+    "carbs": 65.53,
+    "fat": 13,
+    "aliases": [
+      "clavo de olor"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/171321/nutrients"
+  },
+  {
+    "id": "linaza",
+    "name": "Semillas de linaza",
+    "calories": 534,
+    "protein": 18.29,
+    "carbs": 28.88,
+    "fat": 42.16,
+    "aliases": [
+      "linaza",
+      "semillas de lino"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/169414/nutrients"
+  },
+  {
+    "id": "ajonjoli",
+    "name": "Ajonjolí seco",
+    "calories": 573,
+    "protein": 17.73,
+    "carbs": 23.45,
+    "fat": 49.67,
+    "aliases": [
+      "ajonjolí",
+      "sésamo"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/170150/nutrients"
+  },
+  {
+    "id": "pepitas_zapallo",
+    "name": "Semillas de zapallo tostadas",
+    "calories": 574,
+    "protein": 29.84,
+    "carbs": 14.71,
+    "fat": 49.05,
+    "aliases": [
+      "semillas de calabaza",
+      "pepitas de zapallo"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/170557/nutrients"
+  },
+  {
+    "id": "semillas_girasol",
+    "name": "Semillas de girasol secas",
+    "calories": 584,
+    "protein": 20.78,
+    "carbs": 20,
+    "fat": 51.46,
+    "aliases": [
+      "semillas de girasol",
+      "pipas de girasol"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/170562/nutrients"
+  },
+  {
+    "id": "castana_amazonica",
+    "name": "Castaña amazónica seca",
+    "calories": 659,
+    "protein": 14.32,
+    "carbs": 11.74,
+    "fat": 67.1,
+    "aliases": [
+      "castaña amazónica",
+      "nuez de Brasil",
+      "castaña de Brasil"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/170569/nutrients"
+  },
+  {
+    "id": "pecana",
+    "name": "Pecanas naturales",
+    "calories": 691,
+    "protein": 9.17,
+    "carbs": 13.86,
+    "fat": 71.97,
+    "aliases": [
+      "pecana",
+      "pecanas",
+      "nuez pecana"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/170182/nutrients"
+  },
+  {
+    "id": "cocoa_sin_azucar",
+    "name": "Cocoa en polvo sin azúcar",
+    "calories": 228,
+    "protein": 19.6,
+    "carbs": 57.9,
+    "fat": 13.7,
+    "aliases": [
+      "cocoa",
+      "cacao en polvo",
+      "chocolate en polvo sin azúcar"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/169593/nutrients"
+  },
+  {
+    "id": "leche_condensada",
+    "name": "Leche condensada azucarada",
+    "calories": 321,
+    "protein": 7.91,
+    "carbs": 54.4,
+    "fat": 8.7,
+    "aliases": [
+      "leche condensada"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/171275/nutrients"
+  },
+  {
+    "id": "leche_entera_polvo",
+    "name": "Leche entera en polvo",
+    "calories": 496,
+    "protein": 26.32,
+    "carbs": 38.42,
+    "fat": 26.71,
+    "aliases": [
+      "leche en polvo",
+      "leche entera en polvo"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/170876/nutrients"
+  },
+  {
+    "id": "yogur_natural_entero",
+    "name": "Yogur natural entero",
+    "calories": 61,
+    "protein": 3.47,
+    "carbs": 4.66,
+    "fat": 3.25,
+    "aliases": [
+      "yogur entero",
+      "yogurt natural",
+      "yogurt entero"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/171284/nutrients"
+  },
+  {
+    "id": "queso_mozzarella",
+    "name": "Mozzarella de leche entera",
+    "calories": 299,
+    "protein": 22.17,
+    "carbs": 2.4,
+    "fat": 22.14,
+    "aliases": [
+      "mozzarella",
+      "queso mozzarella"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/170845/nutrients"
+  },
+  {
+    "id": "queso_parmesano",
+    "name": "Queso parmesano curado",
+    "calories": 392,
+    "protein": 35.75,
+    "carbs": 3.22,
+    "fat": 25,
+    "aliases": [
+      "queso parmesano",
+      "parmesano"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/170848/nutrients"
+  },
+  {
+    "id": "queso_edam",
+    "name": "Queso edam",
+    "calories": 357,
+    "protein": 24.99,
+    "carbs": 1.43,
+    "fat": 28.57,
+    "aliases": [
+      "edam",
+      "queso edam"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/173419/nutrients"
+  },
+  {
+    "id": "queso_gouda",
+    "name": "Queso gouda",
+    "calories": 356,
+    "protein": 24.94,
+    "carbs": 2.22,
+    "fat": 27.44,
+    "aliases": [
+      "gouda",
+      "queso gouda"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/171241/nutrients"
+  },
+  {
+    "id": "caballa_pacifico",
+    "name": "Caballa del Pacífico cocida",
+    "calories": 201,
+    "protein": 25.73,
+    "carbs": 0,
+    "fat": 10.12,
+    "aliases": [
+      "caballa",
+      "caballa a la plancha"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/171994/nutrients"
+  },
+  {
+    "id": "sardina_conserva",
+    "name": "Sardina del Pacífico en salsa de tomate",
+    "calories": 185,
+    "protein": 20.86,
+    "carbs": 0.54,
+    "fat": 10.45,
+    "aliases": [
+      "sardina en tomate",
+      "sardinas en salsa de tomate"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/175140/nutrients"
+  },
+  {
+    "id": "atun_aleta_amarilla",
+    "name": "Atún aleta amarilla cocido",
+    "calories": 130,
+    "protein": 29.15,
+    "carbs": 0,
+    "fat": 0.59,
+    "aliases": [
+      "atún aleta amarilla",
+      "atún a la plancha"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/172006/nutrients"
+  },
+  {
+    "id": "lisa_cocida",
+    "name": "Lisa cocida",
+    "calories": 150,
+    "protein": 24.81,
+    "carbs": 0,
+    "fat": 4.86,
+    "aliases": [
+      "pescado lisa",
+      "lisa a la plancha"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/175124/nutrients"
+  },
+  {
+    "id": "tilapia_cocida",
+    "name": "Tilapia cocida",
+    "calories": 128,
+    "protein": 26.15,
+    "carbs": 0,
+    "fat": 2.65,
+    "aliases": [
+      "tilapia a la plancha",
+      "filete de tilapia cocido"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/175177/nutrients"
+  },
+  {
+    "id": "pez_espada",
+    "name": "Pez espada cocido",
+    "calories": 172,
+    "protein": 23.45,
+    "carbs": 0,
+    "fat": 7.93,
+    "aliases": [
+      "pez espada"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/173704/nutrients"
+  },
+  {
+    "id": "pargo_cocido",
+    "name": "Pargo cocido",
+    "calories": 128,
+    "protein": 26.3,
+    "carbs": 0,
+    "fat": 1.72,
+    "aliases": [
+      "pargo",
+      "pargo al horno"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/173699/nutrients"
+  },
+  {
+    "id": "almeja_cocida",
+    "name": "Almeja cocida",
+    "calories": 148,
+    "protein": 25.55,
+    "carbs": 5.13,
+    "fat": 1.95,
+    "aliases": [
+      "almeja",
+      "almejas"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/171975/nutrients"
+  },
+  {
+    "id": "ostion_pacifico",
+    "name": "Ostra del Pacífico cocida",
+    "calories": 163,
+    "protein": 18.9,
+    "carbs": 9.9,
+    "fat": 4.6,
+    "aliases": [
+      "ostra del pacífico",
+      "ostión del pacífico"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/174250/nutrients"
+  },
+  {
+    "id": "vieira",
+    "name": "Vieiras cocidas al vapor",
+    "calories": 111,
+    "protein": 20.54,
+    "carbs": 5.41,
+    "fat": 0.84,
+    "aliases": [
+      "vieira",
+      "conchas de abanico al vapor"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/167742/nutrients"
+  },
+  {
+    "id": "lengua_res",
+    "name": "Lengua de res cocida",
+    "calories": 284,
+    "protein": 19.29,
+    "carbs": 0,
+    "fat": 22.3,
+    "aliases": [
+      "lengua de res",
+      "lengua sancochada"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/170598/nutrients"
+  },
+  {
+    "id": "rinon_res",
+    "name": "Riñón de res cocido",
+    "calories": 158,
+    "protein": 27.27,
+    "carbs": 0,
+    "fat": 4.65,
+    "aliases": [
+      "riñón de res",
+      "riñones de res"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/169450/nutrients"
+  },
+  {
+    "id": "higado_pollo",
+    "name": "Hígado de pollo cocido",
+    "calories": 167,
+    "protein": 24.46,
+    "carbs": 0.87,
+    "fat": 6.51,
+    "aliases": [
+      "hígado de pollo",
+      "higadito de pollo"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/171061/nutrients"
+  },
+  {
+    "id": "molleja_pollo",
+    "name": "Molleja de pollo cocida",
+    "calories": 154,
+    "protein": 30.39,
+    "carbs": 0,
+    "fat": 2.68,
+    "aliases": [
+      "molleja",
+      "mollejas de pollo"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/171457/nutrients"
+  },
+  {
+    "id": "aceite_canola",
+    "name": "Aceite de canola",
+    "calories": 884,
+    "protein": 0,
+    "carbs": 0,
+    "fat": 100,
+    "aliases": [
+      "aceite de canola",
+      "aceite de colza"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/172336/nutrients"
+  },
+  {
+    "id": "aceite_girasol",
+    "name": "Aceite de girasol (linoleico)",
+    "calories": 884,
+    "protein": 0,
+    "carbs": 0,
+    "fat": 100,
+    "aliases": [
+      "aceite de girasol"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/171025/nutrients"
+  },
+  {
+    "id": "aceite_soya",
+    "name": "Aceite de soya",
+    "calories": 884,
+    "protein": 0,
+    "carbs": 0,
+    "fat": 100,
+    "aliases": [
+      "aceite de soya",
+      "aceite de soja"
+    ],
+    "source": "USDA FoodData Central",
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/171411/nutrients"
+  },
+  {
+    "id": "aguaymanto",
+    "name": "Aguaymanto fresco",
+    "calories": 61.6,
+    "protein": 0.1,
+    "carbs": 14.9,
+    "fat": 0.2,
+    "aliases": [
+      "aguaymanto",
+      "uchuva",
+      "uvilla",
+      "capulí de la sierra"
+    ],
+    "source": "Obregón-La Rosa et al. (2021)",
+    "sourceUrl": "https://doi.org/10.18271/ria.2021.202",
+    "description": "Composición por 100 g de fruta fresca en el estudio de Obregón-La Rosa y colaboradores."
+  },
+  {
+    "id": "sanky",
+    "name": "Sanky fresco",
+    "calories": 15.5,
+    "protein": 0.2,
+    "carbs": 3.3,
+    "fat": 0.1,
+    "aliases": [
+      "sanky",
+      "sancayo",
+      "sanqui"
+    ],
+    "source": "Obregón-La Rosa et al. (2021)",
+    "sourceUrl": "https://doi.org/10.18271/ria.2021.202",
+    "description": "Composición por 100 g de fruta fresca en el estudio de Obregón-La Rosa y colaboradores."
+  },
+  {
+    "id": "cocona",
+    "name": "Cocona fresca",
+    "calories": 37.7,
+    "protein": 0.9,
+    "carbs": 6.7,
+    "fat": 0.7,
+    "aliases": [
+      "cocona"
+    ],
+    "source": "Obregón-La Rosa et al. (2021)",
+    "sourceUrl": "https://doi.org/10.18271/ria.2021.202",
+    "description": "Composición por 100 g de fruta fresca en el estudio de Obregón-La Rosa y colaboradores."
+  },
+  {
+    "id": "pitahaya_amarilla",
+    "name": "Pitahaya amarilla fresca",
+    "calories": 39.8,
+    "protein": 0.5,
+    "carbs": 9.1,
+    "fat": 0.1,
+    "aliases": [
+      "pitahaya amarilla",
+      "pitahaya",
+      "pitaya amarilla"
+    ],
+    "source": "Obregón-La Rosa et al. (2021)",
+    "sourceUrl": "https://doi.org/10.18271/ria.2021.202",
+    "description": "Composición por 100 g de fruta fresca en el estudio de Obregón-La Rosa y colaboradores."
+  },
+  {
+    "id": "camu_camu",
+    "name": "Camu camu fresco",
+    "calories": 25.2,
+    "protein": 0.5,
+    "carbs": 5.3,
+    "fat": 0.1,
+    "aliases": [
+      "camu camu",
+      "camucamu",
+      "camu-camu"
+    ],
+    "source": "Obregón-La Rosa et al. (2021)",
+    "sourceUrl": "https://doi.org/10.18271/ria.2021.202",
+    "description": "Composición por 100 g de fruta fresca en el estudio de Obregón-La Rosa y colaboradores."
+  },
+  {
+    "id": "harina_oca",
+    "name": "Harina de oca",
+    "calories": 316.88,
+    "protein": 1.63,
+    "carbs": 72.54,
+    "fat": 1.06,
+    "aliases": [
+      "harina de oca"
+    ],
+    "source": "Agronomy (2021), tabla 1",
+    "sourceUrl": "https://doi.org/10.3390/agronomy11091693",
+    "description": "Análisis por 100 g de harina elaborada en Ecuador, con la fibra declarada aparte de los carbohidratos."
+  },
+  {
+    "id": "harina_mashua",
+    "name": "Harina de mashua",
+    "calories": 288.48,
+    "protein": 9.12,
+    "carbs": 56.89,
+    "fat": 0.59,
+    "aliases": [
+      "harina de mashua",
+      "harina de isaño",
+      "harina de añu"
+    ],
+    "source": "Agronomy (2021), tabla 1",
+    "sourceUrl": "https://doi.org/10.3390/agronomy11091693",
+    "description": "Análisis por 100 g de harina elaborada en Ecuador, con la fibra declarada aparte de los carbohidratos."
+  },
+  {
+    "id": "harina_achira",
+    "name": "Harina de achira",
+    "calories": 324.18,
+    "protein": 4.8,
+    "carbs": 69.09,
+    "fat": 0.63,
+    "aliases": [
+      "harina de achira"
+    ],
+    "source": "Agronomy (2021), tabla 1",
+    "sourceUrl": "https://doi.org/10.3390/agronomy11091693",
+    "description": "Análisis por 100 g de harina elaborada en Ecuador, con la fibra declarada aparte de los carbohidratos."
+  },
+  {
+    "id": "harina_arracacha",
+    "name": "Harina de arracacha",
+    "calories": 343.66,
+    "protein": 2.1,
+    "carbs": 77.31,
+    "fat": 0.69,
+    "aliases": [
+      "harina de arracacha",
+      "harina de racacha"
+    ],
+    "source": "Agronomy (2021), tabla 1",
+    "sourceUrl": "https://doi.org/10.3390/agronomy11091693",
+    "description": "Análisis por 100 g de harina elaborada en Ecuador, con la fibra declarada aparte de los carbohidratos."
+  },
+  {
+    "id": "harina_tarwi",
+    "name": "Harina de tarwi",
+    "calories": 423.92,
+    "protein": 52.82,
+    "carbs": 6.86,
+    "fat": 17.78,
+    "aliases": [
+      "harina de tarwi",
+      "harina de chocho"
+    ],
+    "source": "Agronomy (2021), tabla 1",
+    "sourceUrl": "https://doi.org/10.3390/agronomy11091693",
+    "description": "Análisis por 100 g de harina elaborada en Ecuador, con la fibra declarada aparte de los carbohidratos."
+  },
+  {
+    "id": "harina_camote",
+    "name": "Harina de camote",
+    "calories": 341.73,
+    "protein": 4.65,
+    "carbs": 74.35,
+    "fat": 0.37,
+    "aliases": [
+      "harina de camote",
+      "harina de batata"
+    ],
+    "source": "Agronomy (2021), tabla 1",
+    "sourceUrl": "https://doi.org/10.3390/agronomy11091693",
+    "description": "Análisis por 100 g de harina elaborada en Ecuador, con la fibra declarada aparte de los carbohidratos."
+  },
+  {
+    "id": "harina_canihua_ramis",
+    "name": "Harina integral de cañihua Ramis",
+    "calories": 344.3,
+    "protein": 16.2,
+    "carbs": 56.3,
+    "fat": 6,
+    "aliases": [
+      "harina de cañihua",
+      "harina de kañihua",
+      "harina de canihua",
+      "cañihua Ramis",
+      "kañihua Ramis"
+    ],
+    "source": "Moscoso-Mujica et al. (2017)",
+    "sourceUrl": "https://doi.org/10.4067/S0717-75182017000200005",
+    "description": "Medición por 100 g en base seca de la variedad Ramis. La publicación declara la fibra aparte de los carbohidratos."
+  },
+  {
+    "id": "harina_maca",
+    "name": "Maca peruana en polvo",
+    "calories": 366.2,
+    "protein": 7.8,
+    "carbs": 83.3,
+    "fat": 0.2,
+    "aliases": [
+      "maca",
+      "harina de maca",
+      "maca en polvo"
+    ],
+    "source": "Guevara et al. (2016)",
+    "sourceUrl": "https://www.scielo.org.pe/scielo.php?pid=S2077-99172016000100006&script=sci_arttext",
+    "description": "Análisis por 100 g del polvo de maca en la tabla 6 de Guevara y colaboradores."
+  },
+  {
+    "id": "anchoveta_dorita_aceite",
+    "name": "Anchoveta en aceite vegetal Dorita",
+    "calories": 200.31,
+    "protein": 21.67,
+    "carbs": 0.17,
+    "fat": 12.55,
+    "aliases": [
+      "anchoveta en aceite",
+      "anchoveta entera en aceite vegetal",
+      "anchoveta dorita"
+    ],
+    "source": "Conservas Dorita",
+    "sourceUrl": "https://conservasdorita.pe/productos/",
+    "description": "Datos por 100 g de la conserva de anchoveta entera en aceite vegetal del fabricante peruano Dorita."
+  },
+  {
+    "id": "chocolatada_caliente",
+    "name": "Chocolatada caliente con merengue",
+    "calories": 357.6,
+    "protein": 6.7,
+    "carbs": 42.2,
+    "fat": 18.1,
+    "aliases": [
+      "chocolatada con merengue",
+      "chocolatada ideal"
+    ],
+    "source": "Recetas Nestlé Perú",
+    "sourceUrl": "https://www.recetasnestle.com.pe/recetas/chocolatada-caliente-ideal",
+    "description": "Valores publicados por Recetas Nestlé Perú para una porción de esta versión. Los valores pueden cambiar según la preparación.",
+    "serving": "porción"
+  },
+  {
+    "id": "chocolate_caliente_con_leche",
+    "name": "Chocolatada con leche evaporada",
+    "calories": 373.8,
+    "protein": 13.2,
+    "carbs": 42,
+    "fat": 17,
+    "aliases": [
+      "chocolatada",
+      "chocolatada caliente",
+      "chocolatada navideña",
+      "chocolate caliente",
+      "chocolate navideño",
+      "chocolate caliente casero",
+      "chocolate a la taza"
+    ],
+    "source": "Recetas Nestlé Perú",
+    "sourceUrl": "https://www.recetasnestle.com.pe/recetas/chocolate-caliente",
+    "description": "Valores publicados por Recetas Nestlé Perú para una porción de esta versión. Los valores pueden cambiar según la preparación.",
+    "serving": "porción"
+  },
+  {
+    "id": "arroz_zambito",
+    "name": "Arroz zambito",
+    "calories": 193.5,
+    "protein": 4.9,
+    "carbs": 34.9,
+    "fat": 4.1,
+    "aliases": [
+      "arroz zambito",
+      "arroz con chancaca"
+    ],
+    "source": "Recetas Nestlé Perú",
+    "sourceUrl": "https://www.recetasnestle.com.pe/recetas/arroz-zambito-2",
+    "description": "Valores publicados por Recetas Nestlé Perú para una porción de esta versión. Los valores pueden cambiar según la preparación.",
+    "serving": "porción"
+  },
+  {
+    "id": "suspiro_limeno",
+    "name": "Suspiro a la limeña",
+    "calories": 187.5,
+    "protein": 6.1,
+    "carbs": 26.9,
+    "fat": 5.8,
+    "aliases": [
+      "suspiro limeño",
+      "suspiro de limeña"
+    ],
+    "source": "Recetas Nestlé Perú",
+    "sourceUrl": "https://www.recetasnestle.com.pe/recetas/suspiro-a-la-limena",
+    "description": "Valores publicados por Recetas Nestlé Perú para una porción de esta versión. Los valores pueden cambiar según la preparación.",
+    "serving": "porción"
+  },
+  {
+    "id": "queso_helado",
+    "name": "Queso helado arequipeño",
+    "calories": 522.6,
+    "protein": 17.1,
+    "carbs": 57.8,
+    "fat": 25.2,
+    "aliases": [
+      "queso helado",
+      "helado arequipeño"
+    ],
+    "source": "Recetas Nestlé Perú",
+    "sourceUrl": "https://www.recetasnestle.com.pe/recetas/queso-helado",
+    "description": "Valores publicados por Recetas Nestlé Perú para una porción de esta versión. Los valores pueden cambiar según la preparación.",
+    "serving": "porción"
+  },
+  {
+    "id": "alfajor_maicena",
+    "name": "Alfajor de maicena con manjar",
+    "calories": 160.5,
+    "protein": 1.8,
+    "carbs": 19.4,
+    "fat": 8.4,
+    "aliases": [
+      "alfajor de maicena",
+      "alfajores de maicena",
+      "alfajor con manjar"
+    ],
+    "source": "Recetas Nestlé Perú",
+    "sourceUrl": "https://www.recetasnestle.com.pe/recetas/alfajores-de-maicena",
+    "description": "Valores publicados por Recetas Nestlé Perú para una porción de esta versión. Los valores pueden cambiar según la preparación.",
+    "serving": "porción"
+  },
+  {
+    "id": "leche_asada",
+    "name": "Leche asada",
+    "calories": 260.5,
+    "protein": 13,
+    "carbs": 25.9,
+    "fat": 11.3,
+    "aliases": [
+      "leche asada",
+      "leche asada peruana"
+    ],
+    "source": "Recetas Nestlé Perú",
+    "sourceUrl": "https://www.recetasnestle.com.pe/recetas/leche-asada-2",
+    "description": "Valores publicados por Recetas Nestlé Perú para una porción de esta versión. Los valores pueden cambiar según la preparación.",
+    "serving": "porción"
+  },
+  {
+    "id": "pastel_choclo",
+    "name": "Pastel de choclo",
+    "calories": 895.2,
+    "protein": 23.6,
+    "carbs": 130.7,
+    "fat": 36,
+    "aliases": [
+      "pastel de choclo",
+      "pastel de maíz"
+    ],
+    "source": "Recetas Nestlé Perú",
+    "sourceUrl": "https://www.recetasnestle.com.pe/recetas/pastel-de-choclo",
+    "description": "Valores publicados por Recetas Nestlé Perú para una porción de esta versión. Los valores pueden cambiar según la preparación.",
+    "serving": "porción"
+  },
+  {
+    "id": "caldo_verde",
+    "name": "Caldo verde peruano",
+    "calories": 196.1,
+    "protein": 9.3,
+    "carbs": 29.9,
+    "fat": 4.9,
+    "aliases": [
+      "caldo verde",
+      "caldo verde con papa"
+    ],
+    "source": "Recetas Nestlé Perú",
+    "sourceUrl": "https://www.recetasnestle.com.pe/recetas/caldo-verde",
+    "description": "Valores publicados por Recetas Nestlé Perú para una porción de esta versión. Los valores pueden cambiar según la preparación.",
+    "serving": "porción"
+  },
+  {
+    "id": "ajiaco_olluco",
+    "name": "Ajiaco de olluco",
+    "calories": 335.9,
+    "protein": 10.4,
+    "carbs": 50.6,
+    "fat": 10.3,
+    "aliases": [
+      "ajiaco de olluco",
+      "ajiaco de ulluco"
+    ],
+    "source": "Recetas Nestlé Perú",
+    "sourceUrl": "https://www.recetasnestle.com.pe/recetas/ajiaco-de-olluco-2",
+    "description": "Valores publicados por Recetas Nestlé Perú para una porción de esta versión. Los valores pueden cambiar según la preparación.",
+    "serving": "porción"
+  },
+  {
+    "id": "sopa_criolla",
+    "name": "Sopa criolla con carne y huevo",
+    "calories": 437.7,
+    "protein": 30.8,
+    "carbs": 37.1,
+    "fat": 18.7,
+    "aliases": [
+      "sopa criolla",
+      "sopa criolla peruana"
+    ],
+    "source": "Recetas Nestlé Perú",
+    "sourceUrl": "https://www.recetasnestle.com.pe/recetas/sopa-criolla",
+    "description": "Valores publicados por Recetas Nestlé Perú para una porción de esta versión. Los valores pueden cambiar según la preparación.",
+    "serving": "porción"
+  },
+  {
+    "id": "sopa_minuta",
+    "name": "Sopa a la minuta",
+    "calories": 227.1,
+    "protein": 12.9,
+    "carbs": 17,
+    "fat": 11.9,
+    "aliases": [
+      "sopa a la minuta",
+      "sopa minuta"
+    ],
+    "source": "Recetas Nestlé Perú",
+    "sourceUrl": "https://www.recetasnestle.com.pe/recetas/sopa-a-la-minuta-2",
+    "description": "Valores publicados por Recetas Nestlé Perú para una porción de esta versión. Los valores pueden cambiar según la preparación.",
+    "serving": "porción"
+  },
+  {
+    "id": "arroz_arabe",
+    "name": "Arroz árabe al estilo peruano",
+    "calories": 697.7,
+    "protein": 11.1,
+    "carbs": 120.1,
+    "fat": 20.7,
+    "aliases": [
+      "arroz árabe",
+      "arroz árabe navideño"
+    ],
+    "source": "Recetas Nestlé Perú",
+    "sourceUrl": "https://www.recetasnestle.com.pe/recetas/arroz-arabe",
+    "description": "Valores publicados por Recetas Nestlé Perú para una porción de esta versión. Los valores pueden cambiar según la preparación.",
+    "serving": "porción"
+  },
+  {
+    "id": "arroz_chancho",
+    "name": "Arroz con chancho lambayecano",
+    "calories": 968.3,
+    "protein": 69,
+    "carbs": 97,
+    "fat": 34.7,
+    "aliases": [
+      "arroz con chancho",
+      "arroz con cerdo lambayecano"
+    ],
+    "source": "Recetas Nestlé Perú",
+    "sourceUrl": "https://www.recetasnestle.com.pe/recetas/arroz-con-chancho-lambayecano",
+    "description": "Valores publicados por Recetas Nestlé Perú para una porción de esta versión. Los valores pueden cambiar según la preparación.",
+    "serving": "porción"
+  },
+  {
+    "id": "picante_carne",
+    "name": "Picante de carne con arroz",
+    "calories": 514.2,
+    "protein": 29.4,
+    "carbs": 69.2,
+    "fat": 13.5,
+    "aliases": [
+      "picante de carne",
+      "picante de res"
+    ],
+    "source": "Recetas Nestlé Perú",
+    "sourceUrl": "https://www.recetasnestle.com.pe/recetas/picante-de-carne",
+    "description": "Valores publicados por Recetas Nestlé Perú para una porción de esta versión. Los valores pueden cambiar según la preparación.",
+    "serving": "porción"
   }
 ]

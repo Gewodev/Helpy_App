@@ -1,15 +1,14 @@
-# Estimación por foto
+# Worker de estimación por foto
 
-El servicio opcional recibe JPEG o PNG de hasta 1,5 MB en `POST /estimate`. Gemini 3.1 Flash-Lite identifica ingredientes del catálogo y propone sus cantidades en gramos. Flutter calcula los valores nutricionales y muestra la revisión antes de guardar.
+El Worker recibe JPEG o PNG de hasta 1,5 MB en `POST /estimate`. Gemini 3.5 Flash-Lite propone ingredientes y cantidades en gramos. El cliente convierte cantidades en calorías y nutrientes usando los valores por 100 g del catálogo.
 
-Se puede empaquetar el Worker desde la raíz sin publicarlo.
-
-~~~sh
+```sh
+node --test photo-api/worker.test.mjs
 pnpm dlx wrangler@4.173.1 deploy --config photo-api/wrangler.toml --dry-run
-~~~
+```
 
-Para usarlo, configura `GEMINI_API_KEY` como secreto del Worker y mantén el proyecto de Gemini sujeto a la cuota que elijas. Define `HELPY_PHOTO_API` al compilar la app con la URL HTTPS de la ruta `/estimate`.
+La configuración admite hasta 100 intentos al día UTC y dos solicitudes por minuto por IP. Cada llamada al proveedor consume un intento, aun si la foto es difícil de identificar. La cuota efectiva de Gemini depende del proyecto y del modelo. [Límites de Gemini](https://ai.google.dev/gemini-api/docs/rate-limits)
 
-El Worker aplica dos solicitudes por minuto por IP y doce solicitudes globales por día UTC de forma predeterminada. Las llamadas al proveedor consumen cupo aunque el resultado sea insuficiente. El presupuesto evita llamadas adicionales cuando se agota. El Worker procesa las imágenes en memoria y no almacena copias ni registros de comida. El proveedor recibe la imagen reducida.
+Esta integración está destinada a pruebas internas permitidas. Configura `GEMINI_API_KEY` y `INTERNAL_PHOTO_TOKEN` como secretos del Worker. Usa un token aleatorio de al menos 32 caracteres y autentica las llamadas internas con `Authorization: Bearer …`. Guarda ambos secretos fuera del cliente móvil, del repositorio y de los logs. `GET /health` informa del modelo, tamaño del catálogo y presencia de la configuración.
 
-Antes de habilitar un despliegue público, integra autenticación del cliente en el borde para que terceros no puedan agotar la cuota de la app. [Cloudflare Workers Rate Limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) · [Gemini precios y uso de datos](https://ai.google.dev/gemini-api/docs/pricing)
+La versión de Helpy que incluye menores utiliza cámara local para adjuntar fotos, buscar un plato y corregir su porción. El escaneo de códigos y la lectura de etiquetas siguen disponibles en el dispositivo. Google restringe Gemini API en aplicaciones dirigidas a menores de 18 años o que probablemente utilicen. [Términos de Gemini API](https://ai.google.dev/gemini-api/terms#age-requirements)

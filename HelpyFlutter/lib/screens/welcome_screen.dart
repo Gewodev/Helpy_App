@@ -11,13 +11,6 @@ import 'register_screen.dart';
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
 
-  Future<void> _google(BuildContext context) async {
-    final error = await context.read<AuthProvider>().signInWithGoogle();
-    if (error != null && context.mounted) {
-      showToast(context, error, error: true);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
@@ -169,33 +162,6 @@ class WelcomeScreen extends StatelessWidget {
                                 ),
                               ),
                       ),
-                      if (AuthProvider.googleClientId.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        OutlinedButton.icon(
-                          onPressed: busy ? null : () => _google(context),
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size.fromHeight(48),
-                            shape: const StadiumBorder(),
-                          ),
-                          icon: busy
-                              ? const SizedBox.square(
-                                  dimension: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Text(
-                                  'G',
-                                  style: TextStyle(
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                          label: Text(
-                            busy ? 'Conectando…' : 'Continuar con Google',
-                          ),
-                        ),
-                      ],
                       const SizedBox(height: 8),
                       TactileTap(
                         enabled: !busy,

@@ -392,8 +392,10 @@ class _ExerciseDetail extends StatelessWidget {
                     : exercise.equipment,
               ),
               const SizedBox(height: 16),
-              AnimatedExercisePreview(exercise: exercise),
-              const SizedBox(height: 14),
+              if (exercise.hasAnimatedPreview) ...[
+                AnimatedExercisePreview(exercise: exercise),
+                const SizedBox(height: 14),
+              ],
               AppCard(
                 padding: const EdgeInsets.all(14),
                 child: Column(

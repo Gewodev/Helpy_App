@@ -37,9 +37,9 @@ void main() {
   });
 
   test(
-    'DatabaseHelper exposes schema v9 and rejects oversized avatars before DB access',
+    'DatabaseHelper exposes schema v10 and rejects oversized avatars before DB access',
     () {
-      expect(DatabaseHelper.schemaVersion, 9);
+      expect(DatabaseHelper.schemaVersion, 10);
       final db = DatabaseHelper.forTest();
       final oversizedAvatar = Uint8List(DatabaseHelper.maxAvatarBytes + 1);
       expect(
@@ -417,6 +417,18 @@ void main() {
       expect(app.habits.length, 1);
       final habitId = app.habits.single.id!;
       final today = DateTime.now();
+      final yesterday = DateTime(
+        today.year,
+        today.month,
+        today.day - 1,
+        23,
+        59,
+      );
+      await app.addFood('Cena anterior', 320, 18, 30, 14, at: yesterday);
+      await app.addFood('Desayuno', 210, 10, 27, 7, at: today);
+      await app.addWater(yesterday);
+      await app.addWater(yesterday);
+      await app.addWater(today);
       expect(await app.toggleHabit(habitId, today), isTrue);
       expect(app.habitsDoneCountOn(today), 1);
       expect(habitCurrentStreak(app.habitDaysFor(habitId), today), 1);
@@ -439,6 +451,28 @@ void main() {
       expect(app.customRoutines, isEmpty);
 
       app.dispose();
+      final reopened = AppProvider(
+        db: db,
+        readSteps: ({bool requestPermission = false}) async =>
+            const StepsReading(StepsStatus.noData),
+      );
+      reopened.bindUser(1);
+      await reopened.retryLoad();
+      expect(reopened.habitsDoneCountOn(today), 1);
+      expect(
+        reopened.habitsDoneCountOn(
+          DateTime(today.year, today.month, today.day + 1),
+        ),
+        0,
+      );
+      expect(reopened.focusMinutesForDay(today), 25);
+      expect(reopened.customRoutines.single.name, 'Casa express');
+      expect(reopened.logsForDay(today).single.name, 'Desayuno');
+      expect(reopened.caloriesForDay(yesterday), 320);
+      expect(reopened.caloriesForDay(today), 210);
+      expect(reopened.waterForDay(yesterday), 2);
+      expect(reopened.waterForDay(today), 1);
+      reopened.dispose();
     },
   );
 
@@ -643,6 +677,7 @@ class _FakeDatabase extends DatabaseHelper {
   final weights = <int, List<({DateTime date, double weight})>>{};
   final heights = <int, List<({DateTime date, double height})>>{};
   final foods = <int, List<({FoodLog log, Uint8List? photo})>>{1: [], 2: []};
+  final water = <int, Map<int, int>>{};
   final habits = <int, List<Habit>>{};
   final habitLogs = <int, List<HabitLog>>{};
   final focusSessions = <int, List<FocusSession>>{};
@@ -742,7 +777,22 @@ class _FakeDatabase extends DatabaseHelper {
     int userId, {
     required int fromMs,
     int? untilMs,
-  }) async => const {};
+  }) async => {
+    for (final entry in (water[userId] ?? const <int, int>{}).entries)
+      if (entry.key >= fromMs && (untilMs == null || entry.key < untilMs))
+        entry.key: entry.value,
+  };
+
+  @override
+  Future<void> addWater(int userId, int glasses, DateTime at) async {
+    water
+        .putIfAbsent(userId, () => {})
+        .update(
+          AppProvider.dayKey(at),
+          (current) => current + glasses,
+          ifAbsent: () => glasses,
+        );
+  }
 
   @override
   Future<List<({DateTime date, double weight})>> getWeightHistory(

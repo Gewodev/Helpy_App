@@ -22,7 +22,7 @@ class DatabaseHelper {
 
   static const int maxPhotoBytes = 512 * 1024;
   static const int maxAvatarBytes = 256 * 1024;
-  static const int schemaVersion = 9;
+  static const int schemaVersion = 10;
   static const int _dbVersion = schemaVersion;
   Future<Database>? _dbFuture;
 
@@ -107,6 +107,7 @@ class DatabaseHelper {
     _createV6Tables(b);
     _createV7Tables(b);
     _createV9Indexes(b);
+    _createCloudIdentity(b);
     await b.commit(noResult: true);
   }
 
@@ -251,6 +252,18 @@ class DatabaseHelper {
       _createV9Indexes(b);
       await b.commit(noResult: true);
     }
+    if (oldVersion < 10) {
+      final b = db.batch();
+      _createCloudIdentity(b);
+      await b.commit(noResult: true);
+    }
+  }
+
+  void _createCloudIdentity(Batch batch) {
+    batch.execute('ALTER TABLE users ADD COLUMN supabase_id TEXT');
+    batch.execute(
+      'CREATE UNIQUE INDEX users_supabase_id ON users(supabase_id)',
+    );
   }
 
   void _createV9Indexes(Batch batch) {
@@ -499,6 +512,61 @@ class DatabaseHelper {
 
   // ---------------- Users & sessions ----------------
 
+  Future<Map<String, Object?>?> openCloudUser({
+    required String cloudId,
+    required String email,
+    required String name,
+    int? verifiedLocalId,
+  }) async {
+    final db = await database;
+    return db.transaction((tx) async {
+      final remote = await tx.query(
+        'users',
+        where: 'supabase_id = ?',
+        whereArgs: [cloudId],
+        limit: 1,
+      );
+      if (remote.isNotEmpty) return remote.single;
+      final local = await tx.query(
+        'users',
+        where: 'email = ?',
+        whereArgs: [email],
+        limit: 1,
+      );
+      final int id;
+      if (local.isNotEmpty) {
+        final existing = local.single;
+        final federated =
+            existing['auth_provider'] == 'google' &&
+            existing['google_id'] != null;
+        if ((!federated && existing['id'] != verifiedLocalId) ||
+            existing['supabase_id'] != null) {
+          return null;
+        }
+        id = existing['id'] as int;
+        await tx.update(
+          'users',
+          {
+            'supabase_id': cloudId,
+            'auth_provider': 'supabase',
+            'password_hash': null,
+          },
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+      } else {
+        id = await tx.insert('users', {
+          'email': email,
+          'name': name,
+          'auth_provider': 'supabase',
+          'supabase_id': cloudId,
+          'created_at': DateTime.now().millisecondsSinceEpoch,
+        });
+      }
+      return (await tx.query('users', where: 'id = ?', whereArgs: [id])).single;
+    });
+  }
+
   Future<Map<String, Object?>?> createUser(
     String email,
     String password,
@@ -595,7 +663,7 @@ class DatabaseHelper {
   Future<Map<String, Object?>?> getActiveSession() async {
     final db = await database;
     final rows = await db.rawQuery('''
-      SELECT s.*, u.email, u.name, u.auth_provider, u.google_id, u.created_at
+      SELECT s.*, u.email, u.name, u.auth_provider, u.google_id, u.created_at, u.supabase_id
       FROM sessions s INNER JOIN users u ON u.id = s.user_id
       ORDER BY s.logged_in_at DESC LIMIT 1''');
     if (rows.isEmpty) return null;
@@ -622,6 +690,96 @@ class DatabaseHelper {
       where: 'id = ?',
       whereArgs: [userId],
     );
+  }
+
+  static const _backupTables = <String>[
+    'profiles',
+    'food_logs',
+    'water_logs',
+    'weight_logs',
+    'height_logs',
+    'habits',
+    'habit_logs',
+    'focus_sessions',
+    'workout_routines',
+    'training_sets',
+  ];
+
+  Future<Map<String, Object?>> makePrivateBackup(int userId) async {
+    final db = await database;
+    return db.transaction((tx) async {
+      final payload = <String, Object?>{'version': 1};
+      for (final table in _backupTables) {
+        final columns = await _backupColumns(tx, table);
+        payload[table] = await tx.query(
+          table,
+          columns: columns,
+          where: 'user_id = ?',
+          whereArgs: [userId],
+        );
+      }
+      return payload;
+    });
+  }
+
+  static Future<List<String>> _backupColumns(
+    Transaction tx,
+    String table,
+  ) async {
+    return (await tx.rawQuery('PRAGMA table_info($table)'))
+        .where(
+          (column) => column['type'] != 'BLOB' && column['name'] != 'user_id',
+        )
+        .map((column) => column['name'] as String)
+        .toList();
+  }
+
+  Future<void> restorePrivateBackup(
+    int userId,
+    Map<String, dynamic> payload,
+  ) async {
+    if (payload['version'] != 1) {
+      throw const FormatException('Unsupported backup');
+    }
+    final db = await database;
+    await db.transaction((tx) async {
+      final habitIds = <int, int>{};
+      for (final table in _backupTables) {
+        final hasRows = await tx.query(
+          table,
+          columns: ['user_id'],
+          where: 'user_id = ?',
+          whereArgs: [userId],
+          limit: 1,
+        );
+        if (hasRows.isNotEmpty) {
+          throw StateError('A profile already exists on this device');
+        }
+        final columns = await _backupColumns(tx, table);
+        final rows = payload[table];
+        if (rows is! List) throw const FormatException('Invalid backup table');
+        for (final data in rows) {
+          if (data is! Map<String, dynamic>) {
+            throw const FormatException('Invalid backup row');
+          }
+          final row = <String, Object?>{
+            for (final column in columns)
+              if (column != 'id' && data.containsKey(column))
+                column: data[column],
+            'user_id': userId,
+          };
+          if (table == 'habit_logs') {
+            final habitId = habitIds[data['habit_id']];
+            if (habitId == null) {
+              throw const FormatException('Invalid backup habit');
+            }
+            row['habit_id'] = habitId;
+          }
+          final id = await tx.insert(table, row);
+          if (table == 'habits') habitIds[data['id'] as int] = id;
+        }
+      }
+    });
   }
 
   // ---------------- Profile ----------------
@@ -794,6 +952,22 @@ class DatabaseHelper {
     });
   }
 
+  Future<int> updateFoodPortion(int userId, FoodLog log) async {
+    final db = await database;
+    return db.update(
+      'food_logs',
+      {
+        'calories': log.calories,
+        'protein': log.protein,
+        'carbs': log.carbs,
+        'fat': log.fat,
+        'meal_type': log.mealType,
+      },
+      where: 'id = ? AND user_id = ?',
+      whereArgs: [log.id, userId],
+    );
+  }
+
   Future<Uint8List?> getFoodPhoto(int userId, int id) async {
     final db = await database;
     final rows = await db.query(
@@ -889,6 +1063,23 @@ class DatabaseHelper {
   Future<int> insertHabit(int userId, Habit habit) async {
     final db = await database;
     return db.insert('habits', habit.toRow(userId));
+  }
+
+  Future<void> updateHabit(int userId, Habit habit) async {
+    final db = await database;
+    final updated = await db.update(
+      'habits',
+      {
+        'title': habit.title,
+        'icon_key': habit.iconKey,
+        'color_value': habit.colorValue,
+        'target_days': habit.targetDaysPerWeek,
+        'reminder_time': habit.reminderTime,
+      },
+      where: 'id = ? AND user_id = ?',
+      whereArgs: [habit.id, userId],
+    );
+    if (updated == 0) throw StateError('Hábito no disponible.');
   }
 
   Future<void> deleteHabit(int userId, int habitId) async {

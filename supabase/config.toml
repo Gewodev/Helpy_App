@@ -1,0 +1,34 @@
+project_id = "helpy"
+
+[api]
+enabled = true
+
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+additional_redirect_urls = []
+enable_signup = true
+enable_anonymous_sign_ins = false
+minimum_password_length = 6
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+[auth.email]
+enable_signup = true
+enable_confirmations = true
+otp_length = 6
+otp_expiry = 600
+max_frequency = "1m"
+
+[auth.email.template.confirmation]
+subject = "Verifica tu correo en Helpy"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.recovery]
+subject = "Recupera tu cuenta Helpy"
+content_path = "./supabase/templates/recovery.html"
+
+[auth.external.google]
+enabled = false

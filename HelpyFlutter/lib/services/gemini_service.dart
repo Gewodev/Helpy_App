@@ -149,6 +149,7 @@ FoodResult? calculatePhotoNutrition(
     final confidence = part['confidence'];
     final food = catalog[id];
     if (food == null ||
+        food.serving == 'porción' ||
         amount is! num ||
         !amount.isFinite ||
         amount < 1 ||

@@ -4,6 +4,7 @@ import '../providers/auth_provider.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 import 'login_screen.dart';
+import 'email_code_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -27,16 +28,30 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  Future<void> _submit({bool localOnly = false}) async {
     FocusScope.of(context).unfocus();
-    final error = await context.read<AuthProvider>().register(
+    final auth = context.read<AuthProvider>();
+    final email = _emailCtrl.text.trim();
+    final password = _passCtrl.text;
+    final error = await auth.register(
       _nameCtrl.text,
-      _emailCtrl.text,
-      _passCtrl.text,
+      email,
+      password,
+      localOnly: localOnly,
     );
     if (!mounted) return;
     if (error != null) {
       setState(() => _error = error);
+    } else if (!localOnly &&
+        auth.cloudEnabled &&
+        auth.cloud?.auth.currentUser == null) {
+      _passCtrl.clear();
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              EmailCodeScreen(email: email, localPassword: password),
+        ),
+      );
     } else {
       Navigator.of(context).popUntil((r) => r.isFirst);
     }
@@ -46,6 +61,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
     final busy = context.select<AuthProvider, bool>((a) => a.isBusy);
+    final cloud = context.read<AuthProvider>().cloudEnabled;
     return Scaffold(
       appBar: AppBar(),
       body: SafeArea(
@@ -54,9 +70,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
             children: [
-              const PageTitle(
+              PageTitle(
                 'Crear cuenta',
-                subtitle: 'Tus datos se guardan en este dispositivo.',
+                subtitle: cloud
+                    ? 'Confirma tu correo con un código para proteger el acceso.'
+                    : 'Tus datos se guardan en este dispositivo.',
               ),
               const SizedBox(height: 20),
               BezelCard(
@@ -130,8 +148,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
               ActionPillButton(
                 label: 'Registrarme',
                 busy: busy,
-                onPressed: busy ? null : _submit,
+                onPressed: busy ? null : () => _submit(),
               ),
+              if (cloud && !context.read<AuthProvider>().isLoggedIn)
+                TextButton(
+                  onPressed: busy ? null : () => _submit(localOnly: true),
+                  child: const Text('Crear perfil local'),
+                ),
               const SizedBox(height: 10),
               TextButton(
                 onPressed: () => Navigator.pushReplacement(

@@ -7,6 +7,7 @@ import '../providers/app_provider.dart';
 import '../services/health_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
+import 'food_editor.dart';
 import 'search_screen.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -61,6 +62,22 @@ class HomeScreen extends StatelessWidget {
     }
   }
 
+  Future<void> _editPortion(BuildContext context, FoodLog food) async {
+    final id = food.id;
+    if (id == null) return;
+    Uint8List? photo;
+    if (food.hasPhoto) {
+      try {
+        photo = await context.read<AppProvider>().foodPhoto(id);
+      } catch (_) {
+        // The entry can still be edited if its preview is unavailable.
+      }
+    }
+    if (context.mounted) {
+      await openFoodEditor(context, day, log: food, photo: photo);
+    }
+  }
+
   void _openFoodDetail(BuildContext context, FoodLog food) {
     final c = HelpyTokens.of(context);
     showModalBottomSheet<void>(
@@ -92,6 +109,14 @@ class HomeScreen extends StatelessWidget {
               ),
               if (food.id != null) ...[
                 const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: () {
+                    Navigator.pop(sheet);
+                    _editPortion(context, food);
+                  },
+                  icon: const Icon(Icons.tune_rounded),
+                  label: const Text('Editar porción'),
+                ),
                 OutlinedButton.icon(
                   onPressed: () {
                     Navigator.pop(sheet);
@@ -114,18 +139,55 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
-    final app = context.watch<AppProvider>();
-    final logs = app.logsForDay(day);
+    final app = context.read<AppProvider>();
+    final logs = context.select<AppProvider, List<FoodLog>>(
+      (app) => app.logsForDay(day),
+    );
+    final weekEnd = today.difference(day).inDays < 7 ? today : day;
+    final activityDays = context.select<AppProvider, List<bool>>(
+      (app) => List.generate(7, (index) {
+        final date = DateTime(
+          weekEnd.year,
+          weekEnd.month,
+          weekEnd.day - 6 + index,
+        );
+        return app.logsForDay(date).isNotEmpty || app.waterForDay(date) > 0;
+      }),
+    );
+    final summary = context
+        .select<
+          AppProvider,
+          ({
+            bool teenPlan,
+            int water,
+            int burned,
+            int goal,
+            int proteinGoal,
+            int carbsGoal,
+            int fatGoal,
+            int streak,
+          })
+        >((app) {
+          final teenPlan = app.profile.isTeenPlan;
+          final burned = teenPlan ? 0 : app.burnedCaloriesForDay(day);
+          return (
+            teenPlan: teenPlan,
+            water: app.waterForDay(day),
+            burned: burned,
+            goal: app.targetCalories + burned,
+            proteinGoal: app.proteinGoal,
+            carbsGoal: app.carbsGoal,
+            fatGoal: app.fatGoal,
+            streak: app.activityStreakDays(today),
+          );
+        });
     final kcal = logs.fold(0, (total, food) => total + food.calories);
     final protein = logs.fold(0, (total, food) => total + food.protein);
     final carbs = logs.fold(0, (total, food) => total + food.carbs);
     final fat = logs.fold(0, (total, food) => total + food.fat);
-    final water = app.waterForDay(day);
-    final burned = app.burnedCaloriesForDay(day);
-    final effectiveGoal = app.effectiveCalorieGoalForDay(day);
+    final water = summary.water;
     final isToday = isSameDay(day, today);
     final oldest = DateTime(2000);
-    final remaining = effectiveGoal - kcal;
     final shortMonth = kSpanishMonths[day.month - 1].substring(0, 3);
     final compactDate = isToday
         ? 'Hoy · ${day.day} $shortMonth'
@@ -188,7 +250,7 @@ class HomeScreen extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(width: 6),
-                            _StreakPill(days: app.activityStreakDays(today)),
+                            _StreakPill(days: summary.streak),
                             const SizedBox(width: 6),
                             Material(
                               color: c.surface,
@@ -234,17 +296,14 @@ class HomeScreen extends StatelessWidget {
                 day: day,
                 today: today,
                 oldest: oldest,
-                hasActivity: (date) =>
-                    app.logsForDay(date).isNotEmpty ||
-                    app.waterForDay(date) > 0,
+                activityDays: activityDays,
                 onChanged: onDateChanged,
               ),
               const SizedBox(height: 14),
               _CalorieHeroCard(
                 calories: kcal,
-                goal: effectiveGoal,
-                burned: burned,
-                difference: remaining,
+                goal: summary.teenPlan ? null : summary.goal,
+                burned: summary.burned,
               ),
               const SizedBox(height: 12),
               LayoutBuilder(
@@ -255,7 +314,7 @@ class HomeScreen extends StatelessWidget {
                     _MacroCard(
                       label: 'Proteínas',
                       consumed: protein,
-                      goal: app.proteinGoal,
+                      goal: summary.proteinGoal,
                       color: c.protein,
                       icon: Icons.bolt_rounded,
                       iconWidget: ProteinMeatIcon(size: 18, color: c.protein),
@@ -263,14 +322,14 @@ class HomeScreen extends StatelessWidget {
                     _MacroCard(
                       label: 'Carbos',
                       consumed: carbs,
-                      goal: app.carbsGoal,
+                      goal: summary.carbsGoal,
                       color: c.carbs,
                       icon: Icons.grain_rounded,
                     ),
                     _MacroCard(
                       label: 'Grasas',
                       consumed: fat,
-                      goal: app.fatGoal,
+                      goal: summary.fatGoal,
                       color: c.fat,
                       icon: Icons.water_drop_outlined,
                     ),
@@ -364,6 +423,9 @@ class HomeScreen extends StatelessWidget {
                         key: ValueKey(food.id),
                         food: food,
                         onTap: () => _openFoodDetail(context, food),
+                        onEdit: food.id == null
+                            ? null
+                            : () => _editPortion(context, food),
                         onDelete: food.id == null
                             ? null
                             : () => _delete(context, food),
@@ -385,13 +447,23 @@ class HomeScreen extends StatelessWidget {
                         ? null
                         : () => _changeWater(context, false),
                   );
-                  final stepsCard = _StepsBentoCard(
-                    isToday: isToday,
-                    reading: app.steps,
-                    loading: app.stepsLoading,
-                    onConnect: () => app.syncSteps(requestPermission: true),
-                    onRefresh: app.syncSteps,
-                  );
+                  final stepsCard =
+                      Selector<
+                        AppProvider,
+                        ({StepsReading value, bool loading})
+                      >(
+                        selector: (_, app) =>
+                            (value: app.steps, loading: app.stepsLoading),
+                        builder: (_, steps, _) => _StepsBentoCard(
+                          isToday: isToday,
+                          showGoal: !summary.teenPlan,
+                          reading: steps.value,
+                          loading: steps.loading,
+                          onConnect: () =>
+                              app.syncSteps(requestPermission: true),
+                          onRefresh: app.syncSteps,
+                        ),
+                      );
                   if (sideBySide) {
                     return IntrinsicHeight(
                       child: Row(
@@ -467,18 +539,20 @@ class _CalorieHeroCard extends StatelessWidget {
     required this.calories,
     required this.goal,
     required this.burned,
-    required this.difference,
   });
 
   final int calories;
-  final int goal;
+  final int? goal;
   final int burned;
-  final int difference;
 
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
-    final ratio = goal <= 0 ? 0.0 : (calories / goal).clamp(0.0, 1.0);
+    final goal = this.goal;
+    final difference = goal == null ? calories : goal - calories;
+    final ratio = goal == null || goal <= 0
+        ? 0.0
+        : (calories / goal).clamp(0.0, 1.0);
     final percent = (ratio * 100).round();
     final over = difference < 0;
     final ringColor = over ? c.danger : c.heroInk;
@@ -499,7 +573,11 @@ class _CalorieHeroCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      over ? 'Exceso calórico' : 'Calorías restantes',
+                      goal == null
+                          ? 'Energía registrada'
+                          : over
+                          ? 'Exceso calórico'
+                          : 'Calorías restantes',
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w600,
@@ -541,52 +619,62 @@ class _CalorieHeroCard extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
-                    Text(
-                      burned > 0
-                          ? '$calories consumidas · +$burned quema · meta $goal'
-                          : '$calories de $goal kcal',
-                      style: TextStyle(
-                        color: c.heroInk.withValues(alpha: 0.72),
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 14),
-              CircularProgressRing(
-                progress: ratio,
-                size: 82,
-                strokeWidth: 7.5,
-                color: ringColor,
-                trackColor: c.heroInk.withValues(alpha: 0.12),
-                semanticsLabel: 'Progreso diario de calorías',
-                child: Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.local_fire_department_rounded,
-                        size: 20,
-                        color: over ? c.danger : c.heroInk,
-                      ),
+                    if (goal != null) ...[
+                      const SizedBox(height: 10),
                       Text(
-                        '$percent%',
+                        '$calories de $goal kcal',
                         style: TextStyle(
-                          color: c.heroInk,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w800,
+                          color: c.heroInk.withValues(alpha: 0.72),
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
+                      if (burned > 0)
+                        Text(
+                          'Actividad · $burned kcal',
+                          style: TextStyle(
+                            color: c.heroInk.withValues(alpha: .72),
+                            fontSize: 12.5,
+                          ),
+                        ),
                     ],
-                  ),
+                  ],
                 ),
               ),
+              if (goal != null) ...[
+                const SizedBox(width: 14),
+                CircularProgressRing(
+                  progress: ratio,
+                  size: 82,
+                  strokeWidth: 7.5,
+                  color: ringColor,
+                  trackColor: c.heroInk.withValues(alpha: 0.12),
+                  semanticsLabel: 'Progreso diario de calorías',
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.local_fire_department_rounded,
+                          size: 20,
+                          color: over ? c.danger : c.heroInk,
+                        ),
+                        Text(
+                          '$percent%',
+                          style: TextStyle(
+                            color: c.heroInk,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ],
@@ -615,7 +703,6 @@ class _MacroCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
-    final ratio = goal <= 0 ? 0.0 : (consumed / goal).clamp(0.0, 1.0);
     return AppCard(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
       child: Column(
@@ -635,17 +722,19 @@ class _MacroCard extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 1),
-              Text(
-                'de $goal g',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: c.inkFaint,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+              if (goal > 0) ...[
+                const SizedBox(height: 1),
+                Text(
+                  'de $goal g',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: c.inkFaint,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+              ],
               const SizedBox(height: 2),
               Text(
                 label,
@@ -660,15 +749,7 @@ class _MacroCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          CircularProgressRing(
-            progress: ratio,
-            size: 46,
-            strokeWidth: 5,
-            color: color,
-            trackColor: color.withValues(alpha: 0.14),
-            semanticsLabel: '$label $consumed de $goal gramos',
-            child: iconWidget ?? Icon(icon, size: 17, color: color),
-          ),
+          iconWidget ?? Icon(icon, size: 17, color: color),
         ],
       ),
     );
@@ -678,6 +759,7 @@ class _MacroCard extends StatelessWidget {
 class _StepsBentoCard extends StatelessWidget {
   const _StepsBentoCard({
     required this.isToday,
+    required this.showGoal,
     required this.reading,
     required this.loading,
     required this.onConnect,
@@ -685,6 +767,7 @@ class _StepsBentoCard extends StatelessWidget {
   });
 
   final bool isToday;
+  final bool showGoal;
   final StepsReading reading;
   final bool loading;
   final VoidCallback onConnect;
@@ -697,10 +780,6 @@ class _StepsBentoCard extends StatelessWidget {
     final healthName = isIos ? 'Apple Salud' : 'Health Connect';
     final count = reading.status == StepsStatus.ok ? reading.steps : 0;
     final progress = (count / 10000).clamp(0.0, 1.0);
-    final stepKcal =
-        reading.status == StepsStatus.ok && reading.activeCalories > 0
-        ? reading.activeCalories
-        : (count * 0.04).round();
     final canRefresh =
         reading.status == StepsStatus.ok ||
         (reading.status == StepsStatus.noData && !isIos);
@@ -723,59 +802,61 @@ class _StepsBentoCard extends StatelessWidget {
                   ),
                 ),
               ),
-              CircularProgressRing(
-                progress: progress,
-                size: 28,
-                strokeWidth: 3.5,
-                color: c.steps,
-                trackColor: c.steps.withValues(alpha: 0.16),
-                child: Icon(
-                  Icons.directions_walk_rounded,
-                  size: 13,
+              if (showGoal)
+                CircularProgressRing(
+                  progress: progress,
+                  size: 28,
+                  strokeWidth: 3.5,
                   color: c.steps,
-                ),
-              ),
+                  trackColor: c.steps.withValues(alpha: 0.16),
+                  child: Icon(
+                    Icons.directions_walk_rounded,
+                    size: 13,
+                    color: c.steps,
+                  ),
+                )
+              else
+                Icon(Icons.directions_walk_rounded, size: 19, color: c.steps),
             ],
           ),
           const SizedBox(height: 8),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 5,
             children: [
-              Flexible(
-                child: Text(
-                  reading.status == StepsStatus.ok ? '$count' : '0',
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: c.ink,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 5),
               Text(
-                '~$stepKcal kcal activas · meta 10k',
+                '$count',
                 style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: c.inkFaint,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  color: c.ink,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
+              if (showGoal)
+                Text(
+                  'de 10 000',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: c.inkFaint,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
             ],
           ),
-          const SizedBox(height: 6),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 5,
-              backgroundColor: c.tint,
-              valueColor: AlwaysStoppedAnimation<Color>(c.steps),
+          if (showGoal) ...[
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 5,
+                backgroundColor: c.tint,
+                valueColor: AlwaysStoppedAnimation<Color>(c.steps),
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: 10),
           SizedBox(
             width: double.infinity,
@@ -1011,11 +1092,13 @@ class _DiaryFoodCard extends StatefulWidget {
     super.key,
     required this.food,
     required this.onTap,
+    this.onEdit,
     this.onDelete,
   });
 
   final FoodLog food;
   final VoidCallback onTap;
+  final VoidCallback? onEdit;
   final VoidCallback? onDelete;
 
   @override
@@ -1105,6 +1188,14 @@ class _DiaryFoodCardState extends State<_DiaryFoodCard> {
                     runSpacing: 3,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
+                      Text(
+                        '${food.calories} kcal',
+                        style: text.labelMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: c.inkSoft,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
                       PillBadge(
                         label: slot.label,
                         background: c.tint,
@@ -1135,25 +1226,23 @@ class _DiaryFoodCardState extends State<_DiaryFoodCard> {
                 ],
               ),
             ),
-            const SizedBox(width: 6),
-            Text(
-              '${food.calories} kcal',
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w800,
-                color: c.ink,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-            if (widget.onDelete != null)
+            if (widget.onEdit != null || widget.onDelete != null)
               PopupMenuButton<String>(
                 tooltip: 'Opciones para ${food.name}',
-                onSelected: (_) => widget.onDelete!(),
-                itemBuilder: (_) => const [
-                  PopupMenuItem(
-                    value: 'delete',
-                    child: Text('Quitar alimento'),
-                  ),
+                onSelected: (action) => action == 'edit'
+                    ? widget.onEdit?.call()
+                    : widget.onDelete?.call(),
+                itemBuilder: (_) => [
+                  if (widget.onEdit != null)
+                    const PopupMenuItem(
+                      value: 'edit',
+                      child: Text('Editar porción'),
+                    ),
+                  if (widget.onDelete != null)
+                    const PopupMenuItem(
+                      value: 'delete',
+                      child: Text('Quitar alimento'),
+                    ),
                 ],
               ),
           ],
@@ -1238,14 +1327,14 @@ class _DayStrip extends StatelessWidget {
     required this.day,
     required this.today,
     required this.oldest,
-    required this.hasActivity,
+    required this.activityDays,
     required this.onChanged,
   });
 
   final DateTime day;
   final DateTime today;
   final DateTime oldest;
-  final bool Function(DateTime) hasActivity;
+  final List<bool> activityDays;
   final ValueChanged<DateTime> onChanged;
 
   @override
@@ -1266,7 +1355,7 @@ class _DayStrip extends StatelessWidget {
           child: Row(
             spacing: 4,
             children: [
-              for (final date in dates) ...[
+              for (final (index, date) in dates.indexed) ...[
                 Semantics(
                   selected: isSameDay(day, date),
                   child: Material(
@@ -1319,7 +1408,7 @@ class _DayStrip extends StatelessWidget {
                                 dimension: 4,
                                 child: DecoratedBox(
                                   decoration: BoxDecoration(
-                                    color: hasActivity(date)
+                                    color: activityDays[index]
                                         ? (isSameDay(day, date)
                                               ? c.onAccent
                                               : c.lime)

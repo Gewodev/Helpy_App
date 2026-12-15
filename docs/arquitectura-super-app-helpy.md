@@ -1,6 +1,6 @@
 # Ultra-Reporte de Arquitectura y Diseño · Helpy Super-App
 
-Este documento consolida la ingeniería inversa arquitectónica, los motores matemáticos de fisiología y nutrición, los repositorios abiertos compatibles por licencia y el estado real verificado de **Helpy** (`SQLite v9`, autenticación local, captura fotográfica IA y sincronización de relojes inteligentes).
+Este documento consolida la ingeniería inversa arquitectónica, los motores matemáticos de fisiología y nutrición, los repositorios abiertos compatibles por licencia y el estado real verificado de **Helpy** (`SQLite v10`, autenticación local, captura fotográfica IA y sincronización de relojes inteligentes).
 
 ---
 
@@ -9,10 +9,10 @@ Este documento consolida la ingeniería inversa arquitectónica, los motores mat
 | Eje de producto | Cal AI | Fitia | Symmetry | Implementación en Helpy |
 | --- | --- | --- | --- | --- |
 | **Estética dominante** | Soft-Bento diurno claro + aro calórico hero y 3 tarjetas de macros (`Prot`, `Carb`, `Grasa`) | Buscador instantáneo unificado + desglose claro de ingredientes y porciones caseras | Alto contraste anatómico con mapa anterior/posterior y carga por grupo | Sistema adaptativo Light (`#F6F7F9`) y Dark (`#0B0F17`), sin degradados, tipografía tabular |
-| **Captura nutricional** | Foto -> esquema JSON estructurado -> aro calórico + slider de porción | Búsqueda sub-65 ms + platos compuestos + cascada de código de barras | No cierra el ciclo con nutrición | Cascada de código de barras (`SQLite` -> `world` -> `pe` -> `es` -> OCR/galería) + 135 bases + 77 platos compuestos RAG offline + desglose vivo por ingrediente (`±5 g`/`±15 g`) |
-| **IA fotográfica** | VLM con salidas JSON estrictas + cálculo determinista externo | IA visual + verificación contra tablas locales | Escaneo corporal para rangos | Cloudflare Worker [`photo-api/worker.mjs`](../photo-api/worker.mjs) desplegado (`https://helpy-photo.maxcerronbarrial.workers.dev`) con **gemini-3.1-flash-lite**, esquema acotado a 135 alimentos locales y confirmación editable |
+| **Captura nutricional** | Foto -> esquema JSON estructurado -> aro calórico + slider de porción | Búsqueda sub-65 ms + platos compuestos + cascada de código de barras | No cierra el ciclo con nutrición | Cascada de código de barras (`SQLite` -> `world` -> `pe` -> `es` -> OCR/galería) + catálogo actualizado + platos compuestos RAG offline + desglose vivo por ingrediente (`±5 g`/`±15 g`) |
+| **IA fotográfica** | Sugerencias de búsqueda locales a partir de la foto | Porción editable | Catálogo local | Captura local y Worker Gemini independiente para pruebas internas |
 | **Entrenamiento** | No aplica | Básico | Mapa muscular interactivo con calor semanal y sobrecarga | 100 ejercicios offline (29 anatomía limpia monocolor Light/Dark + 71 monocromo adaptativo CC BY-SA 4.0, 387 WebPs), variantes biomecánicas de agarre/ángulo, intensidad 7 d, rutinas 3 fases con modo `Por tiempo`, `3-2-1`, barra flotante y resumen editable |
-| **Privacidad y cuentas** | Nube + suscripción | Backend Go/PostgreSQL en nube | Nube | **Offline-first total en SQLite v9** aislado por `user_id` sin suscripciones ni fuga de datos |
+| **Privacidad y cuentas** | Nube + suscripción | Backend Go/PostgreSQL en nube | Nube | **Offline-first total en SQLite v10** aislado por `user_id` con copia privada opcional |
 
 ---
 
@@ -26,7 +26,7 @@ Este documento consolida la ingeniería inversa arquitectónica, los motores mat
 | [`yuhonas/free-exercise-db`](https://github.com/yuhonas/free-exercise-db) | Unlicense (CC0) | Identificadores estandarizados, equipamiento y secuencia de ejecución | Integrado y ampliado a 100 ejercicios con variantes biomecánicas |
 | [`HichamELBSI/react-native-body-highlighter`](https://github.com/HichamELBSI/react-native-body-highlighter) | MIT | Rutas SVG anteriores y posteriores por músculo sin distorsión | Integrado en `HelpyFlutter/assets/anatomy/` |
 | [`bryllim/workout-guide`](https://github.com/bryllim/workout-guide) & [`everkinetic/data`](https://github.com/everkinetic/data) | MIT / CC BY-SA 4.0 | Poses anatómicas base adaptadas al contraste claro/oscuro | Activo con atribución en `assets/exercises/LICENSE.txt` |
-| [`USDA FoodData Central`](https://fdc.nal.usda.gov/) & TPCA CENAN Perú | Dominio público / Pública INS | Densidades por 100 g para alimentos frescos y platos criollos | Seed verificada de **135 alimentos base** en `assets/nutrition_catalog.json` |
+| [`USDA FoodData Central`](https://fdc.nal.usda.gov/) & TPCA CENAN Perú | Dominio público / Pública INS | Densidades por 100 g para alimentos frescos y platos criollos | Fuentes y bases documentadas en el [catálogo nutricional](catalogo-nutricional.md) en `assets/nutrition_catalog.json` |
 | [`Open Food Facts`](https://world.openfoodfacts.org/terms-of-use) | ODbL 1.0 | Fichas globales (`world`) y regionales (`pe`, `es`) por EAN-13/UPC/Code 128 | Consulta remota en confirmación y códigos de barras con caché 30 d |
 | [`google-research-datasets/Nutrition5k`](https://github.com/google-research-datasets/Nutrition5k) | Research / CC | Patrón de escala por plato/cubierto y separación RGB -> masa -> macros | Referencia de ingeniería aplicada al prompt de `photo-api/` |
 | [`mr-anvesh/Cal-ai`](https://github.com/mr-anvesh/Cal-ai) | Open Source | Flujo UX: foto -> anillo calórico -> slider táctil fluido -> guardado | Referencia visual y UX incorporada en `FoodEditor` |
@@ -37,7 +37,7 @@ Este documento consolida la ingeniería inversa arquitectónica, los motores mat
 ## 3. Pipeline nutricional: búsqueda instantánea, platos peruanos y cascada de barras
 
 ### 3.1 Catálogo local TPCA + USDA + RAG compuesto (`FoodRagEngine`)
-- [`assets/nutrition_catalog.json`](../HelpyFlutter/assets/nutrition_catalog.json) reúne **135 ingredientes verificados** (incluyendo *ají amarillo*, *rocoto*, *culantro*, *olluco*, *cancha serrana*, *papa amarilla*, *frejol canario*, *pan francés*, *leche evaporada*, *pollo a la brasa*, *chicharrón*, *corazón de res*, *lúcuma*, *maracuyá*, *tamal*, *chicha morada* y cortes/insumos andinos, amazónicos, marinos y chifa).
+- [`assets/nutrition_catalog.json`](../HelpyFlutter/assets/nutrition_catalog.json) reúne alimentos de múltiples fuentes documentadas (incluyendo *ají amarillo*, *rocoto*, *culantro*, *olluco*, *cancha serrana*, *papa amarilla*, *frejol canario*, *pan francés*, *leche evaporada*, *pollo a la brasa*, *chicharrón*, *corazón de res*, *lúcuma*, *maracuyá*, *tamal*, *chicha morada* y cortes/insumos andinos, amazónicos, marinos y chifa).
 - [`FoodRagEngine`](../HelpyFlutter/lib/services/food_rag_engine.dart) calcula totales exactos a partir de **77 platos compuestos** (entre ellos *Ají de gallina*, *Lomo saltado*, *Ceviche con camote, choclo y cancha*, *Arroz con pollo*, *Seco con frejoles*, *Causa limeña*, *Arroz chaufa*, *Tallarines verdes*, *Pollo a la brasa*, *Papa a la huancaína*, *Carapulcra*, *Olluquito*, *Tacu tacu*, *Caldo de gallina*, *Anticuchos* y *Pan con chicharrón*), desglosando cada `FoodIngredient` con macros individuales, distintivo *Condimento*, exclusión/ajuste en `±5 g`/`±15 g` y selector de *Momento del día* junto a *Agregar comida* en [`FoodEditor`](../HelpyFlutter/lib/screens/food_editor.dart).
 - **Lista única en [`SearchScreen`](../HelpyFlutter/lib/screens/search_screen.dart):** combina recientes del usuario, platos compuestos RAG, catálogo base local y consulta explícita remota (al confirmar o pulsar buscar, nunca en cada pulsación de tecla), sin exponer nombres de proveedores externos en la interfaz.
 
@@ -86,7 +86,7 @@ Todos los cálculos viven como funciones puras en [`UserProfile`](../HelpyFlutte
 | Subsistema | Implementación real verificada | Estado actual |
 | --- | --- | --- |
 | **Base de datos SQLite (`DatabaseHelper` v9)** | 14 tablas (`users`, `sessions`, `profiles`, `weight_logs`, `height_logs`, `food_logs`, `water_logs`, `training_sets`, `barcode_cache`, `habits`, `habit_logs`, `focus_sessions`, `workout_routines`, `app_settings`), `WAL` + `busy_timeout = 5000` + `quick_check`, aislamiento estricto por `user_id`. | **100 % operativo local** |
-| **Autenticación (`AuthProvider`)** | Hash `v2$` salado + PBKDF2 HMAC-SHA256 de 10 000 iteraciones ejecutado en `Isolate.run`, tokens de sesión en `sessions` con expiración y cierre limpio de caches al cambiar de usuario. Google OAuth es opcional mediante `HELPY_GOOGLE_CLIENT_ID`. | **100 % operativo local** |
-| **Foto IA (`photo-api/` + `GeminiService`)** | Worker desplegado en `https://helpy-photo.maxcerronbarrial.workers.dev` (`GET /health` -> `ok: true`, `model: gemini-3.1-flash-lite`, `catalogSize: 135`, `configured: false`). Solo falta cargar `GEMINI_API_KEY` vía `pnpm dlx wrangler@4.173.1 secret put GEMINI_API_KEY --config photo-api/wrangler.toml`. | **Desplegado y conectado · pendiente solo secreto `GEMINI_API_KEY`** |
+| **Autenticación (`AuthProvider`)** | Hash `v2$` salado + PBKDF2 HMAC-SHA256 de 10 000 iteraciones ejecutado en `Isolate.run`, tokens de sesión en `sessions` con expiración y cierre limpio de caches al cambiar de usuario. La compilación en nube usa códigos de correo y copia privada en Supabase. | **100 % operativo local** |
+| **Foto IA (`photo-api/` + `GeminiService`)** | Worker interno con Gemini 3.5 Flash-Lite y autenticación por secreto propio. | **Pruebas locales, sin activar en la app pública** |
 | **Conectores externos** | Open Food Facts (`world` -> `pe` -> `es`) operativo vía HTTPS con normalización de marcas/cantidades, decodificación de cámara/galería y rate limit; Health Connect / Apple Salud implementado con degradación segura ante permisos denegados. | **Integrado y probado** |
 | **Arte anatómico de ejercicios** | **100 ejercicios offline (387 WebPs totales):** 29 ejercicios con arte anatómico limpio de un solo color en Light (`#E11D48`) y Dark (`#FF375F`), más 71 ejercicios con contorno técnico monocromo adaptativo CC BY-SA 4.0. | **100/100 ejercicios listos sin artefactos** |

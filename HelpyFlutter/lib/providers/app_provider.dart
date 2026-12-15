@@ -45,6 +45,7 @@ class AppProvider extends ChangeNotifier {
   List<({DateTime date, double height})> _heights = const [];
   Uint8List? _profilePhoto;
   StepsReading _steps = const StepsReading(StepsStatus.unknown);
+  int? _stepsDay;
   bool _stepsLoading = false;
   bool _pendingStepsPermission = false;
   String _focusTitle = '';
@@ -73,7 +74,9 @@ class AppProvider extends ChangeNotifier {
   List<({DateTime date, double weight})> get weightHistory => _weights;
   List<({DateTime date, double height})> get heightHistory => _heights;
   Uint8List? get profilePhoto => _profilePhoto;
-  StepsReading get steps => _steps;
+  StepsReading get steps => _stepsDay == dayKey(DateTime.now())
+      ? _steps
+      : const StepsReading(StepsStatus.unknown);
   bool get stepsLoading => _stepsLoading;
   String get focusTitle => _focusTitle;
   String get focusNote => _focusNote;
@@ -125,17 +128,18 @@ class AppProvider extends ChangeNotifier {
     if (dayKey(day) != dayKey(today)) {
       return workoutKcal;
     }
-    final stepFallback = _steps.status == StepsStatus.ok
-        ? (_steps.steps * 0.04).round()
+    final reading = steps;
+    final stepFallback = reading.status == StepsStatus.ok
+        ? (reading.steps * 0.04).round()
         : 0;
-    final watchKcal = _steps.status == StepsStatus.ok
-        ? _steps.activeCalories
+    final watchKcal = reading.status == StepsStatus.ok
+        ? reading.activeCalories
         : 0;
-    return math.max(watchKcal, workoutKcal + stepFallback);
+    return watchKcal > 0 ? watchKcal : math.max(workoutKcal, stepFallback);
   }
 
   int effectiveCalorieGoalForDay(DateTime day) =>
-      targetCalories + burnedCaloriesForDay(day);
+      profile.isTeenPlan ? 0 : targetCalories + burnedCaloriesForDay(day);
 
   int remainingCaloriesForDay(DateTime day) =>
       effectiveCalorieGoalForDay(day) - caloriesForDay(day);
@@ -267,6 +271,7 @@ class AppProvider extends ChangeNotifier {
     _heights = const [];
     _profilePhoto = null;
     _steps = const StepsReading(StepsStatus.unknown);
+    _stepsDay = null;
     _stepsLoading = false;
     _pendingStepsPermission = false;
     _focusTitle = '';
@@ -634,6 +639,7 @@ class AppProvider extends ChangeNotifier {
       return;
     }
     final session = _session;
+    final requestedDay = dayKey(DateTime.now());
     _stepsLoading = true;
     _notify();
     var retryWithPermission = false;
@@ -646,14 +652,16 @@ class AppProvider extends ChangeNotifier {
       _steps = const StepsReading(StepsStatus.unavailable);
     } finally {
       if (_active(session)) {
+        _stepsDay = requestedDay;
         _stepsLoading = false;
         retryWithPermission = _pendingStepsPermission && !requestPermission;
         _pendingStepsPermission = false;
         _notify();
       }
     }
-    if (retryWithPermission && _active(session)) {
-      await syncSteps(requestPermission: true);
+    if (_active(session) &&
+        (retryWithPermission || requestedDay != dayKey(DateTime.now()))) {
+      await syncSteps(requestPermission: retryWithPermission);
     }
   }
 
@@ -689,6 +697,19 @@ class AppProvider extends ChangeNotifier {
       log.copyWith(id: id),
       ..._foodLogs.where((food) => food.id != id),
     ]..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    _notify();
+  }
+
+  Future<void> updateFoodPortion(FoodLog log) async {
+    final userId = _userId;
+    final session = _session;
+    if (userId == null) throw StateError('Sesión cerrada');
+    if (log.id == null || await _db.updateFoodPortion(userId, log) == 0) {
+      throw StateError('El alimento ya no está en el diario.');
+    }
+    if (!_active(session)) return;
+    _revision++;
+    _foodLogs = [for (final food in _foodLogs) food.id == log.id ? log : food];
     _notify();
   }
 
@@ -789,6 +810,27 @@ class AppProvider extends ChangeNotifier {
     if (!_active(session)) return;
     _revision++;
     _habits = List.unmodifiable([..._habits, draft.copyWith(id: id)]);
+    _notify();
+  }
+
+  Future<void> updateHabit(Habit habit) async {
+    final userId = _userId;
+    final session = _session;
+    if (userId == null) throw StateError('Sesión cerrada');
+    final draft = habit.copyWith(title: habit.title.trim());
+    if (draft.id == null ||
+        draft.title.isEmpty ||
+        draft.targetDaysPerWeek < 1 ||
+        draft.targetDaysPerWeek > 7) {
+      throw ArgumentError('Hábito inválido.');
+    }
+    await _db.updateHabit(userId, draft);
+    if (!_active(session)) return;
+    _revision++;
+    _habits = List.unmodifiable([
+      for (final h in _habits)
+        if (h.id == draft.id) draft else h,
+    ]);
     _notify();
   }
 

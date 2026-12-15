@@ -4,6 +4,7 @@ import '../providers/auth_provider.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 import 'register_screen.dart';
+import 'email_code_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -25,11 +26,12 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  Future<void> _submit({bool localOnly = false}) async {
     FocusScope.of(context).unfocus();
     final error = await context.read<AuthProvider>().login(
       _emailCtrl.text,
       _passCtrl.text,
+      localOnly: localOnly,
     );
     if (!mounted) return;
     if (error != null) {
@@ -40,10 +42,33 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Future<void> _emailCode({required bool recovery}) async {
+    final email = _emailCtrl.text.trim();
+    final error = await context.read<AuthProvider>().sendEmailCode(
+      email,
+      recovery: recovery,
+    );
+    if (!mounted) return;
+    if (error != null) {
+      setState(() => _error = error);
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => EmailCodeScreen(
+          email: email,
+          recovery: recovery,
+          localPassword: _passCtrl.text,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
     final busy = context.select<AuthProvider, bool>((a) => a.isBusy);
+    final cloud = context.read<AuthProvider>().cloudEnabled;
     return Scaffold(
       appBar: AppBar(),
       body: SafeArea(
@@ -116,8 +141,22 @@ class _LoginScreenState extends State<LoginScreen> {
               ActionPillButton(
                 label: 'Entrar',
                 busy: busy,
-                onPressed: busy ? null : _submit,
+                onPressed: busy ? null : () => _submit(),
               ),
+              if (cloud) ...[
+                TextButton(
+                  onPressed: busy ? null : () => _emailCode(recovery: true),
+                  child: const Text('Olvidé mi contraseña'),
+                ),
+                TextButton(
+                  onPressed: busy ? null : () => _emailCode(recovery: false),
+                  child: const Text('Reenviar código de confirmación'),
+                ),
+                TextButton(
+                  onPressed: busy ? null : () => _submit(localOnly: true),
+                  child: const Text('Abrir un perfil local'),
+                ),
+              ],
               const SizedBox(height: 10),
               TextButton(
                 onPressed: () => Navigator.pushReplacement(

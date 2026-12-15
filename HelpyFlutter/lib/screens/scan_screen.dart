@@ -10,13 +10,17 @@ import '../services/food_rag_engine.dart';
 import '../services/food_search_service.dart';
 import '../services/gemini_service.dart';
 import '../services/label_reader.dart';
+import '../services/photo_food_suggestions.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 import 'food_editor.dart';
+import 'nutrition_camera.dart';
 import 'search_screen.dart';
 
-Future<Uint8List> encodeFoodThumbnail(Uint8List bytes) async {
-  const maximumSide = 192;
+Future<Uint8List> encodeFoodThumbnail(Uint8List bytes) =>
+    _boundedFoodPng(bytes, 192);
+
+Future<Uint8List> _boundedFoodPng(Uint8List bytes, int maximumSide) async {
   final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
   try {
     final descriptor = await ui.ImageDescriptor.encoded(buffer);
@@ -54,7 +58,7 @@ Future<Uint8List> encodeFoodThumbnail(Uint8List bytes) async {
   }
 }
 
-enum ScanEntryAction { hub, camera, gallery, barcode }
+enum ScanEntryAction { hub, camera, gallery, barcode, capture }
 
 class ScanScreen extends StatefulWidget {
   const ScanScreen({
@@ -223,14 +227,20 @@ class _ScanScreenState extends State<ScanScreen> {
     }
   }
 
-  Future<void> _openLocalPlatePicker(Uint8List photo) async {
+  Future<void> _openLocalPlatePicker(
+    Uint8List photo, {
+    String? initialPrompt,
+  }) async {
     final choice =
         await showModalBottomSheet<
           ({FoodResult? food, String? name, bool open})
         >(
           context: context,
           isScrollControlled: true,
-          builder: (_) => _LocalPlatePickerSheet(photo: photo),
+          builder: (_) => _LocalPlatePickerSheet(
+            photo: photo,
+            initialPrompt: initialPrompt,
+          ),
         );
     if (!mounted || choice == null || !choice.open) return;
     await _confirm(food: choice.food, initialName: choice.name, photo: photo);
@@ -270,6 +280,35 @@ class _ScanScreenState extends State<ScanScreen> {
     if (!mounted || value == null) return;
     _code.text = value;
     await _findCode(value);
+  }
+
+  Future<void> _askForCode() async {
+    final submitted = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Escribir código de barras'),
+        content: TextField(
+          controller: _code,
+          autofocus: true,
+          maxLength: 14,
+          keyboardType: TextInputType.number,
+          textInputAction: TextInputAction.search,
+          decoration: const InputDecoration(labelText: 'EAN o UPC'),
+          onSubmitted: (_) => Navigator.pop(dialog, true),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Buscar código'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && submitted == true) await _findCode();
   }
 
   Future<({ImageSource source, bool useAi})?> _askPhotoConsent({
@@ -367,7 +406,11 @@ class _ScanScreenState extends State<ScanScreen> {
     );
   }
 
-  Future<void> _photo({bool meal = false, ImageSource? direct}) async {
+  Future<void> _photo({
+    bool meal = false,
+    ImageSource? direct,
+    XFile? captured,
+  }) async {
     final canEstimate = meal && _gemini.isConfigured;
     final ImageSource source;
     final bool useAi;
@@ -400,13 +443,15 @@ class _ScanScreenState extends State<ScanScreen> {
     XFile? file;
     Uint8List? photo;
     try {
-      file = await _picker.pickImage(
-        source: source,
-        maxWidth: useAi ? 960 : 1800,
-        maxHeight: useAi ? 960 : 1800,
-        imageQuality: useAi ? 72 : 90,
-        requestFullMetadata: false,
-      );
+      file =
+          captured ??
+          await _picker.pickImage(
+            source: source,
+            maxWidth: useAi ? 960 : 1800,
+            maxHeight: useAi ? 960 : 1800,
+            imageQuality: useAi ? 72 : 90,
+            requestFullMetadata: false,
+          );
       if (file != null) {
         photo = await encodeFoodThumbnail(await file.readAsBytes());
       }
@@ -429,6 +474,12 @@ class _ScanScreenState extends State<ScanScreen> {
       await _run(
         () async {
           final bytes = await image.readAsBytes();
+          if (captured != null) {
+            return _gemini.analyzeFoodImage(
+              await _boundedFoodPng(bytes, 600),
+              'image/png',
+            );
+          }
           final jpeg =
               bytes.length >= 3 &&
               bytes[0] == 0xff &&
@@ -458,6 +509,8 @@ class _ScanScreenState extends State<ScanScreen> {
         photo: photo,
         busyMessage: 'Leyendo etiqueta nutricional…',
       );
+    } else if (widget.initialAction == ScanEntryAction.capture) {
+      await _estimatePhotoLocally(image, photo);
     } else {
       FoodResult? ocrMatch;
       try {
@@ -469,15 +522,57 @@ class _ScanScreenState extends State<ScanScreen> {
       if (ocrMatch != null) {
         await _confirm(food: ocrMatch, photo: photo);
       } else {
-        await _openLocalPlatePicker(photo);
+        await _estimatePhotoLocally(image, photo);
       }
     }
+  }
+
+  Future<void> _estimatePhotoLocally(XFile image, Uint8List photo) async {
+    setState(() {
+      _busy = true;
+      _busyMessage = 'Buscando sugerencias para la foto…';
+    });
+    final suggestion = await suggestFoodInPhoto(image.path);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _busyMessage = null;
+    });
+    await _openLocalPlatePicker(photo, initialPrompt: suggestion);
   }
 
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
     final text = Theme.of(context).textTheme;
+    if (widget.initialAction == ScanEntryAction.capture) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Cámara y escáner')),
+        body: SafeArea(
+          top: false,
+          child: ResponsiveBody(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+              child: NutritionCamera(
+                onPhoto: (mode, source, file) => _photo(
+                  meal: mode == NutritionCaptureMode.food,
+                  direct: source,
+                  captured: file,
+                ),
+                onBarcode: _findCode,
+                onManualCode: _askForCode,
+                onLabelFallback: _barcodeNotFound,
+                status: _status,
+                busyMessage: _busyMessage,
+                onRecoveredPhoto: _pendingPhoto == null
+                    ? null
+                    : () => _openLocalPlatePicker(_pendingPhoto!),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final focusBarcode = widget.initialAction == ScanEntryAction.barcode;
     final barcodeCard = AppCard(
       color: focusBarcode ? c.tint : c.surface,
@@ -1169,16 +1264,17 @@ class _ScannerViewfinderPainter extends CustomPainter {
 }
 
 class _LocalPlatePickerSheet extends StatefulWidget {
-  const _LocalPlatePickerSheet({required this.photo});
+  const _LocalPlatePickerSheet({required this.photo, this.initialPrompt});
 
   final Uint8List photo;
+  final String? initialPrompt;
 
   @override
   State<_LocalPlatePickerSheet> createState() => _LocalPlatePickerSheetState();
 }
 
 class _LocalPlatePickerSheetState extends State<_LocalPlatePickerSheet> {
-  final _controller = TextEditingController();
+  late final _controller = TextEditingController(text: widget.initialPrompt);
   List<FoodResult> _dishes = const [];
   bool _loading = false;
 
@@ -1249,7 +1345,9 @@ class _LocalPlatePickerSheetState extends State<_LocalPlatePickerSheet> {
                           style: text.titleLarge,
                         ),
                         Text(
-                          'Describe el plato o elige una referencia local sin enviar tu imagen.',
+                          widget.initialPrompt == null
+                              ? 'Describe el plato o elige una referencia local.'
+                              : 'Revisa el alimento sugerido antes de calcular.',
                           style: text.bodyMedium?.copyWith(color: c.inkSoft),
                         ),
                       ],

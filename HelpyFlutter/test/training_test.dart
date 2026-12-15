@@ -10,9 +10,11 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
-    'every exercise bundles all 3 uniform animation frames and metadata',
+    'exercise library bundles three frames for each animated exercise',
     () async {
-      expect(exercises.length, 100);
+      expect(exercises.length, 105);
+      expect(exerciseById['Captains_Chair_Knee_Raise']!.usesBodyweight, isTrue);
+      expect(exerciseById['Assisted_Dips']!.usesAssistance, isTrue);
       expect(exerciseById['Arm_Circles']!.isHomeFriendly, isTrue);
       expect(exerciseById['Cat_Cow_Stretch']!.isHomeFriendly, isTrue);
       expect(exerciseById['Chair_Dips']!.isHomeFriendly, isTrue);
@@ -28,6 +30,7 @@ void main() {
           reason: 'duplicate ${exercise.id}',
         );
         expect(exercise.steps, isNotEmpty, reason: exercise.id);
+        if (!exercise.hasAnimatedPreview) continue;
         for (final frame in [0, 1, 2]) {
           final asset = await rootBundle.load(exercise.photo(frame));
           expect(

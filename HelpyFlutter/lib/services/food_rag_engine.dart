@@ -1137,33 +1137,37 @@ class FoodRagEngine {
     );
   }
 
-  /// Exposes all verified composite dishes as searchable catalog entries for
-  /// sub-10ms local search alongside raw ingredients.
+  static Iterable<CatalogEntry> _publishedDishes(
+    Map<String, CatalogEntry> catalog,
+  ) => catalog.values.where((entry) => entry.food.serving == 'porción');
+
+  /// Exposes published preparations and editable recipe estimates for search.
   static List<CatalogEntry> catalogDishes(Map<String, CatalogEntry> catalog) =>
       [
         for (final template in _compoundDishes)
           if (_buildFromTemplate(template, catalog) case final built?)
             (food: built, aliases: template.aliases),
+        ..._publishedDishes(catalog),
       ];
 
   Future<List<FoodResult>> suggestDishes([String query = '']) async {
-    final catalog = await _loadCatalog();
+    final dishes = catalogDishes(await _loadCatalog());
     final tokens = _tokenize(query);
-    if (tokens.isEmpty) {
-      return [for (final t in _compoundDishes) ?_buildFromTemplate(t, catalog)];
-    }
+    if (tokens.isEmpty) return dishes.map((entry) => entry.food).toList();
+    final normalized = FoodSearchService.normalizeQuery(query);
     final scored = <({double score, FoodResult food})>[];
-    for (final template in _compoundDishes) {
-      final hay = FoodSearchService.normalizeQuery(
-        '${template.name} ${template.aliases.join(' ')}',
-      );
+    for (final entry in dishes) {
+      final names = [
+        entry.food.name,
+        ...entry.aliases,
+      ].map(FoodSearchService.normalizeQuery).toList();
       var hits = 0.0;
       for (final tok in tokens) {
-        if (hay.contains(tok)) hits += 1.0;
+        if (names.any((name) => name.contains(tok))) hits += 1.0;
       }
       if (hits == 0) continue;
-      final built = _buildFromTemplate(template, catalog);
-      if (built != null) scored.add((score: hits, food: built));
+      if (names.contains(normalized)) hits += tokens.length + 1;
+      scored.add((score: hits, food: entry.food));
     }
     scored.sort((a, b) => b.score.compareTo(a.score));
     return scored.map((s) => s.food).toList();
@@ -1176,6 +1180,22 @@ class FoodRagEngine {
     if (trimmed.length < 2) return null;
     final catalog = await _loadCatalog();
     final normalized = FoodSearchService.normalizeQuery(trimmed);
+
+    final weighedDish = RegExp(
+      r'^\d+(?:[.,]\d+)?\s*(?:kg|g|gr|gramos?|ml)\s+(?:de\s+)?(.+)$',
+      caseSensitive: false,
+    ).firstMatch(trimmed);
+    final dishName = weighedDish == null
+        ? normalized
+        : FoodSearchService.normalizeQuery(weighedDish.group(1)!);
+    for (final entry in _publishedDishes(catalog)) {
+      if ([
+        entry.food.name,
+        ...entry.aliases,
+      ].map(FoodSearchService.normalizeQuery).contains(dishName)) {
+        return weighedDish == null ? entry.food : null;
+      }
+    }
 
     final hasExplicitList =
         RegExp(r'[,+]').hasMatch(trimmed) ||
@@ -1374,7 +1394,9 @@ class FoodRagEngine {
     List<String> queryTokens,
     Map<String, CatalogEntry> catalog,
   ) {
-    final docs = catalog.entries.toList();
+    final docs = catalog.entries
+        .where((entry) => entry.value.food.serving != 'porción')
+        .toList();
     if (docs.isEmpty) return null;
 
     final docTokensList = <List<String>>[];

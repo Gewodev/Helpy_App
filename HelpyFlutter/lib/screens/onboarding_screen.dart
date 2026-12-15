@@ -37,6 +37,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       subtitle: 'Superávit controlado para ganar fuerza.',
       icon: Icons.fitness_center_rounded,
     ),
+    (
+      value: UserProfile.teenGoal,
+      subtitle: 'De 16 a 18 años. Alimentación regular, fuerza y descanso.',
+      icon: Icons.spa_outlined,
+    ),
   ];
 
   static const _sports = [
@@ -84,7 +89,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     if (widget.editing) {
       final app = context.read<AppProvider>();
       final profile = app.profile;
-      _age = profile.age.round().clamp(18, 120);
+      _age = profile.age.round().clamp(16, 120);
       _weight = profile.weight.clamp(25.0, 350.0);
       _height = profile.height.clamp(100.0, 250.0);
       _targetWeight = profile.targetWeight;
@@ -112,6 +117,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   String _formatWeight(double value) =>
       value % 1 == 0 ? value.round().toString() : value.toStringAsFixed(1);
+
+  bool get _teen => _age < 18 || (_age == 18 && _goal == UserProfile.teenGoal);
+
+  void _setAge(int age) => setState(() {
+    _age = age;
+    _stepError = null;
+    if (age < 18) {
+      _goal = UserProfile.teenGoal;
+      _targetWeight = null;
+    } else if (age > 18 && _goal == UserProfile.teenGoal) {
+      _goal = 'Mantener Peso';
+    }
+  });
 
   double? _parseNum(String raw) =>
       double.tryParse(raw.trim().replaceAll(',', '.'));
@@ -141,9 +159,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     weight: _weight.clamp(25.0, 350.0),
     height: _height.clamp(100.0, 250.0),
     sex: _sex ?? 'M',
-    mainGoal: _goal,
+    mainGoal: _teen ? UserProfile.teenGoal : _goal,
     activityLevel: _activity,
-    targetWeight: _goal == 'Mantener Peso'
+    targetWeight: _teen || _goal == 'Mantener Peso'
         ? null
         : _clampTarget(_targetWeight ?? _defaultTargetForGoal(_goal)),
     weeklyRate: _weeklyRate,
@@ -223,18 +241,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Future<void> _submit() async {
     if (_busy || _sex == null) return;
     final provider = context.read<AppProvider>();
-    final data = UserProfile(
-      age: _age.toDouble(),
-      weight: _weight,
-      height: _height,
-      sex: _sex!,
-      mainGoal: _goal,
-      activityLevel: _activity,
-      targetWeight: _goal == 'Mantener Peso'
-          ? null
-          : _clampTarget(_targetWeight ?? _defaultTargetForGoal(_goal)),
-      weeklyRate: _weeklyRate,
-    );
+    final data = _previewProfile;
     setState(() => _busy = true);
     try {
       await provider.saveProfile(data);
@@ -256,10 +263,34 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
   }
 
+  Future<void> _restoreBackup() async {
+    final backup = context.read<AuthProvider>().backup;
+    if (backup == null || _busy) return;
+    final app = context.read<AppProvider>();
+    setState(() => _busy = true);
+    try {
+      if (await backup.restore()) {
+        await app.retryLoad();
+      } else if (mounted) {
+        showToast(context, 'Todavía no tienes una copia guardada.');
+      }
+    } catch (_) {
+      if (mounted) {
+        showToast(
+          context,
+          'No se pudo recuperar una copia en este dispositivo.',
+          error: true,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Widget _stepBody(HelpyTokens c) {
     switch (_step) {
       case 0:
-        final target = _goal == 'Mantener Peso'
+        final target = _teen || _goal == 'Mantener Peso'
             ? null
             : _clampTarget(_targetWeight ?? _defaultTargetForGoal(_goal));
         final weeks = _previewProfile.estimatedWeeksToGoal;
@@ -271,6 +302,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               'Tu objetivo',
               subtitle: 'Personalizamos tu meta diaria según lo que buscas.',
             ),
+            if (!widget.editing && context.read<AuthProvider>().backup != null)
+              TextButton.icon(
+                onPressed: _busy ? null : _restoreBackup,
+                icon: const Icon(Icons.cloud_download_outlined),
+                label: const Text('Recuperar mi copia privada'),
+              ),
             const SizedBox(height: 16),
             for (final option in _goals) ...[
               _SelectableOptionCard(
@@ -280,6 +317,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 selected: _goal == option.value,
                 onTap: () => setState(() {
                   _goal = option.value;
+                  if (_goal == UserProfile.teenGoal && _age > 18) _age = 18;
+                  if (_age < 18 && _goal != UserProfile.teenGoal) _age = 18;
                   _targetWeight = option.value == 'Mantener Peso'
                       ? null
                       : _defaultTargetForGoal(option.value);
@@ -468,21 +507,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   const SizedBox(height: 8),
                   Slider(
                     value: _age.toDouble(),
-                    min: 18,
+                    min: 16,
                     max: 120,
                     activeColor: c.accent,
                     inactiveColor: c.tint,
-                    onChanged: (v) => setState(() {
-                      _age = v.round();
-                      _stepError = null;
-                    }),
+                    onChanged: (v) => _setAge(v.round()),
                   ),
                   Row(
                     children: [
                       OutlinedButton(
-                        onPressed: _age <= 18
-                            ? null
-                            : () => setState(() => _age--),
+                        onPressed: _age <= 16 ? null : () => _setAge(_age - 1),
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size(44, 40),
                           padding: EdgeInsets.zero,
@@ -495,7 +529,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          '18 – 120 años',
+                          '16 – 120 años',
                           textAlign: TextAlign.center,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -504,9 +538,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       ),
                       const SizedBox(width: 8),
                       OutlinedButton(
-                        onPressed: _age >= 120
-                            ? null
-                            : () => setState(() => _age++),
+                        onPressed: _age >= 120 ? null : () => _setAge(_age + 1),
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size(44, 40),
                           padding: EdgeInsets.zero,
@@ -747,112 +779,121 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            BezelCard(
-              outerColor: c.bezelOuter,
-              outerBorderColor: c.border,
-              color: c.surface,
-              innerBorderColor: c.border,
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Meta diaria estimada',
-                          style: TextStyle(
-                            color: c.inkSoft,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      const LogoMark(size: 20),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
+            if (_teen)
+              const AppCard(
+                child: Text(
+                  'Tu plan acompaña tu etapa de crecimiento con comidas regulares, actividad que disfrutes y descanso. Puedes llevar un diario de tus comidas y entrenos.',
+                ),
+              )
+            else
+              BezelCard(
+                outerColor: c.bezelOuter,
+                outerBorderColor: c.border,
+                color: c.surface,
+                innerBorderColor: c.border,
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
                       children: [
-                        Text(
-                          '${preview.targetCalories}',
-                          style: TextStyle(
-                            color: c.ink,
-                            fontSize: 34,
-                            height: 1.0,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -1.0,
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                        Expanded(
+                          child: Text(
+                            'Meta diaria estimada',
+                            style: TextStyle(
+                              color: c.inkSoft,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
-                        const SizedBox(width: 5),
-                        Text(
-                          'kcal / día',
-                          style: TextStyle(
-                            color: c.inkSoft,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
+                        const LogoMark(size: 20),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          Text(
+                            '${preview.targetCalories}',
+                            style: TextStyle(
+                              color: c.ink,
+                              fontSize: 34,
+                              height: 1.0,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -1.0,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            'kcal / día',
+                            style: TextStyle(
+                              color: c.inkSoft,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        PillBadge(label: 'TMB ${preview.bmr.round()} kcal'),
+                        PillBadge(label: 'Gasto ${preview.tdee.round()} kcal'),
+                        if (preview.targetWeight != null)
+                          PillBadge(
+                            label:
+                                'Meta ${_formatWeight(preview.targetWeight!)} kg${preview.estimatedWeeksToGoal != null ? ' · ~${preview.estimatedWeeksToGoal} sem' : ''}',
+                            background: c.tint,
+                            foreground: c.lime,
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _PlanMacroChip(
+                            label: 'Proteína',
+                            grams: preview.proteinGoal,
+                            color: c.protein,
+                            iconWidget: ProteinMeatIcon(
+                              size: 14,
+                              color: c.protein,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: _PlanMacroChip(
+                            label: 'Carbos',
+                            grams: preview.carbsGoal,
+                            color: c.carbs,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: _PlanMacroChip(
+                            label: 'Grasas',
+                            grams: preview.fatGoal,
+                            color: c.fat,
                           ),
                         ),
                       ],
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      PillBadge(label: 'TMB ${preview.bmr.round()} kcal'),
-                      PillBadge(label: 'Gasto ${preview.tdee.round()} kcal'),
-                      if (preview.targetWeight != null)
-                        PillBadge(
-                          label:
-                              'Meta ${_formatWeight(preview.targetWeight!)} kg${preview.estimatedWeeksToGoal != null ? ' · ~${preview.estimatedWeeksToGoal} sem' : ''}',
-                          background: c.tint,
-                          foreground: c.lime,
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _PlanMacroChip(
-                          label: 'Proteína',
-                          grams: preview.proteinGoal,
-                          color: c.protein,
-                          iconWidget: ProteinMeatIcon(
-                            size: 14,
-                            color: c.protein,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: _PlanMacroChip(
-                          label: 'Carbos',
-                          grams: preview.carbsGoal,
-                          color: c.carbs,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: _PlanMacroChip(
-                          label: 'Grasas',
-                          grams: preview.fatGoal,
-                          color: c.fat,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
           ],
         );
     }

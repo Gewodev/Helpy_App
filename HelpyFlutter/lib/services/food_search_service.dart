@@ -267,15 +267,21 @@ class FoodSearchService {
   static Future<Map<String, ({FoodResult food, List<String> aliases})>>
   _readCatalog() async {
     try {
-      final file = await rootBundle.loadString('assets/nutrition_catalog.json');
-      final rows = (jsonDecode(file) as List).cast<Map<String, dynamic>>();
+      final asset = await rootBundle.load('assets/nutrition_catalog.json');
+      final bytes = asset.buffer.asUint8List(
+        asset.offsetInBytes,
+        asset.lengthInBytes,
+      );
+      final rows = (jsonDecode(utf8.decode(bytes)) as List)
+          .cast<Map<String, dynamic>>();
       return _catalogData = {
         for (final row in rows)
           row['id'] as String: (
             food: FoodResult(
               name: row['name'] as String,
-              source: 'USDA FoodData Central',
-              serving: '100 g',
+              source: row['source'] as String? ?? 'Catálogo local',
+              serving: row['serving'] as String? ?? '100 g',
+              description: row['description'] as String?,
               calories: (row['calories'] as num).toDouble(),
               protein: (row['protein'] as num).toDouble(),
               carbs: (row['carbs'] as num).toDouble(),

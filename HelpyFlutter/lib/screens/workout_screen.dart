@@ -377,7 +377,9 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                               if (r.done) doneSets++;
                               final kg = r.kg;
                               final reps = r.count;
-                              if (kg != null && reps != null) {
+                              if (!e.exercise.usesAssistance &&
+                                  kg != null &&
+                                  reps != null) {
                                 liveVolume += kg * reps;
                               }
                             }
@@ -584,7 +586,7 @@ class _ExerciseBlock extends StatelessWidget {
                 ),
                 Expanded(
                   child: Text(
-                    'Carga',
+                    entry.exercise.usesAssistance ? 'Asistencia' : 'Carga',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
@@ -610,7 +612,10 @@ class _ExerciseBlock extends StatelessWidget {
           for (final (index, row) in entry.rows.indexed) ...[
             Builder(
               builder: (context) {
-                final est1Rm = (row.kg != null && row.count != null)
+                final est1Rm =
+                    (!entry.exercise.usesAssistance &&
+                        row.kg != null &&
+                        row.count != null)
                     ? estimateOneRepMax(row.kg!, row.count!)
                     : null;
                 final isPr =
@@ -857,6 +862,7 @@ class MinimizedGuidedWorkout {
     required this.defaultLoadKg,
     required this.restSeconds,
     required this.stage,
+    required this.countdownValue,
     required this.phaseIndex,
     required this.exerciseIndex,
     required this.setIndex,
@@ -881,6 +887,7 @@ class MinimizedGuidedWorkout {
   final double defaultLoadKg;
   final int restSeconds;
   final GuidedStage stage;
+  final int countdownValue;
   final int phaseIndex;
   final int exerciseIndex;
   final int setIndex;
@@ -965,9 +972,10 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
   Timer? _timer;
   bool _saving = false;
   bool _allowPop = false;
+  bool _exitPromptOpen = false;
   bool _countdownChecked = false;
   GuidedStage _stage = GuidedStage.countdown;
-  int _countdownValue = 3;
+  int _countdownValue = 5;
   int _phaseIndex = 0;
   int _exerciseIndex = 0;
   int _setIndex = 1;
@@ -1001,6 +1009,7 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
           ),
       ]);
       _stage = snap.stage;
+      _countdownValue = snap.countdownValue;
       _phaseIndex = snap.phaseIndex;
       _exerciseIndex = snap.exerciseIndex;
       _setIndex = snap.setIndex;
@@ -1022,11 +1031,12 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
     if (!_countdownChecked) {
       _countdownChecked = true;
       if (widget.resumeSnapshot != null) {
-        if (_stage != GuidedStage.summary && _stage != GuidedStage.countdown) {
+        if (_stage == GuidedStage.countdown) {
+          _startCountdownTicker();
+        } else if (_stage != GuidedStage.summary) {
           _startTicker();
         }
-      } else if (!widget.showCountdown ||
-          MediaQuery.disableAnimationsOf(context)) {
+      } else if (!widget.showCountdown) {
         _enterInitialWorkoutStage(notify: false);
       } else {
         _startCountdownTicker();
@@ -1056,7 +1066,7 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
   double _initialLoadFor(Exercise ex) {
     final spec = _specFor(ex);
     if (spec != null) return spec.loadKg ?? 0.0;
-    if (ex.equipment == 'Peso corporal') return 0.0;
+    if (ex.usesBodyweight) return 0.0;
     return widget.defaultLoadKg;
   }
 
@@ -1064,9 +1074,11 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
       ? (_specFor(ex)?.durationSeconds ?? ex.defaultHoldSeconds)
       : (_specFor(ex)?.reps ?? widget.targetReps);
 
-  void _prepareExerciseState(Exercise ex) {
-    _loadKg = _initialLoadFor(ex);
-    _reps = _initialRepsFor(ex);
+  void _prepareExerciseState(Exercise ex, {bool repeat = false}) {
+    if (!repeat || ex.isTimed) {
+      _loadKg = _initialLoadFor(ex);
+      _reps = _initialRepsFor(ex);
+    }
     _exerciseSeconds = 0;
     _paused = false;
     if (ex.isTimed) {
@@ -1079,8 +1091,7 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
 
   void _startCountdownTicker() {
     _timer?.cancel();
-    _countdownValue = 3;
-    _timer = Timer.periodic(const Duration(milliseconds: 800), (timer) {
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) {
         timer.cancel();
         return;
@@ -1154,8 +1165,13 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
   }
 
   void _adjustClock(int delta) {
+    final next = _secondsLeft + delta;
+    if (_stage == GuidedStage.rest && next <= 0) {
+      _advanceAfterRest();
+      return;
+    }
     setState(() {
-      _secondsLeft = (_secondsLeft + delta).clamp(5, 300);
+      _secondsLeft = next.clamp(_stage == GuidedStage.rest ? 1 : 5, 300);
       if (_secondsLeft > _totalStageSeconds) {
         _totalStageSeconds = _secondsLeft;
       }
@@ -1236,7 +1252,7 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
     setState(() {
       if (_setIndex < _currentTargetSets) {
         _setIndex++;
-        _prepareExerciseState(widget.exercises[_exerciseIndex]);
+        _prepareExerciseState(widget.exercises[_exerciseIndex], repeat: true);
       } else if (_exerciseIndex + 1 < widget.exercises.length) {
         _exerciseIndex++;
         _setIndex = 1;
@@ -1273,7 +1289,9 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
   }
 
   Future<void> _confirmExitOrMinimize() async {
-    if (_saving || _stage == GuidedStage.summary) return;
+    if (_exitPromptOpen || _saving || _stage == GuidedStage.summary) return;
+    _exitPromptOpen = true;
+    _timer?.cancel();
     final choice = await showModalBottomSheet<_ExitChoice>(
       context: context,
       isScrollControlled: true,
@@ -1316,7 +1334,16 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
         );
       },
     );
-    if (!mounted || choice == null || choice == _ExitChoice.resume) return;
+    if (!mounted) return;
+    _exitPromptOpen = false;
+    if (choice == null || choice == _ExitChoice.resume) {
+      if (_stage == GuidedStage.countdown) {
+        _startCountdownTicker();
+      } else {
+        _startTicker();
+      }
+      return;
+    }
     if (choice == _ExitChoice.minimize) {
       activeGuidedWorkoutNotifier.value = MinimizedGuidedWorkout(
         routineName: widget.routineName,
@@ -1329,6 +1356,7 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
         defaultLoadKg: widget.defaultLoadKg,
         restSeconds: widget.restSeconds,
         stage: _stage,
+        countdownValue: _countdownValue,
         phaseIndex: _phaseIndex,
         exerciseIndex: _exerciseIndex,
         setIndex: _setIndex,
@@ -1354,7 +1382,6 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
     } else {
       activeGuidedWorkoutNotifier.value = null;
     }
-    _timer?.cancel();
     setState(() => _allowPop = true);
     Navigator.pop(context);
   }
@@ -1443,11 +1470,7 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
                   skipTooltip: 'Saltar estiramiento',
                   ringColor: c.lime,
                 ),
-                GuidedStage.exercise => _buildExercise(
-                  c,
-                  text,
-                  currentExercise,
-                ),
+                GuidedStage.exercise => _buildExercise(c, currentExercise),
                 GuidedStage.rest => _buildRest(c, text, currentExercise),
                 GuidedStage.summary => _buildSummary(c, text),
               },
@@ -1527,7 +1550,10 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
   }) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final compactHeight = constraints.maxHeight < 360;
+        final compactHeight =
+            constraints.maxHeight < 390 ||
+            (constraints.maxWidth < 400 &&
+                MediaQuery.textScalerOf(context).scale(16) > 20);
         final figWidget = HelpyExerciseFigure(
           exercise: exercise,
           borderless: true,
@@ -1548,9 +1574,9 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
               children: [
                 header,
                 const SizedBox(height: 10),
-                figWidget,
-                const SizedBox(height: 8),
                 titleWidget,
+                const SizedBox(height: 8),
+                figWidget,
                 const SizedBox(height: 12),
                 footer,
               ],
@@ -1562,9 +1588,9 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
           children: [
             header,
             const SizedBox(height: 8),
-            Expanded(child: figWidget),
-            const SizedBox(height: 8),
             titleWidget,
+            const SizedBox(height: 8),
+            Expanded(child: figWidget),
             const SizedBox(height: 14),
             footer,
           ],
@@ -1644,17 +1670,12 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
     );
   }
 
-  Widget _buildExercise(HelpyTokens c, TextTheme text, Exercise exercise) {
+  Widget _buildExercise(HelpyTokens c, Exercise exercise) {
     final setsTotal = _currentTargetSets;
     final timed = exercise.isTimed;
     final timedRatio = _totalStageSeconds <= 0
         ? 0.0
         : (_secondsLeft / _totalStageSeconds).clamp(0.0, 1.0);
-    final targetLine = timed
-        ? 'Mantener $_targetExerciseSeconds s · ${exercise.equipment}'
-        : (_loadKg > 0
-              ? '$_reps rep · ${formatTrainingLoad(_loadKg)} kg'
-              : '$_reps rep · Peso corporal');
     return _buildStageLayout(
       header: Row(
         children: [
@@ -1745,15 +1766,33 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
             ),
             const SizedBox(height: 10),
           ] else ...[
-            Text(
-              targetLine,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w700,
-                color: c.inkSoft,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 10,
+              runSpacing: 6,
+              children: [
+                _CompactStepAdjust(
+                  label: 'Reps',
+                  value: '$_reps',
+                  onMinus: _reps <= 1 ? null : () => setState(() => _reps--),
+                  onPlus: _reps >= 50 ? null : () => setState(() => _reps++),
+                ),
+                if (!exercise.usesBodyweight || _loadKg > 0)
+                  _CompactStepAdjust(
+                    label: exercise.usesAssistance ? 'Asistencia' : 'Carga',
+                    value: '${formatTrainingLoad(_loadKg)} kg',
+                    onMinus: _loadKg <= 0
+                        ? null
+                        : () => setState(
+                            () => _loadKg = (_loadKg - 2.5).clamp(0, 300),
+                          ),
+                    onPlus: _loadKg >= 300
+                        ? null
+                        : () => setState(
+                            () => _loadKg = (_loadKg + 2.5).clamp(0, 300),
+                          ),
+                  ),
+              ],
             ),
             const SizedBox(height: 12),
           ],
@@ -1778,61 +1817,63 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
         : (_exerciseIndex + 1 < widget.exercises.length
               ? widget.exercises[_exerciseIndex + 1]
               : current);
-    return _buildStageLayout(
-      header: Row(
-        children: [
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: PillBadge(
-                label: 'Descanso entre series',
-                background: c.tint,
-                foreground: c.accent,
-                borderColor: c.border,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          _buildTopRightTimer(
-            c,
-            progress: ratio,
-            label: '$_secondsLeft s',
-            ringColor: c.lime,
-          ),
-        ],
-      ),
-      exercise: upcoming,
-      titleText: 'Siguiente: ${upcoming.name}',
-      footer: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 10,
-            runSpacing: 6,
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              OutlinedButton(
-                onPressed: () => _adjustClock(-5),
-                child: const Text('-5 s'),
+              Text('Descanso entre series', style: text.titleLarge),
+              const SizedBox(height: 20),
+              Semantics(
+                label: 'Temporizador $_secondsLeft segundos',
+                child: CircularProgressRing(
+                  progress: ratio,
+                  size: 144,
+                  strokeWidth: 8,
+                  color: c.lime,
+                  trackColor: c.tint,
+                  child: Text(
+                    _formatClock(_secondsLeft),
+                    style: text.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
               ),
-              OutlinedButton(
-                onPressed: () => _adjustClock(5),
-                child: const Text('+5 s'),
+              const SizedBox(height: 16),
+              Text(
+                'Siguiente: ${upcoming.name}',
+                style: text.titleMedium,
+                textAlign: TextAlign.center,
               ),
-              OutlinedButton(
-                onPressed: () => _adjustClock(15),
-                child: const Text('+15 s'),
+              const SizedBox(height: 16),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 10,
+                runSpacing: 6,
+                children: [
+                  OutlinedButton(
+                    onPressed: () => _adjustClock(-5),
+                    child: const Text('-5 s'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => _adjustClock(5),
+                    child: const Text('+5 s'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: _advanceAfterRest,
+                icon: const Icon(Icons.skip_next_rounded),
+                label: const Text('Saltar descanso'),
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          ActionPillButton(
-            label: 'Saltar descanso',
-            icon: Icons.play_arrow_rounded,
-            onPressed: _advanceAfterRest,
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -1845,7 +1886,7 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
         .clamp(1, 240);
     final totalVolume = _loggedSets.fold<double>(
       0,
-      (sum, s) => sum + s.loadKg * s.reps,
+      (sum, s) => sum + (s.exercise.usesAssistance ? 0 : s.loadKg * s.reps),
     );
     final totalKcal = _loggedSets
         .fold<double>(
@@ -1860,6 +1901,10 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
               ),
         )
         .round();
+    final benchPress = exerciseById['Barbell_Bench_Press_-_Medium_Grip'];
+    final showBenchPress =
+        benchPress != null &&
+        _loggedSets.any((item) => item.exercise.id == benchPress.id);
 
     return ListView(
       children: [
@@ -1868,6 +1913,15 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
           subtitle: 'Revisa y ajusta tus series antes de guardar.',
         ),
         const SizedBox(height: 14),
+        if (showBenchPress) ...[
+          HelpyExerciseFigure(
+            exercise: benchPress,
+            height: 170,
+            animate: false,
+            showLegend: false,
+          ),
+          const SizedBox(height: 14),
+        ],
         Row(
           children: [
             _SummaryStat(label: 'Series', value: '${_loggedSets.length}', c: c),
@@ -1924,7 +1978,9 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
                           )
                         else ...[
                           _CompactStepAdjust(
-                            label: 'Carga',
+                            label: item.exercise.usesAssistance
+                                ? 'Asistencia'
+                                : 'Carga',
                             value: '${formatTrainingLoad(item.loadKg)} kg',
                             onMinus: item.loadKg <= 0
                                 ? null
@@ -2057,11 +2113,12 @@ class _CompactStepAdjust extends StatelessWidget {
                 style: TextStyle(fontSize: 11.5, color: c.inkSoft),
               ),
               IconButton(
+                tooltip: 'Reducir $label',
                 onPressed: onMinus,
                 visualDensity: VisualDensity.compact,
                 constraints: const BoxConstraints.tightFor(
-                  width: 26,
-                  height: 26,
+                  width: 40,
+                  height: 40,
                 ),
                 padding: EdgeInsets.zero,
                 icon: const Icon(Icons.remove_rounded, size: 15),
@@ -2076,11 +2133,12 @@ class _CompactStepAdjust extends StatelessWidget {
                 ),
               ),
               IconButton(
+                tooltip: 'Aumentar $label',
                 onPressed: onPlus,
                 visualDensity: VisualDensity.compact,
                 constraints: const BoxConstraints.tightFor(
-                  width: 26,
-                  height: 26,
+                  width: 40,
+                  height: 40,
                 ),
                 padding: EdgeInsets.zero,
                 icon: const Icon(Icons.add_rounded, size: 15),
