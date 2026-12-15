@@ -497,33 +497,40 @@ class _ProteinDrumstickPainter extends CustomPainter {
       ..color = color
       ..style = PaintingStyle.fill;
     final bonePaint = Paint()
-      ..color = color.withValues(alpha: 0.72)
-      ..strokeWidth = s * 0.14
+      ..color = color.withValues(alpha: 0.55)
+      ..strokeWidth = s * 0.13
       ..strokeCap = StrokeCap.round;
 
-    // Bone handle angled bottom-left.
+    // Clean short tibia shaft extending bottom-left with symmetric double knuckles.
     canvas.drawLine(
-      Offset(s * 0.42, s * 0.58),
-      Offset(s * 0.19, s * 0.81),
+      Offset(s * 0.44, s * 0.56),
+      Offset(s * 0.21, s * 0.79),
       bonePaint,
     );
-    canvas.drawCircle(Offset(s * 0.16, s * 0.76), s * 0.085, fill);
-    canvas.drawCircle(Offset(s * 0.24, s * 0.84), s * 0.085, fill);
+    canvas.drawCircle(Offset(s * 0.17, s * 0.75), s * 0.085, bonePaint);
+    canvas.drawCircle(Offset(s * 0.25, s * 0.83), s * 0.085, bonePaint);
 
-    // Sculpted meat body angled upper-right.
+    // Sculpted, unmistakable teardrop chicken drumstick silhouette angled top-right.
     final meat = Path()
-      ..moveTo(s * 0.34, s * 0.54)
-      ..cubicTo(s * 0.25, s * 0.34, s * 0.44, s * 0.12, s * 0.68, s * 0.14)
-      ..cubicTo(s * 0.86, s * 0.15, s * 0.90, s * 0.35, s * 0.84, s * 0.50)
-      ..cubicTo(s * 0.76, s * 0.68, s * 0.50, s * 0.72, s * 0.34, s * 0.54)
+      ..moveTo(s * 0.36, s * 0.56)
+      ..cubicTo(s * 0.26, s * 0.42, s * 0.36, s * 0.16, s * 0.62, s * 0.13)
+      ..cubicTo(s * 0.82, s * 0.11, s * 0.92, s * 0.28, s * 0.86, s * 0.48)
+      ..cubicTo(s * 0.78, s * 0.66, s * 0.54, s * 0.72, s * 0.36, s * 0.56)
       ..close();
     canvas.drawPath(meat, fill);
 
-    // Crisp Apple studio specular highlight.
-    canvas.drawCircle(
-      Offset(s * 0.68, s * 0.31),
-      s * 0.07,
-      Paint()..color = Colors.white.withValues(alpha: 0.42),
+    // Minimal editorial sheen along upper curve.
+    final sheen = Paint()
+      ..color = Colors.white.withValues(alpha: 0.42)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = s * 0.075
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(
+      Rect.fromLTWH(s * 0.46, s * 0.21, s * 0.30, s * 0.26),
+      -math.pi * 0.78,
+      math.pi * 0.46,
+      false,
+      sheen,
     );
   }
 

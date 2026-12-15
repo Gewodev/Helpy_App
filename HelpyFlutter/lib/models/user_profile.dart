@@ -106,6 +106,7 @@ class UserProfile {
 
   double get caloricAdjustment => switch (mainGoal) {
     'Bajar Grasa' => -(weeklyRate * 1000).clamp(200, 850).toDouble(),
+    'Recomposición Corporal' => -150.0,
     'Aumentar Masa Muscular' => (weeklyRate * 600).clamp(150, 500).toDouble(),
     _ => 0,
   };
@@ -120,8 +121,15 @@ class UserProfile {
 
   int get targetCalories =>
       (tdee + caloricAdjustment).clamp(1200, 6000).round();
-  int get proteinGoal =>
-      (weight * 1.6).round().clamp(0, (targetCalories * .35 / 4).floor());
+  int get proteinGoal {
+    final multiplier = mainGoal == 'Recomposición Corporal' ? 2.0 : 1.6;
+    final capRatio = mainGoal == 'Recomposición Corporal' ? 0.38 : 0.35;
+    return (weight * multiplier).round().clamp(
+      0,
+      (targetCalories * capRatio / 4).floor(),
+    );
+  }
+
   int get fatGoal => (targetCalories * .28 / 9).round();
   int get carbsGoal =>
       ((targetCalories - proteinGoal * 4 - fatGoal * 9) / 4).round();

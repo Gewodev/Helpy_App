@@ -15,26 +15,26 @@ class FocusView extends StatefulWidget {
 
 class _FocusViewState extends State<FocusView> {
   static const _presets = [5, 15, 25, 45, 60];
-  static const _tags = [
-    'Estudio',
-    'Lectura',
-    'Trabajo',
-    'Idiomas',
-    'Proyecto',
-    'Repaso',
-  ];
 
   int _durationMinutes = 25;
   int _remainingSeconds = 25 * 60;
-  String _tag = _tags.first;
   bool _running = false;
+  bool _editingTitle = false;
   DateTime? _endAt;
   Timer? _ticker;
+  Timer? _saveDebounce;
+  late final TextEditingController _titleCtrl;
+  late final TextEditingController _noteCtrl;
+  ValueNotifier<({int seconds, bool running, String title})>?
+  _landscapeNotifier;
   late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
+    final app = context.read<AppProvider>();
+    _titleCtrl = TextEditingController(text: app.focusTitle);
+    _noteCtrl = TextEditingController(text: app.focusNote);
     _lifecycle = AppLifecycleListener(onResume: _syncClock);
   }
 
@@ -42,7 +42,15 @@ class _FocusViewState extends State<FocusView> {
   void dispose() {
     _lifecycle.dispose();
     _ticker?.cancel();
+    _saveDebounce?.cancel();
+    _titleCtrl.dispose();
+    _noteCtrl.dispose();
     super.dispose();
+  }
+
+  String get _pinnedTitle {
+    final trimmed = _titleCtrl.text.trim();
+    return trimmed.isEmpty ? 'Bloque de enfoque' : trimmed;
   }
 
   double get _progress {
@@ -63,6 +71,37 @@ class _FocusViewState extends State<FocusView> {
     return 'Listo';
   }
 
+  void _pushLandscapeState() {
+    final notifier = _landscapeNotifier;
+    if (notifier != null) {
+      notifier.value = (
+        seconds: _remainingSeconds,
+        running: _running,
+        title: _pinnedTitle,
+      );
+    }
+  }
+
+  void _scheduleWorkspaceSave() {
+    _saveDebounce?.cancel();
+    _saveDebounce = Timer(const Duration(milliseconds: 300), () {
+      if (!mounted) return;
+      context.read<AppProvider>().saveFocusWorkspace(
+        title: _titleCtrl.text,
+        note: _noteCtrl.text,
+      );
+    });
+  }
+
+  void _commitWorkspaceNow() {
+    _saveDebounce?.cancel();
+    if (!mounted) return;
+    context.read<AppProvider>().saveFocusWorkspace(
+      title: _titleCtrl.text,
+      note: _noteCtrl.text,
+    );
+  }
+
   void _syncClock() {
     final endAt = _endAt;
     if (!_running || endAt == null || !mounted) return;
@@ -73,8 +112,9 @@ class _FocusViewState extends State<FocusView> {
     );
     if (next == 0) {
       _completeSession();
-    } else {
+    } else if (next != _remainingSeconds) {
       setState(() => _remainingSeconds = next);
+      _pushLandscapeState();
     }
   }
 
@@ -86,13 +126,19 @@ class _FocusViewState extends State<FocusView> {
         _running = false;
         _endAt = null;
       });
+      _pushLandscapeState();
       return;
+    }
+    if (_editingTitle) {
+      setState(() => _editingTitle = false);
+      _commitWorkspaceNow();
     }
     if (_remainingSeconds <= 0) {
       _remainingSeconds = _durationMinutes * 60;
     }
     _endAt = DateTime.now().add(Duration(seconds: _remainingSeconds));
     setState(() => _running = true);
+    _pushLandscapeState();
     _ticker?.cancel();
     _ticker = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) {
@@ -112,6 +158,7 @@ class _FocusViewState extends State<FocusView> {
       _durationMinutes = nextMin;
       _remainingSeconds = nextMin * 60;
     });
+    _pushLandscapeState();
   }
 
   Future<void> _completeSession() async {
@@ -121,18 +168,16 @@ class _FocusViewState extends State<FocusView> {
       _endAt = null;
       _remainingSeconds = 0;
     });
+    _pushLandscapeState();
     try {
       await context.read<AppProvider>().addFocusSession(
-        label: _tag,
+        label: _pinnedTitle,
         durationMinutes: _durationMinutes,
         treeStage: 4,
       );
       if (mounted) {
         HapticFeedback.mediumImpact();
-        showToast(
-          context,
-          'Sesión de enfoque guardada ($_durationMinutes min).',
-        );
+        showToast(context, 'Bloque completado ($_durationMinutes min).');
       }
     } catch (_) {
       if (mounted) {
@@ -146,58 +191,29 @@ class _FocusViewState extends State<FocusView> {
   }
 
   Future<void> _openLandscape() async {
-    final notifier = ValueNotifier<({int seconds, bool running})>((
-      seconds: _remainingSeconds,
-      running: _running,
-    ));
-    Timer? mirror;
-    if (_running) {
-      mirror = Timer.periodic(const Duration(milliseconds: 500), (_) {
-        if (!mounted) return;
-        notifier.value = (seconds: _remainingSeconds, running: _running);
-      });
-    }
+    _commitWorkspaceNow();
+    final notifier = ValueNotifier<({int seconds, bool running, String title})>(
+      (seconds: _remainingSeconds, running: _running, title: _pinnedTitle),
+    );
+    _landscapeNotifier = notifier;
     await Navigator.push<void>(
       context,
       MaterialPageRoute(
         builder: (_) => _LandscapeFocusScreen(
-          tag: _tag,
           totalSeconds: _durationMinutes * 60,
           stateListenable: notifier,
-          onToggle: () {
-            _startOrPause();
-            mirror?.cancel();
-            if (_running) {
-              mirror = Timer.periodic(const Duration(milliseconds: 500), (_) {
-                if (mounted) {
-                  notifier.value = (
-                    seconds: _remainingSeconds,
-                    running: _running,
-                  );
-                }
-              });
-            }
-            notifier.value = (seconds: _remainingSeconds, running: _running);
-          },
-          onReset: () {
-            _resetTimer();
-            mirror?.cancel();
-            notifier.value = (seconds: _remainingSeconds, running: _running);
-          },
+          onToggle: _startOrPause,
+          onReset: () => _resetTimer(),
         ),
       ),
     );
-    mirror?.cancel();
+    _landscapeNotifier = null;
     notifier.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
-    final app = context.watch<AppProvider>();
-    final now = DateTime.now();
-    final todaySessions = app.focusSessionsForDay(now);
-    final todayMinutes = app.focusMinutesForDay(now);
     final text = Theme.of(context).textTheme;
 
     return Column(
@@ -209,29 +225,77 @@ class _FocusViewState extends State<FocusView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SizedBox(
-                height: 44,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  children: [
-                    for (final tag in _tags)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text(tag),
-                          selected: _tag == tag,
-                          onSelected: _running
-                              ? null
-                              : (_) => setState(() => _tag = tag),
-                        ),
-                      ),
-                  ],
-                ),
+              Row(
+                children: [
+                  Icon(Icons.push_pin_outlined, size: 16, color: c.inkSoft),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _editingTitle
+                        ? TextField(
+                            controller: _titleCtrl,
+                            maxLength: 48,
+                            autofocus: true,
+                            textCapitalization: TextCapitalization.sentences,
+                            onChanged: (_) => _scheduleWorkspaceSave(),
+                            onSubmitted: (_) {
+                              setState(() => _editingTitle = false);
+                              _commitWorkspaceNow();
+                            },
+                            decoration: const InputDecoration(
+                              hintText: 'Nombre anclado (opcional)',
+                              isDense: true,
+                              counterText: '',
+                              contentPadding: EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                            ),
+                          )
+                        : InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: _running
+                                ? null
+                                : () => setState(() => _editingTitle = true),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: Text(
+                                _pinnedTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: c.ink,
+                                ),
+                              ),
+                            ),
+                          ),
+                  ),
+                  IconButton(
+                    tooltip: _editingTitle ? 'Fijar nombre' : 'Editar nombre',
+                    onPressed: _running && !_editingTitle
+                        ? null
+                        : () {
+                            if (_editingTitle) {
+                              setState(() => _editingTitle = false);
+                              _commitWorkspaceNow();
+                            } else {
+                              setState(() => _editingTitle = true);
+                            }
+                          },
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(
+                      _editingTitle ? Icons.check_rounded : Icons.edit_outlined,
+                      size: 17,
+                      color: c.inkSoft,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 14),
               Center(
                 child: Text(
-                  '$_tag · $_phaseLabel · ${(_progress * 100).round()}%',
+                  '$_phaseLabel · ${(_progress * 100).round()}%',
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
@@ -242,7 +306,7 @@ class _FocusViewState extends State<FocusView> {
               ),
               const SizedBox(height: 6),
               Semantics(
-                label: 'Temporizador de enfoque $_tag',
+                label: 'Temporizador de enfoque $_pinnedTitle',
                 value: _formatClock(_remainingSeconds),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
@@ -278,14 +342,39 @@ class _FocusViewState extends State<FocusView> {
                   alignment: WrapAlignment.center,
                   children: [
                     for (final m in _presets)
-                      ChoiceChip(
-                        label: Text('$m min'),
-                        selected: _durationMinutes == m,
-                        onSelected: (_) => _resetTimer(m),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(999),
+                        onTap: () => _resetTimer(m),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _durationMinutes == m ? c.accent : c.tint,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: _durationMinutes == m
+                                  ? c.accent
+                                  : c.border,
+                            ),
+                          ),
+                          child: Text(
+                            '$m min',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: _durationMinutes == m ? c.onAccent : c.ink,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
                   ],
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
               ],
               Row(
                 children: [
@@ -325,46 +414,48 @@ class _FocusViewState extends State<FocusView> {
         ),
         const SizedBox(height: 14),
         AppCard(
-          color: c.tint,
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
                 children: [
-                  Icon(Icons.timer_outlined, color: c.accent, size: 21),
+                  Icon(Icons.notes_rounded, color: c.accent, size: 20),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text(
-                      'Registro de enfoque de hoy',
-                      style: text.titleLarge,
-                    ),
+                    child: Text('Bloc de notas', style: text.titleMedium),
                   ),
-                  PillBadge(label: '$todayMinutes min'),
+                  if (_noteCtrl.text.isNotEmpty)
+                    IconButton(
+                      tooltip: 'Limpiar nota',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () {
+                        setState(() => _noteCtrl.clear());
+                        _commitWorkspaceNow();
+                      },
+                      icon: Icon(
+                        Icons.delete_outline_rounded,
+                        size: 18,
+                        color: c.inkFaint,
+                      ),
+                    ),
                 ],
               ),
-              const SizedBox(height: 6),
-              Text(
-                todaySessions.isEmpty
-                    ? 'Completa un bloque para registrar tu progreso diario.'
-                    : '${todaySessions.length} ${todaySessions.length == 1 ? 'sesión completada' : 'sesiones completadas'} hoy.',
-                style: text.bodyMedium,
-              ),
-              if (todaySessions.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final s in todaySessions.take(8))
-                      PillBadge(
-                        label: '${s.label} · ${s.durationMinutes}m',
-                        icon: Icons.timer_outlined,
-                        background: c.surface,
-                        borderColor: c.border,
-                      ),
-                  ],
+              const SizedBox(height: 8),
+              TextField(
+                controller: _noteCtrl,
+                minLines: 4,
+                maxLines: 10,
+                maxLength: 2000,
+                textCapitalization: TextCapitalization.sentences,
+                onChanged: (_) => _scheduleWorkspaceSave(),
+                decoration: const InputDecoration(
+                  hintText:
+                      'Escribe tareas, fórmulas o apuntes rápidos de este bloque…',
+                  counterText: '',
+                  alignLabelWithHint: true,
                 ),
-              ],
+              ),
             ],
           ),
         ),
@@ -375,16 +466,15 @@ class _FocusViewState extends State<FocusView> {
 
 class _LandscapeFocusScreen extends StatefulWidget {
   const _LandscapeFocusScreen({
-    required this.tag,
     required this.totalSeconds,
     required this.stateListenable,
     required this.onToggle,
     required this.onReset,
   });
 
-  final String tag;
   final int totalSeconds;
-  final ValueNotifier<({int seconds, bool running})> stateListenable;
+  final ValueNotifier<({int seconds, bool running, String title})>
+  stateListenable;
   final VoidCallback onToggle;
   final VoidCallback onReset;
 
@@ -419,7 +509,7 @@ class _LandscapeFocusScreenState extends State<_LandscapeFocusScreen> {
     return Scaffold(
       backgroundColor: bgCanvas,
       body: SafeArea(
-        child: ValueListenableBuilder<({int seconds, bool running})>(
+        child: ValueListenableBuilder<({int seconds, bool running, String title})>(
           valueListenable: widget.stateListenable,
           builder: (context, value, _) {
             final progress = widget.totalSeconds <= 0
@@ -430,24 +520,42 @@ class _LandscapeFocusScreenState extends State<_LandscapeFocusScreen> {
             final secs = (value.seconds % 60).toString().padLeft(2, '0');
 
             return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 20),
+              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Row(
                     children: [
-                      PillBadge(
-                        label: widget.tag,
-                        icon: Icons.timer_outlined,
-                        background: const Color(0xFF161618),
-                        foreground: fgInk,
-                        borderColor: const Color(0xFF2C2C32),
+                      Flexible(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF16161A),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: const Color(0xFF282830)),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            child: Text(
+                              value.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: fgSoft,
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 12),
                       Text(
                         '${(progress * 100).round()}% · ${value.running ? 'En curso' : 'En pausa'}',
                         style: const TextStyle(
-                          fontSize: 13,
+                          fontSize: 12.5,
                           fontWeight: FontWeight.w700,
                           color: fgSoft,
                           fontFeatures: [FontFeature.tabularFigures()],
@@ -455,7 +563,7 @@ class _LandscapeFocusScreenState extends State<_LandscapeFocusScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   Expanded(
                     child: Center(
                       child: FittedBox(
@@ -463,7 +571,7 @@ class _LandscapeFocusScreenState extends State<_LandscapeFocusScreen> {
                         child: Text(
                           '$mins:$secs',
                           style: const TextStyle(
-                            fontSize: 140,
+                            fontSize: 148,
                             height: 1.0,
                             fontWeight: FontWeight.w800,
                             letterSpacing: -4.0,
@@ -478,12 +586,12 @@ class _LandscapeFocusScreenState extends State<_LandscapeFocusScreen> {
                     borderRadius: BorderRadius.circular(999),
                     child: LinearProgressIndicator(
                       value: progress,
-                      minHeight: 5,
+                      minHeight: 4.5,
                       color: azureAccent,
                       backgroundColor: const Color(0xFF1E1E24),
                     ),
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 16),
                   Wrap(
                     alignment: WrapAlignment.center,
                     spacing: 12,
@@ -494,7 +602,7 @@ class _LandscapeFocusScreenState extends State<_LandscapeFocusScreen> {
                         style: FilledButton.styleFrom(
                           backgroundColor: fgInk,
                           foregroundColor: bgCanvas,
-                          minimumSize: const Size(136, 44),
+                          minimumSize: const Size(132, 42),
                         ),
                         icon: Icon(
                           value.running
@@ -509,9 +617,12 @@ class _LandscapeFocusScreenState extends State<_LandscapeFocusScreen> {
                           backgroundColor: Colors.transparent,
                           foregroundColor: fgSoft,
                           side: const BorderSide(color: Color(0xFF2C2C34)),
-                          minimumSize: const Size(52, 44),
+                          minimumSize: const Size(50, 42),
                         ),
-                        child: const Icon(Icons.refresh_rounded),
+                        child: const Tooltip(
+                          message: 'Reiniciar temporizador',
+                          child: Icon(Icons.refresh_rounded),
+                        ),
                       ),
                       OutlinedButton.icon(
                         onPressed: () => Navigator.pop(context),
@@ -519,7 +630,7 @@ class _LandscapeFocusScreenState extends State<_LandscapeFocusScreen> {
                           backgroundColor: Colors.transparent,
                           foregroundColor: fgInk,
                           side: const BorderSide(color: Color(0xFF2C2C34)),
-                          minimumSize: const Size(110, 44),
+                          minimumSize: const Size(106, 42),
                         ),
                         icon: const Icon(Icons.fullscreen_exit_rounded),
                         label: const Text('Salir'),

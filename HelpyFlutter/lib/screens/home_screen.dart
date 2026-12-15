@@ -121,9 +121,11 @@ class HomeScreen extends StatelessWidget {
     final carbs = logs.fold(0, (total, food) => total + food.carbs);
     final fat = logs.fold(0, (total, food) => total + food.fat);
     final water = app.waterForDay(day);
+    final burned = app.burnedCaloriesForDay(day);
+    final effectiveGoal = app.effectiveCalorieGoalForDay(day);
     final isToday = isSameDay(day, today);
     final oldest = DateTime(2000);
-    final remaining = app.targetCalories - kcal;
+    final remaining = effectiveGoal - kcal;
     final shortMonth = kSpanishMonths[day.month - 1].substring(0, 3);
     final compactDate = isToday
         ? 'Hoy · ${day.day} $shortMonth'
@@ -153,69 +155,76 @@ class HomeScreen extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  const Flexible(child: HelpyLogotype(height: 22)),
+                  const HelpyLogotype(height: 22),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Center(
+                    child: Align(
+                      alignment: Alignment.centerRight,
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: c.tint,
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: c.border),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 5,
-                            ),
-                            child: Text(
-                              compactDate,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: c.ink,
+                        alignment: Alignment.centerRight,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: c.tint,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(color: c.border),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
+                                ),
+                                child: Text(
+                                  compactDate,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: c.ink,
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
+                            const SizedBox(width: 6),
+                            _StreakPill(days: app.activityStreakDays(today)),
+                            const SizedBox(width: 6),
+                            Material(
+                              color: c.surface,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                side: BorderSide(color: c.border),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: IconButton(
+                                tooltip: 'Elegir fecha',
+                                constraints: const BoxConstraints.tightFor(
+                                  width: 40,
+                                  height: 40,
+                                ),
+                                padding: EdgeInsets.zero,
+                                icon: Icon(
+                                  Icons.calendar_today_outlined,
+                                  size: 18,
+                                  color: c.ink,
+                                ),
+                                onPressed: () async {
+                                  final picked = await showDatePicker(
+                                    context: context,
+                                    initialDate: day,
+                                    firstDate: oldest,
+                                    lastDate: today,
+                                  );
+                                  if (context.mounted && picked != null) {
+                                    onDateChanged(picked);
+                                  }
+                                },
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  _StreakPill(days: app.activityStreakDays(today)),
-                  const SizedBox(width: 6),
-                  Material(
-                    color: c.surface,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: BorderSide(color: c.border),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: IconButton(
-                      tooltip: 'Elegir fecha',
-                      constraints: const BoxConstraints.tightFor(
-                        width: 40,
-                        height: 40,
-                      ),
-                      padding: EdgeInsets.zero,
-                      icon: Icon(
-                        Icons.calendar_today_outlined,
-                        size: 18,
-                        color: c.ink,
-                      ),
-                      onPressed: () async {
-                        final picked = await showDatePicker(
-                          context: context,
-                          initialDate: day,
-                          firstDate: oldest,
-                          lastDate: today,
-                        );
-                        if (context.mounted && picked != null) {
-                          onDateChanged(picked);
-                        }
-                      },
                     ),
                   ),
                 ],
@@ -233,7 +242,8 @@ class HomeScreen extends StatelessWidget {
               const SizedBox(height: 14),
               _CalorieHeroCard(
                 calories: kcal,
-                goal: app.targetCalories,
+                goal: effectiveGoal,
+                burned: burned,
                 difference: remaining,
               ),
               const SizedBox(height: 12),
@@ -299,125 +309,67 @@ class HomeScreen extends StatelessWidget {
                     ? null
                     : '${logs.length} ${logs.length == 1 ? 'registro' : 'registros'}',
               ),
-              if (logs.isEmpty) ...[
-                const SizedBox(height: 6),
-                Text(
-                  'Sin registros aún. Elige un momento del día o pulsa +.',
-                  style: text.bodyMedium?.copyWith(color: c.inkSoft),
-                ),
-              ],
               const SizedBox(height: 10),
-              for (final slot in kMealSlots) ...[
-                Builder(
-                  builder: (context) {
-                    final slotLogs = logs
-                        .where((l) => l.mealType == slot.id)
-                        .toList();
-                    final slotKcal = slotLogs.fold(
-                      0,
-                      (sum, item) => sum + item.calories,
-                    );
-                    final timeCue = switch (slot.id) {
-                      'desayuno' => '07:00 – 11:00',
-                      'almuerzo' => '12:00 – 15:00',
-                      'merienda' => '16:00 – 19:00',
-                      _ => '19:00 – 22:00',
-                    };
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: AppCard(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 12,
+              if (logs.isEmpty)
+                AppCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 16,
+                  ),
+                  child: Row(
+                    children: [
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: c.tint,
+                          borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              children: [
-                                DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    color: c.tint,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(9),
-                                    child: Icon(
-                                      slot.icon,
-                                      size: 18,
-                                      color: slotLogs.isEmpty
-                                          ? c.inkSoft
-                                          : c.accent,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(slot.label, style: text.titleMedium),
-                                      const SizedBox(height: 1),
-                                      Text(
-                                        slotLogs.isEmpty
-                                            ? timeCue
-                                            : '$slotKcal kcal · ${slotLogs.length} ${slotLogs.length == 1 ? 'registro' : 'registros'}',
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: slotLogs.isEmpty
-                                              ? c.inkFaint
-                                              : c.accent,
-                                          fontFeatures: const [
-                                            FontFeature.tabularFigures(),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                IconButton.filledTonal(
-                                  tooltip: 'Añadir a ${slot.label}',
-                                  onPressed: () =>
-                                      Navigator.of(context).push<bool>(
-                                        MaterialPageRoute(
-                                          builder: (_) => SearchScreen(
-                                            day: day,
-                                            initialMealType: slot.id,
-                                          ),
-                                        ),
-                                      ),
-                                  style: IconButton.styleFrom(
-                                    minimumSize: const Size.square(36),
-                                    padding: EdgeInsets.zero,
-                                    backgroundColor: c.tint,
-                                    foregroundColor: c.accent,
-                                  ),
-                                  icon: const Icon(Icons.add_rounded, size: 19),
-                                ),
-                              ],
-                            ),
-                            if (slotLogs.isNotEmpty) ...[
-                              const SizedBox(height: 10),
-                              Divider(color: c.border, height: 1),
-                              for (final food in slotLogs)
-                                _DiaryFoodCard(
-                                  key: ValueKey(food.id),
-                                  food: food,
-                                  onTap: () => _openFoodDetail(context, food),
-                                  onDelete: food.id == null
-                                      ? null
-                                      : () => _delete(context, food),
-                                ),
-                            ],
-                          ],
+                        child: Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: Icon(
+                            Icons.restaurant_menu_rounded,
+                            size: 20,
+                            color: c.accent,
+                          ),
                         ),
                       ),
-                    );
-                  },
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'Sin registros aún. Pulsa + para añadir una comida.',
+                          style: text.bodyMedium?.copyWith(color: c.inkSoft),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        onPressed: () => Navigator.of(context).push<bool>(
+                          MaterialPageRoute(
+                            builder: (_) => SearchScreen(day: day),
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 36),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                        ),
+                        icon: const Icon(Icons.add_rounded, size: 17),
+                        label: const Text('Añadir'),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                GroupedSurface(
+                  children: [
+                    for (final food in logs)
+                      _DiaryFoodCard(
+                        key: ValueKey(food.id),
+                        food: food,
+                        onTap: () => _openFoodDetail(context, food),
+                        onDelete: food.id == null
+                            ? null
+                            : () => _delete(context, food),
+                      ),
+                  ],
                 ),
-              ],
               const SizedBox(height: 20),
               const SectionHeader('Hidratación y pasos'),
               const SizedBox(height: 10),
@@ -514,11 +466,13 @@ class _CalorieHeroCard extends StatelessWidget {
   const _CalorieHeroCard({
     required this.calories,
     required this.goal,
+    required this.burned,
     required this.difference,
   });
 
   final int calories;
   final int goal;
+  final int burned;
   final int difference;
 
   @override
@@ -589,9 +543,11 @@ class _CalorieHeroCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      '$calories de $goal kcal',
+                      burned > 0
+                          ? '$calories consumidas · +$burned quema · meta $goal'
+                          : '$calories de $goal kcal',
                       style: TextStyle(
-                        color: c.heroInk.withValues(alpha: 0.70),
+                        color: c.heroInk.withValues(alpha: 0.72),
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
                         fontFeatures: const [FontFeature.tabularFigures()],
@@ -741,7 +697,10 @@ class _StepsBentoCard extends StatelessWidget {
     final healthName = isIos ? 'Apple Salud' : 'Health Connect';
     final count = reading.status == StepsStatus.ok ? reading.steps : 0;
     final progress = (count / 10000).clamp(0.0, 1.0);
-    final stepKcal = (count * 0.04).round();
+    final stepKcal =
+        reading.status == StepsStatus.ok && reading.activeCalories > 0
+        ? reading.activeCalories
+        : (count * 0.04).round();
     final canRefresh =
         reading.status == StepsStatus.ok ||
         (reading.status == StepsStatus.noData && !isIos);
@@ -1100,11 +1059,12 @@ class _DiaryFoodCardState extends State<_DiaryFoodCard> {
     final timeLabel = formatHourMinute(
       DateTime.fromMillisecondsSinceEpoch(food.timestamp),
     );
+    final slot = mealSlotFor(food.mealType);
 
     return InkWell(
       onTap: widget.onTap,
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
         child: Row(
           children: [
             ClipRRect(
@@ -1139,15 +1099,28 @@ class _DiaryFoodCardState extends State<_DiaryFoodCard> {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    '${food.calories} kcal · $timeLabel',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: c.inkSoft,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 3,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      PillBadge(
+                        label: slot.label,
+                        background: c.tint,
+                        foreground: c.accent,
+                        borderColor: c.border,
+                      ),
+                      Text(
+                        timeLabel,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: c.inkSoft,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 4),
                   Wrap(
@@ -1160,6 +1133,16 @@ class _DiaryFoodCardState extends State<_DiaryFoodCard> {
                     ],
                   ),
                 ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              '${food.calories} kcal',
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
+                color: c.ink,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
             if (widget.onDelete != null)

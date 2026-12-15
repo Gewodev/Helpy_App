@@ -79,6 +79,7 @@ class _ScanScreenState extends State<ScanScreen> {
   final _prompt = TextEditingController();
   final _picker = ImagePicker();
   bool _busy = false;
+  bool _barcodeNotFound = false;
   String? _busyMessage;
   String? _status;
   Uint8List? _pendingPhoto;
@@ -134,6 +135,7 @@ class _ScanScreenState extends State<ScanScreen> {
     String notFound, {
     Uint8List? photo,
     String busyMessage = 'Procesando…',
+    bool offerLabelOcrOnMiss = false,
   }) async {
     if (_busy) return;
     FocusScope.of(context).unfocus();
@@ -141,12 +143,16 @@ class _ScanScreenState extends State<ScanScreen> {
       _busy = true;
       _busyMessage = busyMessage;
       _status = null;
+      _barcodeNotFound = false;
     });
     try {
       final food = await lookup();
       if (!mounted) return;
       if (food == null) {
-        setState(() => _status = notFound);
+        setState(() {
+          _status = notFound;
+          _barcodeNotFound = offerLabelOcrOnMiss;
+        });
       } else {
         await _confirm(food: food, photo: photo);
       }
@@ -231,11 +237,14 @@ class _ScanScreenState extends State<ScanScreen> {
   }
 
   Future<void> _findCode([String? scanned]) async {
-    final ean = normalizeRetailBarcode(_code.text);
+    final ean = extractBarcodeFromScan(_code.text);
     final upc = normalizeRetailBarcode(_code.text, upce: true);
     final code = scanned ?? ean ?? upc;
     if (code == null) {
-      setState(() => _status = 'Verifica el código. Usa un EAN o UPC válido.');
+      setState(
+        () =>
+            _status = 'Verifica el código de barras. Usa un EAN o UPC válido.',
+      );
       return;
     }
     await _run(
@@ -247,8 +256,9 @@ class _ScanScreenState extends State<ScanScreen> {
         }
         return catalog.byBarcode(upc);
       },
-      'No encontramos información completa para este código. Puedes fotografiar la etiqueta.',
+      'No encontramos información completa para este código. Puedes fotografiar la tabla nutricional.',
       busyMessage: 'Consultando código de barras…',
+      offerLabelOcrOnMiss: true,
     );
   }
 
@@ -615,9 +625,9 @@ class _ScanScreenState extends State<ScanScreen> {
             runSpacing: 6,
             children: [
               for (final preset in const [
-                'Avena con plátano y leche',
-                'Pollo con arroz y aguacate',
-                '2 huevos con pan y aguacate',
+                'Ají de gallina',
+                'Lomo saltado',
+                '2 huevos con pan y palta',
               ])
                 ActionChip(
                   label: Text(preset),
@@ -760,7 +770,72 @@ class _ScanScreenState extends State<ScanScreen> {
                       color: c.warningFill,
                       borderColor: c.warning.withValues(alpha: 0.35),
                       padding: const EdgeInsets.all(14),
-                      child: Text(status, style: TextStyle(color: c.warning)),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(status, style: TextStyle(color: c.warning)),
+                          if (_barcodeNotFound) ...[
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                OutlinedButton.icon(
+                                  onPressed: _busy
+                                      ? null
+                                      : () => _photo(
+                                          meal: false,
+                                          direct: ImageSource.camera,
+                                        ),
+                                  icon: const Icon(
+                                    Icons.document_scanner_outlined,
+                                    size: 18,
+                                  ),
+                                  label: const Text(
+                                    'Fotografiar tabla nutricional (OCR)',
+                                  ),
+                                ),
+                                TextButton.icon(
+                                  onPressed: _busy
+                                      ? null
+                                      : () async {
+                                          final nav = Navigator.of(context);
+                                          final added = await nav.push<bool>(
+                                            MaterialPageRoute(
+                                              builder: (_) => SearchScreen(
+                                                day: widget.day,
+                                                initialMealType:
+                                                    widget.initialMealType,
+                                              ),
+                                            ),
+                                          );
+                                          if (added == true && mounted) {
+                                            nav.pop(true);
+                                          }
+                                        },
+                                  icon: const Icon(
+                                    Icons.search_rounded,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Buscar por nombre'),
+                                ),
+                              ],
+                            ),
+                          ] else if (_pendingPhoto != null) ...[
+                            const SizedBox(height: 10),
+                            OutlinedButton.icon(
+                              onPressed: _busy
+                                  ? null
+                                  : () => _openLocalPlatePicker(_pendingPhoto!),
+                              icon: const Icon(
+                                Icons.restaurant_menu_rounded,
+                                size: 18,
+                              ),
+                              label: const Text('Elegir plato sin IA (local)'),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -786,11 +861,14 @@ class _BarcodeCameraState extends State<_BarcodeCamera> {
       BarcodeFormat.ean8,
       BarcodeFormat.upcA,
       BarcodeFormat.upcE,
+      BarcodeFormat.code128,
     ],
     detectionSpeed: DetectionSpeed.noDuplicates,
   );
+  final _picker = ImagePicker();
   bool _reported = false;
   bool _zoomed = false;
+  bool _analyzingImage = false;
   double _scanProgress = 0.2;
   bool _movingDown = true;
   Timer? _scanTimer;
@@ -835,6 +913,53 @@ class _BarcodeCameraState extends State<_BarcodeCamera> {
     if (mounted) setState(() => _zoomed = next);
   }
 
+  Future<void> _pickBarcodeFromGallery() async {
+    if (_reported || _analyzingImage) return;
+    setState(() => _analyzingImage = true);
+    try {
+      final picked = await _picker.pickImage(source: ImageSource.gallery);
+      if (picked == null || !mounted || _reported) return;
+      final capture = await _scanner.analyzeImage(
+        picked.path,
+        formats: const [
+          BarcodeFormat.ean13,
+          BarcodeFormat.ean8,
+          BarcodeFormat.upcA,
+          BarcodeFormat.upcE,
+          BarcodeFormat.code128,
+        ],
+      );
+      if (!mounted || _reported) return;
+      for (final barcode in capture?.barcodes ?? const <Barcode>[]) {
+        final raw = barcode.rawValue ?? '';
+        final code = barcode.format == BarcodeFormat.upcE
+            ? (extractBarcodeFromScan(raw, upce: true) ??
+                  extractBarcodeFromScan(raw))
+            : extractBarcodeFromScan(raw);
+        if (code == null) continue;
+        _reported = true;
+        HapticFeedback.mediumImpact();
+        Navigator.pop(context, code);
+        return;
+      }
+      showToast(
+        context,
+        'No se detectó ningún código de barras válido en la imagen.',
+        error: true,
+      );
+    } catch (_) {
+      if (mounted) {
+        showToast(
+          context,
+          'No pudimos leer esa imagen desde tu galería.',
+          error: true,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _analyzingImage = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
@@ -848,6 +973,11 @@ class _BarcodeCameraState extends State<_BarcodeCamera> {
         foregroundColor: cameraInk,
         systemOverlayStyle: SystemUiOverlayStyle.light,
         actions: [
+          IconButton(
+            tooltip: 'Elegir foto de código de barras',
+            onPressed: _analyzingImage ? null : _pickBarcodeFromGallery,
+            icon: const Icon(Icons.photo_library_outlined),
+          ),
           TextButton(
             onPressed: _toggleZoom,
             style: TextButton.styleFrom(foregroundColor: cameraInk),
@@ -889,9 +1019,9 @@ class _BarcodeCameraState extends State<_BarcodeCamera> {
                     for (final barcode in capture.barcodes) {
                       final raw = barcode.rawValue ?? '';
                       final code = barcode.format == BarcodeFormat.upcE
-                          ? (normalizeRetailBarcode(raw, upce: true) ??
-                                normalizeRetailBarcode(raw))
-                          : normalizeRetailBarcode(raw);
+                          ? (extractBarcodeFromScan(raw, upce: true) ??
+                                extractBarcodeFromScan(raw))
+                          : extractBarcodeFromScan(raw);
                       if (code == null) continue;
                       _reported = true;
                       HapticFeedback.mediumImpact();

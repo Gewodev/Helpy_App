@@ -9,6 +9,7 @@ import 'package:helpy_flutter/models/food_result.dart';
 import 'package:helpy_flutter/models/habit.dart';
 import 'package:helpy_flutter/models/training_set.dart';
 import 'package:helpy_flutter/models/user_profile.dart';
+import 'package:helpy_flutter/models/workout_routine.dart';
 import 'package:helpy_flutter/providers/app_provider.dart';
 import 'package:helpy_flutter/providers/auth_provider.dart';
 import 'package:helpy_flutter/screens/food_editor.dart';
@@ -92,6 +93,8 @@ void main() {
             find.text('Modo horizontal pantalla completa'),
             findsOneWidget,
           );
+          expect(find.text('Bloc de notas'), findsOneWidget);
+          expect(find.text('Registro de enfoque de hoy'), findsNothing);
           expect(find.text('Música de enfoque'), findsNothing);
           expect(find.text('Spotify'), findsNothing);
           expect(find.text('YouTube Music'), findsNothing);
@@ -120,6 +123,11 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(posterior);
           await tester.pumpAndSettle();
+          await tester.scrollUntilVisible(
+            find.text('Espalda alta y dorsales'),
+            140,
+            scrollable: find.byType(Scrollable).last,
+          );
           expect(find.text('Espalda alta y dorsales'), findsOneWidget);
           await tester.pageBack();
           await tester.pumpAndSettle();
@@ -170,6 +178,11 @@ void main() {
       final fields = find.byType(TextFormField);
       await tester.enterText(fields.at(0), 'Menú de prueba');
       await tester.enterText(fields.at(1), '412');
+      final slotButton = find.byTooltip('Momento del día');
+      await tester.ensureVisible(slotButton);
+      await tester.pumpAndSettle();
+      await tester.tap(slotButton);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Desayuno'));
       await tester.pumpAndSettle();
       final saveButton = find.textContaining('Agregar a');
@@ -406,6 +419,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Empezar sesión'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Sesión libre'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Añadir ejercicio'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Press de banca'));
@@ -598,7 +613,7 @@ void main() {
   );
 
   testWidgets(
-    'GuidedWorkoutScreen warmup, steppers and rest chronograph save sets',
+    'GuidedWorkoutScreen warmup, steppers and rest chronograph save sets via summary',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(320, 620);
@@ -616,15 +631,16 @@ void main() {
             targetSets: 2,
             targetReps: 8,
             defaultLoadKg: 20,
+            showCountdown: false,
           ),
         ),
       );
       await tester.pump();
-      expect(find.text('Movilidad articular'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('^Temporizador ')), findsOneWidget);
-      await tester.ensureVisible(find.text('Saltar calentamiento'));
+      final skipWarmup = find.byTooltip('Saltar calentamiento');
+      await tester.ensureVisible(skipWarmup);
       await tester.pump();
-      await tester.tap(find.text('Saltar calentamiento'));
+      await tester.tap(skipWarmup);
       await tester.pump();
       expect(find.byType(HelpyExerciseFigure), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('^Temporizador ')), findsOneWidget);
@@ -643,6 +659,15 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('Completar serie'));
       await tester.pumpAndSettle();
+      expect(find.text('Resumen de la rutina'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Guardar y salir'),
+        160,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump();
+      await tester.tap(find.text('Guardar y salir'));
+      await tester.pumpAndSettle();
       expect(diary.training.length, 2);
       expect(diary.training.first.load, 20);
       expect(diary.training.first.reps, 8);
@@ -650,8 +675,34 @@ void main() {
     },
   );
 
+  testWidgets(
+    'GuidedWorkoutScreen 3-2-1 countdown advances cleanly when skipping immediately',
+    (tester) async {
+      final diary = _TestDiary();
+      await tester.pumpWidget(
+        _host(
+          diary,
+          home: GuidedWorkoutScreen(
+            routineName: 'Rutina rápida',
+            exercises: [exercises.first],
+            showCountdown: true,
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Prepárate'), findsOneWidget);
+      expect(find.text('3'), findsOneWidget);
+      await tester.tap(find.text('Empezar ya'));
+      await tester.pump();
+      expect(find.text('Calentamiento · 1 de 3'), findsOneWidget);
+      await tester.tap(find.byTooltip('Saltar calentamiento'));
+      await tester.pump();
+      expect(find.text('Serie 1 de 3'), findsOneWidget);
+    },
+  );
+
   test(
-    'FoodRagEngine parses dishes and multi-ingredient Spanish prompts locally',
+    'FoodRagEngine parses Peruvian composite dishes and multi-ingredient prompts locally',
     () async {
       TestWidgetsFlutterBinding.ensureInitialized();
       final dish = await FoodRagEngine.instance.analyzePrompt(
@@ -661,6 +712,15 @@ void main() {
       expect(dish!.calories, greaterThan(300));
       expect(dish.source, 'Estimación RAG local');
 
+      final aji = await FoodRagEngine.instance.analyzePrompt('ají de gallina');
+      expect(aji, isNotNull);
+      expect(aji!.name, contains('Ají de gallina'));
+      expect(aji.details, contains('kcal'));
+
+      final lomo = await FoodRagEngine.instance.analyzePrompt('lomo saltado');
+      expect(lomo, isNotNull);
+      expect(lomo!.calories, greaterThan(450));
+
       final prompt = await FoodRagEngine.instance.analyzePrompt(
         '2 huevos con pan integral y medio aguacate',
       );
@@ -668,13 +728,41 @@ void main() {
       expect(prompt!.protein, greaterThan(10));
       expect(prompt.details, contains('g'));
 
-      final suggestions = await FoodRagEngine.instance.suggestDishes('salmon');
+      final suggestions = await FoodRagEngine.instance.suggestDishes('ceviche');
       expect(suggestions, isNotEmpty);
     },
   );
 
   testWidgets(
-    'HabitsScreen reminder preset persists schedule on created habit',
+    'FoodEditor displays structured Ingredients breakdown and scales live with slider',
+    (tester) async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final aji = (await FoodRagEngine.instance.analyzePrompt(
+        'ají de gallina',
+      ))!;
+      await tester.pumpWidget(
+        _host(
+          _TestDiary(),
+          home: FoodEditor(day: DateTime.now(), food: aji),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Ingredientes de la porción'),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Ingredientes de la porción'), findsOneWidget);
+      expect(find.textContaining('Arroz blanco'), findsOneWidget);
+      await tester.ensureVisible(find.text('2×'));
+      await tester.tap(find.text('2×'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('300 g'), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'HabitsScreen structured reminder switch persists schedule without ChoiceChips',
     (tester) async {
       final diary = _TestDiary();
       await tester.pumpWidget(
@@ -683,14 +771,21 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Nuevo hábito'));
       await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.byType(ChoiceChip),
+        ),
+        findsNothing,
+      );
       await tester.enterText(find.byType(TextField).first, 'Hidratación AM');
       await tester.pump();
       await Scrollable.ensureVisible(
-        tester.element(find.text('08:00')),
+        tester.element(find.text('Activar recordatorio')),
         alignment: 0.5,
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('08:00'));
+      await tester.tap(find.text('Activar recordatorio'));
       await tester.pumpAndSettle();
       await Scrollable.ensureVisible(
         tester.element(find.text('Guardar hábito')),
@@ -747,6 +842,231 @@ void main() {
       expect(selectedStyle.color, HelpyTokens.light.onAccent);
     },
   );
+
+  testWidgets(
+    'FoodEditor ingredient toggle, gram customization and inline meal dropdown work live',
+    (tester) async {
+      final diary = _TestDiary();
+      const sampleDish = FoodResult(
+        name: 'Arroz chaufa de pollo',
+        serving: 'porción',
+        description:
+            'Plato compuesto por arroz, pechuga de pollo y condimentos.',
+        details:
+            'Pechuga a la plancha · 150 g · 248 kcal\nArroz blanco · 150 g · 195 kcal',
+        ingredients: [
+          FoodIngredient(
+            name: 'Pechuga a la plancha',
+            grams: 150,
+            caloriesPer100g: 165,
+            proteinPer100g: 31,
+            carbsPer100g: 0,
+            fatPer100g: 3.6,
+            role: 'Proteína',
+          ),
+          FoodIngredient(
+            name: 'Arroz blanco',
+            grams: 150,
+            caloriesPer100g: 130,
+            proteinPer100g: 2.7,
+            carbsPer100g: 28.2,
+            fatPer100g: 0.3,
+            role: 'Ingrediente',
+          ),
+          FoodIngredient(
+            name: 'Salsa de soya',
+            grams: 20,
+            caloriesPer100g: 53,
+            proteinPer100g: 8.1,
+            carbsPer100g: 4.9,
+            fatPer100g: 0.6,
+            role: 'Condimento',
+          ),
+        ],
+        calories: 453,
+        protein: 52,
+        carbs: 43,
+        fat: 6,
+      );
+      await tester.pumpWidget(
+        _host(
+          diary,
+          home: FoodEditor(day: DateTime.now(), food: sampleDish),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Plato compuesto'), findsOneWidget);
+      expect(find.text('453'), findsWidgets);
+
+      await tester.scrollUntilVisible(
+        find.text('Arroz blanco'),
+        160,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Condimento'), findsOneWidget);
+      expect(find.textContaining('P 47 g'), findsWidgets);
+
+      await tester.tap(find.byTooltip('Más Salsa de soya'));
+      await tester.pumpAndSettle();
+      expect(find.text('25 g'), findsOneWidget);
+
+      await tester.tap(find.text('Arroz blanco'));
+      await tester.pumpAndSettle();
+      expect(find.text('Excluido de la porción'), findsOneWidget);
+      expect(find.text('2/3'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Valores de la porción'),
+        160,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('261 kcal'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Momento del día'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Almuerzo'));
+      await tester.pumpAndSettle();
+      final addBtn = find.text('Agregar a Almuerzo');
+      await tester.ensureVisible(addBtn);
+      await tester.tap(addBtn);
+      await tester.pumpAndSettle();
+      expect(diary.logsForDay(DateTime.now()).single.mealType, 'almuerzo');
+      expect(diary.logsForDay(DateTime.now()).single.calories, 261);
+    },
+  );
+
+  testWidgets(
+    'GuidedWorkoutScreen supports timed isometric hold, pause, +10 s and summary adjustment',
+    (tester) async {
+      final diary = _TestDiary();
+      final plank = exerciseById['Plank_Hold']!;
+      await tester.pumpWidget(
+        _host(
+          diary,
+          home: GuidedWorkoutScreen(
+            routineName: 'Core isométrico',
+            exercises: [plank],
+            warmupExercises: const [],
+            targetSets: 1,
+            showCountdown: false,
+          ),
+        ),
+      );
+      await tester.pump();
+      final skipWarmup = find.byTooltip('Saltar calentamiento');
+      await tester.ensureVisible(skipWarmup);
+      await tester.pump();
+      await tester.tap(skipWarmup);
+      await tester.pump();
+      expect(find.textContaining('Por tiempo'), findsOneWidget);
+      expect(find.text('45 s'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('43 s'), findsOneWidget);
+      await tester.tap(find.text('Pausar'));
+      await tester.pump();
+      expect(find.text('Reanudar'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('43 s'), findsOneWidget);
+      await tester.tap(find.text('+10 s'));
+      await tester.pump();
+      expect(find.text('53 s'), findsOneWidget);
+      await tester.ensureVisible(find.text('Completar serie'));
+      await tester.tap(find.text('Completar serie'));
+      await tester.pump();
+      expect(find.text('Resumen de la rutina'), findsOneWidget);
+      expect(find.textContaining('53 s'), findsWidgets);
+      await tester.scrollUntilVisible(
+        find.text('Guardar y salir'),
+        160,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Guardar y salir'));
+      await tester.pump();
+      expect(diary.training.length, 1);
+      expect(diary.training.first.reps, 53);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'GuidedWorkoutScreen back press minimizes to MainShell floating bar and resumes cleanly',
+    (tester) async {
+      final diary = _TestDiary();
+      addTearDown(() => activeGuidedWorkoutNotifier.value = null);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 620);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(_host(diary, textScale: 1.45));
+      await tester.pump();
+
+      final context = tester.element(find.byType(MainShell));
+      unawaited(
+        Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => GuidedWorkoutScreen(
+              routineName: 'Empuje flotante',
+              exercises: [exerciseById['Barbell_Bench_Press_-_Medium_Grip']!],
+              warmupExercises: const [],
+              showCountdown: false,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      final skipWarmup = find.byTooltip('Saltar calentamiento');
+      await tester.ensureVisible(skipWarmup);
+      await tester.pump();
+      await tester.tap(skipWarmup);
+      await tester.pump();
+      expect(find.text('Serie 1 de 3'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Minimizar rutina'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Entrenamiento en curso'), findsOneWidget);
+      expect(find.text('Seguir entrenando'), findsOneWidget);
+      expect(find.text('Cancelar rutina'), findsOneWidget);
+
+      await tester.tap(find.text('Minimizar a barra flotante'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(activeGuidedWorkoutNotifier.value, isNotNull);
+      expect(find.text('Empuje flotante'), findsOneWidget);
+      expect(find.text('Reanudar'), findsOneWidget);
+
+      await tester.tap(find.text('Reanudar'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(activeGuidedWorkoutNotifier.value, isNull);
+      expect(find.text('Empuje flotante'), findsOneWidget);
+      expect(find.text('Serie 1 de 3'), findsOneWidget);
+      expect(find.text('Completar serie'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Minimizar rutina'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      final cancelBtn = find.text('Cancelar rutina');
+      await tester.ensureVisible(cancelBtn);
+      await tester.pump();
+      await tester.tap(cancelBtn);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(activeGuidedWorkoutNotifier.value, isNull);
+      expect(find.text('Empuje flotante'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 Widget _host(
@@ -782,7 +1102,49 @@ class _TestDiary extends AppProvider {
   final _heights = <({DateTime date, double height})>[];
   Uint8List? _avatarPhoto;
   UserProfile? savedProfile;
+  String _focusTitle = '';
+  String _focusNote = '';
+  String _sport = 'Fuerza y fitness';
+  int _weeklyDays = 3;
   int _nextId = 1;
+
+  @override
+  String get focusTitle => _focusTitle;
+
+  @override
+  String get focusNote => _focusNote;
+
+  @override
+  String get sportDiscipline => _sport;
+
+  @override
+  int get weeklyTrainingDays => _weeklyDays;
+
+  @override
+  Future<void> saveFocusWorkspace({String? title, String? note}) async {
+    if (title != null) _focusTitle = title;
+    if (note != null) _focusNote = note;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> saveTrainingPreferences({
+    required String discipline,
+    required int weeklyDays,
+  }) async {
+    _sport = discipline;
+    _weeklyDays = weeklyDays;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> scheduleRoutine(
+    WorkoutRoutine routine, {
+    required List<int> weekdays,
+    required String? time,
+  }) async {
+    notifyListeners();
+  }
 
   @override
   Uint8List? get profilePhoto => _avatarPhoto;

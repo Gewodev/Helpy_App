@@ -122,11 +122,32 @@ FoodResult? calculatePhotoNutrition(
   }
   var kcal = 0.0, proteins = 0.0, carbs = 0.0, fat = 0.0, total = 0.0;
   final description = <String>[];
+  final structuredIngredients = <FoodIngredient>[];
+  const condimentIds = <String>{
+    'salsa_soya',
+    'kion',
+    'aji_amarillo',
+    'rocoto',
+    'culantro',
+    'albahaca',
+    'lemon_juice',
+    'mayonesa_ligera',
+    'olive_oil',
+    'aceituna',
+    'tomato_sauce',
+    'honey',
+    'butter',
+    'salsa_criolla',
+    'salsa_huancaina',
+    'salsa_ocopa',
+    'sugar',
+  };
   for (final part in parts) {
     if (part is! Map) return null;
+    final id = part['id'];
     final amount = part['grams'];
     final confidence = part['confidence'];
-    final food = catalog[part['id']];
+    final food = catalog[id];
     if (food == null ||
         amount is! num ||
         !amount.isFinite ||
@@ -138,23 +159,40 @@ FoodResult? calculatePhotoNutrition(
         confidence > 1) {
       return null;
     }
-    final factor = amount / 100;
+    final grams = amount.toDouble();
+    final factor = grams / 100.0;
     final partKcal = (food.calories * factor).round();
+    final needsConfirm = confidence < .75;
     kcal += food.calories * factor;
     proteins += food.protein * factor;
     carbs += food.carbs * factor;
     fat += food.fat * factor;
-    total += amount;
+    total += grams;
     description.add(
-      '${food.name} · ${amount.round()} g · $partKcal kcal${confidence < .75 ? ' (por confirmar)' : ''}',
+      '${food.name} · ${grams.round()} g · $partKcal kcal${needsConfirm ? ' (por confirmar)' : ''}',
+    );
+    structuredIngredients.add(
+      FoodIngredient(
+        name: food.name,
+        grams: grams,
+        caloriesPer100g: food.calories,
+        proteinPer100g: food.protein,
+        carbsPer100g: food.carbs,
+        fatPer100g: food.fat,
+        role: condimentIds.contains(id) ? 'Condimento' : 'Ingrediente',
+        needsConfirmation: needsConfirm,
+      ),
     );
   }
   if (total > 1500) return null;
   return FoodResult(
     name: name.trim(),
     serving: 'porción estimada',
-    source: 'Estimación por foto · datos USDA',
+    source: 'Estimación por foto',
     details: description.join('\n'),
+    description:
+        'Plato compuesto estimado desde tu foto. Ajusta los gramos o excluye cualquier ingrediente y condimento antes de guardar.',
+    ingredients: List<FoodIngredient>.unmodifiable(structuredIngredients),
     calories: kcal,
     protein: proteins,
     carbs: carbs,

@@ -1001,6 +1001,18 @@ class DatabaseHelper {
     return db.insert('workout_routines', routine.toRow(userId));
   }
 
+  Future<void> updateWorkoutRoutine(int userId, WorkoutRoutine routine) async {
+    final id = routine.id;
+    if (id == null) return;
+    final db = await database;
+    await db.update(
+      'workout_routines',
+      routine.toRow(userId),
+      where: 'id = ? AND user_id = ?',
+      whereArgs: [id, userId],
+    );
+  }
+
   Future<void> deleteWorkoutRoutine(int userId, int routineId) async {
     final db = await database;
     await db.delete(

@@ -59,16 +59,40 @@ class _FoodEditorState extends State<FoodEditor> {
   final _protein = TextEditingController();
   final _carbs = TextEditingController();
   final _fat = TextEditingController();
-  late String _mealType =
-      widget.initialMealType ?? defaultMealTypeForTime(DateTime.now());
+  late String? _selectedMealType = widget.initialMealType;
   bool _busy = false;
   bool _manualOverride = false;
+  final Set<int> _excludedIngredients = <int>{};
+  late final List<double> _baseIngredientGrams = [
+    for (final ing in widget.food?.ingredients ?? const <FoodIngredient>[])
+      ing.grams,
+  ];
+  late List<double> _ingredientGrams = List<double>.from(_baseIngredientGrams);
+
+  List<String> get _ingredientLines =>
+      widget.food?.details
+          ?.split('\n')
+          .map((line) => line.trim())
+          .where((line) => line.isNotEmpty)
+          .toList() ??
+      const [];
+
+  List<FoodIngredient> get _structuredIngredients =>
+      widget.food?.ingredients ?? const [];
 
   bool get _byWeight =>
       widget.food?.serving == '100 g' || widget.food?.serving == '100 ml';
   double? _number(String? raw) =>
       double.tryParse((raw ?? '').trim().replaceAll(',', '.'));
   String _fmt(double v) => v == v.roundToDouble() ? '${v.round()}' : '$v';
+
+  Color _mealSlotColor(String? slotId, HelpyTokens c) => switch (slotId) {
+    'desayuno' => const Color(0xFFD97706),
+    'almuerzo' => const Color(0xFF059669),
+    'merienda' => const Color(0xFF2563EB),
+    'cena' => const Color(0xFF4F46E5),
+    _ => c.inkSoft,
+  };
 
   @override
   void initState() {
@@ -85,6 +109,66 @@ class _FoodEditorState extends State<FoodEditor> {
     if (mounted) setState(() {});
   }
 
+  double _activeIngredientRatio(List<String> lines) {
+    if (lines.isEmpty || _excludedIngredients.isEmpty) return 1.0;
+    var totalKcal = 0.0;
+    var activeKcal = 0.0;
+    var totalGrams = 0.0;
+    var activeGrams = 0.0;
+    var activeCount = 0;
+    for (var i = 0; i < lines.length; i++) {
+      final parsed = _parseIngredientLine(lines[i]);
+      final excluded = _excludedIngredients.contains(i);
+      if (parsed.kcal != null) {
+        totalKcal += parsed.kcal!;
+        if (!excluded) activeKcal += parsed.kcal!;
+      }
+      if (parsed.grams != null) {
+        totalGrams += parsed.grams!;
+        if (!excluded) activeGrams += parsed.grams!;
+      }
+      if (!excluded) activeCount++;
+    }
+    if (totalKcal > 0) return (activeKcal / totalKcal).clamp(0.0, 1.0);
+    if (totalGrams > 0) return (activeGrams / totalGrams).clamp(0.0, 1.0);
+    return (activeCount / lines.length).clamp(0.0, 1.0);
+  }
+
+  void _recomputeFromStructuredIngredients() {
+    final structured = _structuredIngredients;
+    if (structured.isEmpty) return;
+    var kcal = 0.0;
+    var prot = 0.0;
+    var carb = 0.0;
+    var f = 0.0;
+    for (var i = 0; i < structured.length; i++) {
+      if (_excludedIngredients.contains(i)) continue;
+      final ing = structured[i];
+      final g = _ingredientGrams[i];
+      kcal += ing.caloriesFor(g);
+      prot += ing.proteinFor(g);
+      carb += ing.carbsFor(g);
+      f += ing.fatFor(g);
+    }
+    _calories.text = '${kcal.round()}';
+    _protein.text = _fmt(double.parse(prot.toStringAsFixed(1)));
+    _carbs.text = _fmt(double.parse(carb.toStringAsFixed(1)));
+    _fat.text = _fmt(double.parse(f.toStringAsFixed(1)));
+  }
+
+  void _stepStructuredIngredient(int index, double delta) {
+    if (index < 0 || index >= _ingredientGrams.length) return;
+    setState(() {
+      _excludedIngredients.remove(index);
+      _ingredientGrams[index] = (_ingredientGrams[index] + delta).clamp(
+        1.0,
+        1500.0,
+      );
+      _manualOverride = false;
+      _recomputeFromStructuredIngredients();
+    });
+  }
+
   void _applyPortion() {
     final amount = _number(_portion.text);
     final food = widget.food;
@@ -95,11 +179,24 @@ class _FoodEditorState extends State<FoodEditor> {
         food == null) {
       return;
     }
+    if (food.ingredients.isNotEmpty) {
+      final scale = _byWeight
+          ? (amount / 100.0).clamp(0.1, 20.0)
+          : amount.clamp(0.25, 20.0);
+      _ingredientGrams = [
+        for (final base in _baseIngredientGrams) base * scale,
+      ];
+      _recomputeFromStructuredIngredients();
+      return;
+    }
     final totals = food.forPortion(amount);
-    _calories.text = '${totals.calories}';
-    _protein.text = '${totals.protein}';
-    _carbs.text = '${totals.carbs}';
-    _fat.text = '${totals.fat}';
+    final ratio = _activeIngredientRatio(_ingredientLines);
+    _calories.text = '${(totals.calories * ratio).round()}';
+    _protein.text = _fmt(
+      double.parse((totals.protein * ratio).toStringAsFixed(1)),
+    );
+    _carbs.text = _fmt(double.parse((totals.carbs * ratio).toStringAsFixed(1)));
+    _fat.text = _fmt(double.parse((totals.fat * ratio).toStringAsFixed(1)));
   }
 
   void _stepPortion(double delta) {
@@ -145,7 +242,7 @@ class _FoodEditorState extends State<FoodEditor> {
         _number(_fat.text)?.round() ?? 0,
         at: date,
         photo: widget.photo,
-        mealType: _mealType,
+        mealType: _selectedMealType ?? defaultMealTypeForTime(date),
       );
       if (mounted) Navigator.pop(context, true);
     } catch (_) {
@@ -203,11 +300,48 @@ class _FoodEditorState extends State<FoodEditor> {
     return 'Balanceado';
   }
 
+  static ({String name, double? grams, int? kcal, bool needsConfirmation})
+  _parseIngredientLine(String raw) {
+    var line = raw.trim();
+    final needsConfirm = line.contains('(por confirmar)');
+    line = line.replaceAll('(por confirmar)', '').trim();
+    final parts = line.split('·').map((p) => p.trim()).toList();
+    final name = parts.isNotEmpty ? parts.first : line;
+    double? grams;
+    int? kcal;
+    for (final p in parts.skip(1)) {
+      final gm = RegExp(
+        r'^(\d+(?:[.,]\d+)?)\s*g$',
+        caseSensitive: false,
+      ).firstMatch(p);
+      if (gm != null) {
+        grams = double.tryParse(gm.group(1)!.replaceAll(',', '.'));
+      }
+      final km = RegExp(
+        r'^(\d+(?:[.,]\d+)?)\s*kcal$',
+        caseSensitive: false,
+      ).firstMatch(p);
+      if (km != null) {
+        kcal = double.tryParse(km.group(1)!.replaceAll(',', '.'))?.round();
+      }
+    }
+    return (
+      name: name,
+      grams: grams,
+      kcal: kcal,
+      needsConfirmation: needsConfirm,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
     final food = widget.food;
     final isEstimate = food?.source?.startsWith('Estimación') ?? false;
+    final currentAmount = _number(_portion.text) ?? (_byWeight ? 100.0 : 1.0);
+    final portionScale = _byWeight
+        ? (currentAmount / 100.0).clamp(0.1, 20.0)
+        : currentAmount.clamp(0.25, 20.0);
     final portionLabel = _byWeight
         ? 'Cantidad (${food!.serving!.split(' ').last})'
         : 'Porciones';
@@ -216,7 +350,8 @@ class _FoodEditorState extends State<FoodEditor> {
             (label: '50 g', value: 50.0),
             (label: '100 g', value: 100.0),
             (label: '150 g', value: 150.0),
-            (label: '200 g', value: 200.0),
+            (label: '250 g', value: 250.0),
+            (label: '400 g', value: 400.0),
           ]
         : const [
             (label: '0,5×', value: 0.5),
@@ -234,13 +369,10 @@ class _FoodEditorState extends State<FoodEditor> {
     final totalMacroKcal = pKcal + cKcal + fKcal;
     final energyVal = (_number(_calories.text) ?? totalMacroKcal).round();
 
-    final ingredientLines =
-        food?.details
-            ?.split('\n')
-            .map((line) => line.trim())
-            .where((line) => line.isNotEmpty)
-            .toList() ??
-        const [];
+    final ingredientLines = _ingredientLines;
+    final activeIngredientsCount =
+        ingredientLines.length -
+        _excludedIngredients.where((i) => i < ingredientLines.length).length;
     final text = Theme.of(context).textTheme;
 
     return Scaffold(
@@ -323,37 +455,6 @@ class _FoodEditorState extends State<FoodEditor> {
                             color: isEstimate ? c.warning : c.inkSoft,
                           ),
                         ),
-                        if (ingredientLines.isNotEmpty) ...[
-                          const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              for (final line in ingredientLines)
-                                DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    color: c.surface,
-                                    borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(color: c.border),
-                                  ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 5,
-                                    ),
-                                    child: Text(
-                                      line,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: c.ink,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ],
                       ],
                     ),
                   ),
@@ -373,6 +474,13 @@ class _FoodEditorState extends State<FoodEditor> {
                   const SizedBox(height: 10),
                 ] else ...[
                   Text(food.name, style: text.headlineSmall),
+                  if (food.description case final desc?) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      desc,
+                      style: text.bodyMedium?.copyWith(color: c.inkSoft),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                 ],
                 if (totalMacroKcal > 0) ...[
@@ -531,28 +639,6 @@ class _FoodEditorState extends State<FoodEditor> {
                   ),
                   const SizedBox(height: 14),
                 ],
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text('Momento del día', style: text.titleMedium),
-                ),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final slot in kMealSlots)
-                      ChoiceChip(
-                        avatar: Icon(
-                          slot.icon,
-                          size: 16,
-                          color: _mealType == slot.id ? c.onAccent : c.inkSoft,
-                        ),
-                        label: Text(slot.label),
-                        selected: _mealType == slot.id,
-                        onSelected: (_) => setState(() => _mealType = slot.id),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 14),
                 if (food != null) ...[
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -598,7 +684,7 @@ class _FoodEditorState extends State<FoodEditor> {
                   Builder(
                     builder: (context) {
                       final sliderMin = _byWeight ? 25.0 : 0.5;
-                      final sliderMax = _byWeight ? 500.0 : 4.0;
+                      final sliderMax = _byWeight ? 800.0 : 4.0;
                       final sliderVal = (_number(_portion.text) ?? sliderMin)
                           .clamp(sliderMin, sliderMax)
                           .toDouble();
@@ -606,7 +692,7 @@ class _FoodEditorState extends State<FoodEditor> {
                         value: sliderVal,
                         min: sliderMin,
                         max: sliderMax,
-                        divisions: _byWeight ? 19 : 7,
+                        divisions: _byWeight ? 31 : 14,
                         label: _fmt(sliderVal),
                         onChanged: (v) => _portion.text = _fmt(
                           double.parse(v.toStringAsFixed(2)),
@@ -629,13 +715,454 @@ class _FoodEditorState extends State<FoodEditor> {
                   ),
                   const SizedBox(height: 14),
                 ],
-                ActionPillButton(
-                  label: _busy
-                      ? 'Guardando…'
-                      : 'Agregar a ${mealSlotFor(_mealType).label}',
-                  busy: _busy,
-                  icon: Icons.add_rounded,
-                  onPressed: _busy ? null : _save,
+                if (_structuredIngredients.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: SectionHeader(
+                      'Ingredientes de la porción',
+                      trailing: _excludedIngredients.isEmpty
+                          ? '${_structuredIngredients.length}'
+                          : '${_structuredIngredients.length - _excludedIngredients.where((i) => i < _structuredIngredients.length).length}/${_structuredIngredients.length}',
+                    ),
+                  ),
+                  GroupedSurface(
+                    children: [
+                      for (final (idx, ing) in _structuredIngredients.indexed)
+                        Builder(
+                          builder: (context) {
+                            final excluded = _excludedIngredients.contains(idx);
+                            final g = _ingredientGrams[idx];
+                            final gramsRounded = g.round();
+                            final ingKcal = ing.caloriesFor(g).round();
+                            final ingP = ing.proteinFor(g).round();
+                            final ingC = ing.carbsFor(g).round();
+                            final ingF = ing.fatFor(g).round();
+                            final step = g <= 35 ? 5.0 : 15.0;
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 11,
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(12),
+                                    onTap: () {
+                                      setState(() {
+                                        if (excluded) {
+                                          _excludedIngredients.remove(idx);
+                                        } else {
+                                          _excludedIngredients.add(idx);
+                                        }
+                                        _manualOverride = false;
+                                        _recomputeFromStructuredIngredients();
+                                      });
+                                    },
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(
+                                        right: 8,
+                                        top: 2,
+                                        bottom: 2,
+                                      ),
+                                      child: Icon(
+                                        excluded
+                                            ? Icons
+                                                  .remove_circle_outline_rounded
+                                            : Icons.check_circle_rounded,
+                                        size: 20,
+                                        color: excluded ? c.inkFaint : c.accent,
+                                      ),
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: InkWell(
+                                      onTap: () {
+                                        setState(() {
+                                          if (excluded) {
+                                            _excludedIngredients.remove(idx);
+                                          } else {
+                                            _excludedIngredients.add(idx);
+                                          }
+                                          _manualOverride = false;
+                                          _recomputeFromStructuredIngredients();
+                                        });
+                                      },
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Wrap(
+                                            spacing: 6,
+                                            runSpacing: 4,
+                                            crossAxisAlignment:
+                                                WrapCrossAlignment.center,
+                                            children: [
+                                              Text(
+                                                ing.name,
+                                                style: text.titleMedium
+                                                    ?.copyWith(
+                                                      fontSize: 14,
+                                                      color: excluded
+                                                          ? c.inkSoft
+                                                          : c.ink,
+                                                      decoration: excluded
+                                                          ? TextDecoration
+                                                                .lineThrough
+                                                          : null,
+                                                    ),
+                                              ),
+                                              if (!excluded &&
+                                                  ing.role == 'Condimento')
+                                                PillBadge(
+                                                  label: 'Condimento',
+                                                  background: c.tint,
+                                                  foreground: c.inkSoft,
+                                                ),
+                                              if (!excluded &&
+                                                  ing.needsConfirmation)
+                                                PillBadge(
+                                                  label: 'Por confirmar',
+                                                  background: c.warningFill,
+                                                  foreground: c.warning,
+                                                ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            excluded
+                                                ? 'Excluido de la porción'
+                                                : '$ingKcal kcal · P $ingP g · C $ingC g · G $ingF g',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              color: excluded
+                                                  ? c.inkFaint
+                                                  : c.inkSoft,
+                                              fontFeatures: const [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: c.tint,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(color: c.border),
+                                    ),
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        maxWidth: 112,
+                                      ),
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            IconButton(
+                                              tooltip: 'Menos ${ing.name}',
+                                              onPressed: gramsRounded <= 5
+                                                  ? null
+                                                  : () =>
+                                                        _stepStructuredIngredient(
+                                                          idx,
+                                                          -step,
+                                                        ),
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              constraints:
+                                                  const BoxConstraints.tightFor(
+                                                    width: 26,
+                                                    height: 28,
+                                                  ),
+                                              padding: EdgeInsets.zero,
+                                              icon: const Icon(
+                                                Icons.remove_rounded,
+                                                size: 15,
+                                              ),
+                                            ),
+                                            Text(
+                                              '$gramsRounded g',
+                                              style: TextStyle(
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w800,
+                                                color: excluded
+                                                    ? c.inkFaint
+                                                    : c.ink,
+                                                decoration: excluded
+                                                    ? TextDecoration.lineThrough
+                                                    : null,
+                                                fontFeatures: const [
+                                                  FontFeature.tabularFigures(),
+                                                ],
+                                              ),
+                                            ),
+                                            IconButton(
+                                              tooltip: 'Más ${ing.name}',
+                                              onPressed: () =>
+                                                  _stepStructuredIngredient(
+                                                    idx,
+                                                    step,
+                                                  ),
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              constraints:
+                                                  const BoxConstraints.tightFor(
+                                                    width: 26,
+                                                    height: 28,
+                                                  ),
+                                              padding: EdgeInsets.zero,
+                                              icon: const Icon(
+                                                Icons.add_rounded,
+                                                size: 15,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                ] else if (ingredientLines.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: SectionHeader(
+                      'Ingredientes de la porción',
+                      trailing: _excludedIngredients.isEmpty
+                          ? '${ingredientLines.length}'
+                          : '$activeIngredientsCount/${ingredientLines.length}',
+                    ),
+                  ),
+                  GroupedSurface(
+                    children: [
+                      for (final (idx, rawLine) in ingredientLines.indexed)
+                        Builder(
+                          builder: (context) {
+                            final parsed = _parseIngredientLine(rawLine);
+                            final excluded = _excludedIngredients.contains(idx);
+                            final scaledGrams = parsed.grams == null
+                                ? null
+                                : (parsed.grams! * portionScale).round();
+                            final scaledKcal = parsed.kcal == null
+                                ? null
+                                : (parsed.kcal! * portionScale).round();
+                            return InkWell(
+                              onTap: () {
+                                setState(() {
+                                  if (excluded) {
+                                    _excludedIngredients.remove(idx);
+                                  } else {
+                                    _excludedIngredients.add(idx);
+                                  }
+                                  _manualOverride = false;
+                                  _applyPortion();
+                                });
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 11,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      excluded
+                                          ? Icons.remove_circle_outline_rounded
+                                          : Icons.check_circle_rounded,
+                                      size: 18,
+                                      color: excluded ? c.inkFaint : c.accent,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            parsed.name,
+                                            style: text.titleMedium?.copyWith(
+                                              fontSize: 14,
+                                              color: excluded
+                                                  ? c.inkSoft
+                                                  : c.ink,
+                                              decoration: excluded
+                                                  ? TextDecoration.lineThrough
+                                                  : null,
+                                            ),
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          if (!excluded &&
+                                              parsed.needsConfirmation) ...[
+                                            const SizedBox(height: 4),
+                                            PillBadge(
+                                              label: 'Por confirmar',
+                                              background: c.warningFill,
+                                              foreground: c.warning,
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
+                                      children: [
+                                        if (scaledGrams != null)
+                                          Text(
+                                            '$scaledGrams g',
+                                            style: TextStyle(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: excluded
+                                                  ? c.inkFaint
+                                                  : c.ink,
+                                              decoration: excluded
+                                                  ? TextDecoration.lineThrough
+                                                  : null,
+                                              fontFeatures: const [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                          ),
+                                        if (scaledKcal != null)
+                                          Text(
+                                            excluded
+                                                ? 'Excluido'
+                                                : '$scaledKcal kcal',
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: excluded
+                                                  ? c.inkFaint
+                                                  : c.inkSoft,
+                                              fontFeatures: const [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                ],
+                Row(
+                  children: [
+                    Expanded(
+                      child: ActionPillButton(
+                        label: _busy
+                            ? 'Guardando…'
+                            : (_selectedMealType == null
+                                  ? 'Agregar comida'
+                                  : 'Agregar a ${mealSlotFor(_selectedMealType!).label}'),
+                        busy: _busy,
+                        icon: Icons.add_rounded,
+                        onPressed: _busy ? null : _save,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Builder(
+                      builder: (context) {
+                        final slotColor = _mealSlotColor(_selectedMealType, c);
+                        final activeSlot = _selectedMealType == null
+                            ? null
+                            : mealSlotFor(_selectedMealType!);
+                        return PopupMenuButton<String>(
+                          tooltip: 'Momento del día',
+                          onSelected: (value) => setState(
+                            () => _selectedMealType = value == '__auto__'
+                                ? null
+                                : value,
+                          ),
+                          itemBuilder: (_) => [
+                            for (final slot in kMealSlots)
+                              PopupMenuItem<String>(
+                                value: slot.id,
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      slot.icon,
+                                      size: 18,
+                                      color: _mealSlotColor(slot.id, c),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(child: Text(slot.label)),
+                                    if (_selectedMealType == slot.id)
+                                      Icon(
+                                        Icons.check_rounded,
+                                        size: 16,
+                                        color: _mealSlotColor(slot.id, c),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            if (_selectedMealType != null) ...[
+                              const PopupMenuDivider(),
+                              const PopupMenuItem<String>(
+                                value: '__auto__',
+                                child: Text('Sin etiqueta (automático)'),
+                              ),
+                            ],
+                          ],
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: activeSlot == null
+                                  ? c.tint
+                                  : slotColor.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: activeSlot == null
+                                    ? c.border
+                                    : slotColor.withValues(alpha: 0.45),
+                              ),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 14,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    activeSlot?.icon ?? Icons.schedule_rounded,
+                                    size: 19,
+                                    color: slotColor,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Icon(
+                                    Icons.keyboard_arrow_down_rounded,
+                                    size: 18,
+                                    color: slotColor,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 18),
                 Row(

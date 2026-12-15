@@ -10,6 +10,7 @@ import 'package:helpy_flutter/models/food_result.dart';
 import 'package:helpy_flutter/providers/app_provider.dart';
 import 'package:helpy_flutter/screens/food_editor.dart';
 import 'package:helpy_flutter/screens/search_screen.dart';
+import 'package:helpy_flutter/services/food_rag_engine.dart';
 import 'package:helpy_flutter/services/food_search_service.dart';
 import 'package:helpy_flutter/services/gemini_service.dart';
 import 'package:helpy_flutter/services/health_service.dart';
@@ -96,7 +97,7 @@ void main() {
         service.search('avena'),
         service.search('AVENA'),
       ).wait;
-      expect(pair.$1.single.name, 'Yogur natural avena');
+      expect(pair.$1.single.name, 'Yogur natural avena HelpyBrand');
       expect(pair.$2.single.serving, '100 ml');
       expect(calls, 1);
 
@@ -106,7 +107,7 @@ void main() {
 
       // Transient 503 retries once and recovers.
       final recovered = await service.search('flaky');
-      expect(recovered.single.name, 'Yogur natural flaky');
+      expect(recovered.single.name, 'Yogur natural flaky HelpyBrand');
       expect(calls, 4);
 
       // Corrupt 200 body throws clean Spanish message without Dart JSON exception leak.
@@ -285,7 +286,8 @@ void main() {
       );
       final result = await gemini.analyzeFoodImage(jpeg, 'image/jpeg');
       expect(result?.calories, 260);
-      expect(result?.source, startsWith('Estimación'));
+      expect(result?.source, 'Estimación por foto');
+      expect(result?.source, isNot(contains('USDA')));
       expect(result?.details, contains('por confirmar'));
     },
   );
@@ -339,6 +341,21 @@ void main() {
             },
           });
         }
+        if (req.url.host == 'pe.openfoodfacts.org' &&
+            req.url.path == '/api/v2/product/7759999999996') {
+          return jsonUtf8({
+            'product': {
+              'product_name': 'Leche evaporada peruana',
+              'brands': 'Gloria',
+              'nutriments': {
+                'energy-kcal_100g': 134,
+                'proteins_100g': 6.8,
+                'carbohydrates_100g': 10.0,
+                'fat_100g': 7.6,
+              },
+            },
+          });
+        }
         return http.Response('{}', 404);
       });
 
@@ -361,6 +378,10 @@ void main() {
       final upc12 = await service.byBarcode('0036000291452');
       expect(upc12?.name, 'Snack UPC-12');
       expect(upc12?.calories, 450);
+
+      final peProduct = await service.byBarcode('7759999999996');
+      expect(peProduct?.name, 'Leche evaporada peruana Gloria');
+      expect(peProduct?.calories, 134);
     },
   );
 
@@ -426,9 +447,11 @@ void main() {
       expect((await android.getStepsToday()).status, StepsStatus.notGranted);
       fakeHealth.grantOnRequest = true;
       fakeHealth.steps = 4321;
+      fakeHealth.activeCalories = 215;
       final ok = await android.getStepsToday(requestPermission: true);
       expect(ok.status, StepsStatus.ok);
       expect(ok.steps, 4321);
+      expect(ok.activeCalories, 215);
 
       // Timeout on configure() resets _configured and recovers cleanly on next read.
       final coldAndroid = HealthService.forTest(
@@ -457,6 +480,7 @@ void main() {
       );
       fakeHealth.granted = null;
       fakeHealth.steps = 0;
+      fakeHealth.activeCalories = 0;
       expect((await ios.getStepsToday()).status, StepsStatus.noData);
     },
   );
@@ -529,6 +553,111 @@ void main() {
       );
     },
   );
+
+  test(
+    'FoodSearchService.byBarcode normalizes retail brands (Gloria, DOnofrio) via pe fallback',
+    () async {
+      final client = MockClient((request) async {
+        if (request.url.host == 'world.openfoodfacts.org' &&
+            request.url.path.contains('7750243043182')) {
+          return http.Response(jsonEncode({'status': 0}), 404);
+        }
+        if (request.url.host == 'pe.openfoodfacts.org' &&
+            request.url.path.contains('7750243043182')) {
+          return http.Response(
+            jsonEncode({
+              'status': 1,
+              'product': {
+                'product_name_es': 'LECHE EVAPORADA ENTERA',
+                'brands': 'GLORIA',
+                'quantity': '250ml',
+                'product_quantity_unit': 'ml',
+                'nutriments': {
+                  'energy-kcal_100g': 134,
+                  'proteins_100g': 6.6,
+                  'carbohydrates_100g': 10.2,
+                  'fat_100g': 7.5,
+                },
+              },
+            }),
+            200,
+            headers: const {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        if (request.url.path.contains('7613035224810')) {
+          return http.Response(
+            jsonEncode({
+              'status': 1,
+              'product': {
+                'product_name_es': 'PANETON CLASICO',
+                'brands': "D'ONOFRIO, Nestlé",
+                'quantity': '900g',
+                'nutriments': {
+                  'energy-kcal_100g': 375,
+                  'proteins_100g': 7.8,
+                  'carbohydrates_100g': 56.0,
+                  'fat_100g': 13.5,
+                },
+              },
+            }),
+            200,
+            headers: const {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response('{}', 404);
+      });
+
+      final service = FoodSearchService.forTest(
+        client: client,
+        lookupBarcode: (_) async => null,
+        cacheBarcode: (_, _) async {},
+      );
+      final milk = await service.byBarcode('7750243043182');
+      expect(milk, isNotNull);
+      expect(milk!.name, 'Leche evaporada entera Gloria 250 ml');
+      expect(milk.brand, 'Gloria');
+      expect(milk.serving, '100 ml');
+
+      final paneton = await service.byBarcode('7613035224810');
+      expect(paneton, isNotNull);
+      expect(paneton!.name, "Panetón clásico D'Onofrio 900 g");
+      expect(paneton.brand, "D'Onofrio");
+      expect(paneton.serving, '100 g');
+    },
+  );
+
+  test(
+    'FoodRagEngine expands regional Peruvian dishes with structured ingredient macros',
+    () async {
+      final catalog = await FoodSearchService.loadCatalog();
+      expect(catalog.length, greaterThanOrEqualTo(135));
+      for (final query in [
+        'chaufa de pollo',
+        'lomo saltado',
+        'ceviche',
+        'pachamanca',
+        'juane',
+        'tacacho con cecina',
+        'rocoto relleno',
+        'combinado',
+      ]) {
+        final dishes = await FoodRagEngine.instance.suggestDishes(query);
+        expect(dishes, isNotEmpty, reason: query);
+        final top = dishes.first;
+        expect(top.description, isNotEmpty, reason: query);
+        expect(top.ingredients, isNotEmpty, reason: query);
+        final summedKcal = top.ingredients.fold<double>(
+          0,
+          (sum, i) => sum + i.caloriesFor(i.grams),
+        );
+        expect(
+          (summedKcal - top.calories).abs(),
+          lessThanOrEqualTo(8),
+          reason: query,
+        );
+      }
+    },
+  );
 }
 
 class _RecentFoodsProvider extends AppProvider {
@@ -544,6 +673,7 @@ class _FakeHealth extends Health {
   bool? granted = true;
   bool grantOnRequest = false;
   int? steps = 0;
+  double activeCalories = 0;
   int installCalls = 0;
   Duration configureDelay = Duration.zero;
   Duration stepsDelay = Duration.zero;
@@ -588,5 +718,30 @@ class _FakeHealth extends Health {
       await Future<void>.delayed(stepsDelay);
     }
     return steps;
+  }
+
+  @override
+  Future<List<HealthDataPoint>> getHealthDataFromTypes({
+    required List<HealthDataType> types,
+    Map<HealthDataType, HealthDataUnit>? preferredUnits,
+    required DateTime startTime,
+    required DateTime endTime,
+    List<RecordingMethod> recordingMethodsToFilter = const [],
+  }) async {
+    if (activeCalories <= 0) return const [];
+    return [
+      HealthDataPoint(
+        uuid: 'cal-1',
+        value: NumericHealthValue(numericValue: activeCalories),
+        type: HealthDataType.ACTIVE_ENERGY_BURNED,
+        unit: HealthDataUnit.KILOCALORIE,
+        dateFrom: startTime,
+        dateTo: endTime,
+        sourcePlatform: HealthPlatformType.googleHealthConnect,
+        sourceDeviceId: 'watch-1',
+        sourceId: 'com.huawei.health',
+        sourceName: 'Reloj',
+      ),
+    ];
   }
 }

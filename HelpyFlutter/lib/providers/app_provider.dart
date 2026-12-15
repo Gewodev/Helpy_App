@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import '../database/database_helper.dart';
 import '../models/focus_session.dart';
@@ -45,6 +47,12 @@ class AppProvider extends ChangeNotifier {
   StepsReading _steps = const StepsReading(StepsStatus.unknown);
   bool _stepsLoading = false;
   bool _pendingStepsPermission = false;
+  String _focusTitle = '';
+  String _focusNote = '';
+  String _sportDiscipline = 'Fuerza y fitness';
+  int _weeklyTrainingDays = 3;
+  Map<String, ({List<int> weekdays, String? time})> _builtInSchedules =
+      const {};
   Future<void> _waterWrites = Future.value();
   final _photoCache = <int, Uint8List?>{};
   final _photoInFlight = <int, Future<Uint8List?>>{};
@@ -60,18 +68,84 @@ class AppProvider extends ChangeNotifier {
   List<WorkoutRoutine> get customRoutines => _customRoutines;
   List<WorkoutRoutine> get allRoutines => [
     ..._customRoutines,
-    ...builtInRoutines,
+    for (final r in builtInRoutines) _applyBuiltInSchedule(r),
   ];
   List<({DateTime date, double weight})> get weightHistory => _weights;
   List<({DateTime date, double height})> get heightHistory => _heights;
   Uint8List? get profilePhoto => _profilePhoto;
   StepsReading get steps => _steps;
   bool get stepsLoading => _stepsLoading;
+  String get focusTitle => _focusTitle;
+  String get focusNote => _focusNote;
+  String get sportDiscipline => _sportDiscipline;
+  int get weeklyTrainingDays => _weeklyTrainingDays;
+  Map<String, ({List<int> weekdays, String? time})>
+  get builtInRoutineSchedules => _builtInSchedules;
 
   int get targetCalories => profile.targetCalories;
   int get proteinGoal => profile.proteinGoal;
   int get carbsGoal => profile.carbsGoal;
   int get fatGoal => profile.fatGoal;
+
+  WorkoutRoutine _applyBuiltInSchedule(WorkoutRoutine r) {
+    final override = _builtInSchedules[r.scheduleKey];
+    if (override == null) return r;
+    return r.copyWith(
+      scheduledWeekdays: override.weekdays,
+      scheduledTime: override.time,
+      clearScheduleTime: override.time == null,
+    );
+  }
+
+  /// Estimates active calories burned from Helpy workouts logged on [day].
+  int workoutCaloriesForDay(DateTime day) {
+    final targetKey = dayKey(day);
+    final weightKg = profile.weight;
+    var total = 0.0;
+    for (final set in _training) {
+      if (dayKey(set.date) != targetKey) continue;
+      final ex = set.exercise;
+      if (ex == null) continue;
+      total += estimatedExerciseKcal(
+        exercise: ex,
+        weightKg: weightKg,
+        sets: 1,
+        reps: set.reps,
+        restSeconds: 45,
+      );
+    }
+    return total.round().clamp(0, 4000);
+  }
+
+  /// Combines smartwatch / Health Connect / Apple Health active energy with
+  /// Helpy workout and step expenditure without double-counting.
+  int burnedCaloriesForDay(DateTime day) {
+    final workoutKcal = workoutCaloriesForDay(day);
+    final today = DateTime.now();
+    if (dayKey(day) != dayKey(today)) {
+      return workoutKcal;
+    }
+    final stepFallback = _steps.status == StepsStatus.ok
+        ? (_steps.steps * 0.04).round()
+        : 0;
+    final watchKcal = _steps.status == StepsStatus.ok
+        ? _steps.activeCalories
+        : 0;
+    return math.max(watchKcal, workoutKcal + stepFallback);
+  }
+
+  int effectiveCalorieGoalForDay(DateTime day) =>
+      targetCalories + burnedCaloriesForDay(day);
+
+  int remainingCaloriesForDay(DateTime day) =>
+      effectiveCalorieGoalForDay(day) - caloriesForDay(day);
+
+  WorkoutRoutine? routineScheduledFor(DateTime day) {
+    for (final routine in allRoutines) {
+      if (routine.isScheduledFor(day)) return routine;
+    }
+    return null;
+  }
 
   static int dayKey(DateTime d) =>
       DateTime(d.year, d.month, d.day).millisecondsSinceEpoch;
@@ -195,6 +269,11 @@ class AppProvider extends ChangeNotifier {
     _steps = const StepsReading(StepsStatus.unknown);
     _stepsLoading = false;
     _pendingStepsPermission = false;
+    _focusTitle = '';
+    _focusNote = '';
+    _sportDiscipline = 'Fuerza y fitness';
+    _weeklyTrainingDays = 3;
+    _builtInSchedules = const {};
     _photoCache.clear();
     _photoInFlight.clear();
     if (userId != null) _loadAll(userId, _session);
@@ -273,6 +352,141 @@ class AppProvider extends ChangeNotifier {
     };
     _focusSessions = List.unmodifiable(focus);
     _customRoutines = List.unmodifiable(routines);
+    await _loadUserPreferences(userId, session);
+  }
+
+  String _userPrefKey(int userId, String suffix) => 'user_${userId}_$suffix';
+
+  Future<void> _loadUserPreferences(int userId, int session) async {
+    try {
+      final (title, note, sport, daysRaw, schedulesRaw) = await (
+        _db.getAppSetting(_userPrefKey(userId, 'focus_title')),
+        _db.getAppSetting(_userPrefKey(userId, 'focus_note')),
+        _db.getAppSetting(_userPrefKey(userId, 'sport_discipline')),
+        _db.getAppSetting(_userPrefKey(userId, 'weekly_days')),
+        _db.getAppSetting(_userPrefKey(userId, 'builtin_schedules')),
+      ).wait;
+      if (!_active(session)) return;
+      _focusTitle = title ?? '';
+      _focusNote = note ?? '';
+      _sportDiscipline = (sport != null && sport.isNotEmpty)
+          ? sport
+          : 'Fuerza y fitness';
+      _weeklyTrainingDays = int.tryParse(daysRaw ?? '')?.clamp(1, 7) ?? 3;
+      final parsedSchedules = <String, ({List<int> weekdays, String? time})>{};
+      if (schedulesRaw != null && schedulesRaw.isNotEmpty) {
+        final decoded = jsonDecode(schedulesRaw);
+        if (decoded is Map) {
+          for (final entry in decoded.entries) {
+            if (entry.value is! Map) continue;
+            final val = entry.value as Map;
+            final days = val['days'] is List
+                ? (val['days'] as List)
+                      .whereType<num>()
+                      .map((e) => e.toInt())
+                      .toList()
+                : <int>[];
+            parsedSchedules[entry.key.toString()] = (
+              weekdays: List.unmodifiable(days),
+              time: val['time'] as String?,
+            );
+          }
+        }
+      }
+      _builtInSchedules = Map.unmodifiable(parsedSchedules);
+    } catch (_) {
+      // Optional user workspace preferences never block core DB startup.
+    }
+  }
+
+  Future<void> saveFocusWorkspace({String? title, String? note}) async {
+    final userId = _userId;
+    final session = _session;
+    if (title != null) _focusTitle = title;
+    if (note != null) _focusNote = note;
+    _notify();
+    if (userId == null) return;
+    try {
+      if (title != null) {
+        await _db.setAppSetting(_userPrefKey(userId, 'focus_title'), title);
+      }
+      if (!_active(session)) return;
+      if (note != null) {
+        await _db.setAppSetting(_userPrefKey(userId, 'focus_note'), note);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> saveTrainingPreferences({
+    required String discipline,
+    required int weeklyDays,
+  }) async {
+    final userId = _userId;
+    final session = _session;
+    final cleanDays = weeklyDays.clamp(1, 7);
+    _sportDiscipline = discipline.trim().isEmpty
+        ? 'Fuerza y fitness'
+        : discipline.trim();
+    _weeklyTrainingDays = cleanDays;
+    _notify();
+    if (userId == null) return;
+    try {
+      await _db.setAppSetting(
+        _userPrefKey(userId, 'sport_discipline'),
+        _sportDiscipline,
+      );
+      if (!_active(session)) return;
+      await _db.setAppSetting(
+        _userPrefKey(userId, 'weekly_days'),
+        '$cleanDays',
+      );
+    } catch (_) {}
+  }
+
+  Future<void> scheduleRoutine(
+    WorkoutRoutine routine, {
+    required List<int> weekdays,
+    required String? time,
+  }) async {
+    final userId = _userId;
+    final session = _session;
+    if (userId == null) throw StateError('Sesión cerrada');
+    final cleanDays = List<int>.unmodifiable(weekdays..sort());
+    if (!routine.isBuiltIn && routine.id != null) {
+      final updated = routine.copyWith(
+        scheduledWeekdays: cleanDays,
+        scheduledTime: time,
+        clearScheduleTime: time == null,
+      );
+      await _db.updateWorkoutRoutine(userId, updated);
+      if (!_active(session)) return;
+      _revision++;
+      _customRoutines = List.unmodifiable([
+        for (final r in _customRoutines)
+          if (r.id == updated.id) updated else r,
+      ]);
+      _notify();
+      return;
+    }
+    final nextMap = Map<String, ({List<int> weekdays, String? time})>.from(
+      _builtInSchedules,
+    );
+    if (cleanDays.isEmpty && time == null) {
+      nextMap.remove(routine.scheduleKey);
+    } else {
+      nextMap[routine.scheduleKey] = (weekdays: cleanDays, time: time);
+    }
+    final encoded = jsonEncode({
+      for (final entry in nextMap.entries)
+        entry.key: {
+          'days': entry.value.weekdays,
+          if (entry.value.time != null) 'time': entry.value.time,
+        },
+    });
+    await _db.setAppSetting(_userPrefKey(userId, 'builtin_schedules'), encoded);
+    if (!_active(session)) return;
+    _builtInSchedules = Map.unmodifiable(nextMap);
+    _notify();
   }
 
   Future<void> addTrainingSession(List<TrainingSet> sets) async {
@@ -660,6 +874,16 @@ class AppProvider extends ChangeNotifier {
     required String name,
     required String location,
     required List<String> exerciseIds,
+    List<String> warmupIds = const [],
+    List<String> cooldownIds = const [],
+    List<RoutineExerciseSpec> exerciseSpecs = const [],
+    String iconKey = 'fitness',
+    int? accentColorValue,
+    List<int> scheduledWeekdays = const [],
+    String? scheduledTime,
+    int defaultSets = 3,
+    int defaultReps = 10,
+    int restSeconds = 60,
   }) async {
     final userId = _userId;
     final session = _session;
@@ -668,6 +892,16 @@ class AppProvider extends ChangeNotifier {
       name: name.trim(),
       location: location,
       exerciseIds: List.unmodifiable(exerciseIds),
+      warmupIds: List.unmodifiable(warmupIds),
+      cooldownIds: List.unmodifiable(cooldownIds),
+      exerciseSpecs: List.unmodifiable(exerciseSpecs),
+      iconKey: iconKey,
+      accentColorValue: accentColorValue,
+      scheduledWeekdays: List.unmodifiable(scheduledWeekdays),
+      scheduledTime: scheduledTime,
+      defaultSets: defaultSets,
+      defaultReps: defaultReps,
+      restSeconds: restSeconds,
       isBuiltIn: false,
       createdAt: DateTime.now().millisecondsSinceEpoch,
     );
@@ -675,14 +909,7 @@ class AppProvider extends ChangeNotifier {
     if (!_active(session)) return;
     _revision++;
     _customRoutines = List.unmodifiable([
-      WorkoutRoutine(
-        id: id,
-        name: draft.name,
-        location: draft.location,
-        exerciseIds: draft.exerciseIds,
-        isBuiltIn: false,
-        createdAt: draft.createdAt,
-      ),
+      draft.copyWith(id: id),
       ..._customRoutines,
     ]);
     _notify();

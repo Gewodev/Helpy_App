@@ -10,7 +10,16 @@ import '../widgets/common_widgets.dart';
 import 'food_editor.dart';
 import 'scan_screen.dart';
 
-enum _SearchScope { all, recent, basics, protein, carbs, produce, dairy }
+enum _SearchScope {
+  all,
+  dishes,
+  recent,
+  basics,
+  protein,
+  carbs,
+  produce,
+  dairy,
+}
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({
@@ -31,6 +40,7 @@ class SearchScreen extends StatefulWidget {
 class _SearchScreenState extends State<SearchScreen> {
   final _search = TextEditingController();
   Iterable<({FoodResult food, List<String> aliases})> _staples = const [];
+  List<({FoodResult food, List<String> aliases})> _dishes = const [];
   List<FoodResult> _products = const [];
   _SearchScope _scope = _SearchScope.all;
   String? _notice;
@@ -46,7 +56,12 @@ class _SearchScreenState extends State<SearchScreen> {
   Future<void> _loadCatalog() async {
     try {
       final local = await FoodSearchService.loadCatalog();
-      if (mounted) setState(() => _staples = local.values);
+      if (mounted) {
+        setState(() {
+          _staples = local.values;
+          _dishes = FoodRagEngine.catalogDishes(local);
+        });
+      }
     } catch (_) {
       if (mounted) setState(() => _notice = 'Catálogo local no disponible.');
     }
@@ -103,11 +118,10 @@ class _SearchScreenState extends State<SearchScreen> {
       });
     } catch (error) {
       if (!mounted || request != _request) return;
-      setState(
-        () => _notice = error is FormatException
-            ? error.message
-            : 'No pudimos consultar el catálogo. Inténtalo de nuevo.',
-      );
+      final message = error is FormatException
+          ? error.message.replaceAll('Open Food Facts', 'el catálogo en línea')
+          : 'No pudimos consultar el catálogo en línea. Inténtalo de nuevo.';
+      setState(() => _notice = message);
     } finally {
       if (mounted && request == _request) setState(() => _loading = false);
     }
@@ -164,6 +178,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   static bool _matchesCategory(_SearchScope scope, FoodResult food) {
     if (scope == _SearchScope.all ||
+        scope == _SearchScope.dishes ||
         scope == _SearchScope.recent ||
         scope == _SearchScope.basics) {
       return true;
@@ -243,6 +258,7 @@ class _SearchScreenState extends State<SearchScreen> {
           'mantequilla',
         ].any(text.contains);
       case _SearchScope.all:
+      case _SearchScope.dishes:
       case _SearchScope.recent:
       case _SearchScope.basics:
         return true;
@@ -281,8 +297,12 @@ class _SearchScreenState extends State<SearchScreen> {
       );
     }
 
-    final includeRecent = _scope != _SearchScope.basics;
-    final includeBasics = _scope != _SearchScope.recent;
+    final includeRecent =
+        _scope != _SearchScope.basics && _scope != _SearchScope.dishes;
+    final includeDishes =
+        _scope == _SearchScope.all || _scope == _SearchScope.dishes;
+    final includeBasics =
+        _scope != _SearchScope.recent && _scope != _SearchScope.dishes;
     final matches = <String, FoodResult>{};
     for (final food in [
       if (includeRecent)
@@ -290,11 +310,18 @@ class _SearchScreenState extends State<SearchScreen> {
           query,
           recent.map((food) => (food: food, aliases: const <String>[])),
         ).take(8),
+      if (includeDishes && (query.isNotEmpty || _scope == _SearchScope.dishes))
+        ...FoodSearchService.localSearch(
+          query,
+          _dishes,
+        ).take(query.isEmpty ? 20 : 12),
       if (includeBasics)
         ...FoodSearchService.localSearch(
           query,
           _staples,
         ).take(query.isEmpty ? 20 : 28),
+      if (includeDishes && query.isEmpty && _scope == _SearchScope.all)
+        ..._dishes.take(8).map((entry) => entry.food),
       if (_scope == _SearchScope.all ||
           _scope == _SearchScope.protein ||
           _scope == _SearchScope.carbs ||
@@ -400,10 +427,11 @@ class _SearchScreenState extends State<SearchScreen> {
                   children: [
                     for (final option in [
                       (scope: _SearchScope.all, label: 'Todos'),
-                      (scope: _SearchScope.recent, label: 'Recientes'),
-                      (scope: _SearchScope.basics, label: 'Básicos'),
+                      (scope: _SearchScope.dishes, label: 'Platos'),
                       (scope: _SearchScope.protein, label: 'Proteínas'),
                       (scope: _SearchScope.carbs, label: 'Carbos'),
+                      (scope: _SearchScope.basics, label: 'Básicos'),
+                      (scope: _SearchScope.recent, label: 'Recientes'),
                       (scope: _SearchScope.produce, label: 'Frutas y veg.'),
                       (scope: _SearchScope.dairy, label: 'Lácteos'),
                     ])
@@ -624,11 +652,27 @@ class _FoodSearchRow extends StatelessWidget {
                       if (food.brand case final brand? when brand.isNotEmpty)
                         brand,
                       food.serving ?? 'porción',
+                      if (food.details != null && food.details!.isNotEmpty)
+                        '${food.details!.split('\n').where((l) => l.trim().isNotEmpty).length} ing.',
                     ].join(' · '),
                     style: text.bodyMedium,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
+                  if (food.details != null && food.details!.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      food.details!
+                          .split('\n')
+                          .map((l) => l.split('·').first.trim())
+                          .where((l) => l.isNotEmpty)
+                          .take(3)
+                          .join(', '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11.5, color: c.inkFaint),
+                    ),
+                  ],
                   const SizedBox(height: 6),
                   Wrap(
                     spacing: 10,

@@ -556,6 +556,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       '${profile.weight.toStringAsFixed(1)} kg · ${profile.height.round()} cm · ${profile.age.round()} años · Meta ${profile.targetCalories} kcal',
                       style: TextStyle(color: c.inkSoft),
                     ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${app.sportDiscipline} · ${app.weeklyTrainingDays} días/sem',
+                      style: TextStyle(fontSize: 12.5, color: c.inkSoft),
+                    ),
                     if (profile.targetWeight != null) ...[
                       const SizedBox(height: 4),
                       Text(
@@ -712,17 +717,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
               GroupedSurface(
                 children: [
                   ListTile(
-                    leading: Icon(
-                      Icons.directions_walk_rounded,
-                      color: c.accent,
-                    ),
-                    title: Text(healthName),
+                    leading: Icon(Icons.watch_outlined, color: c.accent),
+                    title: Text('$healthName y relojes'),
                     subtitle: Text(switch (app.steps.status) {
-                      StepsStatus.ok => 'Pasos disponibles en el diario',
-                      StepsStatus.noData => 'Sin mediciones de hoy',
+                      StepsStatus.ok =>
+                        '${app.steps.steps} pasos · ${app.burnedCaloriesForDay(DateTime.now())} kcal activas sincronizadas',
+                      StepsStatus.noData =>
+                        'Sin mediciones hoy (compatible con Huawei Health, Samsung y Apple Watch)',
                       StepsStatus.unavailable =>
                         'No disponible en este dispositivo',
-                      _ => 'Permiso de lectura pendiente',
+                      _ =>
+                        'Conecta Huawei Health, Samsung o Apple Watch vía $healthName',
                     }),
                     trailing: IconButton(
                       tooltip: 'Comprobar conexión de pasos',
@@ -846,16 +851,7 @@ class _StreakSummaryCard extends StatelessWidget {
       (sum, s) => sum + s.durationMinutes,
     );
 
-    final milestone = streak >= 30
-        ? (label: 'Diamante', color: const Color(0xFF3898E8))
-        : streak >= 14
-        ? (label: 'Oro', color: const Color(0xFFD99B1E))
-        : streak >= 7
-        ? (label: 'Plata', color: const Color(0xFF94A3B8))
-        : streak >= 3
-        ? (label: 'Bronce', color: const Color(0xFFB46934))
-        : (label: 'Inicio', color: c.accent);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final activeDaysCount = days.where(_isActiveDay).length;
 
     return AppCard(
       padding: const EdgeInsets.all(16),
@@ -896,12 +892,10 @@ class _StreakSummaryCard extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               PillBadge(
-                label: milestone.label,
-                background: milestone.color.withValues(
-                  alpha: isDark ? 0.22 : 0.14,
-                ),
-                foreground: milestone.color,
-                borderColor: milestone.color.withValues(alpha: 0.45),
+                label: '$activeDaysCount/7 días',
+                background: c.tint,
+                foreground: c.accent,
+                borderColor: c.border,
               ),
             ],
           ),

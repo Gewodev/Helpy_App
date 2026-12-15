@@ -23,6 +23,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       icon: Icons.trending_down_rounded,
     ),
     (
+      value: 'Recomposición Corporal',
+      subtitle: 'Reduce grasa y gana músculo con proteína alta.',
+      icon: Icons.auto_awesome_rounded,
+    ),
+    (
       value: 'Mantener Peso',
       subtitle: 'Energía equilibrada para tu rutina diaria.',
       icon: Icons.balance_rounded,
@@ -32,6 +37,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       subtitle: 'Superávit controlado para ganar fuerza.',
       icon: Icons.fitness_center_rounded,
     ),
+  ];
+
+  static const _sports = [
+    'Fuerza y fitness',
+    'Calistenia / Casa',
+    'Running / Cardio',
+    'Fútbol / Equipo',
+    'Mixto',
   ];
 
   static const _activities = [
@@ -60,6 +73,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   String? _sex;
   String _goal = 'Mantener Peso';
   String _activity = 'Ligeramente Activo';
+  String _sport = 'Fuerza y fitness';
+  int _weeklyDays = 3;
   String? _stepError;
   bool _busy = false;
 
@@ -67,13 +82,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   void initState() {
     super.initState();
     if (widget.editing) {
-      final profile = context.read<AppProvider>().profile;
+      final app = context.read<AppProvider>();
+      final profile = app.profile;
       _age = profile.age.round().clamp(18, 120);
       _weight = profile.weight.clamp(25.0, 350.0);
       _height = profile.height.clamp(100.0, 250.0);
       _targetWeight = profile.targetWeight;
       _weeklyRate = profile.weeklyRate;
       _sex = profile.sex;
+      _sport = app.sportDiscipline;
+      _weeklyDays = app.weeklyTrainingDays;
       if (_goals.any((g) => g.value == profile.mainGoal)) {
         _goal = profile.mainGoal;
       }
@@ -100,6 +118,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   double _defaultTargetForGoal(String goal) => switch (goal) {
     'Bajar Grasa' => (_weight - 5.0).clamp(35.0, 340.0),
+    'Recomposición Corporal' => (_weight - 1.5).clamp(35.0, 340.0),
     'Aumentar Masa Muscular' => (_weight + 4.0).clamp(35.0, 340.0),
     _ => _weight,
   };
@@ -110,6 +129,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
     if (_goal == 'Aumentar Masa Muscular') {
       return value.clamp((_weight + 1.0).clamp(35.0, 340.0), 340.0);
+    }
+    if (_goal == 'Recomposición Corporal') {
+      return value.clamp(35.0, 340.0);
     }
     return _weight;
   }
@@ -216,6 +238,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     setState(() => _busy = true);
     try {
       await provider.saveProfile(data);
+      await provider.saveTrainingPreferences(
+        discipline: _sport,
+        weeklyDays: _weeklyDays,
+      );
       if (mounted && widget.editing) Navigator.pop(context);
     } catch (_) {
       if (mounted) {
@@ -616,7 +642,111 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
               const SizedBox(height: 8),
             ],
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
+            AppCard(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Deporte y frecuencia',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      color: c.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 36,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _sports.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 6),
+                      itemBuilder: (_, index) {
+                        final sport = _sports[index];
+                        final active = _sport == sport;
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: () => setState(() => _sport = sport),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: active ? c.accent : c.tint,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: active ? c.accent : c.border,
+                              ),
+                            ),
+                            child: Text(
+                              sport,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: active ? c.onAccent : c.ink,
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Días por semana',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: c.inkSoft,
+                          ),
+                        ),
+                      ),
+                      IconButton.outlined(
+                        tooltip: 'Reducir días de entrenamiento',
+                        onPressed: _weeklyDays <= 1
+                            ? null
+                            : () => setState(() => _weeklyDays--),
+                        style: IconButton.styleFrom(
+                          minimumSize: const Size.square(34),
+                          padding: EdgeInsets.zero,
+                        ),
+                        icon: const Icon(Icons.remove_rounded, size: 17),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Text(
+                          '$_weeklyDays d',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: c.ink,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                      IconButton.outlined(
+                        tooltip: 'Aumentar días de entrenamiento',
+                        onPressed: _weeklyDays >= 7
+                            ? null
+                            : () => setState(() => _weeklyDays++),
+                        style: IconButton.styleFrom(
+                          minimumSize: const Size.square(34),
+                          padding: EdgeInsets.zero,
+                        ),
+                        icon: const Icon(Icons.add_rounded, size: 17),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
             BezelCard(
               outerColor: c.bezelOuter,
               outerBorderColor: c.border,

@@ -161,4 +161,84 @@ Proteínas 6 3 g
       expect((fromMacros - profile.targetCalories).abs(), lessThanOrEqualTo(2));
     },
   );
+
+  test(
+    'normalizeFoodDisplayName and extractBarcodeFromScan handle retail brands and QR URLs',
+    () {
+      expect(
+        normalizeFoodDisplayName(
+          rawName: 'LECHE EVAPORADA ENTERA',
+          rawBrand: 'GLORIA',
+          quantity: '250ml',
+        ),
+        'Leche evaporada entera Gloria 250 ml',
+      );
+      expect(
+        normalizeFoodDisplayName(
+          rawName: 'YOGURT GLORIA FRESA',
+          rawBrand: 'Gloria',
+          quantity: '1L',
+        ),
+        'Yogurt Gloria fresa 1 L',
+      );
+      expect(
+        normalizeFoodDisplayName(
+          rawName: 'PANETON CLASICO',
+          rawBrand: "D'ONOFRIO, Nestlé",
+          quantity: '900g',
+        ),
+        "Panetón clásico D'Onofrio 900 g",
+      );
+      expect(
+        normalizeFoodDisplayName(
+          rawName: 'AVENA TRADICIONAL',
+          rawBrand: 'QUAKER',
+          quantity: '500g',
+        ),
+        'Avena tradicional Quaker 500 g',
+      );
+
+      expect(extractBarcodeFromScan('7750243043182'), '7750243043182');
+      expect(
+        extractBarcodeFromScan('https://id.gs1.org/01/07750243043182/10/L24'),
+        '7750243043182',
+      );
+      expect(
+        extractBarcodeFromScan(
+          'https://world.openfoodfacts.org/product/7613035224810/paneton-donofrio',
+        ),
+        '7613035224810',
+      );
+    },
+  );
+
+  test(
+    'calculatePhotoNutrition builds structured FoodIngredient items and flags condiments',
+    () async {
+      final catalog = {
+        for (final kv in (await FoodSearchService.loadCatalog()).entries)
+          kv.key: kv.value.food,
+      };
+      final estimated = calculatePhotoNutrition({
+        'name': 'Arroz chaufa de pollo',
+        'ingredients': [
+          {'id': 'rice', 'grams': 200, 'confidence': 0.94},
+          {'id': 'chicken', 'grams': 130, 'confidence': 0.92},
+          {'id': 'egg_scrambled', 'grams': 55, 'confidence': 0.88},
+          {'id': 'salsa_soya', 'grams': 20, 'confidence': 0.84},
+          {'id': 'olive_oil', 'grams': 10, 'confidence': 0.65},
+        ],
+      }, catalog);
+      expect(estimated, isNotNull);
+      expect(estimated!.description, isNotNull);
+      expect(estimated.ingredients.length, 5);
+      final soy = estimated.ingredients[3];
+      final oil = estimated.ingredients[4];
+      expect(soy.role, 'Condimento');
+      expect(soy.needsConfirmation, isFalse);
+      expect(oil.role, 'Condimento');
+      expect(oil.needsConfirmation, isTrue);
+      expect(estimated.calories, greaterThan(550));
+    },
+  );
 }

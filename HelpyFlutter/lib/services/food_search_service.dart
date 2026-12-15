@@ -32,6 +32,180 @@ String? normalizeRetailBarcode(String value, {bool upce = false}) {
   return code.length == 12 ? '0$code' : code;
 }
 
+/// Extracts a valid EAN/UPC/GTIN barcode from a raw scan payload, QR Digital Link URL,
+/// GS1 (01) string or Open Food Facts product URL.
+String? extractBarcodeFromScan(String raw, {bool upce = false}) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return null;
+  final direct = normalizeRetailBarcode(trimmed, upce: upce);
+  if (direct != null) return direct;
+
+  String? pickValid(String candidate) {
+    if (candidate.length == 14 && candidate.startsWith('0')) {
+      final asEan13 = normalizeRetailBarcode(candidate.substring(1));
+      if (asEan13 != null) return asEan13;
+    }
+    return normalizeRetailBarcode(candidate);
+  }
+
+  final patterns = <RegExp>[
+    RegExp(r'/01/(\d{8,14})(?:[/?#]|$)'),
+    RegExp(r'\(01\)(\d{8,14})'),
+    RegExp(r'/product/(\d{8,14})(?:[/?#]|$)'),
+    RegExp(
+      r'[?&](?:gtin|ean|upc|barcode|code)=(\d{8,14})(?:&|$)',
+      caseSensitive: false,
+    ),
+    RegExp(r'\b(\d{8,14})\b'),
+  ];
+  for (final pattern in patterns) {
+    for (final match in pattern.allMatches(trimmed)) {
+      final candidate = match.group(1);
+      if (candidate == null) continue;
+      final valid = pickValid(candidate);
+      if (valid != null) return valid;
+    }
+  }
+  return null;
+}
+
+String _titleCaseWord(String word) {
+  if (word.isEmpty) return word;
+  // Handle apostrophe prefixes such as D'ONOFRIO -> D'Onofrio.
+  final apoIdx = word.indexOf("'");
+  if (apoIdx > 0 && apoIdx + 1 < word.length) {
+    final left = word.substring(0, apoIdx);
+    final right = word.substring(apoIdx + 1);
+    return '${_titleCaseWord(left)}\'${_titleCaseWord(right)}';
+  }
+  final lower = word.toLowerCase();
+  if (lower == 'uht' || lower == 'bbq' || lower == 'dh') {
+    return lower.toUpperCase();
+  }
+  return '${lower[0].toUpperCase()}${lower.substring(1)}';
+}
+
+String? cleanProductBrand(String? rawBrand) {
+  final raw = rawBrand?.split(',').first.trim() ?? '';
+  if (raw.isEmpty) return null;
+  final collapsed = raw.replaceAll(RegExp(r'\s+'), ' ');
+  final hasUpper = collapsed.contains(RegExp(r'[A-ZÁÉÍÓÚÜÑ]'));
+  final hasLower = collapsed.contains(RegExp(r'[a-záéíóúüñ]'));
+  if (hasUpper && hasLower) {
+    return collapsed;
+  }
+  const connectors = {'de', 'del', 'la', 'el', 'y'};
+  final tokens = collapsed.split(' ');
+  return [
+    for (var i = 0; i < tokens.length; i++)
+      i > 0 && connectors.contains(tokens[i].toLowerCase())
+          ? tokens[i].toLowerCase()
+          : _titleCaseWord(tokens[i]),
+  ].join(' ');
+}
+
+String? _formatNetQuantity(
+  String? quantity,
+  String? productQuantity,
+  String? unit,
+) {
+  final rawQty = (quantity ?? '').trim();
+  final match = RegExp(
+    r'(\d+(?:[.,]\d+)?)\s*(ml|l|lt|lts|litros?|g|gr|gramos?|kg)\b',
+    caseSensitive: false,
+  ).firstMatch(rawQty);
+  if (match != null) {
+    final numStr = match.group(1)!.replaceAll('.0', '').replaceAll(',0', '');
+    final u = match.group(2)!.toLowerCase();
+    final normUnit = (u == 'l' || u.startsWith('lt') || u.startsWith('litro'))
+        ? 'L'
+        : (u.startsWith('g') && !u.startsWith('kg'))
+        ? 'g'
+        : u;
+    return '$numStr $normUnit';
+  }
+  final pq = (productQuantity ?? '').trim();
+  final pVal = double.tryParse(pq.replaceAll(',', '.'));
+  if (pVal != null && pVal > 0 && pVal <= 10000) {
+    final numStr = pVal == pVal.roundToDouble() ? '${pVal.round()}' : pq;
+    return '$numStr ${unit ?? 'g'}';
+  }
+  return null;
+}
+
+/// Normalizes noisy retail product titles, appends non-duplicate brand casing,
+/// and standardizes net weight/volume formatting (e.g. `Leche evaporada entera Gloria 250 ml`).
+String normalizeFoodDisplayName({
+  required String rawName,
+  String? rawBrand,
+  String? quantity,
+  String? productQuantity,
+  String? unit,
+}) {
+  var name = rawName.trim().replaceAll(RegExp(r'\s+'), ' ');
+  if (name.isEmpty) return name;
+
+  final hasUpper = name.contains(RegExp(r'[A-ZÁÉÍÓÚÜÑ]'));
+  final hasLower = name.contains(RegExp(r'[a-záéíóúüñ]'));
+  if (!hasLower || !hasUpper) {
+    name = '${name[0].toUpperCase()}${name.substring(1).toLowerCase()}';
+  }
+
+  const accentFixes = <String, String>{
+    'paneton': 'panetón',
+    'clasico': 'clásico',
+    'clasica': 'clásica',
+    'azucar': 'azúcar',
+    'lacteo': 'lácteo',
+    'proteina': 'proteína',
+    'cafe': 'café',
+    'atun': 'atún',
+    'jamon': 'jamón',
+    'platano': 'plátano',
+  };
+  for (final entry in accentFixes.entries) {
+    name = name.replaceAllMapped(
+      RegExp('\\b${entry.key}\\b', caseSensitive: false),
+      (m) {
+        final orig = m.group(0)!;
+        final isCap = orig[0] == orig[0].toUpperCase();
+        final fixed = entry.value;
+        return isCap ? '${fixed[0].toUpperCase()}${fixed.substring(1)}' : fixed;
+      },
+    );
+  }
+  name = name.replaceAllMapped(
+    RegExp(r'\b(uht|light|zero|fit)\b', caseSensitive: false),
+    (m) {
+      final w = m.group(0)!.toLowerCase();
+      return w == 'uht' ? 'UHT' : '${w[0].toUpperCase()}${w.substring(1)}';
+    },
+  );
+
+  final brand = cleanProductBrand(rawBrand);
+  if (brand != null && brand.isNotEmpty) {
+    final brandPattern = RegExp(
+      '\\b${RegExp.escape(brand)}\\b',
+      caseSensitive: false,
+    );
+    if (brandPattern.hasMatch(name)) {
+      name = name.replaceAll(brandPattern, brand);
+    } else if (!name.toLowerCase().contains(brand.toLowerCase())) {
+      name = '$name $brand';
+    }
+  }
+
+  final qtyLabel = _formatNetQuantity(quantity, productQuantity, unit);
+  if (qtyLabel != null) {
+    final compactName = name.toLowerCase().replaceAll(' ', '');
+    final compactQty = qtyLabel.toLowerCase().replaceAll(' ', '');
+    if (!compactName.contains(compactQty)) {
+      name = '$name $qtyLabel';
+    }
+  }
+  return name.trim();
+}
+
 class FoodSearchService {
   static final instance = FoodSearchService._();
   FoodSearchService._()
@@ -77,7 +251,7 @@ class FoodSearchService {
     'User-Agent': 'Helpy/1.0 (https://github.com/Gewodev/Helpy_App)',
   };
   static const _fields =
-      'product_name,product_name_es,generic_name,generic_name_es,brands,nutriments,product_quantity_unit,serving_size,serving_quantity';
+      'product_name,product_name_es,generic_name,generic_name_es,brands,quantity,product_quantity,nutriments,product_quantity_unit,serving_size,serving_quantity';
 
   static Future<Map<String, ({FoodResult food, List<String> aliases})>>?
   _catalog;
@@ -214,6 +388,7 @@ class FoodSearchService {
       'search_simple': '1',
       'action': 'process',
       'json': '1',
+      'lc': 'es',
       'page_size': '15',
       'fields': _fields,
     });
@@ -266,6 +441,39 @@ class FoodSearchService {
         result = altResult;
       }
     }
+    // Fallback to Peru/LATAM then Spain/Hispanic regional indexes when global lookup misses.
+    if (result == null) {
+      for (final host in const [
+        'pe.openfoodfacts.org',
+        'es.openfoodfacts.org',
+      ]) {
+        if (result != null) break;
+        try {
+          var regionalProduct = (await _readHost(
+            host,
+            '/api/v2/product/$code',
+            {'fields': _fields},
+          ))?['product'];
+          var regionalResult = _fromProduct(regionalProduct);
+          if (regionalResult == null &&
+              code.length == 13 &&
+              code.startsWith('0')) {
+            regionalProduct = (await _readHost(
+              host,
+              '/api/v2/product/${code.substring(1)}',
+              {'fields': _fields},
+            ))?['product'];
+            regionalResult = _fromProduct(regionalProduct);
+          }
+          if (regionalResult != null) {
+            product = regionalProduct;
+            result = regionalResult;
+          }
+        } catch (_) {
+          // Keep best-effort regional lookup non-fatal when global 404 already occurred.
+        }
+      }
+    }
     if (result != null) {
       try {
         final encoded = jsonEncode(product);
@@ -279,12 +487,16 @@ class FoodSearchService {
     return result;
   }
 
-  Future<Map<String, dynamic>?> _read(
+  Future<Map<String, dynamic>?> _read(String path, Map<String, String> query) =>
+      _readHost('world.openfoodfacts.org', path, query);
+
+  Future<Map<String, dynamic>?> _readHost(
+    String host,
     String path,
     Map<String, String> query,
   ) async {
     final client = _client ??= http.Client();
-    final uri = Uri.https('world.openfoodfacts.org', path, query);
+    final uri = Uri.https(host, path, query);
     for (var attempt = 0; attempt < 2; attempt++) {
       _checkRateLimitCooldown(_now());
       final http.Response response;
@@ -415,14 +627,34 @@ class FoodSearchService {
         (qtyUnit == null &&
             RegExp(r'\bml\b', caseSensitive: false).hasMatch(servingText));
     final unit = isMl ? 'ml' : 'g';
-    final rawBrand = raw['brands'] is String
-        ? (raw['brands'] as String).split(',').first.trim()
-        : '';
+    final rawBrand = raw['brands']?.toString();
+    final brand = cleanProductBrand(rawBrand);
+    final qtyLabel = _formatNetQuantity(
+      raw['quantity']?.toString(),
+      raw['product_quantity']?.toString(),
+      unit,
+    );
+    final displayName = normalizeFoodDisplayName(
+      rawName: names.first,
+      rawBrand: rawBrand,
+      quantity: raw['quantity']?.toString(),
+      productQuantity: raw['product_quantity']?.toString(),
+      unit: unit,
+    );
+    final descParts = <String>[
+      if (brand != null && brand.isNotEmpty) 'Marca $brand',
+      if (qtyLabel != null) 'Envase $qtyLabel',
+      if (servingText.trim().isNotEmpty)
+        'Porción sugerida: ${servingText.trim()}',
+    ];
     return FoodResult(
-      name: names.first,
-      brand: rawBrand.isEmpty ? null : rawBrand,
+      name: displayName,
+      brand: brand,
       serving: '100 $unit',
       source: 'Open Food Facts',
+      description: descParts.isEmpty
+          ? null
+          : 'Producto empaquetado · ${descParts.join(' · ')}',
       calories: kcal,
       protein: p,
       carbs: c,

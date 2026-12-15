@@ -540,6 +540,82 @@ void main() {
       app.dispose();
     },
   );
+
+  test(
+    'v9 supports Recomposición Corporal, burned watch calories, Focus workspace notes and routine schedules',
+    () async {
+      final db = _FakeDatabase();
+      final app = AppProvider(
+        db: db,
+        readSteps: ({bool requestPermission = false}) async =>
+            const StepsReading(StepsStatus.ok, 6000, 320),
+      );
+      app.bindUser(1);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      final recomp = UserProfile.defaults.copyWith(
+        mainGoal: 'Recomposición Corporal',
+        weight: 70,
+      );
+      await app.saveProfile(recomp);
+      expect(recomp.caloricAdjustment, -150);
+      expect(recomp.proteinGoal, greaterThanOrEqualTo(130));
+      expect(
+        app.burnedCaloriesForDay(DateTime.now()),
+        greaterThanOrEqualTo(320),
+      );
+
+      await app.saveFocusWorkspace(
+        title: 'Estudio anatomía',
+        note: 'Repasar manguito rotador y déficit calórico.',
+      );
+      await app.saveTrainingPreferences(
+        discipline: 'Calistenia / Casa',
+        weeklyDays: 4,
+      );
+      final targetRoutine = app.allRoutines.first;
+      final today = DateTime.now();
+      await app.scheduleRoutine(
+        targetRoutine,
+        weekdays: [today.weekday],
+        time: '19:00',
+      );
+      expect(app.routineScheduledFor(today)?.name, targetRoutine.name);
+
+      await app.addWorkoutRoutine(
+        name: 'Custom V2',
+        location: 'Gimnasio',
+        warmupIds: ['Arm_Circles'],
+        exerciseIds: ['Barbell_Squat'],
+        cooldownIds: ['Hamstring_Stretch'],
+        iconKey: 'bolt',
+        scheduledWeekdays: [today.weekday],
+        scheduledTime: '07:30',
+      );
+      final custom = app.customRoutines.first;
+      await app.scheduleRoutine(custom, weekdays: [2, 4], time: '20:00');
+      expect(app.customRoutines.first.scheduledWeekdays, [2, 4]);
+
+      // Account isolation resets workspace notes & preferences cleanly.
+      db.profiles[2] = UserProfile.defaults;
+      app.bindUser(2);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(app.focusTitle, isEmpty);
+      expect(app.focusNote, isEmpty);
+      expect(app.sportDiscipline, 'Fuerza y fitness');
+      expect(app.weeklyTrainingDays, 3);
+
+      // Switch back to user 1: persisted values reload from DB.
+      app.bindUser(1);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(app.focusTitle, 'Estudio anatomía');
+      expect(app.focusNote, contains('manguito rotador'));
+      expect(app.sportDiscipline, 'Calistenia / Casa');
+      expect(app.weeklyTrainingDays, 4);
+
+      app.dispose();
+    },
+  );
 }
 
 class _NullIdPhotoProvider extends AppProvider {
@@ -571,6 +647,7 @@ class _FakeDatabase extends DatabaseHelper {
   final habitLogs = <int, List<HabitLog>>{};
   final focusSessions = <int, List<FocusSession>>{};
   final routines = <int, List<WorkoutRoutine>>{};
+  final settings = <String, String>{};
   final photoReads = <int, int>{};
   final holdFoodLogsForUser = <int, Future<void>>{};
   final holdProfileForUser = <int, Future<void>>{};
@@ -806,21 +883,28 @@ class _FakeDatabase extends DatabaseHelper {
   @override
   Future<int> insertWorkoutRoutine(int userId, WorkoutRoutine routine) async {
     final id = ++_nextId;
-    (routines[userId] ??= []).insert(
-      0,
-      WorkoutRoutine(
-        id: id,
-        name: routine.name,
-        location: routine.location,
-        exerciseIds: routine.exerciseIds,
-        createdAt: routine.createdAt,
-      ),
-    );
+    (routines[userId] ??= []).insert(0, routine.copyWith(id: id));
     return id;
+  }
+
+  @override
+  Future<void> updateWorkoutRoutine(int userId, WorkoutRoutine routine) async {
+    final list = routines[userId];
+    if (list == null || routine.id == null) return;
+    final idx = list.indexWhere((r) => r.id == routine.id);
+    if (idx >= 0) list[idx] = routine;
   }
 
   @override
   Future<void> deleteWorkoutRoutine(int userId, int routineId) async {
     routines[userId]?.removeWhere((r) => r.id == routineId);
+  }
+
+  @override
+  Future<String?> getAppSetting(String key) async => settings[key];
+
+  @override
+  Future<void> setAppSetting(String key, String value) async {
+    settings[key] = value;
   }
 }

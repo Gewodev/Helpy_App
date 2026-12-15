@@ -103,62 +103,120 @@ class _HabitsScreenState extends State<HabitsScreen> {
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
       builder: (sheet) => StatefulBuilder(
-        builder: (sheetContext, setModal) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(22, 8, 22, 22),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Recordatorio · ${habit.title}',
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    ChoiceChip(
-                      label: const Text('Sin aviso'),
-                      selected: selected == null,
-                      onSelected: (_) => setModal(() => selected = null),
-                    ),
-                    for (final preset in ['08:00', '13:00', '20:00'])
-                      ChoiceChip(
-                        label: Text(preset),
-                        selected: selected == preset,
-                        onSelected: (_) => setModal(() => selected = preset),
+        builder: (sheetContext, setModal) {
+          final sc = HelpyTokens.of(sheetContext);
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(22, 8, 22, 22),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Recordatorio · ${habit.title}',
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                       ),
-                    ActionChip(
-                      avatar: const Icon(Icons.schedule_rounded, size: 16),
-                      label: const Text('Elegir hora'),
-                      onPressed: () async {
-                        final picked = await showTimePicker(
-                          context: sheetContext,
-                          initialTime: const TimeOfDay(hour: 9, minute: 0),
-                        );
-                        if (picked == null) return;
-                        final hh = picked.hour.toString().padLeft(2, '0');
-                        final mm = picked.minute.toString().padLeft(2, '0');
-                        setModal(() => selected = '$hh:$mm');
-                      },
+                      IconButton(
+                        tooltip: 'Cerrar',
+                        onPressed: () => Navigator.pop(sheet, false),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  AppCard(
+                    color: sc.tint,
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: [
+                        SwitchListTile.adaptive(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 2,
+                          ),
+                          title: const Text(
+                            'Recordatorio diario',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          subtitle: Text(
+                            selected == null
+                                ? 'Desactivado'
+                                : 'Aviso diario programado',
+                            style: TextStyle(fontSize: 12.5, color: sc.inkSoft),
+                          ),
+                          value: selected != null,
+                          onChanged: (enabled) => setModal(
+                            () => selected = enabled
+                                ? (selected ?? '08:00')
+                                : null,
+                          ),
+                        ),
+                        if (selected != null) ...[
+                          const Divider(height: 1),
+                          ListTile(
+                            leading: Icon(
+                              Icons.schedule_rounded,
+                              color: sc.accent,
+                            ),
+                            title: const Text(
+                              'Hora del aviso',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            trailing: PillBadge(
+                              label: selected!,
+                              background: sc.surface,
+                              foreground: sc.ink,
+                              borderColor: sc.border,
+                            ),
+                            onTap: () async {
+                              final parts = selected!.split(':');
+                              final initial = TimeOfDay(
+                                hour: int.tryParse(parts[0]) ?? 8,
+                                minute: parts.length > 1
+                                    ? (int.tryParse(parts[1]) ?? 0)
+                                    : 0,
+                              );
+                              final picked = await showTimePicker(
+                                context: sheetContext,
+                                initialTime: initial,
+                              );
+                              if (picked == null) return;
+                              final hh = picked.hour.toString().padLeft(2, '0');
+                              final mm = picked.minute.toString().padLeft(
+                                2,
+                                '0',
+                              );
+                              setModal(() => selected = '$hh:$mm');
+                            },
+                          ),
+                        ],
+                      ],
                     ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                ActionPillButton(
-                  label: 'Aplicar recordatorio',
-                  icon: Icons.check_rounded,
-                  onPressed: () => Navigator.pop(sheet, true),
-                ),
-              ],
+                  ),
+                  const SizedBox(height: 16),
+                  ActionPillButton(
+                    label: 'Aplicar recordatorio',
+                    icon: Icons.check_rounded,
+                    onPressed: () => Navigator.pop(sheet, true),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
     if (confirmed != true || !mounted) return;
@@ -255,15 +313,15 @@ class _HabitsScreenState extends State<HabitsScreen> {
       top: !widget.embedded,
       child: ResponsiveBody(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
           children: [
             PageTitle(
               _section == 0 ? 'Hábitos' : 'Concentración',
               subtitle: _section == 0
                   ? 'Constancia diaria y mapas de progreso'
-                  : 'Temporizador de precisión sin distracciones',
+                  : 'Temporizador limpio y bloc de notas',
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 18),
             SegmentedButton<int>(
               showSelectedIcon: false,
               segments: const [
@@ -281,7 +339,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
               selected: {_section},
               onSelectionChanged: (values) => _setSection(values.single),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 18),
             if (_section == 1)
               const FocusView()
             else ...[
@@ -798,26 +856,49 @@ class _CreateHabitSheetState extends State<_CreateHabitSheet> {
                 hintText: 'Ej. Leer 20 minutos',
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             const Text(
               'Icono',
               style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final choice in habitIconChoices)
-                  ChoiceChip(
-                    avatar: Icon(choice.icon, size: 17, color: c.accent),
-                    label: Text(choice.label),
-                    selected: _iconKey == choice.key,
-                    onSelected: (_) => setState(() => _iconKey = choice.key),
-                  ),
-              ],
+            SizedBox(
+              height: 48,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: habitIconChoices.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (_, index) {
+                  final choice = habitIconChoices[index];
+                  final selected = _iconKey == choice.key;
+                  return Tooltip(
+                    message: choice.label,
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => setState(() => _iconKey = choice.key),
+                      child: Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: selected ? Color(_colorValue) : c.tint,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: selected ? Color(_colorValue) : c.border,
+                            width: selected ? 2 : 1,
+                          ),
+                        ),
+                        child: Icon(
+                          choice.icon,
+                          size: 20,
+                          color: selected ? Colors.white : c.inkSoft,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             const Text(
               'Color',
               style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
@@ -855,77 +936,136 @@ class _CreateHabitSheetState extends State<_CreateHabitSheet> {
                   ),
               ],
             ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Meta semanal',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+            const SizedBox(height: 16),
+            AppCard(
+              color: c.tint,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Meta semanal',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          '$_targetDays ${_targetDays == 1 ? 'día' : 'días'} por semana',
+                          style: TextStyle(fontSize: 12.5, color: c.inkSoft),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                Text(
-                  '$_targetDays días/sem',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: c.accent,
+                  IconButton.outlined(
+                    tooltip: 'Reducir días por semana',
+                    onPressed: _targetDays <= 1
+                        ? null
+                        : () => setState(() => _targetDays--),
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size.square(36),
+                      padding: EdgeInsets.zero,
+                    ),
+                    icon: const Icon(Icons.remove_rounded, size: 18),
                   ),
-                ),
-              ],
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: Text(
+                      '$_targetDays',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: c.ink,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                  IconButton.outlined(
+                    tooltip: 'Aumentar días por semana',
+                    onPressed: _targetDays >= 7
+                        ? null
+                        : () => setState(() => _targetDays++),
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size.square(36),
+                      padding: EdgeInsets.zero,
+                    ),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              children: [
-                for (final days in [3, 4, 5, 6, 7])
-                  ChoiceChip(
-                    label: Text('$days d'),
-                    selected: _targetDays == days,
-                    onSelected: (_) => setState(() => _targetDays = days),
+            const SizedBox(height: 12),
+            AppCard(
+              color: c.tint,
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  SwitchListTile.adaptive(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 2,
+                    ),
+                    title: const Text(
+                      'Activar recordatorio',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    subtitle: Text(
+                      _reminderTime == null
+                          ? 'Sin aviso programado'
+                          : 'Aviso diario a las $_reminderTime',
+                      style: TextStyle(fontSize: 12.5, color: c.inkSoft),
+                    ),
+                    value: _reminderTime != null,
+                    onChanged: (enabled) => setState(
+                      () => _reminderTime = enabled
+                          ? (_reminderTime ?? '08:00')
+                          : null,
+                    ),
                   ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            const Text(
-              'Recordatorio diario',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                ChoiceChip(
-                  label: const Text('Sin aviso'),
-                  selected: _reminderTime == null,
-                  onSelected: (_) => setState(() => _reminderTime = null),
-                ),
-                for (final preset in ['08:00', '13:00', '20:00'])
-                  ChoiceChip(
-                    label: Text(preset),
-                    selected: _reminderTime == preset,
-                    onSelected: (_) => setState(() => _reminderTime = preset),
-                  ),
-                ActionChip(
-                  avatar: const Icon(Icons.schedule_rounded, size: 16),
-                  label: Text(
-                    _reminderTime != null &&
-                            !['08:00', '13:00', '20:00'].contains(_reminderTime)
-                        ? _reminderTime!
-                        : 'Otra hora',
-                  ),
-                  onPressed: () async {
-                    final picked = await showTimePicker(
-                      context: context,
-                      initialTime: const TimeOfDay(hour: 9, minute: 0),
-                    );
-                    if (picked == null || !mounted) return;
-                    final hh = picked.hour.toString().padLeft(2, '0');
-                    final mm = picked.minute.toString().padLeft(2, '0');
-                    setState(() => _reminderTime = '$hh:$mm');
-                  },
-                ),
-              ],
+                  if (_reminderTime != null) ...[
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: Icon(Icons.schedule_rounded, color: c.accent),
+                      title: const Text(
+                        'Hora del aviso',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      trailing: PillBadge(
+                        label: _reminderTime!,
+                        background: c.surface,
+                        foreground: c.ink,
+                        borderColor: c.border,
+                      ),
+                      onTap: () async {
+                        final parts = _reminderTime!.split(':');
+                        final initial = TimeOfDay(
+                          hour: int.tryParse(parts[0]) ?? 8,
+                          minute: parts.length > 1
+                              ? (int.tryParse(parts[1]) ?? 0)
+                              : 0,
+                        );
+                        final picked = await showTimePicker(
+                          context: context,
+                          initialTime: initial,
+                        );
+                        if (picked == null || !mounted) return;
+                        final hh = picked.hour.toString().padLeft(2, '0');
+                        final mm = picked.minute.toString().padLeft(2, '0');
+                        setState(() => _reminderTime = '$hh:$mm');
+                      },
+                    ),
+                  ],
+                ],
+              ),
             ),
             const SizedBox(height: 18),
             ActionPillButton(
