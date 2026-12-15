@@ -1,12 +1,23 @@
 Ilustraciones y datos de ejercicios — Atribuciones y licencias
 
-1. Ilustraciones vectoriales de guía paso a paso (frames 0, 1, 2):
+1. Ilustraciones vectoriales anatómicas a un color de Helpy (29 ejercicios · frames 0, 1, 2 en versiones Light y Dark):
+   - Ejercicios incluidos (pecho, espalda completa, hombros y peso muerto):
+     Barbell_Bench_Press_-_Medium_Grip, Barbell_Squat, Dumbbell_Bench_Press,
+     Incline_Dumbbell_Press, Close_Grip_Bench_Press, Pushups, Decline_Pushups,
+     Diamond_Pushups, Pec_Deck, Cable_Fly, Bench_Dips, Barbell_Deadlift,
+     Romanian_Deadlift, Sumo_Deadlift, Pullups, Chinups, Wide-Grip_Lat_Pulldown,
+     Bent_Over_Barbell_Row, One_Arm_Dumbbell_Row, Inverted_Row, Seated_Cable_Rows,
+     Chest_Supported_Row, Straight_Arm_Pulldown, Dumbbell_Shoulder_Press,
+     Arnold_Press, Pike_Pushups, Side_Lateral_Raise, Front_Raise, Barbell_Shrug.
+   - Autoría / Licencia: Helpy App (estilo anatómico vectorial original sin rostro con resaltado exclusivo de 1 color para el músculo principal en carmesí claro / coral oscuro y sprites calibrados para fondo claro y oscuro).
+
+2. Ilustraciones vectoriales monocromas de guía paso a paso (71 ejercicios restantes · frames 0, 1, 2, incluyendo variantes de flexiones, fondos en silla/paralelas, rueda abdominal, isométricos por tiempo, movilidad y estiramientos):
    - Fuente: bryllim/workout-guide (commit fijado aac599224bb9780305239607ef98540b7e0ce389)
    - Código fuente del repositorio: MIT License (Bryl Lim)
    - Ilustraciones anatómicas de ejercicios: CC BY-SA 4.0 (Everkinetic / Bryl Lim)
-   - En Helpy se reescala, se uniformiza el grosor de trazo/contraste, se adapta la tinta al tema claro/oscuro y se empaqueta como animaciones de 3 cuadros en formato WebP transparente.
+   - En Helpy se adaptan al tema claro/oscuro con tinta contrastada y animaciones de 3 cuadros WebP transparente.
    - URL: https://github.com/bryllim/workout-guide/tree/aac599224bb9780305239607ef98540b7e0ce389
 
-2. Catálogo base y compatibilidad de identificadores originales:
+3. Catálogo base y compatibilidad de identificadores originales:
    - Free Exercise DB (The Unlicense / dominio público)
    - URL: https://github.com/yuhonas/free-exercise-db

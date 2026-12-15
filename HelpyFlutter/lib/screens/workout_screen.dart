@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../models/training_set.dart';
+import '../models/workout_routine.dart';
 import '../providers/app_provider.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
@@ -500,22 +501,20 @@ class _ExerciseBlock extends StatelessWidget {
                     : () => openExerciseDetail(context, entry.exercise),
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: isDark ? c.surfaceElevated : c.tint,
+                    color: isDark
+                        ? const Color(0xFF1D222C)
+                        : const Color(0xFFF2F4F8),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: c.border),
                   ),
                   child: Padding(
                     padding: const EdgeInsets.all(4),
-                    child: ColorFiltered(
-                      colorFilter: ColorFilter.mode(c.ink, BlendMode.srcIn),
-                      child: Image.asset(
-                        entry.exercise.photo(0),
-                        width: 46,
-                        height: 40,
-                        fit: BoxFit.contain,
-                        cacheWidth: 140,
-                        excludeFromSemantics: true,
-                      ),
+                    child: helpyExerciseArtwork(
+                      context,
+                      entry.exercise.photo(1),
+                      width: 60,
+                      height: 50,
+                      cacheWidth: 180,
                     ),
                   ),
                 ),
@@ -826,67 +825,213 @@ class _SetDraft {
   }
 }
 
-enum _GuidedStage { warmup, exercise, rest }
+enum GuidedStage { countdown, warmup, exercise, rest, cooldown, summary }
+
+enum _ExitChoice { minimize, resume, cancel }
+
+class LoggedSetDraft {
+  LoggedSetDraft({
+    required this.exercise,
+    required this.loadKg,
+    required this.reps,
+    required this.date,
+    required this.sessionId,
+  });
+
+  final Exercise exercise;
+  double loadKg;
+  int reps;
+  final DateTime date;
+  final int sessionId;
+}
+
+class MinimizedGuidedWorkout {
+  const MinimizedGuidedWorkout({
+    required this.routineName,
+    required this.exercises,
+    required this.warmupExercises,
+    required this.cooldownExercises,
+    required this.exerciseSpecs,
+    required this.targetSets,
+    required this.targetReps,
+    required this.defaultLoadKg,
+    required this.restSeconds,
+    required this.stage,
+    required this.phaseIndex,
+    required this.exerciseIndex,
+    required this.setIndex,
+    required this.secondsLeft,
+    required this.totalStageSeconds,
+    required this.exerciseSeconds,
+    required this.targetExerciseSeconds,
+    required this.paused,
+    required this.loadKg,
+    required this.reps,
+    required this.started,
+    required this.loggedSets,
+  });
+
+  final String routineName;
+  final List<Exercise> exercises;
+  final List<Exercise> warmupExercises;
+  final List<Exercise> cooldownExercises;
+  final List<RoutineExerciseSpec> exerciseSpecs;
+  final int targetSets;
+  final int targetReps;
+  final double defaultLoadKg;
+  final int restSeconds;
+  final GuidedStage stage;
+  final int phaseIndex;
+  final int exerciseIndex;
+  final int setIndex;
+  final int secondsLeft;
+  final int totalStageSeconds;
+  final int exerciseSeconds;
+  final int targetExerciseSeconds;
+  final bool paused;
+  final double loadKg;
+  final int reps;
+  final DateTime started;
+  final List<LoggedSetDraft> loggedSets;
+
+  String get currentExerciseName {
+    if (stage == GuidedStage.warmup && phaseIndex < warmupExercises.length) {
+      return warmupExercises[phaseIndex].name;
+    }
+    if (stage == GuidedStage.cooldown &&
+        phaseIndex < cooldownExercises.length) {
+      return cooldownExercises[phaseIndex].name;
+    }
+    if (exercises.isEmpty) return routineName;
+    return exercises[exerciseIndex.clamp(0, exercises.length - 1)].name;
+  }
+
+  int get currentTargetSets {
+    if (exercises.isEmpty) return targetSets;
+    final ex = exercises[exerciseIndex.clamp(0, exercises.length - 1)];
+    for (final s in exerciseSpecs) {
+      if (s.exerciseId == ex.id) return s.sets;
+    }
+    return targetSets;
+  }
+
+  int get loggedCount => loggedSets.length;
+}
+
+final ValueNotifier<MinimizedGuidedWorkout?> activeGuidedWorkoutNotifier =
+    ValueNotifier<MinimizedGuidedWorkout?>(null);
 
 class GuidedWorkoutScreen extends StatefulWidget {
   const GuidedWorkoutScreen({
     super.key,
     required this.routineName,
     required this.exercises,
+    this.warmupExercises = const [],
+    this.cooldownExercises = const [],
+    this.exerciseSpecs = const [],
     this.targetSets = 3,
     this.targetReps = 10,
     this.defaultLoadKg = 0.0,
     this.restSeconds = 60,
+    this.showCountdown = true,
+    this.resumeSnapshot,
   });
 
   final String routineName;
   final List<Exercise> exercises;
+  final List<Exercise> warmupExercises;
+  final List<Exercise> cooldownExercises;
+  final List<RoutineExerciseSpec> exerciseSpecs;
   final int targetSets;
   final int targetReps;
   final double defaultLoadKg;
   final int restSeconds;
+  final bool showCountdown;
+  final MinimizedGuidedWorkout? resumeSnapshot;
 
   @override
   State<GuidedWorkoutScreen> createState() => _GuidedWorkoutScreenState();
 }
 
 class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
-  static const _warmups = [
-    (
-      title: 'Movilidad articular',
-      detail: 'Rotaciones suaves de hombros, cadera y tobillos sin impacto.',
-      seconds: 45,
-    ),
-    (
-      title: 'Activación de core',
-      detail: 'Mantén respiración fluida y zona media firme.',
-      seconds: 35,
-    ),
-    (
-      title: 'Series de aproximación',
-      detail: 'Prepara el patrón del primer ejercicio a carga ligera.',
-      seconds: 40,
-    ),
+  static const _defaultWarmupIds = [
+    'Arm_Circles',
+    'Jumping_Jacks',
+    'Worlds_Greatest_Stretch',
   ];
 
-  final _started = DateTime.now();
-  final _loggedSets = <TrainingSet>[];
+  late final DateTime _started;
+  final _loggedSets = <LoggedSetDraft>[];
   Timer? _timer;
   bool _saving = false;
-  _GuidedStage _stage = _GuidedStage.warmup;
-  int _warmupIndex = 0;
+  bool _allowPop = false;
+  bool _countdownChecked = false;
+  GuidedStage _stage = GuidedStage.countdown;
+  int _countdownValue = 3;
+  int _phaseIndex = 0;
   int _exerciseIndex = 0;
   int _setIndex = 1;
-  int _secondsLeft = _warmups.first.seconds;
-  int _totalStageSeconds = _warmups.first.seconds;
+  int _secondsLeft = 40;
+  int _totalStageSeconds = 40;
   int _exerciseSeconds = 0;
-  late double _loadKg = widget.defaultLoadKg;
-  late int _reps = widget.targetReps;
+  int _targetExerciseSeconds = 40;
+  bool _paused = false;
+  double _loadKg = 0.0;
+  int _reps = 10;
+
+  late final List<Exercise> _warmups = widget.warmupExercises.isNotEmpty
+      ? widget.warmupExercises
+      : [for (final id in _defaultWarmupIds) ?exerciseById[id]];
+  late final List<Exercise> _cooldowns = widget.cooldownExercises;
 
   @override
   void initState() {
     super.initState();
-    _startTicker();
+    final snap = widget.resumeSnapshot;
+    if (snap != null) {
+      _started = snap.started;
+      _loggedSets.addAll([
+        for (final s in snap.loggedSets)
+          LoggedSetDraft(
+            exercise: s.exercise,
+            loadKg: s.loadKg,
+            reps: s.reps,
+            date: s.date,
+            sessionId: s.sessionId,
+          ),
+      ]);
+      _stage = snap.stage;
+      _phaseIndex = snap.phaseIndex;
+      _exerciseIndex = snap.exerciseIndex;
+      _setIndex = snap.setIndex;
+      _secondsLeft = snap.secondsLeft;
+      _totalStageSeconds = snap.totalStageSeconds;
+      _exerciseSeconds = snap.exerciseSeconds;
+      _targetExerciseSeconds = snap.targetExerciseSeconds;
+      _paused = snap.paused;
+      _loadKg = snap.loadKg;
+      _reps = snap.reps;
+    } else {
+      _started = DateTime.now();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_countdownChecked) {
+      _countdownChecked = true;
+      if (widget.resumeSnapshot != null) {
+        if (_stage != GuidedStage.summary && _stage != GuidedStage.countdown) {
+          _startTicker();
+        }
+      } else if (!widget.showCountdown ||
+          MediaQuery.disableAnimationsOf(context)) {
+        _enterInitialWorkoutStage(notify: false);
+      } else {
+        _startCountdownTicker();
+      }
+    }
   }
 
   @override
@@ -895,18 +1040,111 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
     super.dispose();
   }
 
+  RoutineExerciseSpec? _specFor(Exercise ex) {
+    for (final s in widget.exerciseSpecs) {
+      if (s.exerciseId == ex.id) return s;
+    }
+    return null;
+  }
+
+  int get _currentTargetSets {
+    if (widget.exercises.isEmpty) return widget.targetSets;
+    return _specFor(widget.exercises[_exerciseIndex])?.sets ??
+        widget.targetSets;
+  }
+
+  double _initialLoadFor(Exercise ex) {
+    final spec = _specFor(ex);
+    if (spec != null) return spec.loadKg ?? 0.0;
+    if (ex.equipment == 'Peso corporal') return 0.0;
+    return widget.defaultLoadKg;
+  }
+
+  int _initialRepsFor(Exercise ex) => ex.isTimed
+      ? (_specFor(ex)?.durationSeconds ?? ex.defaultHoldSeconds)
+      : (_specFor(ex)?.reps ?? widget.targetReps);
+
+  void _prepareExerciseState(Exercise ex) {
+    _loadKg = _initialLoadFor(ex);
+    _reps = _initialRepsFor(ex);
+    _exerciseSeconds = 0;
+    _paused = false;
+    if (ex.isTimed) {
+      final sec = _reps.clamp(10, 300);
+      _secondsLeft = sec;
+      _totalStageSeconds = sec;
+      _targetExerciseSeconds = sec;
+    }
+  }
+
+  void _startCountdownTicker() {
+    _timer?.cancel();
+    _countdownValue = 3;
+    _timer = Timer.periodic(const Duration(milliseconds: 800), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_countdownValue <= 1) {
+        _enterInitialWorkoutStage();
+      } else {
+        setState(() => _countdownValue--);
+      }
+    });
+  }
+
+  void _enterInitialWorkoutStage({bool notify = true}) {
+    _timer?.cancel();
+    void apply() {
+      if (_warmups.isNotEmpty) {
+        _stage = GuidedStage.warmup;
+        _phaseIndex = 0;
+        _secondsLeft = 40;
+        _totalStageSeconds = 40;
+      } else if (widget.exercises.isNotEmpty) {
+        _stage = GuidedStage.exercise;
+        _exerciseIndex = 0;
+        _setIndex = 1;
+        _prepareExerciseState(widget.exercises.first);
+      } else {
+        _stage = GuidedStage.summary;
+      }
+    }
+
+    if (notify) {
+      setState(apply);
+    } else {
+      apply();
+    }
+    if (_stage != GuidedStage.summary) _startTicker();
+  }
+
   void _startTicker() {
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
-      if (_stage == _GuidedStage.exercise) {
+      if (_stage == GuidedStage.exercise) {
+        final current = widget.exercises[_exerciseIndex];
+        if (current.isTimed) {
+          if (_paused) return;
+          if (_secondsLeft <= 1) {
+            HapticFeedback.heavyImpact();
+            _completeSet();
+          } else {
+            setState(() => _secondsLeft--);
+          }
+          return;
+        }
         setState(() => _exerciseSeconds++);
         return;
       }
+      if (_stage == GuidedStage.summary || _stage == GuidedStage.countdown) {
+        return;
+      }
       if (_secondsLeft <= 1) {
-        if (_stage == _GuidedStage.warmup) {
-          _advanceWarmup();
-        } else if (_stage == _GuidedStage.rest) {
+        if (_stage == GuidedStage.warmup || _stage == GuidedStage.cooldown) {
+          _advanceTimedPhase();
+        } else if (_stage == GuidedStage.rest) {
           _advanceAfterRest();
         }
       } else {
@@ -924,58 +1162,70 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
     });
   }
 
-  void _advanceWarmup() {
-    if (_warmupIndex + 1 < _warmups.length) {
-      final next = _warmups[_warmupIndex + 1];
-      setState(() {
-        _warmupIndex++;
-        _secondsLeft = next.seconds;
-        _totalStageSeconds = next.seconds;
-      });
-    } else {
-      _skipWarmup();
+  void _advanceTimedPhase() {
+    if (_stage == GuidedStage.warmup) {
+      if (_phaseIndex + 1 < _warmups.length) {
+        setState(() {
+          _phaseIndex++;
+          _secondsLeft = 40;
+          _totalStageSeconds = 40;
+        });
+      } else {
+        _skipTimedPhase();
+      }
+    } else if (_stage == GuidedStage.cooldown) {
+      if (_phaseIndex + 1 < _cooldowns.length) {
+        setState(() {
+          _phaseIndex++;
+          _secondsLeft = 35;
+          _totalStageSeconds = 35;
+        });
+      } else {
+        _skipTimedPhase();
+      }
     }
   }
 
-  void _skipWarmup() {
-    if (widget.exercises.isEmpty) {
-      _timer?.cancel();
-      Navigator.pop(context);
-      return;
+  void _skipTimedPhase() {
+    if (_stage == GuidedStage.warmup) {
+      if (widget.exercises.isEmpty) {
+        _enterCooldownOrSummary();
+        return;
+      }
+      final firstEx = widget.exercises.first;
+      setState(() {
+        _stage = GuidedStage.exercise;
+        _exerciseIndex = 0;
+        _setIndex = 1;
+        _prepareExerciseState(firstEx);
+      });
+      _startTicker();
+    } else {
+      _enterSummary();
     }
-    setState(() {
-      _stage = _GuidedStage.exercise;
-      _exerciseSeconds = 0;
-      _loadKg =
-          widget.exercises.first.isHomeFriendly && widget.defaultLoadKg == 0.0
-          ? 0.0
-          : widget.defaultLoadKg;
-      _reps = widget.targetReps;
-    });
-    _startTicker();
   }
 
   void _completeSet() {
     final current = widget.exercises[_exerciseIndex];
     HapticFeedback.mediumImpact();
     _loggedSets.add(
-      TrainingSet(
-        exerciseId: current.id,
-        load: _loadKg,
-        reps: _reps,
+      LoggedSetDraft(
+        exercise: current,
+        loadKg: _loadKg,
+        reps: current.isTimed ? _targetExerciseSeconds : _reps,
         date: DateTime.now(),
         sessionId: _started.microsecondsSinceEpoch,
       ),
     );
     final isVeryLast =
         _exerciseIndex + 1 >= widget.exercises.length &&
-        _setIndex >= widget.targetSets;
+        _setIndex >= _currentTargetSets;
     if (isVeryLast) {
-      _finishSession();
+      _enterCooldownOrSummary();
       return;
     }
     setState(() {
-      _stage = _GuidedStage.rest;
+      _stage = GuidedStage.rest;
       _secondsLeft = widget.restSeconds;
       _totalStageSeconds = widget.restSeconds;
     });
@@ -984,31 +1234,149 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
 
   void _advanceAfterRest() {
     setState(() {
-      if (_setIndex < widget.targetSets) {
+      if (_setIndex < _currentTargetSets) {
         _setIndex++;
+        _prepareExerciseState(widget.exercises[_exerciseIndex]);
       } else if (_exerciseIndex + 1 < widget.exercises.length) {
         _exerciseIndex++;
         _setIndex = 1;
-        _reps = widget.targetReps;
+        _prepareExerciseState(widget.exercises[_exerciseIndex]);
       }
-      _exerciseSeconds = 0;
-      _stage = _GuidedStage.exercise;
+      _stage = GuidedStage.exercise;
     });
     _startTicker();
   }
 
-  Future<void> _finishSession() async {
-    if (_saving) return;
+  void _enterCooldownOrSummary() {
+    if (_cooldowns.isNotEmpty) {
+      setState(() {
+        _stage = GuidedStage.cooldown;
+        _phaseIndex = 0;
+        _secondsLeft = 35;
+        _totalStageSeconds = 35;
+      });
+      _startTicker();
+    } else {
+      _enterSummary();
+    }
+  }
+
+  void _enterSummary() {
     _timer?.cancel();
     if (_loggedSets.isEmpty) {
+      activeGuidedWorkoutNotifier.value = null;
+      _allowPop = true;
       Navigator.pop(context);
       return;
     }
+    setState(() => _stage = GuidedStage.summary);
+  }
+
+  Future<void> _confirmExitOrMinimize() async {
+    if (_saving || _stage == GuidedStage.summary) return;
+    final choice = await showModalBottomSheet<_ExitChoice>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheet) {
+        final c = HelpyTokens.of(sheet);
+        final text = Theme.of(sheet).textTheme;
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Entrenamiento en curso', style: text.titleLarge),
+                const SizedBox(height: 4),
+                Text(
+                  'Puedes minimizar esta rutina en una barra flotante para consultar el diario o el atlas sin perder tu avance.',
+                  style: text.bodyMedium?.copyWith(color: c.inkSoft),
+                ),
+                const SizedBox(height: 12),
+                ActionPillButton(
+                  label: 'Minimizar a barra flotante',
+                  icon: Icons.picture_in_picture_alt_rounded,
+                  onPressed: () => Navigator.pop(sheet, _ExitChoice.minimize),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: () => Navigator.pop(sheet, _ExitChoice.resume),
+                  child: const Text('Seguir entrenando'),
+                ),
+                const SizedBox(height: 4),
+                TextButton(
+                  onPressed: () => Navigator.pop(sheet, _ExitChoice.cancel),
+                  style: TextButton.styleFrom(foregroundColor: c.danger),
+                  child: const Text('Cancelar rutina'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (!mounted || choice == null || choice == _ExitChoice.resume) return;
+    if (choice == _ExitChoice.minimize) {
+      activeGuidedWorkoutNotifier.value = MinimizedGuidedWorkout(
+        routineName: widget.routineName,
+        exercises: widget.exercises,
+        warmupExercises: widget.warmupExercises,
+        cooldownExercises: widget.cooldownExercises,
+        exerciseSpecs: widget.exerciseSpecs,
+        targetSets: widget.targetSets,
+        targetReps: widget.targetReps,
+        defaultLoadKg: widget.defaultLoadKg,
+        restSeconds: widget.restSeconds,
+        stage: _stage,
+        phaseIndex: _phaseIndex,
+        exerciseIndex: _exerciseIndex,
+        setIndex: _setIndex,
+        secondsLeft: _secondsLeft,
+        totalStageSeconds: _totalStageSeconds,
+        exerciseSeconds: _exerciseSeconds,
+        targetExerciseSeconds: _targetExerciseSeconds,
+        paused: _paused,
+        loadKg: _loadKg,
+        reps: _reps,
+        started: _started,
+        loggedSets: [
+          for (final s in _loggedSets)
+            LoggedSetDraft(
+              exercise: s.exercise,
+              loadKg: s.loadKg,
+              reps: s.reps,
+              date: s.date,
+              sessionId: s.sessionId,
+            ),
+        ],
+      );
+    } else {
+      activeGuidedWorkoutNotifier.value = null;
+    }
+    _timer?.cancel();
+    setState(() => _allowPop = true);
+    Navigator.pop(context);
+  }
+
+  Future<void> _saveSummary() async {
+    if (_saving || _loggedSets.isEmpty) return;
     setState(() => _saving = true);
     try {
-      await context.read<AppProvider>().addTrainingSession(_loggedSets);
+      await context.read<AppProvider>().addTrainingSession([
+        for (final s in _loggedSets)
+          TrainingSet(
+            exerciseId: s.exercise.id,
+            load: s.loadKg,
+            reps: s.reps,
+            date: s.date,
+            sessionId: s.sessionId,
+          ),
+      ]);
+      activeGuidedWorkoutNotifier.value = null;
       if (mounted) {
         showToast(context, 'Rutina completada y guardada.');
+        setState(() => _allowPop = true);
         Navigator.pop(context);
       }
     } catch (_) {
@@ -1026,27 +1394,64 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
         ? widget.exercises[_exerciseIndex]
         : exercises.first;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.routineName),
-        actions: [
-          if (_loggedSets.isNotEmpty)
-            TextButton(
-              onPressed: _saving ? null : _finishSession,
-              child: const Text('Finalizar'),
+    return PopScope(
+      canPop: _allowPop || _stage == GuidedStage.summary || _saving,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_saving && _stage != GuidedStage.summary) {
+          _confirmExitOrMinimize();
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(widget.routineName),
+          actions: [
+            if (_stage != GuidedStage.summary)
+              IconButton(
+                tooltip: 'Minimizar rutina',
+                onPressed: _saving ? null : _confirmExitOrMinimize,
+                icon: const Icon(Icons.keyboard_arrow_down_rounded),
+              ),
+            if (_loggedSets.isNotEmpty && _stage != GuidedStage.summary)
+              TextButton(
+                onPressed: _saving ? null : _enterSummary,
+                child: const Text('Finalizar'),
+              ),
+          ],
+        ),
+        body: SafeArea(
+          top: false,
+          child: ResponsiveBody(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
+              child: switch (_stage) {
+                GuidedStage.countdown => _buildCountdown(c, text),
+                GuidedStage.warmup => _buildTimedPhase(
+                  c,
+                  text,
+                  badge:
+                      'Calentamiento · ${_phaseIndex + 1} de ${_warmups.length}',
+                  exercise: _warmups[_phaseIndex],
+                  skipTooltip: 'Saltar calentamiento',
+                  ringColor: c.lime,
+                ),
+                GuidedStage.cooldown => _buildTimedPhase(
+                  c,
+                  text,
+                  badge:
+                      'Estiramiento · ${_phaseIndex + 1} de ${_cooldowns.length}',
+                  exercise: _cooldowns[_phaseIndex],
+                  skipTooltip: 'Saltar estiramiento',
+                  ringColor: c.lime,
+                ),
+                GuidedStage.exercise => _buildExercise(
+                  c,
+                  text,
+                  currentExercise,
+                ),
+                GuidedStage.rest => _buildRest(c, text, currentExercise),
+                GuidedStage.summary => _buildSummary(c, text),
+              },
             ),
-        ],
-      ),
-      body: SafeArea(
-        top: false,
-        child: ResponsiveBody(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-            child: switch (_stage) {
-              _GuidedStage.warmup => _buildWarmup(c, text, currentExercise),
-              _GuidedStage.exercise => _buildExercise(c, text, currentExercise),
-              _GuidedStage.rest => _buildRest(c, text, currentExercise),
-            },
           ),
         ),
       ),
@@ -1070,14 +1475,14 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
       label: 'Temporizador $label',
       child: CircularProgressRing(
         progress: progress,
-        size: 64,
+        size: 60,
         strokeWidth: 5,
         color: ringColor,
         trackColor: c.tint,
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 14,
+            fontSize: 13.5,
             fontWeight: FontWeight.w800,
             color: c.ink,
             fontFeatures: const [FontFeature.tabularFigures()],
@@ -1087,86 +1492,152 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
     );
   }
 
-  double _figureHeight(BuildContext context) =>
-      (MediaQuery.sizeOf(context).height * 0.31).clamp(160.0, 256.0);
+  Widget _buildCountdown(HelpyTokens c, TextTheme text) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('Prepárate', style: text.titleLarge?.copyWith(color: c.inkSoft)),
+          const SizedBox(height: 10),
+          Text(
+            '$_countdownValue',
+            style: TextStyle(
+              fontSize: 88,
+              height: 1.0,
+              fontWeight: FontWeight.w900,
+              color: c.accent,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(height: 22),
+          OutlinedButton(
+            onPressed: _enterInitialWorkoutStage,
+            child: const Text('Empezar ya'),
+          ),
+        ],
+      ),
+    );
+  }
 
-  Widget _buildWarmup(HelpyTokens c, TextTheme text, Exercise leadExercise) {
-    final step = _warmups[_warmupIndex];
-    final warmupExercise =
-        switch (_warmupIndex) {
-          0 => exerciseById['Arm_Circles'],
-          1 => exerciseById['Jumping_Jacks'],
-          _ => exerciseById['Worlds_Greatest_Stretch'],
-        } ??
-        leadExercise;
+  Widget _buildStageLayout({
+    required Widget header,
+    required Exercise exercise,
+    required String titleText,
+    required Widget footer,
+  }) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compactHeight = constraints.maxHeight < 360;
+        final figWidget = HelpyExerciseFigure(
+          exercise: exercise,
+          borderless: true,
+          showLegend: false,
+          height: compactHeight ? 150 : null,
+        );
+        final titleWidget = Text(
+          titleText,
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.headlineSmall,
+        );
+        if (compactHeight) {
+          return SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                header,
+                const SizedBox(height: 10),
+                figWidget,
+                const SizedBox(height: 8),
+                titleWidget,
+                const SizedBox(height: 12),
+                footer,
+              ],
+            ),
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            header,
+            const SizedBox(height: 8),
+            Expanded(child: figWidget),
+            const SizedBox(height: 8),
+            titleWidget,
+            const SizedBox(height: 14),
+            footer,
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildTimedPhase(
+    HelpyTokens c,
+    TextTheme text, {
+    required String badge,
+    required Exercise exercise,
+    required String skipTooltip,
+    required Color ringColor,
+  }) {
     final ratio = _totalStageSeconds <= 0
         ? 0.0
         : (_secondsLeft / _totalStageSeconds).clamp(0.0, 1.0);
-    return SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    return _buildStageLayout(
+      header: Row(
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    PillBadge(
-                      label:
-                          'Calentamiento · Paso ${_warmupIndex + 1} de ${_warmups.length}',
-                      background: c.tint,
-                      foreground: c.accent,
-                      borderColor: c.border,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(step.title, style: text.headlineSmall),
-                    const SizedBox(height: 4),
-                    Text(step.detail, style: text.bodyMedium),
-                  ],
-                ),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: PillBadge(
+                label: badge,
+                background: c.tint,
+                foreground: c.accent,
+                borderColor: c.border,
               ),
-              const SizedBox(width: 12),
-              _buildTopRightTimer(
-                c,
-                progress: ratio,
-                label: '$_secondsLeft s',
-                ringColor: c.lime,
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          BezelCard(
-            color: c.surface,
-            innerBorderColor: c.border,
-            padding: const EdgeInsets.all(14),
-            child: HelpyExerciseFigure(
-              exercise: warmupExercise,
-              height: _figureHeight(context),
             ),
           ),
-          const SizedBox(height: 16),
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 10,
-            runSpacing: 6,
-            children: [
-              OutlinedButton(
-                onPressed: () => _adjustClock(5),
-                child: const Text('+5 s'),
-              ),
-              OutlinedButton(
-                onPressed: _advanceWarmup,
-                child: const Text('Siguiente paso'),
-              ),
-            ],
+          const SizedBox(width: 12),
+          _buildTopRightTimer(
+            c,
+            progress: ratio,
+            label: '$_secondsLeft s',
+            ringColor: ringColor,
           ),
-          const SizedBox(height: 10),
-          ActionPillButton(
-            label: 'Saltar calentamiento',
-            icon: Icons.skip_next_rounded,
-            onPressed: _skipWarmup,
+        ],
+      ),
+      exercise: exercise,
+      titleText: exercise.name,
+      footer: Row(
+        children: [
+          Expanded(
+            child: FilledButton(
+              onPressed: _advanceTimedPhase,
+              child: const Text('Siguiente paso'),
+            ),
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton(
+            onPressed: () => _adjustClock(5),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(62, 50),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+            ),
+            child: const Text('+5 s'),
+          ),
+          const SizedBox(width: 8),
+          IconButton.outlined(
+            tooltip: skipTooltip,
+            onPressed: _skipTimedPhase,
+            style: IconButton.styleFrom(
+              minimumSize: const Size.square(50),
+              side: BorderSide(color: c.border),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+            icon: const Icon(Icons.skip_next_rounded),
           ),
         ],
       ),
@@ -1174,113 +1645,118 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
   }
 
   Widget _buildExercise(HelpyTokens c, TextTheme text, Exercise exercise) {
-    final weightKg = context.read<AppProvider>().profile.weight;
-    final setKcal = estimatedExerciseKcal(
-      exercise: exercise,
-      weightKg: weightKg,
-      sets: 1,
-      reps: _reps,
-    ).round();
-    return SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    final setsTotal = _currentTargetSets;
+    final timed = exercise.isTimed;
+    final timedRatio = _totalStageSeconds <= 0
+        ? 0.0
+        : (_secondsLeft / _totalStageSeconds).clamp(0.0, 1.0);
+    final targetLine = timed
+        ? 'Mantener $_targetExerciseSeconds s · ${exercise.equipment}'
+        : (_loadKg > 0
+              ? '$_reps rep · ${formatTrainingLoad(_loadKg)} kg'
+              : '$_reps rep · Peso corporal');
+    return _buildStageLayout(
+      header: Row(
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        PillBadge(
-                          label:
-                              'Ejercicio ${_exerciseIndex + 1} de ${widget.exercises.length}',
-                          background: c.tint,
-                          foreground: c.accent,
-                          borderColor: c.border,
-                        ),
-                        PillBadge(
-                          label: 'Serie $_setIndex de ${widget.targetSets}',
-                          background: c.accent,
-                          foreground: c.onAccent,
-                          borderColor: c.border,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(exercise.name, style: text.headlineSmall),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${exercise.primary.label} · Tempo ${exercise.tempo} · ~$setKcal kcal/serie',
-                      style: text.bodyMedium,
-                    ),
-                  ],
+          Expanded(
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                PillBadge(
+                  label: 'Ej. ${_exerciseIndex + 1}/${widget.exercises.length}',
+                  background: c.tint,
+                  foreground: c.accent,
+                  borderColor: c.border,
                 ),
-              ),
-              const SizedBox(width: 12),
-              _buildTopRightTimer(
-                c,
-                progress: (_exerciseSeconds % 60) / 60.0,
-                label: _formatClock(_exerciseSeconds),
-                ringColor: c.accent,
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          BezelCard(
-            color: c.surface,
-            innerBorderColor: c.border,
-            padding: const EdgeInsets.all(14),
-            child: HelpyExerciseFigure(
-              exercise: exercise,
-              height: _figureHeight(context),
+                PillBadge(
+                  label: 'Serie $_setIndex de $setsTotal',
+                  background: c.accent,
+                  foreground: c.onAccent,
+                  borderColor: c.border,
+                ),
+                if (timed)
+                  PillBadge(
+                    label: 'Por tiempo · $_targetExerciseSeconds s',
+                    background: c.tint,
+                    foreground: c.ink,
+                    borderColor: c.border,
+                  ),
+              ],
             ),
           ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              PillBadge(
-                label: exercise.primary.label,
-                background: c.protein.withValues(alpha: 0.14),
-                foreground: c.protein,
-              ),
-              for (final sec in exercise.secondary) PillBadge(label: sec.label),
-            ],
+          const SizedBox(width: 12),
+          _buildTopRightTimer(
+            c,
+            progress: timed ? timedRatio : (_exerciseSeconds % 60) / 60.0,
+            label: timed ? '$_secondsLeft s' : _formatClock(_exerciseSeconds),
+            ringColor: c.accent,
           ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: _GuidedStepperCard(
-                  label: 'Carga',
-                  value: '${formatTrainingLoad(_loadKg)} kg',
-                  onMinus: _loadKg <= 0
+        ],
+      ),
+      exercise: exercise,
+      titleText: exercise.name,
+      footer: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (timed) ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: timedRatio,
+                minHeight: 6,
+                backgroundColor: c.tint,
+                color: c.accent,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _saving
+                        ? null
+                        : () => setState(() => _paused = !_paused),
+                    icon: Icon(
+                      _paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                      size: 18,
+                    ),
+                    label: Text(_paused ? 'Reanudar' : 'Pausar'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton(
+                  onPressed: _saving
                       ? null
-                      : () => setState(
-                          () => _loadKg = (_loadKg - 2.5).clamp(0, 300),
-                        ),
-                  onPlus: () =>
-                      setState(() => _loadKg = (_loadKg + 2.5).clamp(0, 300)),
+                      : () {
+                          _adjustClock(10);
+                          setState(
+                            () => _targetExerciseSeconds = _totalStageSeconds,
+                          );
+                        },
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(64, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  child: const Text('+10 s'),
                 ),
+              ],
+            ),
+            const SizedBox(height: 10),
+          ] else ...[
+            Text(
+              targetLine,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: c.inkSoft,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _GuidedStepperCard(
-                  label: 'Repeticiones',
-                  value: '$_reps rep',
-                  onMinus: _reps <= 1 ? null : () => setState(() => _reps--),
-                  onPlus: _reps >= 50 ? null : () => setState(() => _reps++),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
+            ),
+            const SizedBox(height: 12),
+          ],
           ActionPillButton(
             label: _saving ? 'Guardando…' : 'Completar serie',
             busy: _saving,
@@ -1296,76 +1772,45 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
     final ratio = _totalStageSeconds <= 0
         ? 0.0
         : (_secondsLeft / _totalStageSeconds).clamp(0.0, 1.0);
-    final upcoming = _setIndex < widget.targetSets
+    final setsTotal = _currentTargetSets;
+    final upcoming = _setIndex < setsTotal
         ? current
         : (_exerciseIndex + 1 < widget.exercises.length
               ? widget.exercises[_exerciseIndex + 1]
               : current);
-    return SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    return _buildStageLayout(
+      header: Row(
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    PillBadge(
-                      label: 'Descanso entre series',
-                      background: c.tint,
-                      foreground: c.accent,
-                      borderColor: c.border,
-                    ),
-                    const SizedBox(height: 8),
-                    Text('Recupera el aliento', style: text.headlineSmall),
-                    const SizedBox(height: 4),
-                    Text(
-                      _setIndex < widget.targetSets
-                          ? 'Siguiente: ${current.name} · Serie ${_setIndex + 1}'
-                          : (_exerciseIndex + 1 < widget.exercises.length
-                                ? 'Siguiente ejercicio: ${widget.exercises[_exerciseIndex + 1].name}'
-                                : 'Cierre de sesión'),
-                      style: text.bodyMedium,
-                    ),
-                  ],
-                ),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: PillBadge(
+                label: 'Descanso entre series',
+                background: c.tint,
+                foreground: c.accent,
+                borderColor: c.border,
               ),
-              const SizedBox(width: 12),
-              _buildTopRightTimer(
-                c,
-                progress: ratio,
-                label: '$_secondsLeft s',
-                ringColor: c.lime,
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          BezelCard(
-            color: c.surface,
-            innerBorderColor: c.border,
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              children: [
-                HelpyExerciseFigure(
-                  exercise: upcoming,
-                  height: _figureHeight(context),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  upcoming.breathing,
-                  textAlign: TextAlign.center,
-                  style: text.bodyMedium?.copyWith(color: c.inkSoft),
-                ),
-              ],
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(width: 12),
+          _buildTopRightTimer(
+            c,
+            progress: ratio,
+            label: '$_secondsLeft s',
+            ringColor: c.lime,
+          ),
+        ],
+      ),
+      exercise: upcoming,
+      titleText: 'Siguiente: ${upcoming.name}',
+      footer: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
           Wrap(
             alignment: WrapAlignment.center,
             spacing: 10,
-            runSpacing: 8,
+            runSpacing: 6,
             children: [
               OutlinedButton(
                 onPressed: () => _adjustClock(-5),
@@ -1381,7 +1826,7 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           ActionPillButton(
             label: 'Saltar descanso',
             icon: Icons.play_arrow_rounded,
@@ -1391,10 +1836,195 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
       ),
     );
   }
+
+  Widget _buildSummary(HelpyTokens c, TextTheme text) {
+    final weightKg = context.read<AppProvider>().profile.weight;
+    final durationMin = DateTime.now()
+        .difference(_started)
+        .inMinutes
+        .clamp(1, 240);
+    final totalVolume = _loggedSets.fold<double>(
+      0,
+      (sum, s) => sum + s.loadKg * s.reps,
+    );
+    final totalKcal = _loggedSets
+        .fold<double>(
+          0,
+          (sum, s) =>
+              sum +
+              estimatedExerciseKcal(
+                exercise: s.exercise,
+                weightKg: weightKg,
+                sets: 1,
+                reps: s.reps,
+              ),
+        )
+        .round();
+
+    return ListView(
+      children: [
+        const PageTitle(
+          'Resumen de la rutina',
+          subtitle: 'Revisa y ajusta tus series antes de guardar.',
+        ),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            _SummaryStat(label: 'Series', value: '${_loggedSets.length}', c: c),
+            const SizedBox(width: 8),
+            _SummaryStat(
+              label: 'Volumen',
+              value: '${totalVolume.round()} kg',
+              c: c,
+            ),
+            const SizedBox(width: 8),
+            _SummaryStat(label: 'Gasto', value: '~$totalKcal kcal', c: c),
+            const SizedBox(width: 8),
+            _SummaryStat(label: 'Tiempo', value: '$durationMin m', c: c),
+          ],
+        ),
+        const SizedBox(height: 16),
+        GroupedSurface(
+          children: [
+            for (final (idx, item) in _loggedSets.indexed)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.exercise.name,
+                      style: text.titleMedium?.copyWith(fontSize: 14),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (item.exercise.isTimed)
+                          _CompactStepAdjust(
+                            label: 'Tiempo',
+                            value: '${item.reps} s',
+                            onMinus: item.reps <= 10
+                                ? null
+                                : () => setState(
+                                    () => _loggedSets[idx].reps =
+                                        (item.reps - 5).clamp(5, 300),
+                                  ),
+                            onPlus: item.reps >= 300
+                                ? null
+                                : () => setState(
+                                    () => _loggedSets[idx].reps =
+                                        (item.reps + 5).clamp(5, 300),
+                                  ),
+                          )
+                        else ...[
+                          _CompactStepAdjust(
+                            label: 'Carga',
+                            value: '${formatTrainingLoad(item.loadKg)} kg',
+                            onMinus: item.loadKg <= 0
+                                ? null
+                                : () => setState(
+                                    () => _loggedSets[idx].loadKg =
+                                        (item.loadKg - 2.5).clamp(0, 300),
+                                  ),
+                            onPlus: () => setState(
+                              () => _loggedSets[idx].loadKg =
+                                  (item.loadKg + 2.5).clamp(0, 300),
+                            ),
+                          ),
+                          _CompactStepAdjust(
+                            label: 'Reps',
+                            value: '${item.reps}',
+                            onMinus: item.reps <= 1
+                                ? null
+                                : () => setState(() => _loggedSets[idx].reps--),
+                            onPlus: item.reps >= 50
+                                ? null
+                                : () => setState(() => _loggedSets[idx].reps++),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        ActionPillButton(
+          label: _saving ? 'Guardando…' : 'Guardar y salir',
+          busy: _saving,
+          icon: Icons.check_rounded,
+          onPressed: _saving ? null : _saveSummary,
+        ),
+        const SizedBox(height: 8),
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.pop(context),
+          child: const Text('Descartar sesión'),
+        ),
+      ],
+    );
+  }
 }
 
-class _GuidedStepperCard extends StatelessWidget {
-  const _GuidedStepperCard({
+class _SummaryStat extends StatelessWidget {
+  const _SummaryStat({
+    required this.label,
+    required this.value,
+    required this.c,
+  });
+
+  final String label;
+  final String value;
+  final HelpyTokens c;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: c.tint,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: c.border),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+          child: Column(
+            children: [
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  value,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: c.ink,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 10.5, color: c.inkSoft),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CompactStepAdjust extends StatelessWidget {
+  const _CompactStepAdjust({
     required this.label,
     required this.value,
     required this.onMinus,
@@ -1409,45 +2039,55 @@ class _GuidedStepperCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
-    return AppCard(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-      child: Column(
-        children: [
-          Text(label, style: TextStyle(fontSize: 12, color: c.inkSoft)),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w800,
-              color: c.ink,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-          const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: c.tint,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: c.border),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              IconButton.outlined(
+              Text(
+                '$label: ',
+                style: TextStyle(fontSize: 11.5, color: c.inkSoft),
+              ),
+              IconButton(
                 onPressed: onMinus,
-                icon: const Icon(Icons.remove_rounded, size: 17),
-                style: IconButton.styleFrom(
-                  minimumSize: const Size.square(34),
-                  padding: EdgeInsets.zero,
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(
+                  width: 26,
+                  height: 26,
+                ),
+                padding: EdgeInsets.zero,
+                icon: const Icon(Icons.remove_rounded, size: 15),
+              ),
+              Text(
+                value,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                  color: c.ink,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
-              const SizedBox(width: 8),
-              IconButton.outlined(
+              IconButton(
                 onPressed: onPlus,
-                icon: const Icon(Icons.add_rounded, size: 17),
-                style: IconButton.styleFrom(
-                  minimumSize: const Size.square(34),
-                  padding: EdgeInsets.zero,
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(
+                  width: 26,
+                  height: 26,
                 ),
+                padding: EdgeInsets.zero,
+                icon: const Icon(Icons.add_rounded, size: 15),
               ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }

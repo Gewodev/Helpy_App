@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
+import '../providers/auth_provider.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 import 'habits_screen.dart';
@@ -12,6 +13,7 @@ import 'scan_screen.dart';
 import 'search_screen.dart';
 import 'training_screen.dart';
 import 'food_editor.dart';
+import 'workout_screen.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
@@ -26,6 +28,7 @@ class _MainShellState extends State<MainShell> {
   DateTime? _selectedDay;
   int _dateRequest = 0;
   int _lastTodayKey = AppProvider.dayKey(DateTime.now());
+  int? _lastUserId;
   late final AppLifecycleListener _lifecycle;
 
   @override
@@ -236,6 +239,15 @@ class _MainShellState extends State<MainShell> {
 
   @override
   Widget build(BuildContext context) {
+    final userId = context.select<AuthProvider, int?>((auth) => auth.userId);
+    if (_lastUserId != userId) {
+      _lastUserId = userId;
+      if (activeGuidedWorkoutNotifier.value != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          activeGuidedWorkoutNotifier.value = null;
+        });
+      }
+    }
     final now = DateTime.now();
     final day = _selectedDay ?? now;
     final tabs = [
@@ -255,14 +267,52 @@ class _MainShellState extends State<MainShell> {
                 : Brightness.dark,
           ),
       child: Scaffold(
-        body: IndexedStack(
-          index: _tab,
+        body: Column(
           children: [
-            for (var i = 0; i < tabs.length; i++)
-              TickerMode(
-                enabled: _tab == i,
-                child: _visited.contains(i) ? tabs[i] : const SizedBox.shrink(),
+            Expanded(
+              child: IndexedStack(
+                index: _tab,
+                children: [
+                  for (var i = 0; i < tabs.length; i++)
+                    TickerMode(
+                      enabled: _tab == i,
+                      child: _visited.contains(i)
+                          ? tabs[i]
+                          : const SizedBox.shrink(),
+                    ),
+                ],
               ),
+            ),
+            ValueListenableBuilder<MinimizedGuidedWorkout?>(
+              valueListenable: activeGuidedWorkoutNotifier,
+              builder: (context, workout, _) {
+                if (workout == null) return const SizedBox.shrink();
+                return _MinimizedWorkoutBar(
+                  workout: workout,
+                  onResume: () {
+                    activeGuidedWorkoutNotifier.value = null;
+                    Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => GuidedWorkoutScreen(
+                          routineName: workout.routineName,
+                          exercises: workout.exercises,
+                          warmupExercises: workout.warmupExercises,
+                          cooldownExercises: workout.cooldownExercises,
+                          exerciseSpecs: workout.exerciseSpecs,
+                          targetSets: workout.targetSets,
+                          targetReps: workout.targetReps,
+                          defaultLoadKg: workout.defaultLoadKg,
+                          restSeconds: workout.restSeconds,
+                          showCountdown: false,
+                          resumeSnapshot: workout,
+                        ),
+                      ),
+                    );
+                  },
+                  onDismiss: () => activeGuidedWorkoutNotifier.value = null,
+                );
+              },
+            ),
           ],
         ),
         bottomNavigationBar: _HelpyBottomBar(
@@ -522,6 +572,90 @@ class _NavSlot extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MinimizedWorkoutBar extends StatelessWidget {
+  const _MinimizedWorkoutBar({
+    required this.workout,
+    required this.onResume,
+    required this.onDismiss,
+  });
+
+  final MinimizedGuidedWorkout workout;
+  final VoidCallback onResume;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+      child: AppCard(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        color: c.surface,
+        borderColor: c.accent.withValues(alpha: 0.35),
+        onTap: onResume,
+        child: Row(
+          children: [
+            Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                color: c.accent,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    workout.routineName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      color: c.ink,
+                    ),
+                  ),
+                  Text(
+                    '${workout.currentExerciseName} · Serie ${workout.setIndex}/${workout.currentTargetSets}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11.5, color: c.inkSoft),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton(
+              onPressed: onResume,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 34),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                textStyle: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              child: const Text('Reanudar'),
+            ),
+            IconButton(
+              tooltip: 'Cancelar rutina en curso',
+              onPressed: onDismiss,
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+              padding: EdgeInsets.zero,
+              icon: Icon(Icons.close_rounded, size: 18, color: c.inkFaint),
+            ),
+          ],
         ),
       ),
     );

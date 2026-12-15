@@ -3,14 +3,13 @@ import '../models/training_set.dart';
 import '../theme/app_colors.dart';
 import 'common_widgets.dart';
 import 'exercise_character.dart';
-import 'muscle_map.dart';
 
-/// 60 FPS uniform-contrast 3-frame exercise demonstration loop with synced anatomy inset.
+/// 60 FPS 3-frame cel-shaded exercise demonstration loop with 3-color anatomy legend.
 class AnimatedExercisePreview extends StatefulWidget {
   const AnimatedExercisePreview({
     super.key,
     required this.exercise,
-    this.aspectRatio = 1.42,
+    this.aspectRatio = 1.05,
     this.interactive = true,
   });
 
@@ -111,7 +110,7 @@ class _AnimatedExercisePreviewState extends State<AnimatedExercisePreview>
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final studioBg = isDark ? c.surfaceElevated : c.tint;
+    final studioBg = isDark ? const Color(0xFF252A35) : const Color(0xFFF2F4F8);
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final ex = widget.exercise;
 
@@ -125,149 +124,120 @@ class _AnimatedExercisePreviewState extends State<AnimatedExercisePreview>
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              AspectRatio(
-                aspectRatio: widget.aspectRatio,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: studioBg,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: c.border),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(13),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Semantics(
-                          label: '${ex.name}, $phaseLabel',
-                          child: HelpyExerciseFrameStack(
-                            exercise: ex,
-                            progress: t,
-                            padding: const EdgeInsets.fromLTRB(16, 16, 80, 34),
-                          ),
-                        ),
-                        Positioned(
-                          top: 8,
-                          left: 8,
-                          child: PillBadge(
-                            label: phaseLabel,
-                            background: c.surface,
-                            foreground: c.accent,
-                            borderColor: c.border,
-                          ),
-                        ),
-                        if (widget.interactive)
-                          Positioned(
-                            top: 8,
-                            right: 8,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                _studioButton(
-                                  c: c,
-                                  tooltip: _slowMotion
-                                      ? 'Velocidad normal 1×'
-                                      : 'Cámara lenta 0.5×',
-                                  onPressed: () {
-                                    setState(() => _slowMotion = !_slowMotion);
-                                    if (_controller.isAnimating) {
-                                      _controller.stop();
-                                    }
-                                    _syncPlayback();
-                                  },
-                                  child: Text(
-                                    _slowMotion ? '0.5×' : '1×',
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: _slowMotion ? c.accent : c.ink,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                _studioButton(
-                                  c: c,
-                                  tooltip:
-                                      'Siguiente fase (Inicio / Medio / Pico)',
-                                  onPressed: _stepKeyframe,
-                                  child: Icon(
-                                    Icons.skip_next_rounded,
-                                    size: 18,
-                                    color: c.ink,
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                _studioButton(
-                                  c: c,
-                                  tooltip: _playing
-                                      ? 'Pausar demostración'
-                                      : 'Reproducir',
-                                  onPressed: () {
-                                    if (disableAnimations) {
-                                      _stepKeyframe();
-                                      return;
-                                    }
-                                    setState(() => _playing = !_playing);
-                                    _syncPlayback();
-                                  },
-                                  child: Icon(
-                                    disableAnimations
-                                        ? Icons.swap_horiz_rounded
-                                        : (_playing
-                                              ? Icons.pause_rounded
-                                              : Icons.play_arrow_rounded),
-                                    size: 18,
-                                    color: c.accent,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        Positioned(
-                          right: 8,
-                          bottom: 8,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: c.surface,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: c.border),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.all(4),
-                              child: ExerciseMuscleMiniMap(
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 320),
+                  child: AspectRatio(
+                    aspectRatio: widget.aspectRatio,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: studioBg,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: c.border),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(13),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Semantics(
+                              label: '${ex.name}, $phaseLabel',
+                              child: HelpyExerciseFrameStack(
                                 exercise: ex,
-                                width: 56,
-                                height: 92,
+                                progress: t,
+                                padding: const EdgeInsets.fromLTRB(
+                                  6,
+                                  40,
+                                  6,
+                                  12,
+                                ),
                               ),
                             ),
-                          ),
-                        ),
-                        Positioned(
-                          left: 8,
-                          bottom: 8,
-                          right: 76,
-                          child: Wrap(
-                            spacing: 6,
-                            runSpacing: 4,
-                            children: [
-                              _MuscleOverlayTag(
-                                color: kMusclePrimaryHighlight,
-                                label: ex.primary.label,
-                                c: c,
+                            Positioned(
+                              top: 8,
+                              left: 8,
+                              child: PillBadge(
+                                label: phaseLabel,
+                                background: c.surface,
+                                foreground: c.accent,
+                                borderColor: c.border,
                               ),
-                              if (ex.secondary.isNotEmpty)
-                                _MuscleOverlayTag(
-                                  color: kMuscleSecondaryHighlight,
-                                  label: ex.secondary.first.label,
-                                  c: c,
+                            ),
+                            if (widget.interactive)
+                              Positioned(
+                                top: 8,
+                                right: 8,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _studioButton(
+                                      c: c,
+                                      tooltip: _slowMotion
+                                          ? 'Velocidad normal 1×'
+                                          : 'Cámara lenta 0.5×',
+                                      onPressed: () {
+                                        setState(
+                                          () => _slowMotion = !_slowMotion,
+                                        );
+                                        if (_controller.isAnimating) {
+                                          _controller.stop();
+                                        }
+                                        _syncPlayback();
+                                      },
+                                      child: Text(
+                                        _slowMotion ? '0.5×' : '1×',
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: _slowMotion ? c.accent : c.ink,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    _studioButton(
+                                      c: c,
+                                      tooltip:
+                                          'Siguiente fase (Inicio / Medio / Pico)',
+                                      onPressed: _stepKeyframe,
+                                      child: Icon(
+                                        Icons.skip_next_rounded,
+                                        size: 18,
+                                        color: c.ink,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    _studioButton(
+                                      c: c,
+                                      tooltip: _playing
+                                          ? 'Pausar demostración'
+                                          : 'Reproducir',
+                                      onPressed: () {
+                                        if (disableAnimations) {
+                                          _stepKeyframe();
+                                          return;
+                                        }
+                                        setState(() => _playing = !_playing);
+                                        _syncPlayback();
+                                      },
+                                      child: Icon(
+                                        disableAnimations
+                                            ? Icons.swap_horiz_rounded
+                                            : (_playing
+                                                  ? Icons.pause_rounded
+                                                  : Icons.play_arrow_rounded),
+                                        size: 18,
+                                        color: c.accent,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                            ],
-                          ),
+                              ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -306,58 +276,11 @@ class _AnimatedExercisePreviewState extends State<AnimatedExercisePreview>
                   ),
                 ],
               ),
+              const SizedBox(height: 8),
+              ExerciseMuscleLegend(exercise: ex),
             ],
           );
         },
-      ),
-    );
-  }
-}
-
-class _MuscleOverlayTag extends StatelessWidget {
-  const _MuscleOverlayTag({
-    required this.color,
-    required this.label,
-    required this.c,
-  });
-
-  final Color color;
-  final String label;
-  final HelpyTokens c;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: c.border),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 7,
-              height: 7,
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-            ),
-            const SizedBox(width: 5),
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: c.ink,
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

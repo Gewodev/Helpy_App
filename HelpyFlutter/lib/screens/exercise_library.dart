@@ -6,6 +6,7 @@ import '../services/food_search_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/exercise_animation.dart';
+import '../widgets/exercise_character.dart';
 import '../widgets/muscle_map.dart';
 
 enum _EnvironmentFilter { all, home, gym, warmup, stretch }
@@ -53,15 +54,6 @@ class _ExerciseLibraryState extends State<ExerciseLibrary> {
   String? _equipment;
   _EnvironmentFilter _environment = _EnvironmentFilter.all;
   int _muscleGroup = 0;
-  AnatomyAtlas? _atlas;
-
-  @override
-  void initState() {
-    super.initState();
-    AnatomyAtlas.load().then((atlas) {
-      if (mounted) setState(() => _atlas = atlas);
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -255,25 +247,20 @@ class _ExerciseLibraryState extends State<ExerciseLibrary> {
                               children: [
                                 DecoratedBox(
                                   decoration: BoxDecoration(
-                                    color: isDark ? c.surfaceElevated : c.tint,
-                                    borderRadius: BorderRadius.circular(12),
+                                    color: isDark
+                                        ? const Color(0xFF252A35)
+                                        : const Color(0xFFF2F4F8),
+                                    borderRadius: BorderRadius.circular(14),
                                     border: Border.all(color: c.border),
                                   ),
                                   child: Padding(
                                     padding: const EdgeInsets.all(4),
-                                    child: ColorFiltered(
-                                      colorFilter: ColorFilter.mode(
-                                        c.ink,
-                                        BlendMode.srcIn,
-                                      ),
-                                      child: Image.asset(
-                                        exercise.photo(0),
-                                        width: 64,
-                                        height: 54,
-                                        fit: BoxFit.contain,
-                                        cacheWidth: 180,
-                                        excludeFromSemantics: true,
-                                      ),
+                                    child: helpyExerciseArtwork(
+                                      context,
+                                      exercise.photo(1),
+                                      width: 80,
+                                      height: 68,
+                                      cacheWidth: 240,
                                     ),
                                   ),
                                 ),
@@ -291,7 +278,7 @@ class _ExerciseLibraryState extends State<ExerciseLibrary> {
                                           context,
                                         ).textTheme.titleMedium,
                                       ),
-                                      const SizedBox(height: 3),
+                                      const SizedBox(height: 4),
                                       Wrap(
                                         spacing: 8,
                                         runSpacing: 2,
@@ -302,15 +289,15 @@ class _ExerciseLibraryState extends State<ExerciseLibrary> {
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
                                               Container(
-                                                width: 6,
-                                                height: 6,
+                                                width: 7,
+                                                height: 7,
                                                 decoration: const BoxDecoration(
                                                   color:
                                                       kMusclePrimaryHighlight,
                                                   shape: BoxShape.circle,
                                                 ),
                                               ),
-                                              const SizedBox(width: 4),
+                                              const SizedBox(width: 5),
                                               Flexible(
                                                 child: Text(
                                                   exercise.primary.label,
@@ -337,15 +324,6 @@ class _ExerciseLibraryState extends State<ExerciseLibrary> {
                                     ],
                                   ),
                                 ),
-                                if (_atlas != null) ...[
-                                  const SizedBox(width: 8),
-                                  ExerciseMuscleMiniMap(
-                                    exercise: exercise,
-                                    atlas: _atlas,
-                                    width: 36,
-                                    height: 56,
-                                  ),
-                                ],
                                 const SizedBox(width: 4),
                                 Icon(
                                   widget.picking
@@ -389,7 +367,7 @@ class _ExerciseDetail extends StatelessWidget {
     final best = history
         .map((set) => set.oneRepMax ?? 0)
         .fold<double>(0, (a, b) => a > b ? a : b);
-    final summary = exerciseStrengthSummary(
+    final summary = exerciseWeeklySummary(
       exercise,
       provider.training,
       profile: provider.profile,
@@ -398,7 +376,6 @@ class _ExerciseDetail extends StatelessWidget {
       exercise: exercise,
       weightKg: provider.profile.weight,
     ).round();
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Técnica del ejercicio')),
@@ -426,117 +403,46 @@ class _ExerciseDetail extends StatelessWidget {
                       children: [
                         Expanded(
                           child: Text(
-                            'Músculos trabajados',
+                            'Músculos y progreso (7 d)',
                             style: text.titleMedium,
                           ),
                         ),
-                        if (summary.tier != MuscleTier.unranked) ...[
-                          PillBadge(
-                            label: summary.tier.label,
-                            background: Color(
-                              summary.tier.colorValue,
-                            ).withValues(alpha: isDark ? 0.22 : 0.14),
-                            foreground: Color(summary.tier.colorValue),
-                            borderColor: Color(
-                              summary.tier.colorValue,
-                            ).withValues(alpha: 0.45),
-                          ),
-                          const SizedBox(width: 6),
-                        ],
-                        TierEmblemBadge(tier: summary.tier, size: 28),
+                        PillBadge(
+                          label: summary.intensity.label,
+                          background: c.tint,
+                          foreground: c.accent,
+                          borderColor: c.border,
+                        ),
                       ],
                     ),
                     const SizedBox(height: 12),
-                    SizedBox(
-                      height: 156,
-                      child: FutureBuilder<AnatomyAtlas>(
-                        future: AnatomyAtlas.load(),
-                        builder: (context, snapshot) {
-                          final atlas = snapshot.data;
-                          if (atlas == null) return const SizedBox.shrink();
-                          final focusColors = <Muscle, Color>{
-                            for (final m in exercise.secondary)
-                              m: kMuscleSecondaryHighlight,
-                            exercise.primary: kMusclePrimaryHighlight,
-                          };
-                          return Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Expanded(
-                                child: Center(
-                                  child: AspectRatio(
-                                    aspectRatio: 0.5,
-                                    child: MuscleMap(
-                                      view: atlas.front,
-                                      loads: const {},
-                                      customColors: focusColors,
-                                      compactOutline: true,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Center(
-                                  child: AspectRatio(
-                                    aspectRatio: 0.5,
-                                    child: MuscleMap(
-                                      view: atlas.back,
-                                      loads: const {},
-                                      customColors: focusColors,
-                                      compactOutline: true,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        PillBadge(
-                          label: 'Principal: ${exercise.primary.label}',
-                          background: kMusclePrimaryHighlight.withValues(
-                            alpha: isDark ? 0.24 : 0.12,
-                          ),
-                          foreground: kMusclePrimaryHighlight,
-                          borderColor: kMusclePrimaryHighlight.withValues(
-                            alpha: 0.45,
-                          ),
-                        ),
-                        for (final muscle in exercise.secondary)
-                          PillBadge(
-                            label: muscle.label,
-                            background: kMuscleSecondaryHighlight.withValues(
-                              alpha: isDark ? 0.24 : 0.12,
-                            ),
-                            foreground: kMuscleSecondaryHighlight,
-                            borderColor: kMuscleSecondaryHighlight.withValues(
-                              alpha: 0.45,
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Divider(color: c.border, height: 1),
-                    const SizedBox(height: 8),
                     Row(
                       children: [
                         Expanded(
-                          child: Text(
-                            summary.bestOneRepMax != null
-                                ? 'Mejor marca: ${formatTrainingLoad(summary.bestLoadKg ?? 0)} kg × ${summary.bestReps} · 1RM ${formatTrainingLoad(summary.bestOneRepMax!)} kg'
-                                : 'Registra tu primera serie para desbloquear rango.',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: c.inkSoft,
-                              fontWeight: FontWeight.w600,
-                            ),
+                          child: _ExerciseMetricBox(
+                            label: 'Series 7 d',
+                            value: '${summary.weeklySets}',
+                            c: c,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _ExerciseMetricBox(
+                            label: 'Mejor marca',
+                            value: summary.bestLoadKg == null
+                                ? '—'
+                                : '${formatTrainingLoad(summary.bestLoadKg!)}×${summary.bestReps}',
+                            c: c,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _ExerciseMetricBox(
+                            label: '1RM est.',
+                            value: summary.bestOneRepMax == null
+                                ? '—'
+                                : '${formatTrainingLoad(summary.bestOneRepMax!)} kg',
+                            c: c,
                           ),
                         ),
                       ],
@@ -642,6 +548,50 @@ class _ExerciseDetail extends StatelessWidget {
                     ),
                   ),
               ],
+              if (exercise.variants.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Text('Variantes de agarre y ángulo', style: text.titleMedium),
+                const SizedBox(height: 8),
+                GroupedSurface(
+                  children: [
+                    for (final variant in exercise.variants)
+                      Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  variant.title,
+                                  style: text.titleMedium?.copyWith(
+                                    fontSize: 13.5,
+                                  ),
+                                ),
+                                PillBadge(
+                                  label: variant.emphasis,
+                                  background: c.tint,
+                                  foreground: c.accent,
+                                  borderColor: c.border,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              variant.cue,
+                              style: text.bodyMedium?.copyWith(
+                                color: c.inkSoft,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ],
               if (exercise.steps.isNotEmpty) ...[
                 const SizedBox(height: 18),
                 Text('Qué debes hacer', style: text.headlineSmall),
@@ -703,6 +653,55 @@ class _ExerciseDetail extends StatelessWidget {
               ],
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ExerciseMetricBox extends StatelessWidget {
+  const _ExerciseMetricBox({
+    required this.label,
+    required this.value,
+    required this.c,
+  });
+
+  final String label;
+  final String value;
+  final HelpyTokens c;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: c.tint,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: c.border),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        child: Column(
+          children: [
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: c.inkSoft),
+            ),
+            const SizedBox(height: 3),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                value,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w800,
+                  color: c.ink,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

@@ -49,43 +49,42 @@ bool isPosteriorPrimaryMuscle(Muscle muscle) => switch (muscle) {
   _ => false,
 };
 
-enum MuscleTier {
-  unranked('Sin datos', 0xFF8E95A3, 0),
-  iron('Hierro', 0xFF6B7280, 1),
-  bronze('Bronce', 0xFFB46934, 2),
-  silver('Plata', 0xFF94A3B8, 3),
-  gold('Oro', 0xFFD99B1E, 4),
-  platinum('Platino', 0xFFD93B4E, 5),
-  emerald('Esmeralda', 0xFF1F9D6B, 6),
-  diamond('Diamante', 0xFF3898E8, 7),
-  champion('Campeón', 0xFF7B61D9, 8),
-  symmetric('Simétrico', 0xFF2563EB, 9);
+enum MuscleIntensity {
+  none('Sin estímulo', 0xFFCBD2DC, 0, '0 series'),
+  low('Baja', 0xFF60A5FA, 1, '1-3 series'),
+  moderate('Moderada', 0xFF2563EB, 2, '4-7 series'),
+  high('Alta', 0xFFF59E0B, 3, '8-11 series'),
+  peak('Máxima', 0xFFE03146, 4, '12+ series');
 
-  const MuscleTier(this.label, this.colorValue, this.rank);
+  const MuscleIntensity(
+    this.label,
+    this.colorValue,
+    this.level,
+    this.rangeHint,
+  );
   final String label;
   final int colorValue;
-  final int rank;
+  final int level;
+  final String rangeHint;
 }
 
-const List<MuscleTier> allMuscleTiersOrdered = [
-  MuscleTier.iron,
-  MuscleTier.bronze,
-  MuscleTier.silver,
-  MuscleTier.gold,
-  MuscleTier.platinum,
-  MuscleTier.emerald,
-  MuscleTier.diamond,
-  MuscleTier.champion,
-  MuscleTier.symmetric,
+const List<MuscleIntensity> allMuscleIntensitiesOrdered = [
+  MuscleIntensity.none,
+  MuscleIntensity.low,
+  MuscleIntensity.moderate,
+  MuscleIntensity.high,
+  MuscleIntensity.peak,
 ];
 
-class MuscleStrengthSummary {
-  const MuscleStrengthSummary({
+class WeeklyMuscleSummary {
+  const WeeklyMuscleSummary({
     required this.muscle,
-    required this.tier,
-    required this.score,
+    required this.intensity,
+    required this.weeklySets,
+    required this.weeklyEffectiveSets,
+    required this.weeklyVolumeKg,
     required this.totalSets,
-    required this.progressToNext,
+    required this.recoveryPct,
     this.bestLoadKg,
     this.bestReps,
     this.bestOneRepMax,
@@ -93,10 +92,12 @@ class MuscleStrengthSummary {
   });
 
   final Muscle muscle;
-  final MuscleTier tier;
-  final double score;
+  final MuscleIntensity intensity;
+  final int weeklySets;
+  final double weeklyEffectiveSets;
+  final double weeklyVolumeKg;
   final int totalSets;
-  final double progressToNext;
+  final int recoveryPct;
   final double? bestLoadKg;
   final int? bestReps;
   final double? bestOneRepMax;
@@ -145,6 +146,26 @@ class Exercise {
     'Jumping_Jacks' || 'High_Knees' => 0.45,
     'Plank_Hold' || 'Side_Plank' || 'Mountain_Climbers' => 0.42,
     'Inchworm' || 'Bird_Dog' => 0.40,
+    'Chair_Dips' || 'Parallel_Bar_Dips' => 0.70,
+    'Handstand_Pushups' || 'Elevated_Pike_Pushups' => 0.72,
+    'Incline_Pushups' ||
+    'Wide_Pushups' ||
+    'Archer_Pushups' ||
+    'Explosive_Pushups' ||
+    'Hindu_Pushups' ||
+    'Pushup_Shoulder_Tap' ||
+    'Typewriter_Pushups' => 0.64,
+    'Knee_Pushups' || 'Scapular_Pushups' => 0.50,
+    'Wall_Pushups' => 0.35,
+    'Jump_Squats' => 0.65,
+    'Ab_Wheel_Rollout' || 'L_Sit_Hold' => 0.52,
+    'Wall_Sit' ||
+    'Hollow_Body_Hold' ||
+    'Bear_Plank' ||
+    'Plank_Shoulder_Tap' ||
+    'Plank_Jacks' ||
+    'V_Ups' => 0.44,
+    'Superman_Hold' || 'Flutter_Kicks' => 0.36,
     'Crunches' || 'Bicycle_Crunch' || 'Russian_Twist' || 'Dead_Bug' => 0.35,
     'Arm_Circles' ||
     'Cat_Cow_Stretch' ||
@@ -156,6 +177,50 @@ class Exercise {
     _ => 0.0,
   };
 
+  bool get isTimed => switch (id) {
+    'Plank_Hold' ||
+    'Side_Plank' ||
+    'Wall_Sit' ||
+    'Hollow_Body_Hold' ||
+    'Superman_Hold' ||
+    'Bear_Plank' ||
+    'Plank_Shoulder_Tap' ||
+    'Plank_Jacks' ||
+    'Flutter_Kicks' ||
+    'L_Sit_Hold' ||
+    'Mountain_Climbers' ||
+    'Jumping_Jacks' ||
+    'High_Knees' ||
+    'Arm_Circles' ||
+    'Cat_Cow_Stretch' ||
+    'Childs_Pose' ||
+    'Hamstring_Stretch' ||
+    'Standing_Quad_Stretch' ||
+    'Kneeling_Hip_Flexor_Stretch' ||
+    'Worlds_Greatest_Stretch' => true,
+    _ => false,
+  };
+
+  int get defaultHoldSeconds => switch (id) {
+    'Plank_Hold' || 'Wall_Sit' => 45,
+    'Bear_Plank' || 'Plank_Shoulder_Tap' => 40,
+    'Side_Plank' ||
+    'Hollow_Body_Hold' ||
+    'Superman_Hold' ||
+    'Plank_Jacks' ||
+    'Flutter_Kicks' => 35,
+    'Mountain_Climbers' || 'Jumping_Jacks' || 'High_Knees' => 30,
+    'L_Sit_Hold' => 25,
+    'Arm_Circles' ||
+    'Cat_Cow_Stretch' ||
+    'Childs_Pose' ||
+    'Hamstring_Stretch' ||
+    'Standing_Quad_Stretch' ||
+    'Kneeling_Hip_Flexor_Stretch' ||
+    'Worlds_Greatest_Stretch' => 35,
+    _ => 40,
+  };
+
   String photo(int position) => 'assets/exercises/$id-$position.webp';
 
   double get met => _biomechanicsById[id]?.met ?? 4.5;
@@ -165,7 +230,409 @@ class Exercise {
       'Inhala en la bajada controlada y exhala al impulsar.';
   List<String> get commonMistakes =>
       _biomechanicsById[id]?.commonMistakes ?? const [];
+
+  List<ExerciseVariant> get variants =>
+      _variantsById[id] ?? _defaultVariantsFor(primary);
 }
+
+class ExerciseVariant {
+  const ExerciseVariant({
+    required this.title,
+    required this.emphasis,
+    required this.cue,
+  });
+
+  final String title;
+  final String emphasis;
+  final String cue;
+}
+
+List<ExerciseVariant> _defaultVariantsFor(Muscle primary) => switch (primary) {
+  Muscle.chest => const [
+    ExerciseVariant(
+      title: 'Agarre amplio (~1.5× hombros)',
+      emphasis: 'Pectoral medio',
+      cue: 'Maximiza el estiramiento horizontal de las fibras pectorales.',
+    ),
+    ExerciseVariant(
+      title: 'Codos a ~45° vs cerrados',
+      emphasis: 'Tríceps y pecho interno',
+      cue: 'Acercar brazos al torso traslada parte del empuje al tríceps.',
+    ),
+  ],
+  Muscle.shoulders => const [
+    ExerciseVariant(
+      title: 'Plano escapular (30° al frente)',
+      emphasis: 'Deltoides medio',
+      cue: 'Alinea el húmero con la escápula protegiendo el manguito rotador.',
+    ),
+    ExerciseVariant(
+      title: 'Subir por encima de 90°',
+      emphasis: 'Trapecio superior',
+      cue: 'Rotar escápulas arriba involucra más el trapecio superior.',
+    ),
+  ],
+  Muscle.lats || Muscle.upperBack => const [
+    ExerciseVariant(
+      title: 'Agarre prono amplio',
+      emphasis: 'Dorsal ancho superior',
+      cue: 'Codos abiertos enfatizan ancho de espalda y redondo mayor.',
+    ),
+    ExerciseVariant(
+      title: 'Agarre neutro o supino cerrado',
+      emphasis: 'Dorsal inferior y bíceps',
+      cue:
+          'Mantener codos cerca de costillas aumenta el rango del dorsal bajo.',
+    ),
+  ],
+  Muscle.biceps => const [
+    ExerciseVariant(
+      title: 'Supinación completa al subir',
+      emphasis: 'Bíceps braquial',
+      cue: 'Girar el meñique arriba activa al máximo ambas cabezas del bíceps.',
+    ),
+    ExerciseVariant(
+      title: 'Agarre neutro (martillo)',
+      emphasis: 'Braquial y antebrazo',
+      cue:
+          'Pulgares arriba desplazan la carga hacia el braquial y braquiorradial.',
+    ),
+  ],
+  Muscle.triceps => const [
+    ExerciseVariant(
+      title: 'Codos fijos al costado',
+      emphasis: 'Cabeza lateral y medial',
+      cue: 'Bloquea hombro quieto para aislar la extensión pura del codo.',
+    ),
+    ExerciseVariant(
+      title: 'Brazo elevado sobre cabeza',
+      emphasis: 'Cabeza larga del tríceps',
+      cue: 'Flexionar el hombro estira la cabeza larga para mayor estímulo.',
+    ),
+  ],
+  Muscle.quads || Muscle.glutes || Muscle.hamstrings => const [
+    ExerciseVariant(
+      title: 'Postura estrecha / talón elevado',
+      emphasis: 'Cuádriceps',
+      cue: 'Más flexión de rodilla desplaza el trabajo hacia el cuádriceps.',
+    ),
+    ExerciseVariant(
+      title: 'Postura amplia / mayor inclinación de cadera',
+      emphasis: 'Glúteos e isquiotibiales',
+      cue: 'Llevar cadera más atrás enfatiza glúteo mayor e isquios.',
+    ),
+  ],
+  _ => const [
+    ExerciseVariant(
+      title: 'Tempo controlado (3-1-1)',
+      emphasis: 'Hipertrofia y técnica',
+      cue: 'Frena la fase excéntrica 3 segundos para evitar rebotes e inercia.',
+    ),
+    ExerciseVariant(
+      title: 'Pausa isométrica en pico',
+      emphasis: 'Control postural',
+      cue: 'Mantén 1-2 segundos arriba sin compensar con la zona lumbar.',
+    ),
+  ],
+};
+
+const Map<String, List<ExerciseVariant>> _variantsById = {
+  'Side_Lateral_Raise': [
+    ExerciseVariant(
+      title: 'Plano escapular (30° adelante)',
+      emphasis: 'Deltoides lateral puro',
+      cue:
+          'Lleva los brazos ligeramente al frente para alinear fibras sin pinzamiento.',
+    ),
+    ExerciseVariant(
+      title: 'Inclinado lateral ~20° (a una mano)',
+      emphasis: 'Tensión en estiramiento',
+      cue:
+          'Inclinarte alejándote del apoyo carga el deltoides medio desde abajo.',
+    ),
+    ExerciseVariant(
+      title: 'Elevación >90° con rotación',
+      emphasis: 'Trapecio superior',
+      cue:
+          'Subir por encima de la horizontal suma rotación escapular y trapecio.',
+    ),
+  ],
+  'Barbell_Bench_Press_-_Medium_Grip': [
+    ExerciseVariant(
+      title: 'Agarre ancho (1.5× hombros)',
+      emphasis: 'Pectoral mayor',
+      cue:
+          'Reduce recorrido del codo y maximiza tensión directa sobre el pecho.',
+    ),
+    ExerciseVariant(
+      title: 'Agarre cerrado al ancho de hombros',
+      emphasis: 'Tríceps y pecho interno',
+      cue:
+          'Mantiene codos pegados transfiriendo carga al tríceps en el empuje.',
+    ),
+  ],
+  'Dumbbell_Bench_Press': [
+    ExerciseVariant(
+      title: 'Codos a 45° con giro neutro',
+      emphasis: 'Pectoral medio y hombro sano',
+      cue: 'Rotar suavemente palmas hacia adentro protege la cápsula anterior.',
+    ),
+    ExerciseVariant(
+      title: 'Banco a 30° vs 45°',
+      emphasis: '30° Haz clavicular · 45° Deltoides',
+      cue:
+          'Más de 45° traslada protagonismo del pectoral superior al hombro frontal.',
+    ),
+  ],
+  'Incline_Dumbbell_Press': [
+    ExerciseVariant(
+      title: 'Inclinación baja (25°–30°)',
+      emphasis: 'Pectoral superior',
+      cue:
+          'Ángulo óptimo para reclutar fibras claviculares sin dominar con hombro.',
+    ),
+    ExerciseVariant(
+      title: 'Inclinación alta (45°)',
+      emphasis: 'Deltoides anterior',
+      cue: 'Aumenta la exigencia sobre la parte frontal del deltoides.',
+    ),
+  ],
+  'Pullups': [
+    ExerciseVariant(
+      title: 'Agarre prono amplio',
+      emphasis: 'Dorsal superior y redondo mayor',
+      cue:
+          'Enfatiza la amplitud lateral de la espalda llevando pecho a la barra.',
+    ),
+    ExerciseVariant(
+      title: 'Agarre neutro paralelo',
+      emphasis: 'Dorsal + braquiorradial',
+      cue:
+          'Posición más amigable para muñecas y hombros manteniendo carga alta.',
+    ),
+    ExerciseVariant(
+      title: 'Agarre supino (Chin-up)',
+      emphasis: 'Bíceps y dorsal bajo',
+      cue:
+          'Permite mayor flexión de codo aumentando la participación del bíceps.',
+    ),
+  ],
+  'Chinups': [
+    ExerciseVariant(
+      title: 'Agarre supino estrecho',
+      emphasis: 'Bíceps braquial',
+      cue: 'Codos al frente colocan al bíceps en palanca directa de tracción.',
+    ),
+    ExerciseVariant(
+      title: 'Agarre supino al ancho de hombros',
+      emphasis: 'Dorsal inferior y bíceps',
+      cue: 'Balancea espalda media-baja y fuerza de tracción vertical.',
+    ),
+  ],
+  'Wide-Grip_Lat_Pulldown': [
+    ExerciseVariant(
+      title: 'Agarre prono amplio al pecho alto',
+      emphasis: 'Dorsal superior',
+      cue: 'Jala codos hacia abajo y afuera inclinando apenas 10° el torso.',
+    ),
+    ExerciseVariant(
+      title: 'Agarre neutro cerrado',
+      emphasis: 'Dorsal ancho completo',
+      cue: 'Codos rasantes a las costillas maximizan la extensión vertical.',
+    ),
+  ],
+  'Bent_Over_Barbell_Row': [
+    ExerciseVariant(
+      title: 'Codos pegados jalando al ombligo',
+      emphasis: 'Dorsal ancho',
+      cue:
+          'Con barra al abdomen bajo trabajas más el dorsal y la extensión de hombro.',
+    ),
+    ExerciseVariant(
+      title: 'Codos 45°–60° hacia pecho alto',
+      emphasis: 'Romboides, trapecio medio y deltoides post.',
+      cue:
+          'Retrae escápulas arriba para construir densidad en la espalda alta.',
+    ),
+  ],
+  'Seated_Cable_Rows': [
+    ExerciseVariant(
+      title: 'Triángulo neutro bajo al abdomen',
+      emphasis: 'Dorsal ancho',
+      cue:
+          'Hombros descendidos jalando hacia las caderas estiran al máximo el dorsal.',
+    ),
+    ExerciseVariant(
+      title: 'Barra ancha alta hacia el esternón',
+      emphasis: 'Espalda alta y deltoides posterior',
+      cue: 'Codos elevados a 60° focalizan trapecio medio y romboides.',
+    ),
+  ],
+  'One_Arm_Dumbbell_Row': [
+    ExerciseVariant(
+      title: 'Trayectoria en arco hacia la cadera',
+      emphasis: 'Dorsal ancho unilateral',
+      cue: 'Llevar la mancuerna al bolsillo trasero aísla la fibra del dorsal.',
+    ),
+    ExerciseVariant(
+      title: 'Codo abierto 45° hacia el pecho',
+      emphasis: 'Trapecio medio y deltoides posterior',
+      cue: 'Desplaza el foco hacia escápula media y hombro posterior.',
+    ),
+  ],
+  'Chest_Supported_Row': [
+    ExerciseVariant(
+      title: 'Agarre neutro bajo',
+      emphasis: 'Dorsal medio',
+      cue: 'Aprovecha el soporte del pecho para jalar sin impulso lumbar.',
+    ),
+    ExerciseVariant(
+      title: 'Agarre prono abierto',
+      emphasis: 'Espalda alta y romboides',
+      cue: 'Foco directo en retracción escapular y deltoides posterior.',
+    ),
+  ],
+  'Inverted_Row': [
+    ExerciseVariant(
+      title: 'Cuerpo más horizontal / pies elevados',
+      emphasis: 'Espalda alta máxima carga',
+      cue:
+          'Bajar el ángulo del torso eleva el porcentaje de peso corporal levantado.',
+    ),
+    ExerciseVariant(
+      title: 'Agarre supino cerrado',
+      emphasis: 'Dorsal y bíceps',
+      cue: 'Aumenta tracción de brazos cuando fatigan los romboides.',
+    ),
+  ],
+  'Barbell_Squat': [
+    ExerciseVariant(
+      title: 'Postura estrecha + barra alta',
+      emphasis: 'Cuádriceps',
+      cue:
+          'Torso más erguido y mayor avance de rodillas cargan el muslo anterior.',
+    ),
+    ExerciseVariant(
+      title: 'Postura amplia (sumo) + barra baja',
+      emphasis: 'Glúteos y aductores',
+      cue:
+          'Puntas ligeramente abiertas aumentan el reclutamiento de cadera y glúteo.',
+    ),
+  ],
+  'Leg_Press': [
+    ExerciseVariant(
+      title: 'Pies bajos juntos en plataforma',
+      emphasis: 'Cuádriceps',
+      cue: 'Incrementa flexión de rodilla sin despegar el sacro del respaldo.',
+    ),
+    ExerciseVariant(
+      title: 'Pies altos y abiertos',
+      emphasis: 'Glúteos e isquiotibiales',
+      cue: 'Mayor flexión de cadera enfatiza la cadena posterior.',
+    ),
+  ],
+  'Dumbbell_Bicep_Curl': [
+    ExerciseVariant(
+      title: 'Supinación activa al subir',
+      emphasis: 'Bíceps braquial (pico)',
+      cue:
+          'Rotar la muñeca hacia afuera en el primer tercio activa la cabeza corta.',
+    ),
+    ExerciseVariant(
+      title: 'Codo ligeramente detrás del costado',
+      emphasis: 'Cabeza larga del bíceps',
+      cue: 'Mantiene el estiramiento proximal aumentando el estímulo global.',
+    ),
+  ],
+  'Incline_Dumbbell_Curl': [
+    ExerciseVariant(
+      title: 'Banco a 45° brazos colgando atrás',
+      emphasis: 'Cabeza larga del bíceps',
+      cue:
+          'Estira al máximo el bíceps desde hombro extendido evitando trampas.',
+    ),
+    ExerciseVariant(
+      title: 'Banco a 60° con rotación neutra-supina',
+      emphasis: 'Bíceps y braquial equilibrado',
+      cue: 'Opción más cómoda para hombros rígidos manteniendo gran rango.',
+    ),
+  ],
+  'Hammer_Curls': [
+    ExerciseVariant(
+      title: 'Agarre neutro estricto',
+      emphasis: 'Braquial y braquiorradial',
+      cue: 'Aumenta grosor del brazo y fuerza de agarre desde el antebrazo.',
+    ),
+    ExerciseVariant(
+      title: 'Cruzado frente al pecho',
+      emphasis: 'Braquial y cabeza corta',
+      cue: 'Trayectoria diagonal facilita enfoque unilateral pesado y limpio.',
+    ),
+  ],
+  'Triceps_Pushdown': [
+    ExerciseVariant(
+      title: 'Cuerda abriendo abajo',
+      emphasis: 'Cabeza lateral del tríceps',
+      cue: 'Separar los extremos al final completa la extensión de codo.',
+    ),
+    ExerciseVariant(
+      title: 'Barra recta prono estricto',
+      emphasis: 'Tríceps medial y lateral',
+      cue: 'Permite mayor carga estable manteniendo muñecas firmes y neutras.',
+    ),
+  ],
+  'Overhead_Triceps_Extension': [
+    ExerciseVariant(
+      title: 'Codos apuntando arriba (180°)',
+      emphasis: 'Cabeza larga del tríceps',
+      cue: 'Estiramiento máximo con peso bajo el cráneo en la parte posterior.',
+    ),
+    ExerciseVariant(
+      title: 'Un brazo por vez',
+      emphasis: 'Simetría y rango',
+      cue: 'Evita compensaciones de hombro y corrige diferencias lado a lado.',
+    ),
+  ],
+  'Pushups': [
+    ExerciseVariant(
+      title: 'Manos cerradas / diamante',
+      emphasis: 'Tríceps y pecho interno',
+      cue:
+          'Mayor flexión de codo transforma la flexión en constructor de tríceps.',
+    ),
+    ExerciseVariant(
+      title: 'Manos anchas / pies elevados',
+      emphasis: 'Pectoral externo y haz superior',
+      cue: 'Ampliar apoyo y elevar pies eleva la carga hacia clavicular.',
+    ),
+  ],
+  'Chair_Dips': [
+    ExerciseVariant(
+      title: 'Rodillas dobladas (pies cerca)',
+      emphasis: 'Tríceps asistido (progresivo)',
+      cue:
+          'Reduce porcentaje corporal para dominar técnica sin adelantar hombros.',
+    ),
+    ExerciseVariant(
+      title: 'Piernas extendidas (talones lejos)',
+      emphasis: 'Tríceps carga completa',
+      cue: 'Aumenta peso vertical sobre codos y tríceps en todo el descenso.',
+    ),
+  ],
+  'Pike_Pushups': [
+    ExerciseVariant(
+      title: 'Cadera alta y cabeza al frente en triángulo',
+      emphasis: 'Deltoides anterior y medio',
+      cue:
+          'Proyectar la coronilla delante de las manos imita el press vertical.',
+    ),
+    ExerciseVariant(
+      title: 'Pies elevados en banco',
+      emphasis: 'Hombros y trapecio superior',
+      cue: 'Pone el torso casi vertical disparando la exigencia de hombro.',
+    ),
+  ],
+};
 
 class _ExerciseBiomechanics {
   const _ExerciseBiomechanics({
@@ -881,6 +1348,246 @@ const Map<String, _ExerciseBiomechanics> _biomechanicsById = {
       'Dejar caer la rodilla trasera sin extensión firme de pierna.',
     ],
   ),
+  'Chair_Dips': _ExerciseBiomechanics(
+    met: 4.5,
+    tempo: '2-1-1',
+    breathing:
+        'Inhala al bajar verticalmente pegado a la silla y exhala al subir.',
+    commonMistakes: [
+      'Alejar demasiado la cadera de la silla forzando el hombro adelante.',
+      'Encoger los hombros hacia las orejas al descender.',
+    ],
+  ),
+  'Parallel_Bar_Dips': _ExerciseBiomechanics(
+    met: 5.5,
+    tempo: '2-1-1',
+    breathing:
+        'Inhala controlando la bajada y exhala al bloquear codos arriba.',
+    commonMistakes: [
+      'Balancear las piernas para impulsarse en las repeticiones finales.',
+      'Dejar caer los hombros sin deprimir las escápulas.',
+    ],
+  ),
+  'Ab_Wheel_Rollout': _ExerciseBiomechanics(
+    met: 5.0,
+    tempo: '3-1-2',
+    breathing:
+        'Toma aire bloqueando el abdomen antes de rodar y exhala al volver.',
+    commonMistakes: [
+      'Arquear la zona lumbar al llegar al punto más extendido.',
+      'Tirar con la cadera atrás en vez de contraer el abdomen.',
+    ],
+  ),
+  'Incline_Pushups': _ExerciseBiomechanics(
+    met: 3.8,
+    tempo: '2-1-1',
+    breathing: 'Inhala bajando el pecho al borde elevado y exhala al empujar.',
+    commonMistakes: [
+      'Dejar caer la cadera o mirar el techo cargando el cuello.',
+      'Abrir demasiado los codos a 90 grados respecto al torso.',
+    ],
+  ),
+  'Knee_Pushups': _ExerciseBiomechanics(
+    met: 3.6,
+    tempo: '2-1-1',
+    breathing: 'Inhala al acercar el pecho al suelo y exhala al extender.',
+    commonMistakes: [
+      'Dejar los glúteos atrás formando un ángulo cerrado en la cadera.',
+      'Acortar el recorrido antes de acercar el pecho al suelo.',
+    ],
+  ),
+  'Wall_Pushups': _ExerciseBiomechanics(
+    met: 2.8,
+    tempo: '2-1-2',
+    breathing: 'Inhala acercando la nariz a la pared y exhala al alejarte.',
+    commonMistakes: [
+      'Elevar los talones en exceso perdiendo tensión del cuerpo.',
+      'Flexionar solo el cuello sin acercar pecho y bloque completo.',
+    ],
+  ),
+  'Wide_Pushups': _ExerciseBiomechanics(
+    met: 4.8,
+    tempo: '2-1-1',
+    breathing: 'Inhala al abrir y descender controlado y exhala al empujar.',
+    commonMistakes: [
+      'Colapsar la zona lumbar perdiendo la línea de plancha.',
+      'Colocar las manos demasiado adelantadas frente al rostro.',
+    ],
+  ),
+  'Archer_Pushups': _ExerciseBiomechanics(
+    met: 5.6,
+    tempo: '3-1-1',
+    breathing:
+        'Inhala desplazando el peso a un brazo y exhala al volver al centro.',
+    commonMistakes: [
+      'Doblar el codo del brazo asistente que debe permanecer extendido.',
+      'Rotar la cadera hacia arriba durante el descenso unilateral.',
+    ],
+  ),
+  'Explosive_Pushups': _ExerciseBiomechanics(
+    met: 6.2,
+    tempo: '2-0-X',
+    breathing: 'Inhala al bajar y exhala explosivo al despegar las manos.',
+    commonMistakes: [
+      'Aterrizar con los codos bloqueados en vez de absorber con flexión.',
+      'Perder la alineación del core en el impulso aéreo.',
+    ],
+  ),
+  'Hindu_Pushups': _ExerciseBiomechanics(
+    met: 5.4,
+    tempo: '2-1-2',
+    breathing:
+        'Inhala al deslizarte al frente en arco y exhala al volver en V.',
+    commonMistakes: [
+      'Dejar caer la pelvis bruscamente antes de extender los codos.',
+      'Realizar un tirón cervical al elevar la mirada.',
+    ],
+  ),
+  'Elevated_Pike_Pushups': _ExerciseBiomechanics(
+    met: 5.4,
+    tempo: '3-1-1',
+    breathing:
+        'Inhala bajando la coronilla delante de las manos y exhala al subir.',
+    commonMistakes: [
+      'Abrir codos hacia los lados en vez de proyectarlos atrás.',
+      'Perder el ángulo vertical del torso por miedo a inclinarse.',
+    ],
+  ),
+  'Handstand_Pushups': _ExerciseBiomechanics(
+    met: 6.4,
+    tempo: '3-1-1',
+    breathing:
+        'Inhala con el core tenso al descender y exhala firme al empujar.',
+    commonMistakes: [
+      'Hiperextender la zona lumbar en forma de banana contra el apoyo.',
+      'Bajar la cabeza entre las manos en línea en vez de formar triángulo.',
+    ],
+  ),
+  'Pushup_Shoulder_Tap': _ExerciseBiomechanics(
+    met: 4.8,
+    tempo: '2-1-2',
+    breathing: 'Inhala en la flexión y exhala al estabilizar un brazo arriba.',
+    commonMistakes: [
+      'Balancear la pelvis lateralmente cada vez que sueltas una mano.',
+      'Apurar el toque de hombro sin estabilizar el tronco.',
+    ],
+  ),
+  'Scapular_Pushups': _ExerciseBiomechanics(
+    met: 3.2,
+    tempo: '2-2-2',
+    breathing:
+        'Inhala juntando escápulas y exhala empujando el suelo al máximo.',
+    commonMistakes: [
+      'Flexionar los codos en lugar de mover únicamente los omóplatos.',
+      'Hundir el cuello hacia abajo cuando las escápulas se juntan.',
+    ],
+  ),
+  'Typewriter_Pushups': _ExerciseBiomechanics(
+    met: 5.8,
+    tempo: '3-1-2',
+    breathing:
+        'Mantén respiración corta y firme al desplazarte lateralmente abajo.',
+    commonMistakes: [
+      'Subir la cadera al cruzar de un lado al otro para aliviar carga.',
+      'No mantener el pecho cerca del suelo durante la traslación.',
+    ],
+  ),
+  'Wall_Sit': _ExerciseBiomechanics(
+    met: 4.0,
+    tempo: 'Isométrico',
+    breathing:
+        'Respira profundo y rítmico manteniendo espalda pegada a la pared.',
+    commonMistakes: [
+      'Apoyar las manos sobre los muslos quitando tensión a las piernas.',
+      'Quedar por encima o muy por debajo de los 90 grados en rodilla.',
+    ],
+  ),
+  'Hollow_Body_Hold': _ExerciseBiomechanics(
+    met: 4.0,
+    tempo: 'Isométrico',
+    breathing:
+        'Respiración abdominal corta sin despegar nunca la lumbar del suelo.',
+    commonMistakes: [
+      'Crear un hueco entre la espalda baja y la colchoneta.',
+      'Encoger los hombros sin extender por completo brazos y puntas.',
+    ],
+  ),
+  'Superman_Hold': _ExerciseBiomechanics(
+    met: 3.4,
+    tempo: 'Isométrico',
+    breathing:
+        'Inhala elevando pecho y muslos y respira suave sosteniendo arriba.',
+    commonMistakes: [
+      'Mirar al frente tensando las cervicales en lugar de mirar al suelo.',
+      'Doblar rodillas para elevar los pies sin activar glúteos ni lumbar.',
+    ],
+  ),
+  'Bear_Plank': _ExerciseBiomechanics(
+    met: 4.2,
+    tempo: 'Isométrico',
+    breathing:
+        'Exhala suave empujando el suelo con abdomen firme y rodillas bajas.',
+    commonMistakes: [
+      'Elevar demasiado las rodillas convirtiendo la postura en pirámide.',
+      'Dejar colgar la cabeza o arquear la parte baja de la espalda.',
+    ],
+  ),
+  'Plank_Shoulder_Tap': _ExerciseBiomechanics(
+    met: 4.4,
+    tempo: 'Isométrico',
+    breathing:
+        'Exhala con abdomen firme cada vez que llevas la mano al hombro.',
+    commonMistakes: [
+      'Rotar la cadera lateralmente con cada cambio de apoyo.',
+      'Juntar demasiado los pies reduciendo la base estable.',
+    ],
+  ),
+  'Plank_Jacks': _ExerciseBiomechanics(
+    met: 5.8,
+    tempo: 'Rítmico',
+    breathing:
+        'Mantén respiración constante mientras abres y cierras pies rápido.',
+    commonMistakes: [
+      'Hundir o rebotar la zona lumbar en cada salto de apertura.',
+      'Desplazar los hombros por detrás de las muñecas.',
+    ],
+  ),
+  'Flutter_Kicks': _ExerciseBiomechanics(
+    met: 4.2,
+    tempo: 'Rítmico',
+    breathing: 'Respira continuo manteniendo el ombligo presionando el suelo.',
+    commonMistakes: [
+      'Despegar la espalda baja por bajar en exceso las piernas.',
+      'Flexionar rodillas en lugar de alternar piernas firmes desde cadera.',
+    ],
+  ),
+  'L_Sit_Hold': _ExerciseBiomechanics(
+    met: 4.8,
+    tempo: 'Isométrico',
+    breathing: 'Respira corto empuñando firme hacia abajo sin encoger hombros.',
+    commonMistakes: [
+      'Dejar caer los hombros arriba con codos semiflexionados.',
+      'Permitir que los talones caigan por debajo de la línea paralela.',
+    ],
+  ),
+  'Jump_Squats': _ExerciseBiomechanics(
+    met: 7.2,
+    tempo: '2-0-X',
+    breathing: 'Inhala al flexionar la cadera y exhala potente en el salto.',
+    commonMistakes: [
+      'Aterrizar con las rodillas rígidas en lugar de amortiguar suave.',
+      'Juntar las rodillas hacia adentro en el despegue o recepción.',
+    ],
+  ),
+  'V_Ups': _ExerciseBiomechanics(
+    met: 4.8,
+    tempo: '2-1-2',
+    breathing: 'Exhala al unir manos con pies arriba e inhala al descender.',
+    commonMistakes: [
+      'Flexionar demasiado las rodillas perdiendo palanca abdominal.',
+      'Azotar las piernas y la espalda contra el suelo en la bajada.',
+    ],
+  ),
 };
 
 double estimatedExerciseKcal({
@@ -892,8 +1599,10 @@ double estimatedExerciseKcal({
 }) {
   final clampedWeight = weightKg.clamp(35.0, 220.0).toDouble();
   final clampedSets = sets.clamp(1, 12);
-  final clampedReps = reps.clamp(1, 40);
-  final workMinutes = (clampedSets * clampedReps * 3.5) / 60.0;
+  final clampedReps = reps.clamp(1, 300);
+  final workMinutes = exercise.isTimed
+      ? (clampedSets * clampedReps) / 60.0
+      : (clampedSets * clampedReps.clamp(1, 40) * 3.5) / 60.0;
   final restMinutes = ((clampedSets - 1).clamp(0, 11) * restSeconds) / 60.0;
   final activeHours = (workMinutes + restMinutes * 0.35) / 60.0;
   return (exercise.met * clampedWeight * activeHours).clamp(0.0, 600.0);
@@ -1798,6 +2507,306 @@ const exercises = [
       'Apoya ambas manos y extiende suave la pierna delantera antes de cambiar.',
     ],
   ),
+  Exercise(
+    'Chair_Dips',
+    'Fondos en silla',
+    Muscle.triceps,
+    'Peso corporal',
+    [Muscle.shoulders, Muscle.chest],
+    [
+      'Apoya las manos al borde de una silla estable con piernas estiradas o dobladas.',
+      'Desciende la cadera cerca del borde doblando codos hacia atrás a 90°.',
+      'Empuja firme extendiendo los brazos sin encoger los hombros.',
+    ],
+  ),
+  Exercise(
+    'Parallel_Bar_Dips',
+    'Fondos en paralelas',
+    Muscle.chest,
+    'Peso corporal',
+    [Muscle.triceps, Muscle.shoulders],
+    [
+      'Sostente sobre barras paralelas con brazos estirados y pecho firme.',
+      'Desciende controlado inclinando levemente el torso hasta romper paralelo.',
+      'Empuja hacia arriba contrayendo pecho y tríceps sin balancear piernas.',
+    ],
+  ),
+  Exercise(
+    'Ab_Wheel_Rollout',
+    'Rueda abdominal',
+    Muscle.core,
+    'Peso corporal',
+    [Muscle.shoulders, Muscle.lats],
+    [
+      'Arrodíllate sujetando la rueda abdominal justo debajo de los hombros.',
+      'Rueda al frente manteniendo glúteos apretados y abdomen bloqueado.',
+      'Regresa arrastrando desde el abdomen y dorsales sin quebrar la lumbar.',
+    ],
+  ),
+  Exercise(
+    'Incline_Pushups',
+    'Flexiones inclinadas',
+    Muscle.chest,
+    'Peso corporal',
+    [Muscle.triceps, Muscle.shoulders],
+    [
+      'Apoya las manos sobre un banco o superficie firme formando línea recta.',
+      'Baja llevando la parte inferior del pecho hacia el borde de apoyo.',
+      'Empuja de regreso manteniendo codos a 45° y abdomen activo.',
+    ],
+  ),
+  Exercise(
+    'Knee_Pushups',
+    'Flexiones con rodillas',
+    Muscle.chest,
+    'Peso corporal',
+    [Muscle.triceps, Muscle.shoulders],
+    [
+      'Apoya manos bajo hombros y rodillas en suelo formando línea desde cabeza a rodilla.',
+      'Desciende el pecho controlado casi hasta tocar la superficie.',
+      'Extiende brazos manteniendo la pelvis alineada sin sacar cadera atrás.',
+    ],
+  ),
+  Exercise(
+    'Wall_Pushups',
+    'Flexiones en pared',
+    Muscle.chest,
+    'Peso corporal',
+    [Muscle.triceps, Muscle.shoulders],
+    [
+      'Colócate frente a una pared con manos apoyadas a la altura del pecho.',
+      'Flexiona los codos acercando el pecho en bloque hacia la pared.',
+      'Empuja suave regresando a posición inicial manteniendo talones firmes.',
+    ],
+  ),
+  Exercise(
+    'Wide_Pushups',
+    'Flexiones abiertas',
+    Muscle.chest,
+    'Peso corporal',
+    [Muscle.shoulders, Muscle.triceps],
+    [
+      'Coloca las manos más anchas que los hombros en posición de plancha firme.',
+      'Desciende abriendo suavemente el pecho sin hundir la cadera.',
+      'Empuja juntando visualmente los brazos para activar el pectoral.',
+    ],
+  ),
+  Exercise(
+    'Archer_Pushups',
+    'Flexiones arqueras',
+    Muscle.chest,
+    'Peso corporal',
+    [Muscle.triceps, Muscle.shoulders, Muscle.core],
+    [
+      'Abre manos ampliamente girando ligeramente los dedos hacia afuera.',
+      'Baja cargando un lado mientras el otro brazo queda extendido lateralmente.',
+      'Empuja con el lado dominante y alterna en la siguiente repetición.',
+    ],
+  ),
+  Exercise(
+    'Explosive_Pushups',
+    'Flexiones explosivas',
+    Muscle.chest,
+    'Peso corporal',
+    [Muscle.triceps, Muscle.shoulders],
+    [
+      'Colócate en plancha firme con manos justo fuera del ancho de hombros.',
+      'Baja controlado el pecho hacia el suelo acumulando tensión elástica.',
+      'Empuja con máxima velocidad despegando brevemente las manos y amortigua.',
+    ],
+  ),
+  Exercise(
+    'Hindu_Pushups',
+    'Flexiones hindú',
+    Muscle.shoulders,
+    'Peso corporal',
+    [Muscle.chest, Muscle.triceps, Muscle.core],
+    [
+      'Inicia en V invertida con cadera alta y pies separados al ancho de hombros.',
+      'Desliza pecho al frente rozando el suelo y extiende en arco suave.',
+      'Empuja cadera arriba regresando a la posición inicial fluida.',
+    ],
+  ),
+  Exercise(
+    'Elevated_Pike_Pushups',
+    'Flexiones en pica elevadas',
+    Muscle.shoulders,
+    'Peso corporal',
+    [Muscle.triceps, Muscle.core],
+    [
+      'Apoya pies elevados sobre banco o caja formando V cerrada con cadera alta.',
+      'Baja la cabeza en ángulo diagonal delante de tus manos.',
+      'Empuja verticalmente hacia atrás manteniendo hombros fuertes arriba.',
+    ],
+  ),
+  Exercise(
+    'Handstand_Pushups',
+    'Flexiones en pino',
+    Muscle.shoulders,
+    'Peso corporal',
+    [Muscle.triceps, Muscle.traps, Muscle.core],
+    [
+      'Colócate invertido en equilibrio firme con abdomen y glúteos apretados.',
+      'Desciende lento en triángulo hasta acercar la cabeza con control total.',
+      'Empuja verticalmente extendiendo hombros hasta el bloqueo seguro.',
+    ],
+  ),
+  Exercise(
+    'Pushup_Shoulder_Tap',
+    'Flexiones con toque de hombro',
+    Muscle.chest,
+    'Peso corporal',
+    [Muscle.core, Muscle.shoulders, Muscle.triceps],
+    [
+      'Ejecuta una flexión limpia con pies ligeramente más separados.',
+      'Arriba bloquea el abdomen y toca el hombro contrario con una mano.',
+      'Alterna sin permitir que la cadera balancee hacia los lados.',
+    ],
+  ),
+  Exercise(
+    'Scapular_Pushups',
+    'Flexiones escapulares',
+    Muscle.upperBack,
+    'Peso corporal',
+    [Muscle.shoulders, Muscle.core],
+    [
+      'Adopta plancha alta con codos totalmente bloqueados durante todo el movimiento.',
+      'Junta las escápulas dejando bajar el pecho unos centímetros.',
+      'Empuja el suelo separando omóplatos al máximo redondeando alto suave.',
+    ],
+  ),
+  Exercise(
+    'Typewriter_Pushups',
+    'Flexiones máquina de escribir',
+    Muscle.chest,
+    'Peso corporal',
+    [Muscle.triceps, Muscle.shoulders, Muscle.core],
+    [
+      'Parte con agarre amplio y desciende hacia una mano manteniendo tensión.',
+      'Permanece abajo cerca del suelo y trasládate lateralmente a la otra mano.',
+      'Empuja hacia arriba o vuelve cruzando controlado sin elevar cadera.',
+    ],
+  ),
+  Exercise(
+    'Wall_Sit',
+    'Sentadilla isométrica en pared',
+    Muscle.quads,
+    'Peso corporal',
+    [Muscle.glutes, Muscle.calves],
+    [
+      'Apoya espalda completa en pared y desliza hasta formar 90° en rodillas.',
+      'Mantén talones firmes bajo rodillas sin apoyar manos en los muslos.',
+      'Sostén respirando continuo durante todo el tiempo objetivo.',
+    ],
+  ),
+  Exercise(
+    'Hollow_Body_Hold',
+    'Plancha hueca',
+    Muscle.core,
+    'Peso corporal',
+    [Muscle.quads, Muscle.obliques],
+    [
+      'Recuéstate boca arriba presionando con fuerza la lumbar contra el suelo.',
+      'Eleva hombros y piernas extendidas en arco bajo formando una cuna estable.',
+      'Sostén manteniendo el abdomen contraído sin arquear la espalda.',
+    ],
+  ),
+  Exercise(
+    'Superman_Hold',
+    'Extensión lumbar Superman',
+    Muscle.lowerBack,
+    'Peso corporal',
+    [Muscle.glutes, Muscle.upperBack],
+    [
+      'Acuéstate boca abajo con brazos al frente y mirada neutra hacia el piso.',
+      'Eleva simultáneamente pecho y muslos contrayendo glúteos y lumbar.',
+      'Sostén la posición alta con respiración fluida sin tensar cuello.',
+    ],
+  ),
+  Exercise(
+    'Bear_Plank',
+    'Plancha oso',
+    Muscle.core,
+    'Peso corporal',
+    [Muscle.shoulders, Muscle.quads],
+    [
+      'Apoya manos bajo hombros y rodillas dobladas a 90° flotando 3 cm del suelo.',
+      'Empuja el suelo activando abdomen firme con espalda totalmente plana.',
+      'Sostén sin subir cadera ni girar la pelvis durante todo el reloj.',
+    ],
+  ),
+  Exercise(
+    'Plank_Shoulder_Tap',
+    'Plancha con toque de hombro',
+    Muscle.core,
+    'Peso corporal',
+    [Muscle.obliques, Muscle.shoulders],
+    [
+      'Ponte en plancha alta con pies al ancho de hombros para mayor base.',
+      'Despega una mano tocando el hombro opuesto en silencio y sin rotar.',
+      'Alterna brazos manteniendo glúteos y abdomen estables todo el tiempo.',
+    ],
+  ),
+  Exercise(
+    'Plank_Jacks',
+    'Plancha con saltos',
+    Muscle.core,
+    'Peso corporal',
+    [Muscle.shoulders, Muscle.quads],
+    [
+      'Colócate en plancha alta firme sobre manos con espalda alineada.',
+      'Salta abriendo y cerrando ambos pies con ligereza rítmica.',
+      'Mantén el tronco estable impidiendo que la cadera rebote arriba o abajo.',
+    ],
+  ),
+  Exercise(
+    'Flutter_Kicks',
+    'Patadas de aleteo',
+    Muscle.core,
+    'Peso corporal',
+    [Muscle.quads],
+    [
+      'Recuéstate presionando la lumbar en el suelo con piernas extendidas.',
+      'Alterna elevaciones cortas y controladas como tijera vertical.',
+      'Mantén tensión en abdomen bajo durante toda la duración de la serie.',
+    ],
+  ),
+  Exercise(
+    'L_Sit_Hold',
+    'Isométrico en L',
+    Muscle.core,
+    'Peso corporal',
+    [Muscle.triceps, Muscle.quads, Muscle.shoulders],
+    [
+      'Apoya manos en suelo o paralelas bajas empujando hombros hacia abajo.',
+      'Eleva ambas piernas estiradas al frente formando ángulo de 90°.',
+      'Sostén con punteras tensas y codos bloqueados el tiempo programado.',
+    ],
+  ),
+  Exercise(
+    'Jump_Squats',
+    'Sentadillas con salto',
+    Muscle.quads,
+    'Peso corporal',
+    [Muscle.glutes, Muscle.calves],
+    [
+      'Desciende en sentadilla fluida manteniendo pecho alto y rodillas firmes.',
+      'Impúlsate verticalmente con fuerza extendiendo tobillos y cadera.',
+      'Aterriza suave flexionando rodillas directo a la siguiente repetición.',
+    ],
+  ),
+  Exercise(
+    'V_Ups',
+    'Abdominales en V',
+    Muscle.core,
+    'Peso corporal',
+    [Muscle.obliques, Muscle.quads],
+    [
+      'Inicia tumbado completamente extendido con brazos por encima de la cabeza.',
+      'Eleva simultáneamente piernas rectas y torso buscando tocar puntas.',
+      'Desciende lento hasta casi rozar el suelo manteniendo control abdominal.',
+    ],
+  ),
 ];
 
 class TrainingSet {
@@ -1976,73 +2985,54 @@ double muscleLoad(
   return load;
 }
 
-MuscleTier tierForStrengthRatio(double ratio) {
-  if (ratio <= 0) return MuscleTier.unranked;
-  if (ratio < 0.70) return MuscleTier.iron;
-  if (ratio < 0.95) return MuscleTier.bronze;
-  if (ratio < 1.22) return MuscleTier.silver;
-  if (ratio < 1.50) return MuscleTier.gold;
-  if (ratio < 1.80) return MuscleTier.platinum;
-  if (ratio < 2.15) return MuscleTier.emerald;
-  if (ratio < 2.55) return MuscleTier.diamond;
-  if (ratio < 3.00) return MuscleTier.champion;
-  return MuscleTier.symmetric;
+MuscleIntensity intensityForWeeklySets(double effectiveSets) {
+  if (effectiveSets <= 0) return MuscleIntensity.none;
+  if (effectiveSets < 4) return MuscleIntensity.low;
+  if (effectiveSets < 8) return MuscleIntensity.moderate;
+  if (effectiveSets < 12) return MuscleIntensity.high;
+  return MuscleIntensity.peak;
 }
 
-MuscleTier _tierNextThresholdTier(MuscleTier current) {
-  final idx = MuscleTier.values.indexOf(current);
-  if (idx < 0 || idx >= MuscleTier.values.length - 1) return current;
-  return MuscleTier.values[idx + 1];
-}
-
-double _tierThreshold(MuscleTier tier) => switch (tier) {
-  MuscleTier.unranked => 0.0,
-  MuscleTier.iron => 0.01,
-  MuscleTier.bronze => 0.70,
-  MuscleTier.silver => 0.95,
-  MuscleTier.gold => 1.22,
-  MuscleTier.platinum => 1.50,
-  MuscleTier.emerald => 1.80,
-  MuscleTier.diamond => 2.15,
-  MuscleTier.champion => 2.55,
-  MuscleTier.symmetric => 3.00,
-};
-
-MuscleStrengthSummary _computeStrengthSummary({
+WeeklyMuscleSummary _computeWeeklySummary({
   required Muscle labelMuscle,
   required Iterable<TrainingSet> sets,
-  required bool Function(Exercise ex) matches,
   required double Function(Exercise ex) shareOf,
+  required DateTime now,
+  Muscle? also,
   UserProfile? profile,
 }) {
   final p = profile ?? UserProfile.defaults;
   final bw = p.weight.clamp(35.0, 220.0);
-  final strengthBaseline = math.pow(bw, 0.67).toDouble() * 3.1;
-  final heightLever = (p.height.clamp(130.0, 220.0) / 172.0).clamp(0.88, 1.16);
+  final weekStart = now.subtract(const Duration(days: 7));
 
-  var bestScore = 0.0;
   double? bestLoad;
   int? bestReps;
   double? bestRm1;
   String? bestName;
-  var count = 0;
+  var totalCount = 0;
+  var weeklyCount = 0;
+  var weeklyEffective = 0.0;
+  var weeklyVolume = 0.0;
 
   for (final set in sets) {
     final ex = set.exercise;
-    if (ex == null || !matches(ex)) continue;
+    if (ex == null) continue;
     final share = shareOf(ex);
     if (share <= 0) continue;
-    count++;
+    totalCount++;
 
     final effectiveLoad = set.load > 0
         ? set.load +
               (ex.equipment == 'Peso corporal' ? bw * ex.bodyweightFactor : 0.0)
         : math.max(bw * ex.bodyweightFactor, bw * 0.28);
-    final rm1 = effectiveLoad * (1 + set.reps.clamp(1, 20) / 30.0);
-    final rawRatio = (rm1 / strengthBaseline) * heightLever * share;
-    if (rawRatio > bestScore) {
-      bestScore = rawRatio;
+
+    if (!set.date.isBefore(weekStart) && !set.date.isAfter(now)) {
+      weeklyCount++;
+      weeklyEffective += share;
+      weeklyVolume += effectiveLoad * set.reps * share;
     }
+
+    final rm1 = effectiveLoad * (1 + set.reps.clamp(1, 20) / 30.0);
     final displayRm1 = set.oneRepMax ?? rm1;
     if (bestRm1 == null || displayRm1 > bestRm1) {
       bestRm1 = displayRm1;
@@ -2052,32 +3042,17 @@ MuscleStrengthSummary _computeStrengthSummary({
     }
   }
 
-  if (count == 0 || bestScore <= 0) {
-    return MuscleStrengthSummary(
-      muscle: labelMuscle,
-      tier: MuscleTier.unranked,
-      score: 0,
-      totalSets: 0,
-      progressToNext: 0,
-    );
-  }
+  final zoneLoad = muscleLoad(labelMuscle, sets, now, also: also, profile: p);
+  final recoveryPct = (math.exp(-zoneLoad / 2.5) * 100).round().clamp(0, 100);
 
-  final consistencyBonus = math.min(0.24, count * 0.015);
-  final finalScore = bestScore + consistencyBonus;
-  final tier = tierForStrengthRatio(finalScore);
-  final nextTier = _tierNextThresholdTier(tier);
-  final lo = _tierThreshold(tier);
-  final hi = _tierThreshold(nextTier);
-  final progress = tier == MuscleTier.symmetric || hi <= lo
-      ? 1.0
-      : ((finalScore - lo) / (hi - lo)).clamp(0.0, 1.0);
-
-  return MuscleStrengthSummary(
+  return WeeklyMuscleSummary(
     muscle: labelMuscle,
-    tier: tier,
-    score: finalScore,
-    totalSets: count,
-    progressToNext: progress,
+    intensity: intensityForWeeklySets(weeklyEffective),
+    weeklySets: weeklyCount,
+    weeklyEffectiveSets: weeklyEffective,
+    weeklyVolumeKg: weeklyVolume,
+    totalSets: totalCount,
+    recoveryPct: recoveryPct,
     bestLoadKg: bestLoad,
     bestReps: bestReps,
     bestOneRepMax: bestRm1,
@@ -2085,34 +3060,51 @@ MuscleStrengthSummary _computeStrengthSummary({
   );
 }
 
-MuscleStrengthSummary muscleStrengthSummary(
+WeeklyMuscleSummary weeklyMuscleSummary(
   Muscle muscle,
   Iterable<TrainingSet> sets, {
+  DateTime? now,
   UserProfile? profile,
-}) => _computeStrengthSummary(
-  labelMuscle: muscle,
-  sets: sets,
-  matches: (ex) => ex.primary == muscle || ex.secondary.contains(muscle),
-  shareOf: (ex) => ex.primary == muscle ? 1.0 : 0.45,
-  profile: profile,
-);
+}) {
+  final also = muscle == Muscle.upperBack ? Muscle.lats : null;
+  return _computeWeeklySummary(
+    labelMuscle: muscle,
+    sets: sets,
+    now: now ?? DateTime.now(),
+    also: also,
+    shareOf: (ex) {
+      if (ex.primary == muscle || ex.primary == also) return 1.0;
+      if (ex.secondary.contains(muscle) ||
+          (also != null && ex.secondary.contains(also))) {
+        return 0.5;
+      }
+      return 0.0;
+    },
+    profile: profile,
+  );
+}
 
-MuscleStrengthSummary exerciseStrengthSummary(
+WeeklyMuscleSummary exerciseWeeklySummary(
   Exercise exercise,
   Iterable<TrainingSet> sets, {
+  DateTime? now,
   UserProfile? profile,
-}) => _computeStrengthSummary(
+}) => _computeWeeklySummary(
   labelMuscle: exercise.primary,
   sets: sets,
-  matches: (ex) => ex.id == exercise.id,
-  shareOf: (_) => 1.0,
+  now: now ?? DateTime.now(),
+  shareOf: (ex) => ex.id == exercise.id ? 1.0 : 0.0,
   profile: profile,
 );
 
-Map<Muscle, MuscleTier> allMuscleTiers(
+Map<Muscle, MuscleIntensity> allWeeklyIntensities(
   Iterable<TrainingSet> sets, {
+  DateTime? now,
   UserProfile? profile,
-}) => {
-  for (final m in Muscle.values)
-    m: muscleStrengthSummary(m, sets, profile: profile).tier,
-};
+}) {
+  final refNow = now ?? DateTime.now();
+  return {
+    for (final m in Muscle.values)
+      m: weeklyMuscleSummary(m, sets, now: refNow, profile: profile).intensity,
+  };
+}
