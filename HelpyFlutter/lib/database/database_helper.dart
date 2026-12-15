@@ -704,6 +704,12 @@ class DatabaseHelper {
     'workout_routines',
     'training_sets',
   ];
+  static const _trainingBackupSettings = [
+    'training_setup',
+    'sport_discipline',
+    'weekly_days',
+    'builtin_schedules',
+  ];
 
   Future<Map<String, Object?>> makePrivateBackup(int userId) async {
     final db = await database;
@@ -718,6 +724,19 @@ class DatabaseHelper {
           whereArgs: [userId],
         );
       }
+      final trainingSettings = <String, String>{};
+      for (final name in _trainingBackupSettings) {
+        final rows = await tx.query(
+          'app_settings',
+          columns: ['value'],
+          where: 'key = ?',
+          whereArgs: ['user_${userId}_$name'],
+        );
+        if (rows.firstOrNull?['value'] case final String value) {
+          trainingSettings[name] = value;
+        }
+      }
+      payload['training_settings'] = trainingSettings;
       return payload;
     });
   }
@@ -777,6 +796,16 @@ class DatabaseHelper {
           }
           final id = await tx.insert(table, row);
           if (table == 'habits') habitIds[data['id'] as int] = id;
+        }
+      }
+      if (payload['training_settings'] case final Map settings) {
+        for (final name in _trainingBackupSettings) {
+          if (settings[name] case final String value) {
+            await tx.insert('app_settings', {
+              'key': 'user_${userId}_$name',
+              'value': value,
+            }, conflictAlgorithm: ConflictAlgorithm.replace);
+          }
         }
       }
     });
@@ -1013,6 +1042,35 @@ class DatabaseHelper {
       out[key] = (out[key] ?? 0) + (r['glasses'] as int);
     }
     return out;
+  }
+
+  Future<Set<int>> getArchivedActivityDays(int userId, int beforeMs) async {
+    final db = await database;
+    const sections = {
+      'food_logs': 'timestamp',
+      'water_logs': 'timestamp',
+      'training_sets': 'timestamp',
+      'habit_logs': 'day_key',
+      'focus_sessions': 'completed_at',
+    };
+    final queries = sections.entries.map(
+      (entry) =>
+          "SELECT DISTINCT date(${entry.value} / 1000, 'unixepoch', 'localtime') AS day "
+          'FROM ${entry.key} WHERE user_id = ?'
+          '${entry.key == 'training_sets' ? '' : ' AND ${entry.value} < ?'}'
+          '${entry.key == 'water_logs' ? ' AND glasses > 0' : ''}',
+    );
+    final rows = await db.rawQuery(queries.join(' UNION '), [
+      for (final table in sections.keys) ...[
+        userId,
+        if (table != 'training_sets') beforeMs,
+      ],
+    ]);
+    return {
+      for (final row in rows)
+        if (row['day'] case final String day)
+          DateTime.parse(day).millisecondsSinceEpoch,
+    };
   }
 
   Future<void> addWater(int userId, int glasses, DateTime at) async {

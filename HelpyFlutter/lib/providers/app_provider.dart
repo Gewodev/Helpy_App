@@ -39,6 +39,7 @@ class AppProvider extends ChangeNotifier {
   List<Habit> _habits = const [];
   Map<int, Set<int>> _habitDays = const {};
   List<FocusSession> _focusSessions = const [];
+  Set<int> _olderActivityDays = const {};
   List<WorkoutRoutine> _customRoutines = const [];
   Map<int, int> _waterByDay = const {};
   List<({DateTime date, double weight})> _weights = const [];
@@ -51,6 +52,16 @@ class AppProvider extends ChangeNotifier {
   String _focusTitle = '';
   String _focusNote = '';
   String _sportDiscipline = 'Fuerza y fitness';
+  List<String> _sports = const ['Fuerza y fitness'];
+  Set<String> _equipment = const {};
+  static const _equipmentKeys = {
+    'chair',
+    'backpack',
+    'bands',
+    'dumbbells',
+    'pullupBar',
+    'gym',
+  };
   int _weeklyTrainingDays = 3;
   Map<String, ({List<int> weekdays, String? time})> _builtInSchedules =
       const {};
@@ -81,6 +92,8 @@ class AppProvider extends ChangeNotifier {
   String get focusTitle => _focusTitle;
   String get focusNote => _focusNote;
   String get sportDiscipline => _sportDiscipline;
+  List<String> get sports => _sports;
+  Set<String> get trainingEquipment => _equipment;
   int get weeklyTrainingDays => _weeklyTrainingDays;
   Map<String, ({List<int> weekdays, String? time})>
   get builtInRoutineSchedules => _builtInSchedules;
@@ -232,21 +245,26 @@ class AppProvider extends ChangeNotifier {
 
   int activityStreakDays(DateTime today) {
     final clean = DateTime(today.year, today.month, today.day);
-    bool hasAny(DateTime d) {
-      final k = dayKey(d);
-      if (logsForDay(d).isNotEmpty || (_waterByDay[k] ?? 0) > 0) return true;
-      for (final days in _habitDays.values) {
-        if (days.contains(k)) return true;
-      }
-      return focusMinutesForDay(d) > 0;
-    }
+    final recorded = <int>{
+      ..._olderActivityDays,
+      for (final log in _foodLogs)
+        dayKey(DateTime.fromMillisecondsSinceEpoch(log.timestamp)),
+      for (final entry in _waterByDay.entries)
+        if (entry.value > 0) entry.key,
+      for (final days in _habitDays.values) ...days,
+      for (final session in _focusSessions)
+        if (session.durationMinutes > 0)
+          dayKey(DateTime.fromMillisecondsSinceEpoch(session.completedAt)),
+      for (final set in _training) dayKey(set.date),
+    };
 
-    final startOffset = hasAny(clean) ? 0 : 1;
+    var offset = recorded.contains(dayKey(clean)) ? 0 : 1;
     var streak = 0;
-    for (var i = startOffset; i < historyDays; i++) {
-      final d = DateTime(clean.year, clean.month, clean.day - i);
-      if (!hasAny(d)) break;
+    while (recorded.contains(
+      dayKey(DateTime(clean.year, clean.month, clean.day - offset)),
+    )) {
       streak++;
+      offset++;
     }
     return streak;
   }
@@ -265,6 +283,7 @@ class AppProvider extends ChangeNotifier {
     _habits = const [];
     _habitDays = const {};
     _focusSessions = const [];
+    _olderActivityDays = const {};
     _customRoutines = const [];
     _waterByDay = const {};
     _weights = const [];
@@ -277,6 +296,8 @@ class AppProvider extends ChangeNotifier {
     _focusTitle = '';
     _focusNote = '';
     _sportDiscipline = 'Fuerza y fitness';
+    _sports = const ['Fuerza y fitness'];
+    _equipment = const {};
     _weeklyTrainingDays = 3;
     _builtInSchedules = const {};
     _photoCache.clear();
@@ -322,7 +343,7 @@ class AppProvider extends ChangeNotifier {
       training,
       habits,
       habitLogs,
-      focus,
+      (focus, olderActivity),
     ) = await (
       _db.getFoodLogs(userId, fromMs: from),
       _db.getWaterByDay(userId, fromMs: from),
@@ -332,7 +353,10 @@ class AppProvider extends ChangeNotifier {
       _db.getTrainingSets(userId),
       _db.getHabits(userId),
       _db.getHabitLogs(userId, fromDayKey: habitFrom),
-      _db.getFocusSessions(userId, fromMs: from),
+      (
+        _db.getFocusSessions(userId, fromMs: from),
+        _db.getArchivedActivityDays(userId, from),
+      ).wait,
     ).wait;
     final routines = await routinesFuture;
     if (!_active(session) || revision != _revision) return;
@@ -356,6 +380,7 @@ class AppProvider extends ChangeNotifier {
         entry.key: Set.unmodifiable(entry.value),
     };
     _focusSessions = List.unmodifiable(focus);
+    _olderActivityDays = olderActivity;
     _customRoutines = List.unmodifiable(routines);
     await _loadUserPreferences(userId, session);
   }
@@ -364,12 +389,20 @@ class AppProvider extends ChangeNotifier {
 
   Future<void> _loadUserPreferences(int userId, int session) async {
     try {
-      final (title, note, sport, daysRaw, schedulesRaw) = await (
+      final (
+        title,
+        note,
+        sport,
+        daysRaw,
+        schedulesRaw,
+        trainingSetupRaw,
+      ) = await (
         _db.getAppSetting(_userPrefKey(userId, 'focus_title')),
         _db.getAppSetting(_userPrefKey(userId, 'focus_note')),
         _db.getAppSetting(_userPrefKey(userId, 'sport_discipline')),
         _db.getAppSetting(_userPrefKey(userId, 'weekly_days')),
         _db.getAppSetting(_userPrefKey(userId, 'builtin_schedules')),
+        _db.getAppSetting(_userPrefKey(userId, 'training_setup')),
       ).wait;
       if (!_active(session)) return;
       _focusTitle = title ?? '';
@@ -378,6 +411,21 @@ class AppProvider extends ChangeNotifier {
           ? sport
           : 'Fuerza y fitness';
       _weeklyTrainingDays = int.tryParse(daysRaw ?? '')?.clamp(1, 7) ?? 3;
+      _sports = List.unmodifiable([_sportDiscipline]);
+      if (trainingSetupRaw != null) {
+        final setup = jsonDecode(trainingSetupRaw);
+        if (setup case {
+          'sports': final List sports,
+          'days': final int days,
+          'equipment': final List items,
+        }) {
+          _applyTrainingSetup(
+            sports.whereType<String>(),
+            days,
+            items.whereType<String>(),
+          );
+        }
+      }
       final parsedSchedules = <String, ({List<int> weekdays, String? time})>{};
       if (schedulesRaw != null && schedulesRaw.isNotEmpty) {
         final decoded = jsonDecode(schedulesRaw);
@@ -425,27 +473,49 @@ class AppProvider extends ChangeNotifier {
   Future<void> saveTrainingPreferences({
     required String discipline,
     required int weeklyDays,
+  }) => saveTrainingSetup(
+    sports: [discipline],
+    weeklyDays: weeklyDays,
+    equipment: _equipment,
+  );
+
+  Future<void> saveTrainingSetup({
+    required List<String> sports,
+    required int weeklyDays,
+    required Set<String> equipment,
   }) async {
     final userId = _userId;
     final session = _session;
-    final cleanDays = weeklyDays.clamp(1, 7);
-    _sportDiscipline = discipline.trim().isEmpty
-        ? 'Fuerza y fitness'
-        : discipline.trim();
-    _weeklyTrainingDays = cleanDays;
+    if (userId != null) {
+      await _db.setAppSetting(
+        _userPrefKey(userId, 'training_setup'),
+        jsonEncode({
+          'sports': sports,
+          'days': weeklyDays,
+          'equipment': equipment.toList(),
+        }),
+      );
+    }
+    if (!_active(session)) return;
+    _applyTrainingSetup(sports, weeklyDays, equipment);
     _notify();
-    if (userId == null) return;
-    try {
-      await _db.setAppSetting(
-        _userPrefKey(userId, 'sport_discipline'),
-        _sportDiscipline,
-      );
-      if (!_active(session)) return;
-      await _db.setAppSetting(
-        _userPrefKey(userId, 'weekly_days'),
-        '$cleanDays',
-      );
-    } catch (_) {}
+  }
+
+  void _applyTrainingSetup(
+    Iterable<String> sports,
+    int days,
+    Iterable<String> equipment,
+  ) {
+    final selected = sports
+        .map((sport) => sport.trim())
+        .where((sport) => sport.isNotEmpty)
+        .toSet();
+    _sports = List.unmodifiable(
+      selected.isEmpty ? ['Fuerza y fitness'] : selected,
+    );
+    _sportDiscipline = _sports.join(' · ');
+    _weeklyTrainingDays = days.clamp(1, 7);
+    _equipment = Set.unmodifiable(equipment.where(_equipmentKeys.contains));
   }
 
   Future<void> scheduleRoutine(
@@ -511,6 +581,10 @@ class AppProvider extends ChangeNotifier {
             (ids.length < keptTrainingSessions && ids.add(id));
       }),
     );
+    _olderActivityDays = {
+      ..._olderActivityDays,
+      for (final set in sets) dayKey(set.date),
+    };
     _notify();
   }
 
@@ -697,6 +771,9 @@ class AppProvider extends ChangeNotifier {
       log.copyWith(id: id),
       ..._foodLogs.where((food) => food.id != id),
     ]..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    if (log.timestamp < _recentStart) {
+      await _refreshOlderActivity(userId, session);
+    }
     _notify();
   }
 
@@ -745,13 +822,26 @@ class AppProvider extends ChangeNotifier {
     final userId = _userId;
     final session = _session;
     if (userId == null) throw StateError('Sesión cerrada');
+    final historical = _foodLogs.any(
+      (food) => food.id == id && food.timestamp < _recentStart,
+    );
     await _db.deleteFoodLog(userId, id);
     if (!_active(session)) return;
     _revision++;
     _photoCache.remove(id);
     _photoInFlight.remove(id);
     _foodLogs = _foodLogs.where((food) => food.id != id).toList();
+    if (historical) await _refreshOlderActivity(userId, session);
     _notify();
+  }
+
+  Future<void> _refreshOlderActivity(int userId, int session) async {
+    try {
+      final days = await _db.getArchivedActivityDays(userId, _recentStart);
+      if (_active(session)) _olderActivityDays = days;
+    } catch (_) {
+      // The write already succeeded. The history can be loaded on refresh.
+    }
   }
 
   Future<void> addWater(DateTime day) => _changeWater(day, add: true);
@@ -782,6 +872,7 @@ class AppProvider extends ChangeNotifier {
       if (!_active(session)) return;
       _revision++;
       _waterByDay = {..._waterByDay, key: water[key] ?? 0};
+      if (key < _recentStart) await _refreshOlderActivity(userId, session);
       _notify();
     });
     _waterWrites = action.catchError((Object _) {});
@@ -860,6 +951,9 @@ class AppProvider extends ChangeNotifier {
       for (final entry in _habitDays.entries)
         if (entry.key != habitId) entry.key: entry.value,
     };
+    if (_olderActivityDays.isNotEmpty) {
+      await _refreshOlderActivity(userId, session);
+    }
     _notify();
   }
 
@@ -878,6 +972,7 @@ class AppProvider extends ChangeNotifier {
       updated.remove(key);
     }
     _habitDays = {..._habitDays, habitId: Set.unmodifiable(updated)};
+    if (key < _recentStart) await _refreshOlderActivity(userId, session);
     _notify();
     return completed;
   }

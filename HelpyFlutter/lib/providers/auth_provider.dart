@@ -78,12 +78,7 @@ class AuthProvider extends ChangeNotifier {
     _notify();
   }
 
-  Future<String?> register(
-    String name,
-    String email,
-    String password, {
-    bool localOnly = false,
-  }) async {
+  Future<String?> register(String name, String email, String password) async {
     if (_isBusy) return 'Hay una operación en curso. Espera un momento.';
     name = name.trim();
     email = email.trim().toLowerCase();
@@ -96,7 +91,7 @@ class AuthProvider extends ChangeNotifier {
     _setBusy(true);
     try {
       final client = cloud;
-      if (client != null && !localOnly) {
+      if (client != null) {
         final existing = await _db.findUserByEmail(email);
         if (existing != null && existing['supabase_id'] != null) {
           return 'Esta cuenta ya está conectada. Inicia sesión.';

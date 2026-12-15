@@ -16,6 +16,8 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
+  static const _stepCount = 5;
+
   static const _goals = [
     (
       value: 'Bajar Grasa',
@@ -39,18 +41,34 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     ),
     (
       value: UserProfile.teenGoal,
-      subtitle: 'De 16 a 18 años. Alimentación regular, fuerza y descanso.',
+      subtitle: 'De 16 a 18 años. Mejora tu fuerza y técnica mientras creces.',
       icon: Icons.spa_outlined,
     ),
   ];
 
-  static const _sports = [
+  static const _sportOptions = [
     'Fuerza y fitness',
     'Calistenia / Casa',
     'Running / Cardio',
     'Fútbol / Equipo',
+    'Ciclismo',
+    'Natación',
+    'Baloncesto',
+    'Vóley',
+    'Artes marciales',
+    'Yoga',
+    'Pilates',
     'Mixto',
   ];
+
+  static const _equipmentOptions = {
+    'chair': 'Silla',
+    'backpack': 'Mochila',
+    'bands': 'Ligas',
+    'dumbbells': 'Mancuernas',
+    'pullupBar': 'Barra fija',
+    'gym': 'Gimnasio',
+  };
 
   static const _activities = [
     (value: 'Sedentario', subtitle: 'Poco movimiento diario o trabajo sentado'),
@@ -68,6 +86,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   final _weightCtrl = TextEditingController();
   final _heightCtrl = TextEditingController();
+  final _scrollCtrl = ScrollController();
 
   int _step = 0;
   int _age = 26;
@@ -78,7 +97,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   String? _sex;
   String _goal = 'Mantener Peso';
   String _activity = 'Ligeramente Activo';
-  String _sport = 'Fuerza y fitness';
+  final _sports = <String>{'Fuerza y fitness'};
+  final _equipment = <String>{};
   int _weeklyDays = 3;
   String? _stepError;
   bool _busy = false;
@@ -95,9 +115,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       _targetWeight = profile.targetWeight;
       _weeklyRate = profile.weeklyRate;
       _sex = profile.sex;
-      _sport = app.sportDiscipline;
+      _sports
+        ..clear()
+        ..addAll(app.sports);
+      _equipment.addAll(app.trainingEquipment);
       _weeklyDays = app.weeklyTrainingDays;
-      if (_goals.any((g) => g.value == profile.mainGoal)) {
+      if (profile.isTeenPlan) {
+        _goal = UserProfile.teenGoal;
+      } else if (_goals.any((g) => g.value == profile.mainGoal)) {
         _goal = profile.mainGoal;
       }
       if (_activities.any((a) => a.value == profile.activityLevel)) {
@@ -112,6 +137,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   void dispose() {
     _weightCtrl.dispose();
     _heightCtrl.dispose();
+    _scrollCtrl.dispose();
     super.dispose();
   }
 
@@ -119,6 +145,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       value % 1 == 0 ? value.round().toString() : value.toStringAsFixed(1);
 
   bool get _teen => _age < 18 || (_age == 18 && _goal == UserProfile.teenGoal);
+  int get _maxAge => _goal == UserProfile.teenGoal ? 18 : 120;
 
   void _setAge(int age) => setState(() {
     _age = age;
@@ -195,6 +222,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   void _back() {
     FocusScope.of(context).unfocus();
     if (_step > 0) {
+      _scrollCtrl.jumpTo(0);
       setState(() {
         _step--;
         _stepError = null;
@@ -228,7 +256,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       _weight = w;
       _height = h;
     }
-    if (_step < 3) {
+    if (_step == 3 && _sports.isEmpty) {
+      setState(() => _stepError = 'Elige al menos un deporte o actividad.');
+      return;
+    }
+    if (_step < _stepCount - 1) {
+      _scrollCtrl.jumpTo(0);
       setState(() {
         _step++;
         _stepError = null;
@@ -244,11 +277,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final data = _previewProfile;
     setState(() => _busy = true);
     try {
-      await provider.saveProfile(data);
-      await provider.saveTrainingPreferences(
-        discipline: _sport,
+      await provider.saveTrainingSetup(
+        sports: _sports.toList(),
         weeklyDays: _weeklyDays,
+        equipment: Set.of(_equipment),
       );
+      await provider.saveProfile(data);
       if (mounted && widget.editing) Navigator.pop(context);
     } catch (_) {
       if (mounted) {
@@ -317,8 +351,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 selected: _goal == option.value,
                 onTap: () => setState(() {
                   _goal = option.value;
-                  if (_goal == UserProfile.teenGoal && _age > 18) _age = 18;
-                  if (_age < 18 && _goal != UserProfile.teenGoal) _age = 18;
+                  if (_goal == UserProfile.teenGoal && _age > 18) _age = 17;
                   _targetWeight = option.value == 'Mantener Peso'
                       ? null
                       : _defaultTargetForGoal(option.value);
@@ -508,7 +541,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   Slider(
                     value: _age.toDouble(),
                     min: 16,
-                    max: 120,
+                    max: _maxAge.toDouble(),
                     activeColor: c.accent,
                     inactiveColor: c.tint,
                     onChanged: (v) => _setAge(v.round()),
@@ -529,7 +562,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          '16 – 120 años',
+                          '16 – $_maxAge años',
                           textAlign: TextAlign.center,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -538,7 +571,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       ),
                       const SizedBox(width: 8),
                       OutlinedButton(
-                        onPressed: _age >= 120 ? null : () => _setAge(_age + 1),
+                        onPressed: _age >= _maxAge
+                            ? null
+                            : () => _setAge(_age + 1),
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size(44, 40),
                           padding: EdgeInsets.zero,
@@ -649,17 +684,93 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
           ],
         );
-      default:
-        final preview = _previewProfile;
+      case 3:
         return Column(
           key: const ValueKey('step-3'),
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const PageTitle(
-              'Nivel de actividad',
-              subtitle: 'Define cuánta energía consumes en una semana normal.',
+              'Deporte y frecuencia',
+              subtitle: 'Elige todos los deportes o actividades que practicas.',
             ),
             const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final sport in {..._sportOptions, ..._sports})
+                  FilterChip(
+                    label: Text(sport),
+                    selected: _sports.contains(sport),
+                    onSelected: (selected) => setState(() {
+                      if (selected) {
+                        _sports.add(sport);
+                      } else {
+                        _sports.remove(sport);
+                      }
+                      _stepError = null;
+                    }),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            AppCard(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Días por semana',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: c.inkSoft,
+                      ),
+                    ),
+                  ),
+                  IconButton.outlined(
+                    tooltip: 'Reducir días de entrenamiento',
+                    onPressed: _weeklyDays <= 1
+                        ? null
+                        : () => setState(() => _weeklyDays--),
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size.square(34),
+                      padding: EdgeInsets.zero,
+                    ),
+                    icon: const Icon(Icons.remove_rounded, size: 17),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: Text(
+                      '$_weeklyDays d',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: c.ink,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                  IconButton.outlined(
+                    tooltip: 'Aumentar días de entrenamiento',
+                    onPressed: _weeklyDays >= 7
+                        ? null
+                        : () => setState(() => _weeklyDays++),
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size.square(34),
+                      padding: EdgeInsets.zero,
+                    ),
+                    icon: const Icon(Icons.add_rounded, size: 17),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            const PageTitle(
+              'Nivel de actividad',
+              subtitle: 'Describe cuánto te mueves en una semana normal.',
+            ),
+            const SizedBox(height: 12),
             for (final item in _activities) ...[
               _SelectableOptionCard(
                 icon: Icons.directions_run_rounded,
@@ -674,109 +785,37 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
               const SizedBox(height: 8),
             ],
-            const SizedBox(height: 8),
-            AppCard(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Deporte y frecuencia',
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w800,
-                      color: c.ink,
-                    ),
+          ],
+        );
+      default:
+        final preview = _previewProfile;
+        return Column(
+          key: const ValueKey('step-4'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const PageTitle(
+              'Equipo disponible',
+              subtitle:
+                  'Marca lo que puedes usar para entrenar. Puedes continuar sin equipo.',
+            ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final item in _equipmentOptions.entries)
+                  FilterChip(
+                    label: Text(item.value),
+                    selected: _equipment.contains(item.key),
+                    onSelected: (selected) => setState(() {
+                      if (selected) {
+                        _equipment.add(item.key);
+                      } else {
+                        _equipment.remove(item.key);
+                      }
+                    }),
                   ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    height: 36,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: _sports.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 6),
-                      itemBuilder: (_, index) {
-                        final sport = _sports[index];
-                        final active = _sport == sport;
-                        return InkWell(
-                          borderRadius: BorderRadius.circular(999),
-                          onTap: () => setState(() => _sport = sport),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 7,
-                            ),
-                            decoration: BoxDecoration(
-                              color: active ? c.accent : c.tint,
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: active ? c.accent : c.border,
-                              ),
-                            ),
-                            child: Text(
-                              sport,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: active ? c.onAccent : c.ink,
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Días por semana',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: c.inkSoft,
-                          ),
-                        ),
-                      ),
-                      IconButton.outlined(
-                        tooltip: 'Reducir días de entrenamiento',
-                        onPressed: _weeklyDays <= 1
-                            ? null
-                            : () => setState(() => _weeklyDays--),
-                        style: IconButton.styleFrom(
-                          minimumSize: const Size.square(34),
-                          padding: EdgeInsets.zero,
-                        ),
-                        icon: const Icon(Icons.remove_rounded, size: 17),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        child: Text(
-                          '$_weeklyDays d',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                            color: c.ink,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                      IconButton.outlined(
-                        tooltip: 'Aumentar días de entrenamiento',
-                        onPressed: _weeklyDays >= 7
-                            ? null
-                            : () => setState(() => _weeklyDays++),
-                        style: IconButton.styleFrom(
-                          minimumSize: const Size.square(34),
-                          padding: EdgeInsets.zero,
-                        ),
-                        icon: const Icon(Icons.add_rounded, size: 17),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+              ],
             ),
             const SizedBox(height: 12),
             if (_teen)
@@ -921,7 +960,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     const SizedBox(width: 8),
                   ],
                   Text(
-                    'Paso ${_step + 1} de 4',
+                    'Paso ${_step + 1} de $_stepCount',
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
@@ -962,7 +1001,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           const SizedBox(height: 8),
           Row(
             children: [
-              for (var i = 0; i < 4; i++) ...[
+              for (var i = 0; i < _stepCount; i++) ...[
                 if (i > 0) const SizedBox(width: 6),
                 Expanded(
                   child: AnimatedContainer(
@@ -993,6 +1032,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               header,
               Expanded(
                 child: ListView(
+                  controller: _scrollCtrl,
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
                   padding: const EdgeInsets.fromLTRB(22, 8, 22, 20),
@@ -1040,7 +1080,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         child: Text(
                           _busy
                               ? 'Guardando…'
-                              : _step < 3
+                              : _step < _stepCount - 1
                               ? 'Continuar'
                               : 'Guardar perfil',
                         ),

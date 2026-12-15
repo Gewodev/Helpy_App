@@ -25,10 +25,30 @@ jobs:
           flutter-version: '3.44.0'
           cache: true
       - run: flutter pub get --enforce-lockfile
-      - run: flutter build ios --release --no-codesign --no-pub
+      - name: Build iOS release
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" == main ]]; then
+            test -n "$SUPABASE_URL" && test -n "$SUPABASE_PUBLISHABLE_KEY"
+          fi
+          flutter build ios --release --no-codesign --no-pub \
+            --dart-define="SUPABASE_URL=$SUPABASE_URL" \
+            --dart-define="SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY"
       - name: Verify ML Kit models in the app
         run: |
           app=build/ios/iphoneos/Runner.app
           for bundle in LatinOCRResources MLKitImageLabelingResources MLKitObjectDetectionCommonResources; do
             test -d "$app/$bundle.bundle"
           done
+      - name: Archive the unsigned iOS app
+        if: github.event_name == 'push'
+        run: tar -czf Helpy-iOS-unsigned.tar.gz -C build/ios/iphoneos Runner.app
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push'
+        with:
+          path: HelpyFlutter/Helpy-iOS-unsigned.tar.gz
+          archive: false
+          if-no-files-found: error
+          retention-days: 7

@@ -28,23 +28,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
-  Future<void> _submit({bool localOnly = false}) async {
+  Future<void> _submit() async {
     FocusScope.of(context).unfocus();
     final auth = context.read<AuthProvider>();
     final email = _emailCtrl.text.trim();
     final password = _passCtrl.text;
-    final error = await auth.register(
-      _nameCtrl.text,
-      email,
-      password,
-      localOnly: localOnly,
-    );
+    final error = await auth.register(_nameCtrl.text, email, password);
     if (!mounted) return;
     if (error != null) {
       setState(() => _error = error);
-    } else if (!localOnly &&
-        auth.cloudEnabled &&
-        auth.cloud?.auth.currentUser == null) {
+    } else if (auth.cloudEnabled && auth.cloud?.auth.currentUser == null) {
       _passCtrl.clear();
       Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -63,7 +56,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final busy = context.select<AuthProvider, bool>((a) => a.isBusy);
     final cloud = context.read<AuthProvider>().cloudEnabled;
     return Scaffold(
-      appBar: AppBar(),
+      appBar: AppBar(centerTitle: true, title: const HelpyLogotype(height: 22)),
       body: SafeArea(
         top: false,
         child: ResponsiveBody(
@@ -148,13 +141,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
               ActionPillButton(
                 label: 'Registrarme',
                 busy: busy,
-                onPressed: busy ? null : () => _submit(),
+                onPressed: busy ? null : _submit,
               ),
-              if (cloud && !context.read<AuthProvider>().isLoggedIn)
-                TextButton(
-                  onPressed: busy ? null : () => _submit(localOnly: true),
-                  child: const Text('Crear perfil local'),
-                ),
               const SizedBox(height: 10),
               TextButton(
                 onPressed: () => Navigator.pushReplacement(

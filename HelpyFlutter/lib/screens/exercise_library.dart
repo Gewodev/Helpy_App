@@ -9,7 +9,67 @@ import '../widgets/exercise_animation.dart';
 import '../widgets/exercise_character.dart';
 import '../widgets/muscle_map.dart';
 
-enum _EnvironmentFilter { all, home, gym, warmup, stretch }
+enum _EnvironmentFilter { all, recommended, home, gym, warmup, stretch }
+
+// Catalog equipment categories also describe the movement type. For example,
+// dominadas are listed as bodyweight exercises but still require a fixed bar.
+const _suggestedWithEquipment = {
+  'chair': 'Chair_Dips',
+  'backpack': 'Backpack_Squat',
+  'bands': 'Resistance_Band_Row',
+  'dumbbells': 'Goblet_Squat',
+  'pullupBar': 'Pullups',
+  'gym': 'Leg_Press',
+};
+
+const _suggestedBySport = {
+  'fuerza y fitness': ['Bodyweight_Squat', 'Pushups', 'Glute_Bridge'],
+  'calistenia casa': ['Pushups', 'Plank_Hold', 'Bodyweight_Squat'],
+  'calistenia': ['Pushups', 'Plank_Hold', 'Bodyweight_Squat'],
+  'running cardio': ['Glute_Bridge', 'Single_Leg_Calf_Raise', 'Bird_Dog'],
+  'running': ['Glute_Bridge', 'Single_Leg_Calf_Raise', 'Bird_Dog'],
+  'futbol equipo': ['Reverse_Lunges', 'Side_Plank', 'Glute_Bridge'],
+  'futbol': ['Reverse_Lunges', 'Side_Plank', 'Glute_Bridge'],
+  'ciclismo': ['Bird_Dog', 'Side_Plank', 'Glute_Bridge'],
+  'natacion': ['Superman_Hold', 'Wall_Pushups', 'Dead_Bug'],
+  'baloncesto': ['Reverse_Lunges', 'Bodyweight_Squat', 'Side_Plank'],
+  'basquet': ['Reverse_Lunges', 'Bodyweight_Squat', 'Side_Plank'],
+  'voleibol': ['Wall_Pushups', 'Glute_Bridge', 'Bird_Dog'],
+  'voley': ['Wall_Pushups', 'Glute_Bridge', 'Bird_Dog'],
+  'artes marciales': ['Side_Plank', 'Reverse_Lunges', 'Pushups'],
+  'yoga': ['Bird_Dog', 'Dead_Bug', 'Glute_Bridge'],
+  'pilates': ['Dead_Bug', 'Glute_Bridge', 'Side_Plank'],
+};
+
+List<String> _suggestedExerciseIds(
+  List<String> selectedSports,
+  Set<String> selectedEquipment,
+  int days,
+) {
+  final sports = selectedSports
+      .map(FoodSearchService.normalizeQuery)
+      .map((sport) => _suggestedBySport[sport])
+      .nonNulls
+      .toList();
+  final equipment = _suggestedWithEquipment.entries
+      .where((entry) => selectedEquipment.contains(entry.key))
+      .map((entry) => entry.value)
+      .toList();
+  return {
+    if (sports.isNotEmpty) sports.first.first,
+    if (equipment.isNotEmpty) equipment.first,
+    for (final sport in sports.skip(1).take(2)) sport.first,
+    ...equipment.skip(1),
+    for (final sport in sports) ...sport.skip(1),
+    if (selectedEquipment.contains('bands')) 'Resistance_Band_Curl',
+    'Bodyweight_Squat',
+    'Pushups',
+    'Glute_Bridge',
+    'Bird_Dog',
+    'Dead_Bug',
+    'Plank_Hold',
+  }.take(days <= 2 ? 5 : 7).toList();
+}
 
 const _muscleChips = <({String label, Set<Muscle> muscles})>[
   (label: 'Todos', muscles: {}),
@@ -39,11 +99,13 @@ class ExerciseLibrary extends StatefulWidget {
     this.picking = false,
     this.excluded = const {},
     this.muscles = const {},
+    this.showRecommendations = false,
   });
 
   final bool picking;
   final Set<String> excluded;
   final Set<Muscle> muscles;
+  final bool showRecommendations;
 
   @override
   State<ExerciseLibrary> createState() => _ExerciseLibraryState();
@@ -52,16 +114,33 @@ class ExerciseLibrary extends StatefulWidget {
 class _ExerciseLibraryState extends State<ExerciseLibrary> {
   String _query = '';
   String? _equipment;
-  _EnvironmentFilter _environment = _EnvironmentFilter.all;
+  late _EnvironmentFilter _environment = widget.showRecommendations
+      ? _EnvironmentFilter.recommended
+      : _EnvironmentFilter.all;
   int _muscleGroup = 0;
 
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
+    final List<String> recommendations;
+    if (_environment == _EnvironmentFilter.recommended) {
+      final (sports, equipment, days) = context
+          .select<AppProvider, (List<String>, Set<String>, int)>(
+            (app) =>
+                (app.sports, app.trainingEquipment, app.weeklyTrainingDays),
+          );
+      recommendations = _suggestedExerciseIds(sports, equipment, days);
+    } else {
+      recommendations = const [];
+    }
     final terms = FoodSearchService.normalizeQuery(_query).split(' ');
     final chipMuscles = _muscleChips[_muscleGroup].muscles;
     final results = exercises.where((exercise) {
       if (widget.excluded.contains(exercise.id)) return false;
+      if (_environment == _EnvironmentFilter.recommended &&
+          !recommendations.contains(exercise.id)) {
+        return false;
+      }
       if (_environment == _EnvironmentFilter.home && !exercise.isHomeFriendly) {
         return false;
       }
@@ -92,6 +171,13 @@ class _ExerciseLibraryState extends State<ExerciseLibrary> {
       );
       return terms.every(searchable.contains);
     }).toList();
+    if (recommendations.isNotEmpty) {
+      results.sort(
+        (a, b) => recommendations
+            .indexOf(a.id)
+            .compareTo(recommendations.indexOf(b.id)),
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -155,6 +241,8 @@ class _ExerciseLibraryState extends State<ExerciseLibrary> {
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   children: [
                     for (final item in [
+                      if (widget.showRecommendations)
+                        (env: _EnvironmentFilter.recommended, label: 'Para ti'),
                       (env: _EnvironmentFilter.all, label: 'Todos'),
                       (env: _EnvironmentFilter.home, label: 'En casa'),
                       (env: _EnvironmentFilter.gym, label: 'Gimnasio'),
@@ -255,12 +343,15 @@ class _ExerciseLibraryState extends State<ExerciseLibrary> {
                                   ),
                                   child: Padding(
                                     padding: const EdgeInsets.all(4),
-                                    child: helpyExerciseArtwork(
-                                      context,
-                                      exercise.photo(1),
+                                    child: SizedBox(
                                       width: 80,
                                       height: 68,
-                                      cacheWidth: 240,
+                                      child: helpyExerciseArtwork(
+                                        context,
+                                        exercise,
+                                        1,
+                                        cacheWidth: 240,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -314,7 +405,11 @@ class _ExerciseLibraryState extends State<ExerciseLibrary> {
                                             ],
                                           ),
                                           Text(
-                                            exercise.equipment,
+                                            switch (exercise.id) {
+                                              'Chair_Dips' => 'Silla estable',
+                                              'Pullups' => 'Barra de dominadas',
+                                              _ => exercise.equipment,
+                                            },
                                             style: Theme.of(
                                               context,
                                             ).textTheme.bodyMedium,

@@ -38,6 +38,25 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(FoodSearchService.loadCatalog);
 
+  testWidgets('The teen goal uses an age selector from 16 to 18', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(_TestDiary(), home: const OnboardingScreen()),
+    );
+    final teenGoal = find.text('Rutina adolescente');
+    await tester.ensureVisible(teenGoal);
+    await tester.pumpAndSettle();
+    await tester.tap(teenGoal);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continuar'));
+    await tester.pumpAndSettle();
+    final age = tester.widget<Slider>(find.byType(Slider));
+    expect(age.min, 16);
+    expect(age.max, 18);
+    expect(age.value, 17);
+  });
+
   test('Official Helpy brand assets are bundled cleanly', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     final logoBytes = await rootBundle.load('assets/helpy-logotipo.png');
@@ -151,9 +170,9 @@ void main() {
       await tester.tap(find.byTooltip('Añadir registro'));
       await tester.pumpAndSettle();
       expect(find.text('Registrar comida'), findsOneWidget);
-      expect(find.text('Registrar hábito'), findsOneWidget);
-      expect(find.text('Empezar rutina'), findsOneWidget);
-      await tester.tap(find.byTooltip('Cerrar'));
+      expect(find.text('Buscar comida'), findsOneWidget);
+      expect(find.text('Tomar foto'), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
       await tester.pumpAndSettle();
       expect(find.text('Registrar comida'), findsNothing);
       expect(tester.takeException(), isNull);
@@ -173,7 +192,7 @@ void main() {
 
       await tester.tap(find.byTooltip('Añadir registro'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Registrar comida'));
+      await tester.tap(find.text('Buscar comida'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'Menú de prueba');
       await tester.pumpAndSettle();
@@ -220,7 +239,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Añadir registro'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Registrar comida'));
+      await tester.tap(find.text('Buscar comida'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Escanear o tomar foto'));
       await tester.pump();
@@ -325,7 +344,7 @@ void main() {
       await tester.pumpWidget(_host(_TestDiary()));
       await tester.tap(find.byTooltip('Añadir registro'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Registrar comida'));
+      await tester.tap(find.text('Buscar comida'));
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField), 'aguacate');
@@ -453,7 +472,7 @@ void main() {
   });
 
   testWidgets(
-    'Interactive 4-step OnboardingScreen fits 320dp at 145% scale and saves profile',
+    'Interactive 5-step OnboardingScreen saves multiple sports and equipment at 320dp',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(320, 620);
@@ -467,16 +486,16 @@ void main() {
       await tester.pumpAndSettle();
 
       // Step 1: Objective
-      expect(find.text('Paso 1 de 4'), findsOneWidget);
+      expect(find.text('Paso 1 de 5'), findsOneWidget);
       await tester.tap(find.text('Bajar Grasa'));
       await tester.tap(find.text('Continuar'));
       await tester.pumpAndSettle();
 
       // Step 2: Sex + Age (verify sex guard works, then pick)
-      expect(find.text('Paso 2 de 4'), findsOneWidget);
+      expect(find.text('Paso 2 de 5'), findsOneWidget);
       await tester.tap(find.text('Continuar'));
       await tester.pumpAndSettle();
-      expect(find.text('Paso 2 de 4'), findsOneWidget);
+      expect(find.text('Paso 2 de 5'), findsOneWidget);
       await tester.ensureVisible(find.text('Masculino'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Masculino'));
@@ -484,16 +503,32 @@ void main() {
       await tester.pumpAndSettle();
 
       // Step 3: Weight + Height + live BMI
-      expect(find.text('Paso 3 de 4'), findsOneWidget);
+      expect(find.text('Paso 3 de 5'), findsOneWidget);
       expect(find.text('IMC estimado'), findsOneWidget);
       await tester.tap(find.text('Continuar'));
       await tester.pumpAndSettle();
 
-      // Step 4: Activity + live Bosque goal preview
-      expect(find.text('Paso 4 de 4'), findsOneWidget);
+      // Step 4: Sports, frequency and activity level
+      expect(find.text('Paso 4 de 5'), findsOneWidget);
+      await tester.ensureVisible(find.text('Ciclismo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ciclismo'));
+      await tester.pumpAndSettle();
+      final increaseDays = find.byTooltip('Aumentar días de entrenamiento');
+      await tester.ensureVisible(increaseDays);
+      await tester.pumpAndSettle();
+      await tester.tap(increaseDays);
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Moderadamente Activo'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Moderadamente Activo'));
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+
+      // Step 5: Equipment and plan preview
+      expect(find.text('Paso 5 de 5'), findsOneWidget);
+      await tester.tap(find.text('Silla'));
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('Meta diaria estimada'),
         160,
@@ -506,6 +541,9 @@ void main() {
       expect(diary.savedProfile?.mainGoal, 'Bajar Grasa');
       expect(diary.savedProfile?.sex, 'M');
       expect(diary.savedProfile?.activityLevel, 'Moderadamente Activo');
+      expect(diary.sports, ['Fuerza y fitness', 'Ciclismo']);
+      expect(diary.weeklyTrainingDays, 4);
+      expect(diary.trainingEquipment, {'chair'});
       expect(tester.takeException(), isNull);
     },
   );
@@ -1095,7 +1133,8 @@ class _TestDiary extends AppProvider {
   UserProfile? savedProfile;
   String _focusTitle = '';
   String _focusNote = '';
-  String _sport = 'Fuerza y fitness';
+  List<String> _sports = ['Fuerza y fitness'];
+  Set<String> _equipment = {};
   int _weeklyDays = 3;
   int _nextId = 1;
 
@@ -1106,7 +1145,13 @@ class _TestDiary extends AppProvider {
   String get focusNote => _focusNote;
 
   @override
-  String get sportDiscipline => _sport;
+  String get sportDiscipline => _sports.first;
+
+  @override
+  List<String> get sports => _sports;
+
+  @override
+  Set<String> get trainingEquipment => _equipment;
 
   @override
   int get weeklyTrainingDays => _weeklyDays;
@@ -1122,8 +1167,20 @@ class _TestDiary extends AppProvider {
   Future<void> saveTrainingPreferences({
     required String discipline,
     required int weeklyDays,
+  }) => saveTrainingSetup(
+    sports: [discipline],
+    weeklyDays: weeklyDays,
+    equipment: _equipment,
+  );
+
+  @override
+  Future<void> saveTrainingSetup({
+    required List<String> sports,
+    required int weeklyDays,
+    required Set<String> equipment,
   }) async {
-    _sport = discipline;
+    _sports = List.of(sports);
+    _equipment = Set.of(equipment);
     _weeklyDays = weeklyDays;
     notifyListeners();
   }

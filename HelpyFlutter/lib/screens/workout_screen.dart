@@ -513,7 +513,8 @@ class _ExerciseBlock extends StatelessWidget {
                     padding: const EdgeInsets.all(4),
                     child: helpyExerciseArtwork(
                       context,
-                      entry.exercise.photo(1),
+                      entry.exercise,
+                      1,
                       width: 60,
                       height: 50,
                       cacheWidth: 180,
@@ -1066,7 +1067,11 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
   double _initialLoadFor(Exercise ex) {
     final spec = _specFor(ex);
     if (spec != null) return spec.loadKg ?? 0.0;
-    if (ex.usesBodyweight) return 0.0;
+    if (ex.usesBodyweight ||
+        ex.equipment == 'Mochila' ||
+        ex.equipment == 'Ligas') {
+      return 0.0;
+    }
     return widget.defaultLoadKg;
   }
 

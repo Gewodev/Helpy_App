@@ -70,7 +70,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final busy = context.select<AuthProvider, bool>((a) => a.isBusy);
     final cloud = context.read<AuthProvider>().cloudEnabled;
     return Scaffold(
-      appBar: AppBar(),
+      appBar: AppBar(centerTitle: true, title: const HelpyLogotype(height: 22)),
       body: SafeArea(
         top: false,
         child: ResponsiveBody(

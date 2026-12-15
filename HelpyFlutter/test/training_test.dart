@@ -4,15 +4,47 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:helpy_flutter/models/training_set.dart';
 import 'package:helpy_flutter/models/user_profile.dart';
 import 'package:helpy_flutter/models/workout_routine.dart';
+import 'package:helpy_flutter/providers/app_provider.dart';
+import 'package:helpy_flutter/screens/exercise_library.dart';
 import 'package:helpy_flutter/widgets/exercise_character.dart';
+import 'package:provider/provider.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  testWidgets(
+    'Recommended exercises honor equipment while the full library stays available',
+    (tester) async {
+      final provider = AppProvider();
+      await provider.saveTrainingSetup(
+        sports: ['Running / Cardio', 'Ciclismo'],
+        weeklyDays: 3,
+        equipment: {'bands'},
+      );
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: provider,
+          child: const MaterialApp(
+            home: ExerciseLibrary(showRecommendations: true),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Remo sentado con liga'), findsOneWidget);
+      expect(find.textContaining('Dominadas'), findsNothing);
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Todos').first);
+      await tester.enterText(find.byType(TextField), 'dominadas');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Dominadas'), findsWidgets);
+      await tester.pumpWidget(const SizedBox.shrink());
+      provider.dispose();
+    },
+  );
+
   test(
     'exercise library bundles three frames for each animated exercise',
     () async {
-      expect(exercises.length, 105);
+      expect(exercises.length, 108);
       expect(exerciseById['Captains_Chair_Knee_Raise']!.usesBodyweight, isTrue);
       expect(exerciseById['Assisted_Dips']!.usesAssistance, isTrue);
       expect(exerciseById['Arm_Circles']!.isHomeFriendly, isTrue);
@@ -284,7 +316,7 @@ void main() {
               builder: (context) => Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  helpyExerciseArtwork(context, ex.photo(0), height: 100),
+                  helpyExerciseArtwork(context, ex, 0, height: 100),
                   ExerciseMuscleLegend(exercise: ex),
                 ],
               ),

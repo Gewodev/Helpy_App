@@ -8,6 +8,7 @@ import 'package:helpy_flutter/screens/focus_screen.dart';
 import 'package:helpy_flutter/screens/habits_screen.dart';
 import 'package:helpy_flutter/screens/home_screen.dart';
 import 'package:helpy_flutter/screens/main_shell.dart';
+import 'package:helpy_flutter/screens/scan_screen.dart';
 import 'package:helpy_flutter/screens/search_screen.dart';
 import 'package:helpy_flutter/screens/workout_screen.dart';
 import 'package:helpy_flutter/theme/app_theme.dart';
@@ -38,39 +39,33 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Añadir registro'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Registrar comida'));
+    await tester.tap(find.text('Buscar comida'));
     await tester.pumpAndSettle();
 
     final selected = tester.widget<SearchScreen>(find.byType(SearchScreen)).day;
     expect(selected, yesterday);
   });
 
-  testWidgets('Center menu opens the habit editor and the routine picker', (
+  testWidgets('Center menu opens the camera for the selected date', (
     tester,
   ) async {
     await tester.pumpWidget(_host(const MainShell()));
-    await tester.tap(find.byTooltip('Añadir registro'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Registrar hábito'));
-    await tester.pumpAndSettle();
-    expect(find.text('Guardar hábito'), findsOneWidget);
-
-    Navigator.of(tester.element(find.text('Guardar hábito'))).pop();
+    final now = DateTime.now();
+    final yesterday = DateTime(now.year, now.month, now.day - 1);
+    await tester.tap(find.text('${yesterday.day}').first);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Añadir registro'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Empezar rutina'));
-    await tester.pumpAndSettle();
-    expect(find.text('Rutinas guiadas'), findsNothing);
-    expect(find.text('Empezar rutina'), findsOneWidget);
-    expect(find.text('Sesión libre'), findsNothing);
-    final create = find.descendant(
-      of: find.byType(BottomSheet),
-      matching: find.text('Crear rutina'),
-    );
-    await tester.tap(create);
-    await tester.pumpAndSettle();
-    expect(find.byType(TextField), findsOneWidget);
+    expect(find.text('Registrar hábito'), findsNothing);
+    expect(find.text('Empezar rutina'), findsNothing);
+    await tester.tap(find.text('Tomar foto'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    final screen = tester.widget<ScanScreen>(find.byType(ScanScreen));
+    expect(screen.day, yesterday);
+    expect(screen.initialAction, ScanEntryAction.capture);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
   });
 
   testWidgets('Editing from the daily habit list preserves completion', (

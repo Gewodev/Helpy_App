@@ -43,114 +43,37 @@ class WelcomeScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Row(
-                        children: [
-                          const HelpyLogotype(height: 26),
-                          const Spacer(),
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: c.surface,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: c.border),
-                            ),
-                            child: IconButton(
-                              tooltip: 'Cambiar tema',
-                              constraints: const BoxConstraints.tightFor(
-                                width: 42,
-                                height: 42,
-                              ),
-                              padding: EdgeInsets.zero,
-                              onPressed: () => HelpyThemeController.instance
-                                  .toggleFrom(Theme.of(context).brightness),
-                              icon: Icon(
-                                isDark
-                                    ? Icons.light_mode_outlined
-                                    : Icons.dark_mode_outlined,
-                                size: 19,
-                                color: c.ink,
-                              ),
-                            ),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: IconButton.outlined(
+                          tooltip: 'Cambiar tema',
+                          onPressed: () => HelpyThemeController.instance
+                              .toggleFrom(Theme.of(context).brightness),
+                          icon: Icon(
+                            isDark
+                                ? Icons.light_mode_outlined
+                                : Icons.dark_mode_outlined,
                           ),
-                        ],
-                      ),
-                      const Spacer(),
-                      const SizedBox(height: 12),
-                      Text(
-                        'BIENESTAR DIARIO · EN TU DISPOSITIVO',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1.05,
-                          color: c.inkFaint,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Tu nutrición y fuerza, con precisión Apple.',
-                        style: TextStyle(
-                          fontSize: 27,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -1.0,
-                          height: 1.07,
-                          color: c.ink,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Registra comidas, hidratación y sesiones en segundos, con control total de tus datos.',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          height: 1.35,
-                          color: c.inkSoft,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      BezelCard(
-                        outerColor: c.bezelOuter,
-                        outerBorderColor: c.border,
-                        color: c.surface,
-                        innerBorderColor: c.border,
-                        padding: EdgeInsets.zero,
-                        child: Column(
-                          children: [
-                            _WelcomeShowcaseRow(
-                              index: '01',
-                              title: 'Diario calórico y escáner',
-                              subtitle:
-                                  'Macros, código de barras y captura editable',
-                              c: c,
-                            ),
-                            Divider(
-                              height: 1,
-                              indent: 16,
-                              endIndent: 16,
-                              color: c.border,
-                            ),
-                            _WelcomeShowcaseRow(
-                              index: '02',
-                              title: 'Entreno y mapa muscular',
-                              subtitle:
-                                  'Series, carga inteligente y fatiga por zona',
-                              c: c,
-                            ),
-                            Divider(
-                              height: 1,
-                              indent: 16,
-                              endIndent: 16,
-                              color: c.border,
-                            ),
-                            _WelcomeShowcaseRow(
-                              index: '03',
-                              title: 'Privacidad local en SQLite',
-                              subtitle:
-                                  'Tus fotos y registros viven en tu dispositivo',
-                              c: c,
-                            ),
-                          ],
                         ),
                       ),
                       const Spacer(),
+                      const SizedBox(height: 20),
+                      const Center(child: LogoMark(size: 74)),
                       const SizedBox(height: 18),
+                      const Center(child: HelpyLogotype(height: 40)),
+                      const SizedBox(height: 18),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Text(
+                          'Comidas, hábitos y entreno en un solo diario.',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(
+                            context,
+                          ).textTheme.titleMedium?.copyWith(color: c.inkSoft),
+                        ),
+                      ),
+                      const Spacer(),
+                      const SizedBox(height: 24),
                       ActionPillButton(
                         label: 'Crear cuenta',
                         onPressed: busy
@@ -193,68 +116,6 @@ class WelcomeScreen extends StatelessWidget {
       ),
     );
   }
-}
-
-class _WelcomeShowcaseRow extends StatelessWidget {
-  const _WelcomeShowcaseRow({
-    required this.index,
-    required this.title,
-    required this.subtitle,
-    required this.c,
-  });
-
-  final String index;
-  final String title;
-  final String subtitle;
-  final HelpyTokens c;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 2),
-          child: Text(
-            index,
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.6,
-              color: c.lime,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: c.ink,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: c.inkSoft,
-                  height: 1.32,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
 }
 
 class _WelcomeBackdropPainter extends CustomPainter {

@@ -770,7 +770,8 @@ class _TrainingScreenState extends State<TrainingScreen> {
                                 padding: const EdgeInsets.all(3),
                                 child: helpyExerciseArtwork(
                                   sheetContext,
-                                  ex.photo(1),
+                                  ex,
+                                  1,
                                   width: 52,
                                   height: 44,
                                   cacheWidth: 160,
@@ -1200,14 +1201,17 @@ class _TrainingScreenState extends State<TrainingScreen> {
             AppCard(
               onTap: () => Navigator.push<void>(
                 context,
-                MaterialPageRoute(builder: (_) => const ExerciseLibrary()),
+                MaterialPageRoute(
+                  builder: (_) =>
+                      const ExerciseLibrary(showRecommendations: true),
+                ),
               ),
               padding: EdgeInsets.zero,
               child: ListTile(
                 leading: Icon(Icons.grid_view_rounded, color: c.accent),
                 title: const Text('Biblioteca de ejercicios'),
                 subtitle: const Text(
-                  'Demostraciones animadas, material y técnica',
+                  'Sugerencias según tus deportes y tu equipo',
                 ),
                 trailing: const Icon(Icons.chevron_right_rounded),
               ),
@@ -2349,7 +2353,8 @@ class _CreateRoutineSheetState extends State<_CreateRoutineSheet> {
                               padding: const EdgeInsets.all(3),
                               child: helpyExerciseArtwork(
                                 context,
-                                spec.exercise.photo(1),
+                                spec.exercise,
+                                1,
                                 width: 46,
                                 height: 38,
                                 cacheWidth: 140,
@@ -2569,7 +2574,8 @@ class _CreateRoutineSheetState extends State<_CreateRoutineSheet> {
                       children: [
                         helpyExerciseArtwork(
                           context,
-                          ex.photo(1),
+                          ex,
+                          1,
                           width: 44,
                           height: 36,
                           cacheWidth: 140,

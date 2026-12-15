@@ -17,6 +17,62 @@ import 'package:helpy_flutter/theme/app_theme.dart';
 import 'package:provider/provider.dart';
 
 void main() {
+  test(
+    'Training setup persists multiple sports, days and known equipment per account',
+    () async {
+      final db = _FakeDatabase();
+      final provider = AppProvider(db: db)..bindUser(1);
+      await provider.retryLoad();
+      await provider.saveTrainingSetup(
+        sports: ['Running', 'Calistenia', 'Running'],
+        weeklyDays: 4,
+        equipment: {'chair', 'bands', 'unknown'},
+      );
+      provider.dispose();
+
+      final reopened = AppProvider(db: db)..bindUser(1);
+      await reopened.retryLoad();
+      expect(reopened.sports, ['Running', 'Calistenia']);
+      expect(reopened.weeklyTrainingDays, 4);
+      expect(reopened.trainingEquipment, {'chair', 'bands'});
+      reopened.bindUser(2);
+      await reopened.retryLoad();
+      expect(reopened.trainingEquipment, isEmpty);
+      expect(reopened.sports, ['Fuerza y fitness']);
+      reopened.dispose();
+    },
+  );
+
+  test(
+    'Activity streak includes diary dates outside the visible history',
+    () async {
+      final now = DateTime.now();
+      final db = _FakeDatabase()..profiles[1] = UserProfile.defaults;
+      for (var offset = 0; offset < 42; offset++) {
+        final day = DateTime(now.year, now.month, now.day - offset, 12);
+        db.foods[1]!.add((
+          log: FoodLog(
+            name: 'Comida',
+            calories: 100,
+            protein: 3,
+            carbs: 11,
+            fat: 5,
+            timestamp: day.millisecondsSinceEpoch,
+          ),
+          photo: null,
+        ));
+      }
+      final app = AppProvider(
+        db: db,
+        readSteps: ({bool requestPermission = false}) async =>
+            const StepsReading(StepsStatus.noData),
+      )..bindUser(1);
+      await app.retryLoad();
+      expect(app.activityStreakDays(now), 42);
+      app.dispose();
+    },
+  );
+
   test('DatabaseHelper rejects oversized food thumbnails before DB access', () {
     final db = DatabaseHelper.forTest();
     final oversized = Uint8List(DatabaseHelper.maxPhotoBytes + 1);
@@ -472,6 +528,15 @@ void main() {
       expect(reopened.caloriesForDay(today), 210);
       expect(reopened.waterForDay(yesterday), 2);
       expect(reopened.waterForDay(today), 1);
+      final tomorrow = DateTime(today.year, today.month, today.day + 1);
+      expect(reopened.activityStreakDays(today), 2);
+      expect(reopened.activityStreakDays(tomorrow), 2);
+      expect(
+        reopened.activityStreakDays(
+          DateTime(today.year, today.month, today.day + 2),
+        ),
+        0,
+      );
       reopened.dispose();
     },
   );
@@ -771,6 +836,15 @@ class _FakeDatabase extends DatabaseHelper {
     foods[userId]?.removeWhere((entry) => entry.log.id == id);
     return 1;
   }
+
+  @override
+  Future<Set<int>> getArchivedActivityDays(int userId, int beforeMs) async => {
+    for (final entry in foods[userId] ?? const [])
+      if (entry.log.timestamp < beforeMs)
+        AppProvider.dayKey(
+          DateTime.fromMillisecondsSinceEpoch(entry.log.timestamp),
+        ),
+  };
 
   @override
   Future<Map<int, int>> getWaterByDay(

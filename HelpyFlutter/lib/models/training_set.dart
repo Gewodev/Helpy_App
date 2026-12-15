@@ -132,11 +132,15 @@ class Exercise {
       !usesAssistance &&
       id != 'Captains_Chair_Knee_Raise' &&
       id != 'Hanging_Knee_Raise' &&
-      id != 'Ab_Coaster_Knee_Tuck';
+      id != 'Ab_Coaster_Knee_Tuck' &&
+      equipment != 'Ligas' &&
+      equipment != 'Mochila';
 
   bool get isHomeFriendly =>
       usesBodyweight ||
       equipment == 'Mancuernas' ||
+      equipment == 'Ligas' ||
+      equipment == 'Mochila' ||
       equipment == 'Calentamiento' ||
       equipment == 'Estiramiento';
 
@@ -664,6 +668,33 @@ class _ExerciseBiomechanics {
 }
 
 const Map<String, _ExerciseBiomechanics> _biomechanicsById = {
+  'Resistance_Band_Row': _ExerciseBiomechanics(
+    met: 4.5,
+    tempo: '2-1-2',
+    breathing: 'Exhala al tirar de la liga e inhala al extender los codos.',
+    commonMistakes: [
+      'Balancear la espalda.',
+      'Dejar que la liga se suelte de los pies.',
+    ],
+  ),
+  'Resistance_Band_Curl': _ExerciseBiomechanics(
+    met: 4.0,
+    tempo: '2-1-2',
+    breathing: 'Exhala al flexionar los codos e inhala al bajar.',
+    commonMistakes: [
+      'Balancear el cuerpo.',
+      'Dejar que los codos se adelanten.',
+    ],
+  ),
+  'Backpack_Squat': _ExerciseBiomechanics(
+    met: 4.5,
+    tempo: '2-1-2',
+    breathing: 'Inhala al descender y exhala al volver a ponerte de pie.',
+    commonMistakes: [
+      'Usar una mochila que no cierra.',
+      'Añadir carga antes de dominar el movimiento.',
+    ],
+  ),
   'Captains_Chair_Knee_Raise': _ExerciseBiomechanics(
     met: 4.5,
     tempo: '2-1-2',
@@ -2373,6 +2404,45 @@ const exercises = [
       'Cuélgate firme de la barra con hombros estables evitando balancearte.',
       'Eleva piernas controladas enrollando ligeramente la pelvis al final.',
       'Baja lento frenando el descenso antes de quedar totalmente en péndulo.',
+    ],
+  ),
+  // Hong Kong Shue Yan University: https://osa.hksyu.edu/sports/simple-home-exercises/
+  Exercise(
+    'Resistance_Band_Row',
+    'Remo sentado con liga',
+    Muscle.lats,
+    'Ligas',
+    [Muscle.biceps],
+    [
+      'Siéntate y coloca el centro de una liga intacta alrededor de ambos pies.',
+      'Mantén el torso erguido y lleva los codos hacia atrás con control.',
+      'Estira los brazos despacio, manteniendo la liga fijada en los pies.',
+    ],
+  ),
+  // University of Illinois Extension: https://eat-move-save.extension.illinois.edu/move/exercise
+  Exercise(
+    'Resistance_Band_Curl',
+    'Flexión de bíceps con liga',
+    Muscle.biceps,
+    'Ligas',
+    [Muscle.forearms],
+    [
+      'Pisa el centro de una liga intacta y sujeta ambos extremos.',
+      'Con los codos cerca del torso, eleva las manos al flexionar los brazos.',
+      'Vuelve despacio sin levantar los hombros ni mover el torso.',
+    ],
+  ),
+  // University of Michigan, InPACT: https://inpactathome.umich.edu/short-bouts-backpack-waterbottles/
+  Exercise(
+    'Backpack_Squat',
+    'Sentadilla con mochila',
+    Muscle.quads,
+    'Mochila',
+    [Muscle.glutes],
+    [
+      'Practica el movimiento sin carga antes de usar una mochila ligera y bien cerrada.',
+      'Sujeta la mochila junto al pecho y baja en un rango cómodo, con los pies firmes.',
+      'Vuelve a ponerte de pie con control y sin inclinarte hacia delante.',
     ],
   ),
   // Body-Solid BFVK10 exercise sheet: https://bodysolid.com/content/BFVK10_PDS.pdf

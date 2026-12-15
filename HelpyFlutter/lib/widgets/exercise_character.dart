@@ -46,13 +46,23 @@ bool isFullColorExerciseAsset(String assetPath) {
 /// CC BY-SA vector line art cleanly to Light & Dark surface ink contrast.
 Widget helpyExerciseArtwork(
   BuildContext context,
-  String assetPath, {
+  Exercise exercise,
+  int position, {
   double? width,
   double? height,
   int? cacheWidth,
   BoxFit fit = BoxFit.contain,
   FilterQuality filterQuality = FilterQuality.medium,
 }) {
+  final c = HelpyTokens.of(context);
+  final fallback = Center(
+    child: Icon(Icons.fitness_center_rounded, color: c.inkSoft),
+  );
+  if (!exercise.hasAnimatedPreview) {
+    return SizedBox(width: width, height: height, child: fallback);
+  }
+
+  final assetPath = exercise.photo(position);
   final isFullColor = isFullColorExerciseAsset(assetPath);
   final isDark = Theme.of(context).brightness == Brightness.dark;
   final resolvedPath = isFullColor && isDark
@@ -70,6 +80,8 @@ Widget helpyExerciseArtwork(
     gaplessPlayback: true,
     filterQuality: filterQuality,
     excludeFromSemantics: true,
+    errorBuilder: (_, _, _) =>
+        SizedBox(width: width, height: height, child: fallback),
   );
   if (isFullColor) {
     return image;
@@ -193,7 +205,7 @@ class HelpyExerciseFrameStack extends StatelessWidget {
             opacity: 0,
             child: Padding(
               padding: padding,
-              child: helpyExerciseArtwork(context, exercise.photo(index)),
+              child: helpyExerciseArtwork(context, exercise, index),
             ),
           ),
         );
@@ -203,7 +215,7 @@ class HelpyExerciseFrameStack extends StatelessWidget {
           opacity: opacity.clamp(0.0, 1.0),
           child: Padding(
             padding: padding,
-            child: helpyExerciseArtwork(context, exercise.photo(index)),
+            child: helpyExerciseArtwork(context, exercise, index),
           ),
         ),
       );
@@ -264,7 +276,11 @@ class _HelpyExerciseFigureState extends State<HelpyExerciseFigure>
   void _syncPlayback() {
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final tickerEnabled = TickerMode.valuesOf(context).enabled;
-    final shouldPlay = widget.animate && !disableAnimations && tickerEnabled;
+    final shouldPlay =
+        widget.exercise.hasAnimatedPreview &&
+        widget.animate &&
+        !disableAnimations &&
+        tickerEnabled;
     if (shouldPlay) {
       if (!_controller.isAnimating) {
         _controller.repeat(reverse: true);
@@ -293,16 +309,18 @@ class _HelpyExerciseFigureState extends State<HelpyExerciseFigure>
       children: [
         Expanded(
           child: Center(
-            child: AnimatedBuilder(
-              animation: _controller,
-              builder: (context, _) => HelpyExerciseFrameStack(
-                exercise: widget.exercise,
-                progress: _controller.value,
-                padding: widget.borderless
-                    ? const EdgeInsets.all(4)
-                    : const EdgeInsets.fromLTRB(8, 8, 8, 4),
-              ),
-            ),
+            child: !widget.exercise.hasAnimatedPreview
+                ? helpyExerciseArtwork(context, widget.exercise, 0)
+                : AnimatedBuilder(
+                    animation: _controller,
+                    builder: (context, _) => HelpyExerciseFrameStack(
+                      exercise: widget.exercise,
+                      progress: _controller.value,
+                      padding: widget.borderless
+                          ? const EdgeInsets.all(4)
+                          : const EdgeInsets.fromLTRB(8, 8, 8, 4),
+                    ),
+                  ),
           ),
         ),
         if (widget.showLegend)
@@ -331,7 +349,9 @@ class _HelpyExerciseFigureState extends State<HelpyExerciseFigure>
           );
 
     return Semantics(
-      label: 'Demostración anatómica de ${widget.exercise.name}',
+      label: widget.exercise.hasAnimatedPreview
+          ? 'Demostración anatómica de ${widget.exercise.name}'
+          : widget.exercise.name,
       child: widget.height != null
           ? SizedBox(
               height: widget.height,

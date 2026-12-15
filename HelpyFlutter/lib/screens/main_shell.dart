@@ -9,6 +9,7 @@ import '../widgets/common_widgets.dart';
 import 'habits_screen.dart';
 import 'home_screen.dart';
 import 'profile_screen.dart';
+import 'scan_screen.dart';
 import 'search_screen.dart';
 import 'training_screen.dart';
 import 'workout_screen.dart';
@@ -25,8 +26,6 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int _tab = 0;
   final _visited = {0};
-  int _habitEditorRequest = 0;
-  int _routinePickerRequest = 0;
   DateTime? _selectedDay;
   int _dateRequest = 0;
   late int _lastTodayKey;
@@ -109,91 +108,94 @@ class _MainShellState extends State<MainShell> {
     final now = widget.now();
     final day = _selectedDay ?? now;
     final date = '${day.day} de ${kSpanishMonths[day.month - 1]}';
-    final choice = await showModalBottomSheet<_AddOption>(
+    final choice = await showGeneralDialog<_AddOption>(
       context: context,
-      isScrollControlled: true,
-      builder: (sheet) {
-        final c = HelpyTokens.of(sheet);
+      barrierDismissible: true,
+      barrierLabel: 'Cerrar acciones de comida',
+      barrierColor: Colors.black38,
+      transitionDuration: const Duration(milliseconds: 180),
+      transitionBuilder: (_, animation, _, child) => FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween(
+            begin: const Offset(0, .025),
+            end: Offset.zero,
+          ).animate(animation),
+          child: child,
+        ),
+      ),
+      pageBuilder: (dialog, _, _) {
+        final c = HelpyTokens.of(dialog);
         return SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Añadir registro',
-                        style: TextStyle(
-                          fontSize: 21,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.4,
-                          color: c.ink,
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 76),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 340),
+                child: Material(
+                  color: c.surface,
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(22),
+                    side: BorderSide(color: c.border),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Registrar comida',
+                          style: Theme.of(dialog).textTheme.titleMedium,
                         ),
-                      ),
+                        Text(
+                          isSameDay(day, now) ? 'Hoy' : date,
+                          style: Theme.of(dialog).textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: _FoodQuickAction(
+                                icon: Icons.search_rounded,
+                                title: 'Buscar comida',
+                                onTap: () =>
+                                    Navigator.pop(dialog, _AddOption.search),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: _FoodQuickAction(
+                                icon: Icons.camera_alt_outlined,
+                                title: 'Tomar foto',
+                                onTap: () =>
+                                    Navigator.pop(dialog, _AddOption.camera),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: c.tint,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: c.border),
-                      ),
-                      child: IconButton(
-                        tooltip: 'Cerrar',
-                        onPressed: () => Navigator.pop(sheet),
-                        icon: Icon(Icons.close_rounded, color: c.ink),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-                const SizedBox(height: 14),
-                GroupedSurface(
-                  children: [
-                    _SheetActionTile(
-                      icon: Icons.restaurant_rounded,
-                      title: 'Registrar comida',
-                      subtitle: isSameDay(day, now) ? 'Hoy · $date' : date,
-                      onTap: () => Navigator.pop(sheet, _AddOption.food),
-                    ),
-                    _SheetActionTile(
-                      icon: Icons.task_alt_rounded,
-                      title: 'Registrar hábito',
-                      subtitle: 'Crear un hábito',
-                      onTap: () => Navigator.pop(sheet, _AddOption.habit),
-                    ),
-                    _SheetActionTile(
-                      icon: Icons.fitness_center_rounded,
-                      title: 'Empezar rutina',
-                      subtitle: 'Elegir un entrenamiento guiado',
-                      onTap: () => Navigator.pop(sheet, _AddOption.routine),
-                    ),
-                  ],
-                ),
-              ],
+              ),
             ),
           ),
         );
       },
     );
     if (!mounted || choice == null) return;
-
-    switch (choice) {
-      case _AddOption.food:
-        final saved = await Navigator.of(
-          context,
-        ).push<bool>(MaterialPageRoute(builder: (_) => SearchScreen(day: day)));
-        if (mounted && saved == true) {
-          showToast(context, 'Alimento registrado');
-        }
-      case _AddOption.habit:
-        _habitEditorRequest++;
-        _openTab(1);
-      case _AddOption.routine:
-        _routinePickerRequest++;
-        _openTab(2);
-    }
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => choice == _AddOption.search
+            ? SearchScreen(day: day)
+            : ScanScreen(day: day, initialAction: ScanEntryAction.capture),
+      ),
+    );
+    if (mounted && saved == true) showToast(context, 'Alimento registrado');
   }
 
   @override
@@ -211,8 +213,8 @@ class _MainShellState extends State<MainShell> {
     final day = _selectedDay ?? now;
     final tabs = [
       HomeScreen(day: day, today: now, onDateChanged: _selectDay),
-      HabitsScreen(addRequest: _habitEditorRequest, active: _tab == 1),
-      TrainingScreen(routineRequest: _routinePickerRequest),
+      HabitsScreen(active: _tab == 1),
+      const TrainingScreen(),
       const ProfileScreen(),
     ];
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -284,56 +286,46 @@ class _MainShellState extends State<MainShell> {
   }
 }
 
-enum _AddOption { food, habit, routine }
+enum _AddOption { search, camera }
 
-class _SheetActionTile extends StatelessWidget {
-  const _SheetActionTile({
+class _FoodQuickAction extends StatelessWidget {
+  const _FoodQuickAction({
     required this.icon,
     required this.title,
-    required this.subtitle,
     required this.onTap,
   });
 
   final IconData icon;
   final String title;
-  final String subtitle;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Row(
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(6),
-              child: Icon(icon, size: 22, color: c.accent),
+    return Ink(
+      decoration: BoxDecoration(
+        color: c.tint,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, color: c.accent, size: 24),
+                const SizedBox(height: 4),
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+              ],
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: c.ink,
-                    ),
-                  ),
-                  Text(
-                    subtitle,
-                    style: TextStyle(fontSize: 12.5, color: c.inkSoft),
-                  ),
-                ],
-              ),
-            ),
-            Icon(Icons.chevron_right_rounded, color: c.inkSoft),
-          ],
+          ),
         ),
       ),
     );

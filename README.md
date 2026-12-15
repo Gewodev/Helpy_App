@@ -10,6 +10,7 @@
 - Registrar comidas por búsqueda, foto, código de barras o lectura de etiquetas. Revisa cantidades e ingredientes antes de guardar.
 - Consultar alimentos peruanos y preparaciones sin conexión. El catálogo base ocupa poco espacio y Open Food Facts amplía la búsqueda de productos en línea. [Fuentes y actualización del catálogo](docs/catalogo-nutricional.md)
 - Registrar pasos, hidratación, hábitos y sesiones de enfoque. Entrenar con rutinas, series, cargas, descansos y un mapa muscular interactivo.
+- Elegir varios deportes, frecuencia semanal y equipo al configurar el perfil. Entreno utiliza esos datos para sugerir ejercicios compatibles y mantiene disponible la biblioteca completa.
 - Usar el plan de 16 a 18 años para registrar actividad y hábitos de alimentación y descanso, con metas acordes a esa etapa.
 
 Las cifras del diario y el gasto por ejercicio son estimaciones. El modo adolescente se centra en hábitos y evita metas automáticas de peso y calorías. Las rutinas para adultos permiten ajustar carga, repeticiones y descanso de acuerdo con el equipo disponible. [Bienestar adolescente, AAP](https://publications.aap.org/pediatrics/article/153/3/e2023065480/196676/) · [Entrenamiento de fuerza para adultos, ACSM](https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/)
@@ -39,11 +40,11 @@ Flutter habilita Supabase cuando recibe `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_K
 
 2. En un entorno Supabase de prueba, aplica la [migración](supabase/migrations/20261214000000_private_helpy_backups.sql) y las [plantillas de correo](supabase/templates/). El registro y la recuperación usan códigos de seis dígitos. Para probar todo localmente, ejecuta `supabase start` desde la raíz con Docker o Podman y usa los valores de `supabase status`.
 3. Ejecuta `flutter run --dart-define-from-file=.env.local` desde `HelpyFlutter`.
-4. Desde Perfil, guarda una copia privada de los registros y medidas. En un dispositivo nuevo, elige **Recuperar mi copia privada** durante el onboarding. La copia es manual y excluye fotos. Cada cuenta solo puede acceder a su copia. Los datos locales se conservan al enlazar una cuenta existente; usa el mismo correo y la contraseña local cuando corresponda.
+4. Desde Perfil, guarda una copia privada de tus registros, medidas y preferencias de entrenamiento. En un dispositivo nuevo, elige **Recuperar mi copia privada** durante el onboarding. La copia es manual y excluye fotos. Cada cuenta solo puede acceder a su copia. Al enlazar un perfil previo, usa el mismo correo y, cuando corresponda, la contraseña local para conservar su historial.
 
 Antes de desplegar a un proyecto alojado, revisa sus tablas y configuración actuales. La migración añade una tabla privada con RLS. La configuración de correo incluye verificación, recuperación y Google deshabilitado. Previsualiza las migraciones con `supabase db push --dry-run` y revisa los ajustes del proyecto antes de aplicar cambios. [Guía de Supabase](https://supabase.com/docs/guides/getting-started/quickstarts/flutter)
 
-Las plantillas con códigos requieren un proveedor SMTP propio si usas el plan gratuito alojado. Mientras se configura, **Crear perfil local** permite usar el diario en el dispositivo. Los perfiles locales se pueden conectar desde Perfil cuando esté disponible el correo. [SMTP de Supabase](https://supabase.com/docs/guides/auth/auth-smtp)
+El registro de la compilación conectada crea la cuenta en Supabase. Las plantillas con códigos requieren un proveedor SMTP propio si usas el plan gratuito alojado. Los perfiles locales previos se pueden conectar desde Perfil cuando esté disponible el correo. [SMTP de Supabase](https://supabase.com/docs/guides/auth/auth-smtp)
 
 ## Verificación y firma
 
@@ -65,7 +66,7 @@ flutter build appbundle --release --build-number=<N>
 
 Para incluir Supabase, añade `--dart-define-from-file=.env.local`. El APK se genera en `HelpyFlutter/build/app/outputs/flutter-apk/` y el AAB en `HelpyFlutter/build/app/outputs/bundle/release/`.
 
-En macOS con Xcode, `flutter build ios --release --no-codesign` verifica la compilación para iPhone. El proyecto resuelve los modelos de ML Kit fijados por versión y comprueba sus hashes. La distribución en iOS requiere el equipo de firma y el perfil de aprovisionamiento de Apple. [Compilación iOS en GitHub Actions](https://github.com/Gewodev/Helpy_App/actions/workflows/ios.yml)
+En macOS con Xcode, `flutter build ios --release --no-codesign` verifica la compilación para iPhone. El proyecto comprueba los hashes de los modelos de ML Kit. GitHub Actions usa las variables públicas `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY` del repositorio para compilar `main` y publica el binario sin firma para revisión. Instalar en un iPhone o distribuir por TestFlight requiere un equipo de firma y un perfil de aprovisionamiento de Apple. [Compilación iOS en GitHub Actions](https://github.com/Gewodev/Helpy_App/actions/workflows/ios.yml)
 
 ## Colaborar
 
