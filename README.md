@@ -169,6 +169,25 @@ flutter build apk --profile --target-platform android-arm64 --build-number=2 --d
 
 Para elevar el código de compilación sin tocar `HelpyFlutter/pubspec.yaml` (`version: 1.0.0+1`), añade `--build-number=<numero>`. Variables de firma Release en Gradle: `HELPY_ANDROID_APPLICATION_ID`, `HELPY_ANDROID_KEYSTORE`, `HELPY_ANDROID_STORE_PASSWORD`, `HELPY_ANDROID_KEY_ALIAS`, `HELPY_ANDROID_KEY_PASSWORD`.
 
+### 3. Pase a producción y actualizaciones
+
+1. **Activar Foto IA en Cloudflare Workers (`photo-api/`):**
+   - Carga la clave secreta de Gemini en el Worker ya desplegado (`https://helpy-photo.maxcerronbarrial.workers.dev`) y verifica que responda `"configured": true` en `/health`:
+     ```sh
+     pnpm dlx wrangler@4.173.1 secret put GEMINI_API_KEY --config photo-api/wrangler.toml
+     curl -s https://helpy-photo.maxcerronbarrial.workers.dev/health
+     ```
+   - Antes de tráfico público masivo, ajusta `DAILY_PHOTO_LIMIT` en [`photo-api/wrangler.toml`](photo-api/wrangler.toml) y añade autenticación en el borde para evitar que terceros agoten la cuota compartida.
+2. **Firma Release Android (Google Play / distribución pública) y App Bundle:**
+   - Genera un keystore privado fuera del repositorio con `keytool -genkeypair -v -keystore helpy-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias helpy`.
+   - Exporta `HELPY_ANDROID_APPLICATION_ID` y las cuatro variables de firma (`HELPY_ANDROID_KEYSTORE`, `HELPY_ANDROID_STORE_PASSWORD`, `HELPY_ANDROID_KEY_ALIAS`, `HELPY_ANDROID_KEY_PASSWORD`), y compila el `.aab` con `--dart-define=HELPY_PHOTO_API=https://helpy-photo.maxcerronbarrial.workers.dev/estimate --no-pub`:
+     ```sh
+     cd HelpyFlutter
+     flutter build appbundle --release --build-number=<N> --dart-define=HELPY_PHOTO_API=https://helpy-photo.maxcerronbarrial.workers.dev/estimate --no-pub
+     ```
+3. **Actualizaciones seguras sin perder SQLite:**
+   - Usa siempre un `--build-number` estrictamente mayor al `versionCode` instalado (por ejemplo `4006` sobre `4005`) y conserva exactamente la misma firma criptográfica; [`DatabaseHelper`](HelpyFlutter/lib/database/database_helper.dart) aplica migraciones automáticas no destructivas `v1 -> v9` al iniciar y actualiza con `adb install -r <ruta.apk>` (nunca `adb uninstall`).
+
 ---
 
 ## Arquitectura de base de datos local (SQLite v9)
