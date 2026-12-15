@@ -421,7 +421,7 @@ class LogoMark extends StatelessWidget {
   }
 }
 
-/// Sculptural Helpy brand lockup pairing our interlocking monogram with crisp Manrope typography.
+/// Original Helpy wordmark with its smile-shaped y.
 class HelpyLogotype extends StatelessWidget {
   final double height;
   const HelpyLogotype({super.key, this.height = 24});
@@ -431,27 +431,14 @@ class HelpyLogotype extends StatelessWidget {
     final c = HelpyTokens.of(context);
     return Semantics(
       label: 'Helpy',
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.centerLeft,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            LogoMark(size: height * 1.15),
-            const SizedBox(width: 8),
-            Text(
-              'Helpy',
-              style: TextStyle(
-                fontFamily: 'Manrope',
-                fontSize: height * 0.88,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.7,
-                height: 1.0,
-                color: c.ink,
-              ),
-            ),
-          ],
-        ),
+      child: Image.asset(
+        'assets/helpy-logotipo.png',
+        width: height * 2,
+        height: height,
+        cacheWidth: (height * 6).round(),
+        fit: BoxFit.contain,
+        color: c.ink,
+        excludeFromSemantics: true,
       ),
     );
   }
