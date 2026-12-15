@@ -35,6 +35,7 @@ jobs:
           cache: true
       - run: flutter pub get --enforce-lockfile
       - run: dart format --output=none --set-exit-if-changed lib test
+      - run: dart analyze --fatal-infos
       - run: flutter analyze --no-pub
       - run: flutter test --no-pub
       - name: Build Android release
@@ -51,4 +52,7 @@ jobs:
             fi
             sleep "$((20 * attempt))"
           done
-      - run: node --check ../photo-api/worker.mjs
+      - name: Verify Cloudflare photo-api Worker
+        run: |
+          node --check ../photo-api/worker.mjs
+          node --test ../photo-api/worker.test.mjs
