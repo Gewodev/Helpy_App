@@ -1,4 +1,32 @@
-<h2>Confirma tu cuenta Helpy</h2>
-<p>Ingresa este código en Helpy para verificar tu correo.</p>
-<p><strong>{{ .Token }}</strong></p>
-<p>Si no solicitaste la cuenta, puedes ignorar este correo.</p>
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Confirma tu correo en Helpy</title>
+</head>
+<body style="margin:0;background-color:#f4f4f2;color:#18181b;font-family:Arial,Helvetica,sans-serif">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f2">
+    <tr>
+      <td align="center" style="padding:32px 16px">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background-color:#fff;border:1px solid #e4e4e7;border-radius:20px">
+          <tr>
+            <td align="center" style="padding:32px 24px">
+              <p style="margin:0 0 20px;font-size:21px;font-weight:bold;letter-spacing:-0.4px">Helpy</p>
+              <h1 style="margin:0 0 12px;font-size:26px;line-height:34px">Confirma tu correo</h1>
+              <p style="margin:0 0 24px;color:#52525b;font-size:16px;line-height:24px">Introduce este código en Helpy para terminar de crear tu cuenta.</p>
+              <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto;background-color:#18181b;border-radius:12px">
+                <tr>
+                  <td dir="ltr" align="center" style="padding:14px 20px;color:#fff;font-family:Consolas,'Courier New',monospace;font-size:30px;font-weight:bold;letter-spacing:4px;line-height:38px">{{ .Token }}</td>
+                </tr>
+              </table>
+              <p style="margin:20px 0 0;color:#52525b;font-size:14px;line-height:21px">El código vence en 10 minutos y solo se puede usar una vez.</p>
+              <p style="margin:16px 0 0;color:#52525b;font-size:14px;line-height:21px">Si no intentaste crear una cuenta, puedes ignorar este correo.</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
