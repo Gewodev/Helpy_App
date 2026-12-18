@@ -3,21 +3,32 @@
   <h1>Helpy</h1>
   <p>Diario privado de nutrición, hábitos y entrenamiento.</p>
   <a href="https://github.com/Gewodev/Helpy_App/actions/workflows/android.yml"><img src="https://github.com/Gewodev/Helpy_App/actions/workflows/android.yml/badge.svg?branch=main" alt="Verificación Android"></a>
+  <a href="https://github.com/Gewodev/Helpy_App/actions/workflows/web.yml"><img src="https://github.com/Gewodev/Helpy_App/actions/workflows/web.yml/badge.svg?branch=main" alt="Web Deploy"></a>
+  <a href="https://gewodev.github.io/Helpy_App/"><img src="https://img.shields.io/badge/Web%20App-Live-brightgreen" alt="Web App"></a>
 </div>
+
+## 🚀 Demo en línea
+**App web funcional**: https://gewodev.github.io/Helpy_App/
+
+La versión web se despliega automáticamente desde `main` en cada push via GitHub Actions. Funciona para pruebas unitarias, colaboración en tiempo real y validación de flujos sin instalar la app nativa.
+
+---
 
 ## Qué puedes hacer
 
-- Registrar comidas por búsqueda, foto, código de barras o lectura de etiquetas. Revisa cantidades e ingredientes antes de guardar.
-- Consultar alimentos peruanos y preparaciones sin conexión. El catálogo base ocupa poco espacio y Open Food Facts amplía la búsqueda de productos en línea. [Fuentes y actualización del catálogo](docs/catalogo-nutricional.md)
-- Registrar pasos, hidratación, hábitos y sesiones de enfoque. Entrenar con rutinas, series, cargas, descansos y un mapa muscular interactivo.
-- Elegir varios deportes, frecuencia semanal y equipo al configurar el perfil. Entreno utiliza esos datos para sugerir ejercicios compatibles y mantiene disponible la biblioteca completa.
-- Usar el plan de 16 a 18 años para registrar actividad y hábitos de alimentación y descanso, con metas acordes a esa etapa.
+- **Diario nutricional**: registrar comidas por búsqueda, foto, código de barras o lectura de etiquetas (OCR). Revisa y ajusta cantidades e ingredientes antes de guardar.
+- **Catálogo offline + online**: 77 platos peruanos compuestos (RAG local) + USDA/TPCA + cascada 4 niveles OpenFoodFacts (world → pe → es → OCR).
+- **Hábitos y Enfoque**: crear hábitos con icono/color/meta semanal/recordatorio; Pomodoro + bloc de notas persistente.
+- **Entrenamiento**: sesiones guiadas (calentamiento · principal · estiramiento), 1RM Epley, mapa muscular interactivo anterior/posterior, intensidad semanal con curva de recuperación exponencial.
+- **Modo adolescente (16-18 años)**: hábitos y actividad sin metas automáticas de peso/calorías.
+- **Privacidad total**: SQLite v10 local (14 tablas, WAL, aislamiento por `user_id`). Supabase opcional para backup privado (RLS) y auth con códigos email 6 dígitos.
+- **IA fotográfica opcional**: Worker Cloudflare + Gemini 3.5 Flash-Lite → JSON schema estricto → aritmética determinista en cliente (`calculatePhotoNutrition`). Sin API keys en la app.
 
-Las cifras del diario y el gasto por ejercicio son estimaciones. El modo adolescente se centra en hábitos y evita metas automáticas de peso y calorías. Las rutinas para adultos permiten ajustar carga, repeticiones y descanso de acuerdo con el equipo disponible. [Bienestar adolescente, AAP](https://publications.aap.org/pediatrics/article/153/3/e2023065480/196676/) · [Entrenamiento de fuerza para adultos, ACSM](https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/)
+---
 
 ## Ejecutar en Android
 
-Requisitos de desarrollo: Flutter 3.44, Java 17 y Android SDK. Usa un emulador o un dispositivo conectado. Node.js 24 y pnpm sirven para verificar el Worker.
+**Requisitos**: Flutter 3.44, Java 17, Android SDK. Emulador o dispositivo físico. Node.js 24 + pnpm para verificar el Worker.
 
 ```sh
 cd HelpyFlutter
@@ -25,26 +36,47 @@ flutter pub get --enforce-lockfile
 flutter run
 ```
 
-SQLite conserva los registros en el dispositivo. Si pruebas una actualización de una instalación existente, conserva el identificador, el certificado y un número de compilación mayor. `adb install -r <archivo.apk>` actualiza la instalación conservando sus datos.
+SQLite conserva los registros en el dispositivo. Para actualizar una instalación existente: mismo `applicationId`, misma firma, `versionCode` mayor. `adb install -r <archivo.apk>` preserva los datos.
 
-## Cuentas y copia privada
+---
 
-Flutter habilita Supabase cuando recibe `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY`. Son valores públicos del proyecto. La compilación sin esas variables utiliza perfiles locales.
+## Cuentas y copia privada (Supabase opcional)
 
-1. Crea `HelpyFlutter/.env.local`, ignorado por Git, con el formato siguiente.
+Flutter habilita Supabase solo si recibe `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY` (valores públicos). Sin ellos, usa perfiles 100% locales.
 
+1. Crea `HelpyFlutter/.env.local` (ignorado por Git):
    ```dotenv
    SUPABASE_URL=https://<project-ref>.supabase.co
    SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
    ```
 
-2. En un entorno Supabase de prueba, aplica la [migración](supabase/migrations/20261214000000_private_helpy_backups.sql) y las [plantillas de correo](supabase/templates/). El registro y la recuperación usan códigos de seis dígitos. Para probar todo localmente, ejecuta `supabase start` desde la raíz con Docker o Podman y usa los valores de `supabase status`.
-3. Ejecuta `flutter run --dart-define-from-file=.env.local` desde `HelpyFlutter`.
-4. Desde Perfil, guarda una copia privada de tus registros, medidas y preferencias de entrenamiento. En un dispositivo nuevo, elige **Recuperar mi copia privada** durante el onboarding. La copia es manual y excluye fotos. Cada cuenta solo puede acceder a su copia. Al enlazar un perfil previo, usa el mismo correo y, cuando corresponda, la contraseña local para conservar su historial.
+2. En Supabase de prueba: aplica la [migración](supabase/migrations/20261214000000_private_helpy_backups.sql) y las [plantillas de correo](supabase/templates/) (verificación y recuperación con códigos de 6 dígitos). Para local: `supabase start` (Docker/Podman) y usa `supabase status`.
 
-Antes de desplegar a un proyecto alojado, revisa sus tablas y configuración actuales. La migración añade una tabla privada con RLS. La configuración de correo incluye verificación, recuperación y Google deshabilitado. Previsualiza las migraciones con `supabase db push --dry-run` y revisa los ajustes del proyecto antes de aplicar cambios. [Guía de Supabase](https://supabase.com/docs/guides/getting-started/quickstarts/flutter)
+3. Ejecuta: `flutter run --dart-define-from-file=.env.local` desde `HelpyFlutter`.
 
-El registro de la compilación conectada crea la cuenta en Supabase. Las plantillas con códigos requieren un proveedor SMTP propio si usas el plan gratuito alojado. Los perfiles locales previos se pueden conectar desde Perfil cuando esté disponible el correo. [SMTP de Supabase](https://supabase.com/docs/guides/auth/auth-smtp)
+4. En **Perfil → Guardar copia privada**: respalda tus registros, medidas y preferencias de entrenamiento. En dispositivo nuevo: **Recuperar mi copia privada** durante onboarding. La copia es manual, excluye fotos, y cada cuenta accede solo a la suya. Al enlazar perfil previo, usa mismo correo y contraseña local si aplica.
+
+> Antes de desplegar a producción: revisa tablas y config actual. La migración añade tabla privada con RLS. Email requiere SMTP propio en plan gratuito. [Guía Supabase](https://supabase.com/docs/guides/getting-started/quickstarts/flutter)
+
+---
+
+## Pipeline foto → IA (Worker Cloudflare)
+
+```mermaid
+flowchart LR
+    A[Captura ≤960px JPEG/PNG] --> B[Worker Cloudflare /estimate]
+    B --> C[Gemini 3.5 Flash-Lite + schema JSON]
+    C --> D[ingredients[]: {id, grams, confidence}]
+    D --> E[calculatePhotoNutrition en cliente]
+    E --> F[FoodEditor: hero calórico + slider + desglose ingredientes]
+    F --> G[Guardar en SQLite local]
+```
+
+**Seguridad**: `GEMINI_API_KEY` solo en Worker (secreto). `DailyBudget` (DurableObject) + `CLIENT_RATE` (rate limit por IP). Sin `--dart-define=HELPY_PHOTO_API`, la app usa cámara + OCR local sin red.
+
+Configura el Worker: [photo-api/README.md](photo-api/README.md)
+
+---
 
 ## Verificación y firma
 
@@ -55,19 +87,66 @@ dart analyze --fatal-infos
 flutter test --no-pub
 ```
 
-Desde la raíz, ejecuta `node --test photo-api/worker.test.mjs` para probar el Worker. La detección por foto de Gemini está preparada para un entorno interno autorizado. La app para público mixto ofrece cámara con registro local y mantiene código de barras y OCR disponibles. [Configuración y cuota del Worker](photo-api/README.md)
+Worker tests (desde raíz):
+```sh
+node --test photo-api/worker.test.mjs
+```
 
-Para distribuir Android, usa el identificador y el certificado ya registrados si vas a actualizar una publicación existente. Carga `HELPY_ANDROID_APPLICATION_ID`, `HELPY_ANDROID_KEYSTORE`, `HELPY_ANDROID_STORE_PASSWORD`, `HELPY_ANDROID_KEY_ALIAS` y `HELPY_ANDROID_KEY_PASSWORD` en el entorno de compilación. Mantén la clave y sus contraseñas fuera del repositorio. [Guía de firma Android](https://docs.flutter.dev/deployment/android)
-
+**Build Android release**:
 ```sh
 flutter build apk --release --split-per-abi --build-number=<N>
 flutter build appbundle --release --build-number=<N>
+# Con Supabase:
+flutter build apk --release --split-per-abi --dart-define-from-file=.env.local --build-number=<N>
 ```
 
-Para incluir Supabase, añade `--dart-define-from-file=.env.local`. El APK se genera en `HelpyFlutter/build/app/outputs/flutter-apk/` y el AAB en `HelpyFlutter/build/app/outputs/bundle/release/`.
+APK en `HelpyFlutter/build/app/outputs/flutter-apk/`, AAB en `HelpyFlutter/build/app/outputs/bundle/release/`.
 
-En macOS con Xcode, `flutter build ios --release --no-codesign` verifica la compilación para iPhone. El proyecto comprueba los hashes de los modelos de ML Kit. GitHub Actions usa las variables públicas `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY` del repositorio para compilar `main` y publica el binario sin firma para revisión. Instalar en un iPhone o distribuir por TestFlight requiere un equipo de firma y un perfil de aprovisionamiento de Apple. [Compilación iOS en GitHub Actions](https://github.com/Gewodev/Helpy_App/actions/workflows/ios.yml)
+**iOS** (macOS + Xcode):
+```sh
+flutter build ios --release --no-codesign --dart-define-from-file=.env.local
+```
+Verifica hashes de modelos ML Kit. GitHub Actions compila `main` y publica binario sin firma. TestFlight/App Store requieren equipo de firma Apple. [iOS workflow](https://github.com/Gewodev/Helpy_App/actions/workflows/ios.yml)
+
+---
+
+## CI/CD — GitHub Actions
+
+| Workflow | Trigger | Qué hace |
+|----------|---------|----------|
+| **Android** | push/PR `main`, `dev` | `flutter test`, `flutter build apk --release`, `node --test photo-api/worker.test.mjs` |
+| **iOS** | push/PR `main`, `dev` | `flutter build ios --release --no-codesign`, verifica ML Kit bundles |
+| **Web (GitHub Pages)** | push `main` + `workflow_dispatch` | `flutter build web --base-href "/Helpy_App/"` → deploy a `https://gewodev.github.io/Helpy_App/` |
+
+Todos los workflows corren `dart format`, `dart analyze --fatal-infos`, `flutter test --no-pub` antes de build.
+
+---
 
 ## Colaborar
 
-`main` es la rama estable y `dev` reúne cambios en revisión. Crea una rama de trabajo, verifica el flujo afectado y abre un PR con una explicación y evidencia de las pruebas. [Guía de contribución](CONTRIBUTING.md) · [Arquitectura](docs/arquitectura-super-app-helpy.md) · [Catálogo](docs/catalogo-nutricional.md)
+- `main` = rama estable (protegida). `dev` = integra cambios en revisión.
+- Crea rama de trabajo desde `main` o `dev`, verifica el flujo afectado, abre PR con explicación y evidencia (capturas, logs, tests).
+- [Guía de contribución](CONTRIBUTING.md) · [Arquitectura](docs/arquitectura-super-app-helpy.md) · [Catálogo nutricional](docs/catalogo-nutricional.md) · [Auditoría técnica](docs/auditoria-integraciones.md)
+
+---
+
+## Estructura del repositorio
+
+| Ruta | Contenido |
+|------|-----------|
+| `HelpyFlutter/lib` | Pantallas, providers, DB, modelos, servicios, tema, widgets |
+| `HelpyFlutter/test` | 82 tests: UI, persistencia, nutrición, entrenamiento, integraciones |
+| `photo-api` | Worker Cloudflare (TypeScript/JS) + tests Node.js |
+| `supabase` | Migración backup privado + plantillas email |
+| `docs` | Arquitectura, catálogo, referencias UI, auditoría |
+| `.github/workflows` | CI: Android, iOS, Web (GitHub Pages) |
+
+---
+
+## Licencias y atribuciones
+
+- **Datos**: USDA FoodData Central (dominio público), TPCA CENAN Perú (pública INS), Open Food Facts (ODbL 1.0).
+- **Ejercicios**: `yuhonas/free-exercise-db` (Unlicense/CC0) — 100 ejercicios con variantes biomecánicas.
+- **Arte anatómico**: `HichamELBSI/react-native-body-highlighter` (MIT) — atlas anterior/posterior SVG; `bryllim/workout-guide` + `everkinetic/data` (CC BY-SA 4.0) — 387 WebP con atribución en `assets/exercises/LICENSE.txt`.
+- **Tipografía**: Manrope (OFL).
+- **Código propio**: MIT (salvo indicado).
