@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'food_result.dart';
 
 typedef MealSlotMeta = ({String id, String label, IconData icon});
 
@@ -30,6 +32,7 @@ class FoodLog {
   final String mealType;
   final int timestamp;
   final bool hasPhoto;
+  final List<FoodIngredient> ingredients;
 
   FoodLog({
     this.id,
@@ -40,10 +43,15 @@ class FoodLog {
     required this.fat,
     this.mealType = 'almuerzo',
     this.hasPhoto = false,
+    this.ingredients = const [],
     int? timestamp,
   }) : timestamp = timestamp ?? DateTime.now().millisecondsSinceEpoch;
 
-  FoodLog copyWith({int? id, String? mealType}) => FoodLog(
+  FoodLog copyWith({
+    int? id,
+    String? mealType,
+    List<FoodIngredient>? ingredients,
+  }) => FoodLog(
     id: id ?? this.id,
     name: name,
     calories: calories,
@@ -53,7 +61,28 @@ class FoodLog {
     mealType: mealType ?? this.mealType,
     timestamp: timestamp,
     hasPhoto: hasPhoto,
+    ingredients: ingredients ?? this.ingredients,
   );
+
+  static String? encodeIngredients(List<FoodIngredient> items) {
+    if (items.isEmpty) return null;
+    try {
+      return jsonEncode([for (final i in items) i.toJson()]);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static List<FoodIngredient> decodeIngredients(Object? raw) {
+    if (raw is! String || raw.trim().isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return [for (final entry in decoded) ?FoodIngredient.fromJson(entry)];
+    } catch (_) {
+      return const [];
+    }
+  }
 
   Map<String, Object?> toMap() => {
     'id': id,
@@ -64,6 +93,7 @@ class FoodLog {
     'fat': fat,
     'meal_type': mealType,
     'timestamp': timestamp,
+    'ingredients_json': encodeIngredients(ingredients),
   };
 
   factory FoodLog.fromMap(Map<String, Object?> map) => FoodLog(
@@ -76,5 +106,6 @@ class FoodLog {
     mealType: mealSlotFor((map['meal_type'] as String?) ?? 'almuerzo').id,
     timestamp: map['timestamp'] as int,
     hasPhoto: map['has_photo'] == 1,
+    ingredients: decodeIngredients(map['ingredients_json']),
   );
 }

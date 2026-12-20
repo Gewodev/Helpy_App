@@ -125,6 +125,18 @@
         title.textContent = 'Correo actualizado';
         msg.textContent = 'Tu nuevo correo electrónico quedó confirmado correctamente. Ya puedes volver a Helpy.';
       }
+      const openBtn = document.querySelector('a.btn');
+      const suffix = (window.location.search || '') + (window.location.hash || '');
+      const deepLink = 'helpy://auth-callback' + suffix;
+      if (openBtn && !err) {
+        openBtn.setAttribute('href', deepLink);
+        const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+        if (isMobile) {
+          setTimeout(function () {
+            window.location.href = deepLink;
+          }, 350);
+        }
+      }
     })();
   </script>
 </body>

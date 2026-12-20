@@ -196,6 +196,7 @@ class ActionPillButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final disabled = onPressed == null;
     final bgColor = disabled
         ? c.ink.withValues(alpha: 0.14)
@@ -204,51 +205,71 @@ class ActionPillButton extends StatelessWidget {
 
     return TactileTap(
       enabled: !disabled,
-      child: Material(
-        color: bgColor,
-        shape: const StadiumBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: busy ? null : onPressed,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 54),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(22, 10, 10, 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      label,
-                      style: TextStyle(
-                        fontFamily: 'Manrope',
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
-                        color: fgColor,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(999),
+          boxShadow: [
+            if (!disabled && !isDark)
+              BoxShadow(
+                color: bgColor.withValues(alpha: 0.16),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+          ],
+        ),
+        child: Material(
+          color: bgColor,
+          shape: StadiumBorder(
+            side: isDark && !disabled
+                ? BorderSide(color: c.border.withValues(alpha: 0.45), width: 1)
+                : BorderSide.none,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: busy ? null : onPressed,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 54),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(22, 10, 10, 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: 'Manrope',
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.2,
+                          color: fgColor,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: fgColor.withValues(alpha: 0.14),
-                      shape: BoxShape.circle,
-                    ),
-                    child: SizedBox.square(
-                      dimension: 34,
-                      child: Center(
-                        child: busy
-                            ? SizedBox.square(
-                                dimension: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: fgColor,
-                                ),
-                              )
-                            : Icon(icon, size: 18, color: fgColor),
+                    const SizedBox(width: 12),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: fgColor.withValues(alpha: 0.14),
+                        shape: BoxShape.circle,
+                      ),
+                      child: SizedBox.square(
+                        dimension: 34,
+                        child: Center(
+                          child: busy
+                              ? SizedBox.square(
+                                  dimension: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: fgColor,
+                                  ),
+                                )
+                              : Icon(icon, size: 18, color: fgColor),
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -649,3 +670,212 @@ bool isSameDay(DateTime a, DateTime b) =>
 
 String formatHourMinute(DateTime time) =>
     '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+
+String formatClock12(DateTime time) {
+  final h = time.hour % 12 == 0 ? 12 : time.hour % 12;
+  final m = time.minute.toString().padLeft(2, '0');
+  final suffix = time.hour >= 12 ? 'PM' : 'AM';
+  return '$h:$m $suffix';
+}
+
+Color contrastOnColor(Color bg) =>
+    bg.computeLuminance() > 0.55 ? const Color(0xFF111113) : Colors.white;
+
+/// Minimalist Cal AI-style vector drumstick icon for Protein.
+class MacroDrumstickIcon extends StatelessWidget {
+  const MacroDrumstickIcon({super.key, this.size = 18, this.color = cProtein});
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: CustomPaint(painter: _MacroDrumstickPainter(color)),
+  );
+}
+
+class _MacroDrumstickPainter extends CustomPainter {
+  const _MacroDrumstickPainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width / 24.0;
+    final fill = Paint()..color = color;
+    canvas.save();
+    canvas.scale(s);
+    // Meat bulb (angled top-right)
+    final body = Path()
+      ..moveTo(8.5, 11.5)
+      ..cubicTo(9.0, 5.5, 15.0, 3.0, 18.8, 6.2)
+      ..cubicTo(22.0, 9.0, 20.6, 15.0, 15.2, 16.0)
+      ..cubicTo(12.2, 16.6, 10.6, 15.4, 9.6, 14.3)
+      ..cubicTo(8.5, 13.2, 8.3, 12.6, 8.5, 11.5)
+      ..close();
+    canvas.drawPath(body, fill);
+    // Bone shaft + dual knuckles
+    final bone = Paint()
+      ..color = color.withValues(alpha: 0.92)
+      ..strokeWidth = 2.6
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(const Offset(10.0, 14.0), const Offset(5.6, 18.4), bone);
+    canvas.drawCircle(const Offset(4.4, 17.6), 1.9, fill);
+    canvas.drawCircle(const Offset(6.2, 19.6), 1.9, fill);
+    // Soft highlight crescent
+    final hi = Paint()
+      ..color = Colors.white.withValues(alpha: 0.35)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(
+      Rect.fromCircle(center: const Offset(15.2, 9.8), radius: 3.1),
+      -2.2,
+      1.3,
+      false,
+      hi,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _MacroDrumstickPainter old) =>
+      old.color != color;
+}
+
+/// Minimalist Cal AI-style vector wheat ear icon for Carbs.
+class MacroWheatIcon extends StatelessWidget {
+  const MacroWheatIcon({super.key, this.size = 18, this.color = cCarbs});
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: CustomPaint(painter: _MacroWheatPainter(color)),
+  );
+}
+
+class _MacroWheatPainter extends CustomPainter {
+  const _MacroWheatPainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width / 24.0;
+    final fill = Paint()..color = color;
+    final stem = Paint()
+      ..color = color
+      ..strokeWidth = 1.9
+      ..strokeCap = StrokeCap.round;
+    canvas.save();
+    canvas.scale(s);
+    canvas.drawLine(const Offset(4.5, 19.5), const Offset(18.5, 5.5), stem);
+    canvas.save();
+    canvas.translate(12, 12);
+    canvas.rotate(-math.pi / 4);
+    final offsets = [-5.2, -1.5, 2.2];
+    for (final oy in offsets) {
+      // Left grain
+      canvas.save();
+      canvas.translate(-2.7, oy);
+      canvas.rotate(-0.55);
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset.zero, width: 2.9, height: 4.8),
+        fill,
+      );
+      canvas.restore();
+      // Right grain
+      canvas.save();
+      canvas.translate(2.7, oy);
+      canvas.rotate(0.55);
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset.zero, width: 2.9, height: 4.8),
+        fill,
+      );
+      canvas.restore();
+    }
+    // Top kernel
+    canvas.drawOval(
+      Rect.fromCenter(center: const Offset(0, -8.3), width: 2.9, height: 4.6),
+      fill,
+    );
+    canvas.restore();
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _MacroWheatPainter old) => old.color != color;
+}
+
+/// Minimalist Cal AI-style vector avocado icon for Fats.
+class MacroAvocadoIcon extends StatelessWidget {
+  const MacroAvocadoIcon({super.key, this.size = 18, this.color = cFat});
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: CustomPaint(painter: _MacroAvocadoPainter(color)),
+  );
+}
+
+class _MacroAvocadoPainter extends CustomPainter {
+  const _MacroAvocadoPainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width / 24.0;
+    canvas.save();
+    canvas.scale(s);
+    canvas.translate(12, 12.2);
+    canvas.rotate(0.32);
+    final outer = Path()
+      ..moveTo(0, -8.6)
+      ..cubicTo(4.0, -8.6, 7.6, -1.6, 7.6, 3.0)
+      ..cubicTo(7.6, 7.2, 4.3, 9.6, 0, 9.6)
+      ..cubicTo(-4.3, 9.6, -7.6, 7.2, -7.6, 3.0)
+      ..cubicTo(-7.6, -1.6, -4.0, -8.6, 0, -8.6)
+      ..close();
+    canvas.drawPath(outer, Paint()..color = color);
+    final flesh = Path()
+      ..moveTo(0, -6.2)
+      ..cubicTo(2.9, -6.2, 5.4, -1.0, 5.4, 2.7)
+      ..cubicTo(5.4, 5.8, 3.1, 7.4, 0, 7.4)
+      ..cubicTo(-3.1, 7.4, -5.4, 5.8, -5.4, 2.7)
+      ..cubicTo(-5.4, -1.0, -2.9, -6.2, 0, -6.2)
+      ..close();
+    canvas.drawPath(
+      flesh,
+      Paint()..color = Colors.white.withValues(alpha: 0.72),
+    );
+    canvas.drawCircle(const Offset(0, 3.1), 2.8, Paint()..color = color);
+    canvas.drawCircle(
+      const Offset(-0.9, 2.2),
+      0.8,
+      Paint()..color = Colors.white.withValues(alpha: 0.45),
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _MacroAvocadoPainter old) => old.color != color;
+}
+
+/// Crisp minimalist flame icon for Calories.
+class MacroFlameIcon extends StatelessWidget {
+  const MacroFlameIcon({super.key, this.size = 20, this.color});
+
+  final double size;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = color ?? HelpyTokens.of(context).ink;
+    return Icon(Icons.local_fire_department_rounded, size: size, color: tint);
+  }
+}

@@ -702,8 +702,8 @@ class _ExerciseBlock extends StatelessWidget {
                                   row.kg == null ||
                                       !row.kg!.isFinite ||
                                       row.kg! < 0 ||
-                                      row.kg! > 1000
-                                  ? '0–1000 kg'
+                                      row.kg! > 300
+                                  ? '0–300 kg'
                                   : null,
                             ),
                           ),
@@ -725,8 +725,8 @@ class _ExerciseBlock extends StatelessWidget {
                               validator: (_) =>
                                   row.count == null ||
                                       row.count! < 1 ||
-                                      row.count! > 100
-                                  ? '1–100 rep.'
+                                      row.count! > 50
+                                  ? '1–50 rep.'
                                   : null,
                             ),
                           ),
@@ -737,7 +737,7 @@ class _ExerciseBlock extends StatelessWidget {
                             style: IconButton.styleFrom(
                               backgroundColor: row.done ? c.success : c.surface,
                               foregroundColor: row.done
-                                  ? Colors.white
+                                  ? contrastOnColor(c.success)
                                   : c.accent,
                               minimumSize: const Size.square(38),
                               padding: EdgeInsets.zero,
@@ -1101,6 +1101,7 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
         timer.cancel();
         return;
       }
+      if (_paused) return;
       if (_countdownValue <= 1) {
         _enterInitialWorkoutStage();
       } else {
@@ -1171,12 +1172,8 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
 
   void _adjustClock(int delta) {
     final next = _secondsLeft + delta;
-    if (_stage == GuidedStage.rest && next <= 0) {
-      _advanceAfterRest();
-      return;
-    }
     setState(() {
-      _secondsLeft = next.clamp(_stage == GuidedStage.rest ? 1 : 5, 300);
+      _secondsLeft = next.clamp(_stage == GuidedStage.rest ? 0 : 5, 300);
       if (_secondsLeft > _totalStageSeconds) {
         _totalStageSeconds = _secondsLeft;
       }
@@ -1520,30 +1517,181 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
     );
   }
 
+  // Image #12 Symmetry-inspired PREPARADOS countdown with bottom-anchored controls
   Widget _buildCountdown(HelpyTokens c, TextTheme text) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text('Prepárate', style: text.titleLarge?.copyWith(color: c.inkSoft)),
-          const SizedBox(height: 10),
-          Text(
-            '$_countdownValue',
-            style: TextStyle(
-              fontSize: 88,
-              height: 1.0,
-              fontWeight: FontWeight.w900,
-              color: c.accent,
-              fontFeatures: const [FontFeature.tabularFigures()],
+    final first = _warmups.isNotEmpty
+        ? _warmups.first
+        : (widget.exercises.isNotEmpty ? widget.exercises.first : null);
+    final ratio = (_countdownValue / 10.0).clamp(0.0, 1.0);
+    const symmetryBlue = Color(0xFF2563EB);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            child: Column(
+              children: [
+                if (first != null)
+                  Stack(
+                    children: [
+                      SizedBox(
+                        height: 230,
+                        width: double.infinity,
+                        child: HelpyExerciseFigure(
+                          exercise: first,
+                          borderless: true,
+                          showLegend: false,
+                        ),
+                      ),
+                      Positioned(
+                        top: 6,
+                        right: 6,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton.filledTonal(
+                              tooltip: 'Ver técnica',
+                              onPressed: () =>
+                                  openExerciseDetail(context, first),
+                              style: IconButton.styleFrom(
+                                backgroundColor: c.tint,
+                                foregroundColor: c.ink,
+                              ),
+                              icon: const Icon(
+                                Icons.videocam_outlined,
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            IconButton.filledTonal(
+                              tooltip: _paused ? 'Reanudar' : 'Pausar',
+                              onPressed: () =>
+                                  setState(() => _paused = !_paused),
+                              style: IconButton.styleFrom(
+                                backgroundColor: c.tint,
+                                foregroundColor: c.ink,
+                              ),
+                              icon: Icon(
+                                _paused
+                                    ? Icons.volume_off_outlined
+                                    : Icons.volume_up_outlined,
+                                size: 20,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                const SizedBox(height: 16),
+                Text(
+                  'PREPARADOS',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'Manrope',
+                    fontSize: 28,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.4,
+                    color: symmetryBlue,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                if (first != null)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => openExerciseDetail(context, first),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              first.name,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontFamily: 'Manrope',
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                color: c.ink,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Icon(
+                            Icons.help_outline_rounded,
+                            size: 18,
+                            color: c.inkSoft,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 22),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const SizedBox(width: 44),
+                    CircularProgressRing(
+                      progress: ratio,
+                      size: 108,
+                      strokeWidth: 7,
+                      color: symmetryBlue,
+                      trackColor: c.border,
+                      child: Text(
+                        '$_countdownValue',
+                        style: TextStyle(
+                          fontFamily: 'Manrope',
+                          fontSize: 38,
+                          fontWeight: FontWeight.w900,
+                          color: c.ink,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton(
+                      tooltip: 'Empezar ahora',
+                      onPressed: _enterInitialWorkoutStage,
+                      icon: Icon(
+                        Icons.chevron_right_rounded,
+                        size: 32,
+                        color: c.ink,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 22),
-          OutlinedButton(
-            onPressed: _enterInitialWorkoutStage,
-            child: const Text('Empezar ya'),
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => setState(() => _paused = !_paused),
+                icon: Icon(
+                  _paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                  size: 19,
+                ),
+                label: Text(_paused ? 'Reanudar' : 'Pausar'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: ActionPillButton(
+                label: 'Empezar ya',
+                icon: Icons.play_arrow_rounded,
+                onPressed: _enterInitialWorkoutStage,
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -1822,64 +1970,70 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
         : (_exerciseIndex + 1 < widget.exercises.length
               ? widget.exercises[_exerciseIndex + 1]
               : current);
-    return LayoutBuilder(
-      builder: (context, constraints) => SingleChildScrollView(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: constraints.maxHeight),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text('Descanso entre series', style: text.titleLarge),
-              const SizedBox(height: 20),
-              Semantics(
-                label: 'Temporizador $_secondsLeft segundos',
-                child: CircularProgressRing(
-                  progress: ratio,
-                  size: 144,
-                  strokeWidth: 8,
-                  color: c.lime,
-                  trackColor: c.tint,
-                  child: Text(
-                    _formatClock(_secondsLeft),
-                    style: text.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: Center(
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('Descanso entre series', style: text.titleLarge),
+                  const SizedBox(height: 20),
+                  Semantics(
+                    label: 'Temporizador $_secondsLeft segundos',
+                    child: CircularProgressRing(
+                      progress: ratio,
+                      size: 148,
+                      strokeWidth: 8,
+                      color: const Color(0xFF2563EB),
+                      trackColor: c.tint,
+                      child: Text(
+                        _formatClock(_secondsLeft),
+                        style: text.headlineMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Siguiente: ${upcoming.name}',
-                style: text.titleMedium,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 16),
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 10,
-                runSpacing: 6,
-                children: [
-                  OutlinedButton(
-                    onPressed: () => _adjustClock(-5),
-                    child: const Text('-5 s'),
-                  ),
-                  OutlinedButton(
-                    onPressed: () => _adjustClock(5),
-                    child: const Text('+5 s'),
+                  const SizedBox(height: 18),
+                  Text(
+                    'Siguiente: ${upcoming.name}',
+                    style: text.titleMedium,
+                    textAlign: TextAlign.center,
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              FilledButton.icon(
-                onPressed: _advanceAfterRest,
-                icon: const Icon(Icons.skip_next_rounded),
-                label: const Text('Saltar descanso'),
-              ),
-            ],
+            ),
           ),
         ),
-      ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => _adjustClock(-10),
+                child: const Text('-10 s'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => _adjustClock(10),
+                child: const Text('+10 s'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        ActionPillButton(
+          label: 'Saltar descanso',
+          icon: Icons.skip_next_rounded,
+          onPressed: _advanceAfterRest,
+        ),
+      ],
     );
   }
 

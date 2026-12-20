@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -6,7 +5,6 @@ import '../providers/auth_provider.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 import 'email_code_screen.dart';
-import 'login_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -20,31 +18,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _emailCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
   bool _obscure = true;
-  bool _awaitingConfirmation = false;
-  Timer? _resendTimer;
-  int _resendCooldown = 0;
   String? _error;
-
-  void _startResendCooldown() {
-    _resendTimer?.cancel();
-    setState(() => _resendCooldown = 60);
-    _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted) {
-        timer.cancel();
-        return;
-      }
-      if (_resendCooldown <= 1) {
-        timer.cancel();
-        setState(() => _resendCooldown = 0);
-      } else {
-        setState(() => _resendCooldown -= 1);
-      }
-    });
-  }
 
   @override
   void dispose() {
-    _resendTimer?.cancel();
     _nameCtrl.dispose();
     _emailCtrl.dispose();
     _passCtrl.dispose();
@@ -64,26 +41,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
       return;
     }
     if (auth.needsEmailConfirmation && !auth.isLoggedIn) {
-      setState(() => _awaitingConfirmation = true);
-      _startResendCooldown();
+      Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => EmailCodeScreen(
+            email: email,
+            flow: AuthCodeFlow.signup,
+            localPassword: password,
+          ),
+        ),
+      );
       return;
     }
     Navigator.of(context).popUntil((r) => r.isFirst);
-  }
-
-  Future<void> _resendLink() async {
-    if (_resendCooldown > 0) return;
-    final error = await context.read<AuthProvider>().sendEmailCode(
-      _emailCtrl.text.trim(),
-      flow: AuthCodeFlow.signup,
-    );
-    if (!mounted) return;
-    if (error != null) {
-      showToast(context, error, error: true);
-    } else {
-      _startResendCooldown();
-      showToast(context, 'Reenviamos el correo de verificación.');
-    }
   }
 
   @override
@@ -107,135 +77,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
           ),
           SafeArea(
             top: false,
-            child: ResponsiveBody(
-              child: _awaitingConfirmation
-                  ? _buildConfirmationView(context, c, busy)
-                  : _buildFormView(context, c, busy),
-            ),
+            child: ResponsiveBody(child: _buildFormView(context, c, busy)),
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildConfirmationView(
-    BuildContext context,
-    HelpyTokens c,
-    bool busy,
-  ) {
-    final email = _emailCtrl.text.trim();
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
-      children: [
-        const Center(child: LogoMark(size: 56)),
-        const SizedBox(height: 24),
-        BezelCard(
-          padding: const EdgeInsets.all(22),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 60,
-                  height: 60,
-                  decoration: BoxDecoration(
-                    color: c.accent.withValues(alpha: 0.12),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.mark_email_read_outlined,
-                    size: 30,
-                    color: c.accent,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Revisa tu correo',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.4,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Enviamos un enlace de verificación y un código de 6 dígitos a $email. Confírmalo para activar tu cuenta.',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: c.inkSoft,
-                  height: 1.45,
-                ),
-              ),
-              const SizedBox(height: 22),
-              ActionPillButton(
-                label: 'Ingresar código de 6 dígitos',
-                icon: Icons.pin_outlined,
-                onPressed: busy
-                    ? null
-                    : () => Navigator.push(
-                        context,
-                        MaterialPageRoute<void>(
-                          builder: (_) => EmailCodeScreen(
-                            email: email,
-                            flow: AuthCodeFlow.signup,
-                            localPassword: _passCtrl.text,
-                          ),
-                        ),
-                      ),
-              ),
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: busy
-                    ? null
-                    : () {
-                        context.read<AuthProvider>().clearConfirmationPrompt();
-                        Navigator.pushReplacement(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const LoginScreen(),
-                          ),
-                        );
-                      },
-                icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
-                label: const Text('Ya confirmé · Iniciar sesión'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                  shape: const StadiumBorder(),
-                ),
-              ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: (busy || _resendCooldown > 0) ? null : _resendLink,
-                icon: const Icon(Icons.refresh_rounded, size: 18),
-                label: Text(
-                  _resendCooldown > 0
-                      ? 'Reenviar correo en ${_resendCooldown}s'
-                      : 'Reenviar correo',
-                ),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(46),
-                  shape: const StadiumBorder(),
-                ),
-              ),
-              const SizedBox(height: 6),
-              TextButton.icon(
-                onPressed: busy
-                    ? null
-                    : () {
-                        _resendTimer?.cancel();
-                        setState(() {
-                          _awaitingConfirmation = false;
-                          _resendCooldown = 0;
-                        });
-                      },
-                icon: const Icon(Icons.edit_outlined, size: 16),
-                label: const Text('Usar otro correo'),
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 
@@ -347,10 +192,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         const SizedBox(height: 14),
         Center(
           child: TextButton(
-            onPressed: () => Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(builder: (_) => const LoginScreen()),
-            ),
+            onPressed: () => Navigator.pop(context),
             child: const Text('¿Ya tienes cuenta? Inicia sesión'),
           ),
         ),

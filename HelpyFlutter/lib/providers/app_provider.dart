@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../database/database_helper.dart';
 import '../models/focus_session.dart';
 import '../models/food_log.dart';
+import '../models/food_result.dart';
 import '../models/habit.dart';
 import '../models/training_set.dart';
 import '../models/user_profile.dart';
@@ -1108,6 +1109,7 @@ class AppProvider extends ChangeNotifier {
     DateTime? at,
     Uint8List? photo,
     String? mealType,
+    List<FoodIngredient> ingredients = const [],
   }) async {
     final userId = _userId;
     final session = _session;
@@ -1122,6 +1124,7 @@ class AppProvider extends ChangeNotifier {
       mealType: mealType ?? defaultMealTypeForTime(when),
       timestamp: when.millisecondsSinceEpoch,
       hasPhoto: photo != null,
+      ingredients: ingredients,
     );
     final id = await _db.insertFoodLog(userId, log, photo: photo);
     if (!_active(session)) return;

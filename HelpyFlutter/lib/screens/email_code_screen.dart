@@ -26,7 +26,8 @@ class EmailCodeScreen extends StatefulWidget {
   State<EmailCodeScreen> createState() => _EmailCodeScreenState();
 }
 
-class _EmailCodeScreenState extends State<EmailCodeScreen> {
+class _EmailCodeScreenState extends State<EmailCodeScreen>
+    with WidgetsBindingObserver {
   final _code = TextEditingController();
   final _codeFocus = FocusNode();
   final _password = TextEditingController();
@@ -36,6 +37,7 @@ class _EmailCodeScreenState extends State<EmailCodeScreen> {
   bool _obscurePass = true;
   bool _obscureConfirm = true;
   bool _busy = false;
+  bool _checkingLink = false;
   String? _error;
 
   AuthCodeFlow get _flow =>
@@ -47,6 +49,7 @@ class _EmailCodeScreenState extends State<EmailCodeScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _code.addListener(_onCodeChanged);
     _codeFocus.addListener(() {
       if (mounted) setState(() {});
@@ -54,10 +57,38 @@ class _EmailCodeScreenState extends State<EmailCodeScreen> {
     _startCooldown();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_isRecovery) {
+      unawaited(_checkConfirmedLink());
+    }
+  }
+
+  Future<void> _checkConfirmedLink() async {
+    if (_checkingLink || _busy || !mounted) return;
+    _checkingLink = true;
+    try {
+      final confirmed = await context
+          .read<AuthProvider>()
+          .checkEmailConfirmedSilently(
+            email: widget.email,
+            password: widget.localPassword,
+          );
+      if (confirmed && mounted) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      }
+    } finally {
+      _checkingLink = false;
+    }
+  }
+
   void _onCodeChanged() {
     if (!mounted) return;
     if (_code.text.length == 6) {
       HapticFeedback.lightImpact();
+      if (!_isRecovery && !_busy) {
+        Future.microtask(_submit);
+      }
     }
     setState(() {});
   }
@@ -81,6 +112,7 @@ class _EmailCodeScreenState extends State<EmailCodeScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _code.removeListener(_onCodeChanged);
     _code.dispose();
@@ -552,9 +584,15 @@ class _EmailCodeScreenState extends State<EmailCodeScreen> {
               ),
               const SizedBox(height: 12),
               Text(
-                '¿No ves el correo? Revisa también tu carpeta de Spam o Promociones.',
+                _isRecovery
+                    ? '¿No ves el correo? Revisa también tu carpeta de Spam o Promociones.'
+                    : 'Si confirmaste desde el enlace en tu correo, vuelve aquí y Helpy iniciará tu sesión automáticamente.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: c.inkFaint, height: 1.4),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: c.inkSoft,
+                  height: 1.45,
+                ),
               ),
             ],
           ),

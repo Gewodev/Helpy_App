@@ -164,7 +164,7 @@ class HomeScreen extends StatelessWidget {
                       'Proteínas',
                       food.protein,
                       c.protein,
-                      ProteinMeatIcon(size: 17, color: c.protein),
+                      MacroDrumstickIcon(size: 18, color: c.protein),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -173,7 +173,7 @@ class HomeScreen extends StatelessWidget {
                       'Carbos',
                       food.carbs,
                       c.carbs,
-                      Icon(Icons.grain_rounded, size: 17, color: c.carbs),
+                      MacroWheatIcon(size: 18, color: c.carbs),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -182,11 +182,65 @@ class HomeScreen extends StatelessWidget {
                       'Grasas',
                       food.fat,
                       c.fat,
-                      Icon(Icons.water_drop_rounded, size: 17, color: c.fat),
+                      MacroAvocadoIcon(size: 18, color: c.fat),
                     ),
                   ),
                 ],
               ),
+              if (food.ingredients.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Text(
+                  'Ingredientes (${food.ingredients.length})',
+                  style: Theme.of(sheet).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                AppCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  color: c.tint,
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < food.ingredients.length; i++) ...[
+                        if (i > 0) Divider(color: c.border, height: 14),
+                        Builder(
+                          builder: (_) {
+                            final ing = food.ingredients[i];
+                            return Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    '${ing.name} · ${ing.grams.round()} g',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: c.ink,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  '${ing.caloriesFor(ing.grams).round()} kcal',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: c.inkSoft,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
               if (food.id != null) ...[
                 const SizedBox(height: 18),
                 FilledButton.icon(
@@ -298,101 +352,77 @@ class HomeScreen extends StatelessWidget {
             children: [
               ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 40),
-                child: Stack(
-                  alignment: Alignment.center,
+                child: Row(
                   children: [
-                    const Align(
-                      alignment: Alignment.centerLeft,
-                      child: LogoMark(size: 30),
-                    ),
-                    Center(
-                      child: Material(
-                        color: c.surface,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(999),
-                          side: BorderSide(color: c.border),
+                    const LogoMark(size: 28),
+                    const SizedBox(width: 7),
+                    Flexible(
+                      flex: 0,
+                      child: Text(
+                        'Helpy',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: 'Manrope',
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.6,
+                          color: c.ink,
                         ),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: () async {
-                            final picked = await showDatePicker(
-                              context: context,
-                              initialDate: day,
-                              firstDate: oldest,
-                              lastDate: today,
-                            );
-                            if (context.mounted && picked != null) {
-                              onDateChanged(picked);
-                            }
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 7,
-                            ),
-                            child: Text(
-                              compactDate,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: c.ink,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: Material(
+                          color: c.surface,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(999),
+                            side: BorderSide(color: c.border),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: () async {
+                              final picked = await showDatePicker(
+                                context: context,
+                                initialDate: day,
+                                firstDate: oldest,
+                                lastDate: today,
+                              );
+                              if (context.mounted && picked != null) {
+                                onDateChanged(picked);
+                              }
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              child: Text(
+                                compactDate,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: c.inkSoft,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _StreakPill(days: summary.streak),
-                          const SizedBox(width: 6),
-                          Material(
-                            color: c.surface,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              side: BorderSide(color: c.border),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: IconButton(
-                              tooltip: 'Elegir fecha',
-                              constraints: const BoxConstraints.tightFor(
-                                width: 38,
-                                height: 38,
-                              ),
-                              padding: EdgeInsets.zero,
-                              icon: Icon(
-                                Icons.calendar_today_outlined,
-                                size: 17,
-                                color: c.ink,
-                              ),
-                              onPressed: () async {
-                                final picked = await showDatePicker(
-                                  context: context,
-                                  initialDate: day,
-                                  firstDate: oldest,
-                                  lastDate: today,
-                                );
-                                if (context.mounted && picked != null) {
-                                  onDateChanged(picked);
-                                }
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                    const SizedBox(width: 6),
+                    _StreakPill(days: summary.streak),
                   ],
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 18),
               _DayStrip(
                 day: day,
                 today: today,
@@ -400,54 +430,25 @@ class HomeScreen extends StatelessWidget {
                 activityDays: activityDays,
                 onChanged: onDateChanged,
               ),
-              const SizedBox(height: 24),
-              RepaintBoundary(
-                child: _CalorieHeroCard(
-                  calories: kcal,
-                  goal: summary.goal,
-                  burned: summary.burned,
-                ),
+              const SizedBox(height: 18),
+              _SummaryMetricsPager(
+                calories: kcal,
+                goal: summary.goal,
+                burned: summary.burned,
+                protein: protein,
+                proteinGoal: summary.proteinGoal,
+                carbs: carbs,
+                carbsGoal: summary.carbsGoal,
+                fat: fat,
+                fatGoal: summary.fatGoal,
+                water: water,
+                isToday: isToday,
+                onAddWater: () => _changeWater(context, true),
+                onRemoveWater: water == 0
+                    ? null
+                    : () => _changeWater(context, false),
               ),
-              const SizedBox(height: 20),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: _MacroCard(
-                      label: 'Proteínas',
-                      consumed: protein,
-                      goal: summary.proteinGoal,
-                      color: c.protein,
-                      icon: ProteinMeatIcon(size: 16, color: c.protein),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _MacroCard(
-                      label: 'Carbos',
-                      consumed: carbs,
-                      goal: summary.carbsGoal,
-                      color: c.carbs,
-                      icon: Icon(Icons.grain_rounded, size: 16, color: c.carbs),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _MacroCard(
-                      label: 'Grasas',
-                      consumed: fat,
-                      goal: summary.fatGoal,
-                      color: c.fat,
-                      icon: Icon(
-                        Icons.water_drop_rounded,
-                        size: 16,
-                        color: c.fat,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 22),
               SectionHeader(
                 isToday ? 'Comidas de hoy' : 'Comidas',
                 trailing: logs.isEmpty
@@ -502,21 +503,11 @@ class HomeScreen extends StatelessWidget {
                   ),
                 )
               else
-                GroupedSurface(
-                  children: [
-                    for (final food in logs)
-                      _DiaryFoodCard(
-                        key: ValueKey(food.id),
-                        food: food,
-                        onTap: () => _openFoodDetail(context, food),
-                        onEdit: food.id == null
-                            ? null
-                            : () => _editPortion(context, food),
-                        onDelete: food.id == null
-                            ? null
-                            : () => _delete(context, food),
-                      ),
-                  ],
+                _DiaryMealsBlock(
+                  logs: logs,
+                  onTap: (food) => _openFoodDetail(context, food),
+                  onEdit: (food) => _editPortion(context, food),
+                  onDelete: (food) => _delete(context, food),
                 ),
               const SizedBox(height: 20),
               const SectionHeader('Hidratación y pasos'),
@@ -626,138 +617,84 @@ class _CalorieHeroCard extends StatelessWidget {
     final ratio = goal == null || goal <= 0
         ? 0.0
         : (calories / goal).clamp(0.0, 1.0);
-    final percent = (ratio * 100).round();
     final over = difference < 0;
     final ringColor = over ? c.danger : c.heroInk;
 
-    return BezelCard(
-      outerColor: c.bezelOuter,
-      outerBorderColor: c.border,
+    return AppCard(
       color: c.heroBg,
-      innerBorderColor: c.heroBorder,
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      borderColor: c.heroBorder,
+      borderRadius: 24,
+      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
+      child: Row(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Calorías registradas',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        color: c.heroInk.withValues(alpha: 0.78),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      children: [
-                        Flexible(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              '$calories',
-                              style: TextStyle(
-                                color: c.heroInk,
-                                fontSize: 48,
-                                height: 1.0,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -2.0,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          'kcal',
-                          style: TextStyle(
-                            color: c.heroInk.withValues(alpha: 0.72),
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (goal != null && goal > 0) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        over
-                            ? 'Exceso: ${difference.abs()} kcal'
-                            : 'Te quedan $difference kcal',
-                        style: TextStyle(
-                          color: over
-                              ? c.danger
-                              : c.heroInk.withValues(alpha: 0.74),
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      if (burned > 0) ...[
-                        const SizedBox(height: 3),
-                        Text(
-                          'Actividad · −$burned kcal',
-                          style: TextStyle(
-                            color: c.heroInk.withValues(alpha: 0.62),
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    ],
-                  ],
-                ),
-              ),
-              if (goal != null) ...[
-                const SizedBox(width: 14),
-                CircularProgressRing(
-                  progress: ratio,
-                  size: 82,
-                  strokeWidth: 7.5,
-                  color: ringColor,
-                  trackColor: c.heroInk.withValues(alpha: 0.12),
-                  semanticsLabel: 'Progreso diario de calorías',
-                  child: Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.local_fire_department_rounded,
-                            size: 20,
-                            color: over ? c.danger : c.heroInk,
-                          ),
-                          Text(
-                            '$percent%',
-                            style: TextStyle(
-                              color: c.heroInk,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    goal != null && goal > 0
+                        ? '${difference.abs()}'
+                        : '$calories',
+                    style: TextStyle(
+                      fontFamily: 'Manrope',
+                      color: over ? c.danger : c.heroInk,
+                      fontSize: 44,
+                      height: 1.0,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -1.8,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ),
+                const SizedBox(height: 6),
+                Text(
+                  goal != null && goal > 0
+                      ? (over ? 'Calorías extra' : 'Calorías restantes')
+                      : 'Calorías registradas',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: over ? c.danger : c.heroInk.withValues(alpha: 0.72),
+                  ),
+                ),
+                if (burned > 0) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    '−$burned kcal activas',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: c.steps,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          CircularProgressRing(
+            progress: goal == null ? 0.0 : ratio,
+            size: 86,
+            strokeWidth: 7.5,
+            color: ringColor,
+            trackColor: c.heroInk.withValues(alpha: 0.09),
+            semanticsLabel: 'Progreso diario de calorías',
+            child: Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(color: c.tint, shape: BoxShape.circle),
+              child: Center(
+                child: MacroFlameIcon(
+                  size: 19,
+                  color: over ? c.danger : c.heroInk,
+                ),
+              ),
+            ),
           ),
         ],
       ),
@@ -785,113 +722,62 @@ class _MacroCard extends StatelessWidget {
     final c = HelpyTokens.of(context);
     final progress = goal <= 0 ? 0.0 : (consumed / goal).clamp(0.0, 1.0);
     final remaining = (goal - consumed).clamp(0, 9999);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: c.border),
-        boxShadow: [
-          BoxShadow(
-            color: c.ink.withValues(alpha: 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
+    return AppCard(
+      color: c.surface,
+      borderRadius: 20,
+      padding: const EdgeInsets.fromLTRB(11, 13, 11, 13),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              goal > 0 ? '${remaining}g' : '${consumed}g',
+              style: TextStyle(
+                fontFamily: 'Manrope',
+                fontSize: 21,
+                height: 1.05,
+                fontWeight: FontWeight.w800,
+                color: c.ink,
+                letterSpacing: -0.6,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            goal > 0 ? (consumed >= goal ? '$label ✓' : '$label rest.') : label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: c.inkSoft,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Center(
+            child: CircularProgressRing(
+              progress: progress,
+              size: 56,
+              strokeWidth: 5.5,
+              color: color,
+              trackColor: color.withValues(alpha: 0.13),
+              semanticsLabel: 'Progreso de $label',
+              child: Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.10),
+                  shape: BoxShape.circle,
+                ),
+                child: Center(child: icon),
+              ),
+            ),
           ),
         ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(9, 13, 9, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: SizedBox.square(
-                    dimension: 24,
-                    child: Center(child: icon),
-                  ),
-                ),
-                const SizedBox(width: 5),
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: c.inkSoft,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Text(
-                    '${consumed}g',
-                    style: TextStyle(
-                      fontSize: 19,
-                      height: 1.05,
-                      fontWeight: FontWeight.w800,
-                      color: c.ink,
-                      letterSpacing: -0.5,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  if (goal > 0) ...[
-                    const SizedBox(width: 2),
-                    Text(
-                      '/${goal}g',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: c.inkFaint,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(999),
-              child: LinearProgressIndicator(
-                value: progress,
-                minHeight: 7,
-                backgroundColor: color.withValues(alpha: 0.14),
-                valueColor: AlwaysStoppedAnimation<Color>(color),
-                semanticsLabel: 'Progreso de $label',
-              ),
-            ),
-            if (goal > 0) ...[
-              const SizedBox(height: 7),
-              Text(
-                consumed >= goal ? 'Meta lista' : 'Faltan ${remaining}g',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w700,
-                  color: consumed >= goal ? color : c.inkFaint,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ],
-          ],
-        ),
       ),
     );
   }
@@ -1217,7 +1103,7 @@ class _WaterBentoCard extends StatelessWidget {
                           minimumSize: const Size(0, 36),
                           padding: EdgeInsets.zero,
                           backgroundColor: c.water,
-                          foregroundColor: Colors.white,
+                          foregroundColor: contrastOnColor(c.water),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(10),
                           ),
@@ -1339,150 +1225,431 @@ class _DiaryFoodCardState extends State<_DiaryFoodCard> {
       color: c.tint,
       child: Icon(Icons.restaurant_rounded, color: c.accent, size: 22),
     );
-    final timeLabel = formatHourMinute(
+    final timeLabel = formatClock12(
       DateTime.fromMillisecondsSinceEpoch(food.timestamp),
     );
-    final slot = mealSlotFor(food.mealType);
 
-    return InkWell(
+    return AppCard(
+      borderRadius: 20,
+      padding: EdgeInsets.zero,
       onTap: widget.onTap,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-        child: Row(
-          children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: c.border),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(13),
-                child: SizedBox.square(
-                  dimension: 60,
-                  child: _photo == null
-                      ? fallback
-                      : FutureBuilder<Uint8List?>(
-                          future: _photo,
-                          builder: (_, snapshot) => snapshot.data == null
-                              ? fallback
-                              : Image.memory(
-                                  snapshot.data!,
-                                  fit: BoxFit.cover,
-                                  cacheWidth: 200,
-                                  filterQuality: FilterQuality.medium,
-                                  gaplessPlayback: true,
-                                  semanticLabel: 'Foto de ${food.name}',
-                                  errorBuilder: (_, _, _) => fallback,
-                                ),
-                        ),
-                ),
-              ),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: const BorderRadius.horizontal(
+              left: Radius.circular(19),
             ),
-            const SizedBox(width: 12),
-            Expanded(
+            child: SizedBox(
+              width: 82,
+              height: 92,
+              child: _photo == null
+                  ? fallback
+                  : FutureBuilder<Uint8List?>(
+                      future: _photo,
+                      builder: (_, snapshot) => snapshot.data == null
+                          ? fallback
+                          : Image.memory(
+                              snapshot.data!,
+                              fit: BoxFit.cover,
+                              cacheWidth: 220,
+                              filterQuality: FilterQuality.medium,
+                              gaplessPlayback: true,
+                              semanticLabel: 'Foto de ${food.name}',
+                              errorBuilder: (_, _, _) => fallback,
+                            ),
+                    ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    food.name,
-                    style: text.titleMedium,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 4),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 3,
-                    crossAxisAlignment: WrapCrossAlignment.center,
+                  Row(
                     children: [
-                      Text(
-                        '${food.calories} kcal',
-                        style: text.labelMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: c.inkSoft,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                      Expanded(
+                        child: Text(
+                          food.name,
+                          style: text.titleMedium?.copyWith(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      PillBadge(
-                        label: slot.label,
-                        background: c.tint,
-                        foreground: c.accent,
-                        borderColor: c.border,
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: c.tint,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          timeLabel,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: c.inkSoft,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      MacroFlameIcon(size: 15, color: c.ink),
+                      const SizedBox(width: 4),
                       Text(
-                        timeLabel,
+                        '${food.calories} calorías',
                         style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: c.inkSoft,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: c.ink,
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 6),
                   Wrap(
                     spacing: 10,
                     runSpacing: 2,
                     children: [
-                      _MacroMiniDot('P', food.protein, c.protein, c.inkSoft),
-                      _MacroMiniDot('C', food.carbs, c.carbs, c.inkSoft),
-                      _MacroMiniDot('G', food.fat, c.fat, c.inkSoft),
+                      _MacroIconStat(
+                        MacroDrumstickIcon(size: 13, color: c.protein),
+                        '${food.protein}g',
+                        c.inkSoft,
+                      ),
+                      _MacroIconStat(
+                        MacroWheatIcon(size: 13, color: c.carbs),
+                        '${food.carbs}g',
+                        c.inkSoft,
+                      ),
+                      _MacroIconStat(
+                        MacroAvocadoIcon(size: 13, color: c.fat),
+                        '${food.fat}g',
+                        c.inkSoft,
+                      ),
                     ],
                   ),
                 ],
               ),
             ),
-            if (widget.onEdit != null || widget.onDelete != null)
-              PopupMenuButton<String>(
-                tooltip: 'Opciones para ${food.name}',
-                onSelected: (action) => action == 'edit'
-                    ? widget.onEdit?.call()
-                    : widget.onDelete?.call(),
-                itemBuilder: (_) => [
-                  if (widget.onEdit != null)
-                    const PopupMenuItem(
-                      value: 'edit',
-                      child: Text('Editar porción'),
-                    ),
-                  if (widget.onDelete != null)
-                    const PopupMenuItem(
-                      value: 'delete',
-                      child: Text('Quitar alimento'),
-                    ),
-                ],
-              ),
-          ],
-        ),
+          ),
+          if (widget.onEdit != null || widget.onDelete != null)
+            PopupMenuButton<String>(
+              tooltip: 'Opciones para ${food.name}',
+              padding: EdgeInsets.zero,
+              iconSize: 19,
+              onSelected: (action) => action == 'edit'
+                  ? widget.onEdit?.call()
+                  : widget.onDelete?.call(),
+              itemBuilder: (_) => [
+                if (widget.onEdit != null)
+                  const PopupMenuItem(
+                    value: 'edit',
+                    child: Text('Editar porción'),
+                  ),
+                if (widget.onDelete != null)
+                  const PopupMenuItem(
+                    value: 'delete',
+                    child: Text('Quitar alimento'),
+                  ),
+              ],
+            )
+          else
+            const SizedBox(width: 10),
+        ],
       ),
     );
   }
 }
 
-class _MacroMiniDot extends StatelessWidget {
-  const _MacroMiniDot(this.label, this.grams, this.color, this.textColor);
+class _SummaryMetricsPager extends StatefulWidget {
+  const _SummaryMetricsPager({
+    required this.calories,
+    required this.goal,
+    required this.burned,
+    required this.protein,
+    required this.proteinGoal,
+    required this.carbs,
+    required this.carbsGoal,
+    required this.fat,
+    required this.fatGoal,
+    required this.water,
+    required this.isToday,
+    required this.onAddWater,
+    required this.onRemoveWater,
+  });
 
-  final String label;
-  final int grams;
-  final Color color;
+  final int calories;
+  final int? goal;
+  final int burned;
+  final int protein;
+  final int proteinGoal;
+  final int carbs;
+  final int carbsGoal;
+  final int fat;
+  final int fatGoal;
+  final int water;
+  final bool isToday;
+  final VoidCallback onAddWater;
+  final VoidCallback? onRemoveWater;
+
+  @override
+  State<_SummaryMetricsPager> createState() => _SummaryMetricsPagerState();
+}
+
+class _SummaryMetricsPagerState extends State<_SummaryMetricsPager> {
+  final _ctrl = PageController();
+  int _page = 0;
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        RepaintBoundary(
+          child: _CalorieHeroCard(
+            calories: widget.calories,
+            goal: widget.goal,
+            burned: widget.burned,
+          ),
+        ),
+        const SizedBox(height: 12),
+        AnimatedCrossFade(
+          duration: const Duration(milliseconds: 220),
+          crossFadeState: _page == 0
+              ? CrossFadeState.showFirst
+              : CrossFadeState.showSecond,
+          firstChild: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _MacroCard(
+                  label: 'Proteína',
+                  consumed: widget.protein,
+                  goal: widget.proteinGoal,
+                  color: c.protein,
+                  icon: MacroDrumstickIcon(size: 16, color: c.protein),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _MacroCard(
+                  label: 'Carbos',
+                  consumed: widget.carbs,
+                  goal: widget.carbsGoal,
+                  color: c.carbs,
+                  icon: MacroWheatIcon(size: 16, color: c.carbs),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _MacroCard(
+                  label: 'Grasas',
+                  consumed: widget.fat,
+                  goal: widget.fatGoal,
+                  color: c.fat,
+                  icon: MacroAvocadoIcon(size: 16, color: c.fat),
+                ),
+              ),
+            ],
+          ),
+          secondChild: AppCard(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                Icon(Icons.water_drop_rounded, color: c.water, size: 22),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '${widget.water}/${AppProvider.waterGoal} vasos hoy',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: c.ink,
+                    ),
+                  ),
+                ),
+                IconButton.outlined(
+                  onPressed: widget.onRemoveWater,
+                  icon: const Icon(Icons.remove_rounded, size: 17),
+                  constraints: const BoxConstraints.tightFor(
+                    width: 34,
+                    height: 34,
+                  ),
+                  padding: EdgeInsets.zero,
+                ),
+                const SizedBox(width: 6),
+                IconButton.filled(
+                  onPressed: widget.onAddWater,
+                  icon: const Icon(Icons.add_rounded, size: 17),
+                  constraints: const BoxConstraints.tightFor(
+                    width: 34,
+                    height: 34,
+                  ),
+                  padding: EdgeInsets.zero,
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (var i = 0; i < 2; i++)
+              GestureDetector(
+                onTap: () => setState(() => _page = i),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  width: _page == i ? 7 : 6,
+                  height: _page == i ? 7 : 6,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: _page == i ? c.ink : c.border,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _DiaryMealsBlock extends StatefulWidget {
+  const _DiaryMealsBlock({
+    required this.logs,
+    required this.onTap,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final List<FoodLog> logs;
+  final ValueChanged<FoodLog> onTap;
+  final ValueChanged<FoodLog> onEdit;
+  final ValueChanged<FoodLog> onDelete;
+
+  @override
+  State<_DiaryMealsBlock> createState() => _DiaryMealsBlockState();
+}
+
+class _DiaryMealsBlockState extends State<_DiaryMealsBlock> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    final hasMore = widget.logs.length > 3;
+    final visible = (!_expanded && hasMore)
+        ? widget.logs.take(3).toList()
+        : widget.logs;
+    final hiddenCount = widget.logs.length - 3;
+
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < visible.length; i++) ...[
+            if (i > 0) const SizedBox(height: 10),
+            _DiaryFoodCard(
+              key: ValueKey(visible[i].id),
+              food: visible[i],
+              onTap: () => widget.onTap(visible[i]),
+              onEdit: visible[i].id == null
+                  ? null
+                  : () => widget.onEdit(visible[i]),
+              onDelete: visible[i].id == null
+                  ? null
+                  : () => widget.onDelete(visible[i]),
+            ),
+          ],
+          if (hasMore) ...[
+            const SizedBox(height: 8),
+            Material(
+              color: c.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(color: c.border),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => setState(() => _expanded = !_expanded),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        _expanded ? 'Ver menos' : 'Ver más (+$hiddenCount)',
+                        style: TextStyle(
+                          fontFamily: 'Manrope',
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: c.ink,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        _expanded
+                            ? Icons.keyboard_arrow_up_rounded
+                            : Icons.keyboard_arrow_down_rounded,
+                        size: 18,
+                        color: c.inkSoft,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _MacroIconStat extends StatelessWidget {
+  const _MacroIconStat(this.icon, this.value, this.textColor);
+  final Widget icon;
+  final String value;
   final Color textColor;
 
   @override
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      SizedBox.square(
-        dimension: 6,
-        child: DecoratedBox(
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
-      ),
+      icon,
       const SizedBox(width: 4),
       Text(
-        '$label ${grams}g',
+        value,
         style: TextStyle(
           fontSize: 12,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
           color: textColor,
           fontFeatures: const [FontFeature.tabularFigures()],
         ),
@@ -1559,95 +1726,130 @@ class _DayStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
-    const labels = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+    const labels = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
     final weekEnd = today.difference(day).inDays < 7 ? today : day;
     final dates = List.generate(
       7,
       (i) => DateTime(weekEnd.year, weekEnd.month, weekEnd.day - 6 + i),
     );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = ((constraints.maxWidth - 24) / 7).clamp(42.0, 74.0);
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          reverse: true,
-          child: Row(
-            spacing: 4,
-            children: [
-              for (final (index, date) in dates.indexed) ...[
-                Semantics(
-                  selected: isSameDay(day, date),
-                  child: Material(
-                    color: isSameDay(day, date) ? c.accent : Colors.transparent,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      side: isSameDay(day, date)
-                          ? BorderSide(color: c.accent)
-                          : BorderSide.none,
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: date.isBefore(oldest)
-                          ? null
-                          : () => onChanged(date),
-                      child: SizedBox(
-                        width: width,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Column(
-                            children: [
-                              Text(
-                                labels[date.weekday - 1],
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: isSameDay(day, date)
-                                      ? FontWeight.w700
-                                      : FontWeight.w600,
-                                  color: isSameDay(day, date)
-                                      ? c.onAccent.withValues(alpha: 0.78)
-                                      : c.inkSoft,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                '${date.day}',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w800,
-                                  color: isSameDay(day, date)
-                                      ? c.onAccent
-                                      : c.ink,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              SizedBox.square(
-                                dimension: 4,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    color: activityDays[index]
-                                        ? (isSameDay(day, date)
-                                              ? c.onAccent
-                                              : c.lime)
-                                        : Colors.transparent,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        for (final (index, date) in dates.indexed)
+          Expanded(
+            child: Semantics(
+              selected: isSameDay(day, date),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: date.isBefore(oldest) ? null : () => onChanged(date),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _DashedDayCircle(
+                        label: labels[date.weekday - 1],
+                        selected: isSameDay(day, date),
+                        active: activityDays[index],
+                        c: c,
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        '${date.day}',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: isSameDay(day, date)
+                              ? FontWeight.w800
+                              : FontWeight.w600,
+                          color: isSameDay(day, date) ? c.ink : c.inkSoft,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
-              ],
-            ],
+              ),
+            ),
           ),
-        );
-      },
+      ],
     );
   }
+}
+
+class _DashedDayCircle extends StatelessWidget {
+  const _DashedDayCircle({
+    required this.label,
+    required this.selected,
+    required this.active,
+    required this.c,
+  });
+
+  final String label;
+  final bool selected;
+  final bool active;
+  final HelpyTokens c;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox.square(
+      dimension: 34,
+      child: CustomPaint(
+        painter: _DayRingPainter(
+          color: selected ? c.ink : (active ? c.inkSoft : c.border),
+          dashed: !selected,
+          fill: selected ? c.surface : Colors.transparent,
+        ),
+        child: Center(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+              color: selected ? c.ink : (active ? c.ink : c.inkSoft),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DayRingPainter extends CustomPainter {
+  const _DayRingPainter({
+    required this.color,
+    required this.dashed,
+    required this.fill,
+  });
+
+  final Color color;
+  final bool dashed;
+  final Color fill;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final radius = (size.width / 2) - 1.5;
+    if (fill.a > 0) {
+      canvas.drawCircle(center, radius, Paint()..color = fill);
+    }
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = dashed ? 1.2 : 1.7
+      ..strokeCap = StrokeCap.round;
+    if (!dashed) {
+      canvas.drawCircle(center, radius, paint);
+      return;
+    }
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    const segments = 10;
+    const sweep = (2 * math.pi) / segments;
+    for (var i = 0; i < segments; i++) {
+      canvas.drawArc(rect, i * sweep, sweep * 0.56, false, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DayRingPainter old) =>
+      old.color != color || old.dashed != dashed || old.fill != fill;
 }

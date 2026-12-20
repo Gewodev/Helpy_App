@@ -296,8 +296,9 @@ class _ScanScreenState extends State<ScanScreen> {
         }
       }
 
-      // Step A: Try barcode / QR detection first (native only).
+      // Step A: Try barcode / QR detection FIRST on the original full-resolution image!
       String? detectedCode;
+      bool sawNonFoodQr = false;
       if (!kIsWeb) {
         final candidatePaths = <String>{
           if (file.path.isNotEmpty) file.path,
@@ -311,14 +312,25 @@ class _ScanScreenState extends State<ScanScreen> {
             );
             detectedCode = _extractBarcode(capture);
             if (detectedCode != null) break;
+            if ((capture?.barcodes ?? const <Barcode>[]).any(
+              (b) => (b.rawValue ?? '').trim().isNotEmpty,
+            )) {
+              sawNonFoodQr = true;
+            }
           } catch (_) {}
         }
-        if (detectedCode == null && scanPath.isNotEmpty) {
+        if (detectedCode == null && !sawNonFoodQr && scanPath.isNotEmpty) {
           try {
             final capture = await MobileScannerPlatform.instance.analyzeImage(
               scanPath,
             );
             detectedCode = _extractBarcode(capture);
+            if (detectedCode == null &&
+                (capture?.barcodes ?? const <Barcode>[]).any(
+                  (b) => (b.rawValue ?? '').trim().isNotEmpty,
+                )) {
+              sawNonFoodQr = true;
+            }
           } catch (_) {}
         }
       }
@@ -330,6 +342,15 @@ class _ScanScreenState extends State<ScanScreen> {
         });
         _code.text = detectedCode;
         await _findCode(detectedCode);
+        return;
+      }
+      if (sawNonFoodQr) {
+        setState(() {
+          _busy = false;
+          _busyMessage = null;
+          _status =
+              'Detectamos un código QR que no corresponde a un producto alimenticio. Prueba con el código de barras del envase o una foto del plato.';
+        });
         return;
       }
 
@@ -1157,7 +1178,7 @@ class _ScanScreenState extends State<ScanScreen> {
               PillBadge(
                 label: aiReady ? 'Helpy Visión' : 'Modo local',
                 background: aiReady ? c.lime : c.surface,
-                foreground: aiReady ? Colors.white : c.ink,
+                foreground: aiReady ? c.onAccent : c.ink,
                 borderColor: aiReady ? c.lime : c.border,
               ),
             ],

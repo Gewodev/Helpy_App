@@ -862,6 +862,71 @@ class FoodRagEngine {
       ],
     ),
     (
+      id: 'pachamanca_papa',
+      name: 'Pachamanca de pollo y cerdo con papa, habas y choclo',
+      aliases: ['pachamanca', 'pachamanca con papa', 'pachamanca a la olla'],
+      ingredients: [
+        (foodId: 'pierna_pollo_con_hueso', grams: 140),
+        (foodId: 'pork_loin', grams: 95),
+        (foodId: 'papa_huayro', grams: 160),
+        (foodId: 'habas_cocidas', grams: 65),
+        (foodId: 'corn', grams: 80),
+      ],
+    ),
+    (
+      id: 'jugo_fresa_leche_vaso',
+      name: 'Jugo de fresa con leche',
+      aliases: [
+        'jugo de fresa con leche',
+        'batido de fresa',
+        'licuado de fresa',
+      ],
+      ingredients: [
+        (foodId: 'strawberries', grams: 120),
+        (foodId: 'milk_whole', grams: 160),
+        (foodId: 'sugar', grams: 12),
+      ],
+    ),
+    (
+      id: 'jugo_fresa_vaso',
+      name: 'Jugo de fresa natural',
+      aliases: ['jugo de fresa', 'zumo de fresa'],
+      ingredients: [
+        (foodId: 'strawberries', grams: 140),
+        (foodId: 'sugar', grams: 10),
+      ],
+    ),
+    (
+      id: 'jugo_papaya_leche_vaso',
+      name: 'Jugo de papaya con leche',
+      aliases: ['jugo de papaya con leche', 'batido de papaya'],
+      ingredients: [
+        (foodId: 'papaya', grams: 150),
+        (foodId: 'milk_whole', grams: 160),
+        (foodId: 'sugar', grams: 10),
+      ],
+    ),
+    (
+      id: 'jugo_lucuma_leche_vaso',
+      name: 'Jugo de lúcuma con leche',
+      aliases: ['jugo de lucuma', 'lucuma con leche', 'batido de lucuma'],
+      ingredients: [
+        (foodId: 'lucuma', grams: 110),
+        (foodId: 'milk_whole', grams: 180),
+        (foodId: 'sugar', grams: 12),
+      ],
+    ),
+    (
+      id: 'jugo_platano_leche_vaso',
+      name: 'Jugo de plátano con leche',
+      aliases: ['jugo de platano', 'platano con leche', 'batido de platano'],
+      ingredients: [
+        (foodId: 'banana', grams: 110),
+        (foodId: 'milk_whole', grams: 180),
+        (foodId: 'sugar', grams: 8),
+      ],
+    ),
+    (
       id: 'pachamanca_plato',
       name: 'Pachamanca tradicional con papa, camote, habas y choclo',
       aliases: ['pachamanca', 'pachamanca a la olla'],

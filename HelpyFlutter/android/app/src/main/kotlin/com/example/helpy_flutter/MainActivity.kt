@@ -11,18 +11,59 @@ class MainActivity : FlutterFragmentActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "helpy/health_connect")
             .setMethodCallHandler { call, result ->
-                if (call.method == "openHealthConnectSettings") {
-                    result.success(openHealthConnectSettings())
-                } else {
-                    result.notImplemented()
+                when (call.method) {
+                    "openHealthConnectSettings" -> result.success(openHealthConnectSettings())
+                    "openHealthConnectPermissions" -> result.success(openHealthConnectPermissions())
+                    "getInstalledVendorHealthApps" -> result.success(getInstalledVendorHealthApps())
+                    else -> result.notImplemented()
                 }
             }
     }
 
+    private fun getInstalledVendorHealthApps(): List<String> {
+        val candidates = mapOf(
+            "com.hihonor.health" to "Honor Salud",
+            "com.huawei.health" to "Huawei Salud",
+            "com.sec.android.app.shealth" to "Samsung Health",
+        )
+        return candidates.entries.mapNotNull { (pkg, label) ->
+            try {
+                packageManager.getPackageInfo(pkg, 0)
+                label
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+
+    private fun openHealthConnectPermissions(): Boolean {
+        val permIntents = listOf(
+            Intent("android.health.connect.action.MANAGE_HEALTH_PERMISSIONS").apply {
+                putExtra(Intent.EXTRA_PACKAGE_NAME, packageName)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+            Intent("androidx.health.ACTION_MANAGE_HEALTH_PERMISSIONS").apply {
+                putExtra(Intent.EXTRA_PACKAGE_NAME, packageName)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+        )
+        for (intent in permIntents) {
+            try {
+                if (intent.resolveActivity(packageManager) != null) {
+                    startActivity(intent)
+                    return true
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return openHealthConnectSettings()
+    }
+
     private fun openHealthConnectSettings(): Boolean {
         val actions = listOf(
-            "androidx.health.ACTION_HEALTH_CONNECT_SETTINGS",
             "android.health.connect.action.HEALTH_HOME_SETTINGS",
+            "androidx.health.ACTION_HEALTH_CONNECT_SETTINGS",
+            "android.settings.HEALTH_CONNECT_SETTINGS",
         )
         for (action in actions) {
             try {

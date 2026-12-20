@@ -163,6 +163,23 @@ class _SearchScreenState extends State<SearchScreen> {
         totals.fat,
         at: at,
         mealType: widget.initialMealType ?? defaultMealTypeForTime(at),
+        ingredients: [
+          for (final ing in result.ingredients)
+            FoodIngredient(
+              name: ing.name,
+              grams:
+                  ing.grams *
+                  (result.serving == '100 g' || result.serving == '100 ml'
+                      ? amount / 100
+                      : amount),
+              caloriesPer100g: ing.caloriesPer100g,
+              proteinPer100g: ing.proteinPer100g,
+              carbsPer100g: ing.carbsPer100g,
+              fatPer100g: ing.fatPer100g,
+              role: ing.role,
+              needsConfirmation: ing.needsConfirmation,
+            ),
+        ],
       );
       if (mounted) Navigator.pop(context, true);
     } catch (_) {
@@ -660,10 +677,19 @@ class _FoodSearchRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
     final text = Theme.of(context).textTheme;
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
+    final units = resolveCoherentUnits(food);
+    final primaryUnit = units.first;
+    final unitHint = food.ingredients.isNotEmpty
+        ? '${primaryUnit.label} · ${food.ingredients.length} ing.'
+        : (food.brand != null && food.brand!.isNotEmpty
+              ? '${food.brand} · ${primaryUnit.label}'
+              : '${food.serving ?? primaryUnit.label} · ${primaryUnit.label}');
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      child: AppCard(
+        borderRadius: 18,
         padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+        onTap: onTap,
         child: Row(
           children: [
             Expanded(
@@ -672,74 +698,130 @@ class _FoodSearchRow extends StatelessWidget {
                 children: [
                   Text(
                     food.name,
-                    style: text.titleMedium,
+                    style: text.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    [
-                      if (food.brand case final brand? when brand.isNotEmpty)
-                        brand,
-                      food.serving ?? 'porción',
-                      if (food.details != null && food.details!.isNotEmpty)
-                        '${food.details!.split('\n').where((l) => l.trim().isNotEmpty).length} ing.',
-                    ].join(' · '),
-                    style: text.bodyMedium,
+                    unitHint,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: c.inkSoft,
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  if (food.details != null && food.details!.isNotEmpty) ...[
+                  if (food.ingredients.isNotEmpty) ...[
                     const SizedBox(height: 2),
                     Text(
-                      food.details!
-                          .split('\n')
-                          .map((l) => l.split('·').first.trim())
-                          .where((l) => l.isNotEmpty)
-                          .take(3)
-                          .join(', '),
+                      food.ingredients.take(3).map((i) => i.name).join(', '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11.5, color: c.inkFaint),
+                      style: TextStyle(fontSize: 11, color: c.inkFaint),
                     ),
                   ],
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 8),
                   Wrap(
                     spacing: 10,
                     runSpacing: 4,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      PillBadge(
-                        label: '${food.calories.round()} kcal',
-                        background: c.tint,
-                        foreground: c.ink,
-                        borderColor: c.border,
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          MacroFlameIcon(size: 13.5, color: c.ink),
+                          const SizedBox(width: 3),
+                          Text(
+                            '${food.calories.round()} kcal',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w800,
+                              color: c.ink,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                      Text(
-                        'P ${food.protein.round()}g · C ${food.carbs.round()}g · G ${food.fat.round()}g',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: c.inkSoft,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          MacroDrumstickIcon(size: 12, color: c.protein),
+                          const SizedBox(width: 3),
+                          Text(
+                            '${food.protein.round()}g',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: c.inkSoft,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          MacroWheatIcon(size: 12, color: c.carbs),
+                          const SizedBox(width: 3),
+                          Text(
+                            '${food.carbs.round()}g',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: c.inkSoft,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          MacroAvocadoIcon(size: 12, color: c.fat),
+                          const SizedBox(width: 3),
+                          Text(
+                            '${food.fat.round()}g',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: c.inkSoft,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 6),
-            IconButton.filledTonal(
-              tooltip: 'Añadir ${food.name}',
-              onPressed: busy ? null : onQuickAdd,
-              style: IconButton.styleFrom(
-                backgroundColor: c.tint,
-                foregroundColor: c.accent,
-                minimumSize: const Size.square(42),
+            const SizedBox(width: 8),
+            Material(
+              color: c.accent,
+              shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: IconButton(
+                tooltip: 'Añadir ${food.name}',
+                onPressed: busy ? null : onQuickAdd,
+                constraints: const BoxConstraints.tightFor(
+                  width: 38,
+                  height: 38,
+                ),
                 padding: EdgeInsets.zero,
+                icon: Icon(Icons.add_rounded, size: 20, color: c.onAccent),
               ),
-              icon: const Icon(Icons.add_rounded, size: 20),
             ),
           ],
         ),

@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:provider/provider.dart';
-import '../providers/auth_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/theme_controller.dart';
 import '../widgets/common_widgets.dart';
-import 'email_code_screen.dart';
+import 'login_screen.dart';
 import 'register_screen.dart';
 
 Future<String?> showAuthEmailDialog(
@@ -85,126 +83,14 @@ Future<String?> showForgotPasswordEmailDialog(
   initialEmail: initialEmail,
 );
 
-class WelcomeScreen extends StatefulWidget {
+/// Minimalist Cal AI-inspired Welcome Screen with illustrative Helpy scanner preview.
+class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
-
-  @override
-  State<WelcomeScreen> createState() => _WelcomeScreenState();
-}
-
-class _WelcomeScreenState extends State<WelcomeScreen> {
-  final _emailCtrl = TextEditingController();
-  final _passCtrl = TextEditingController();
-  bool _obscure = true;
-  String? _error;
-
-  @override
-  void dispose() {
-    _emailCtrl.dispose();
-    _passCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    FocusScope.of(context).unfocus();
-    setState(() => _error = null);
-    final error = await context.read<AuthProvider>().login(
-      _emailCtrl.text,
-      _passCtrl.text,
-    );
-    if (!mounted) return;
-    if (error != null) {
-      setState(() => _error = error);
-    }
-  }
-
-  Future<void> _resendConfirmation() async {
-    final auth = context.read<AuthProvider>();
-    final email = _emailCtrl.text.trim().isNotEmpty
-        ? _emailCtrl.text.trim()
-        : (auth.pendingConfirmationEmail ?? '');
-    if (email.isEmpty) return;
-    final error = await auth.sendEmailCode(email, recovery: false);
-    if (!mounted) return;
-    if (error != null) {
-      setState(() => _error = error);
-      return;
-    }
-    showToast(context, 'Reenviamos el correo de verificación a $email.');
-  }
-
-  Future<void> _recoverPassword() async {
-    var email = _emailCtrl.text.trim();
-    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$').hasMatch(email)) {
-      final asked = await showForgotPasswordEmailDialog(
-        context,
-        initialEmail: email,
-      );
-      if (!mounted || asked == null) return;
-      email = asked;
-      _emailCtrl.text = email;
-    }
-    final error = await context.read<AuthProvider>().sendEmailCode(
-      email,
-      recovery: true,
-    );
-    if (!mounted) return;
-    if (error != null) {
-      setState(() => _error = error);
-      return;
-    }
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => EmailCodeScreen(
-          email: email,
-          flow: AuthCodeFlow.recovery,
-          localPassword: _passCtrl.text,
-        ),
-      ),
-    );
-  }
-
-  Future<void> _magicCodeLogin() async {
-    var email = _emailCtrl.text.trim();
-    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$').hasMatch(email)) {
-      final asked = await showAuthEmailDialog(
-        context,
-        title: 'Entrar con código',
-        subtitle:
-            'Te enviaremos un código mágico de 6 dígitos para entrar sin contraseña.',
-        ctaLabel: 'Enviar código',
-        initialEmail: email,
-      );
-      if (!mounted || asked == null) return;
-      email = asked;
-      _emailCtrl.text = email;
-    }
-    final error = await context.read<AuthProvider>().sendEmailCode(
-      email,
-      flow: AuthCodeFlow.magicLink,
-    );
-    if (!mounted) return;
-    if (error != null) {
-      setState(() => _error = error);
-      return;
-    }
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) =>
-            EmailCodeScreen(email: email, flow: AuthCodeFlow.magicLink),
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final busy = context.select<AuthProvider, bool>((a) => a.isBusy);
-    final needsConfirm = context.select<AuthProvider, bool>(
-      (a) => a.needsEmailConfirmation,
-    );
-    final cloud = context.read<AuthProvider>().cloudEnabled;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
@@ -216,6 +102,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 : Brightness.dark,
           ),
       child: Scaffold(
+        backgroundColor: c.canvas,
         body: SafeArea(
           child: ResponsiveBody(
             child: FillScroll(
@@ -223,254 +110,116 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: IconButton.outlined(
-                      tooltip: 'Cambiar tema',
-                      onPressed: () => HelpyThemeController.instance.toggleFrom(
-                        Theme.of(context).brightness,
+                  Row(
+                    children: [
+                      const LogoMark(size: 32),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Helpy',
+                        style: TextStyle(
+                          fontFamily: 'Manrope',
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.6,
+                          color: c.ink,
+                        ),
                       ),
-                      icon: Icon(
-                        isDark
-                            ? Icons.light_mode_outlined
-                            : Icons.dark_mode_outlined,
-                        size: 20,
+                      const Spacer(),
+                      IconButton.outlined(
+                        tooltip: 'Cambiar tema',
+                        onPressed: () => HelpyThemeController.instance
+                            .toggleFrom(Theme.of(context).brightness),
+                        style: IconButton.styleFrom(
+                          minimumSize: const Size.square(40),
+                          side: BorderSide(color: c.border),
+                          backgroundColor: c.surface,
+                        ),
+                        icon: Icon(
+                          isDark
+                              ? Icons.light_mode_outlined
+                              : Icons.dark_mode_outlined,
+                          size: 19,
+                          color: c.ink,
+                        ),
                       ),
-                    ),
+                    ],
                   ),
-                  const SizedBox(height: 16),
-                  const Center(child: LogoMark(size: 68)),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 18),
+                  const Expanded(
+                    child: Center(child: _PhoneScannerPreviewCard()),
+                  ),
+                  const SizedBox(height: 22),
                   Text(
-                    'Nutrición precisa, hábitos y entreno diario.',
+                    'Controlar tu\nnutrición, simple.',
                     textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: c.inkSoft,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: -0.1,
-                    ),
-                  ),
-                  const SizedBox(height: 30),
-                  Text(
-                    'Iniciar sesión',
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    style: TextStyle(
+                      fontFamily: 'Manrope',
+                      fontSize: 31,
+                      height: 1.12,
                       fontWeight: FontWeight.w800,
-                      letterSpacing: -0.5,
+                      letterSpacing: -1.1,
                       color: c.ink,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 8),
                   Text(
-                    'Accede con tu correo para retomar tu plan.',
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodyMedium?.copyWith(color: c.inkSoft),
-                  ),
-                  const SizedBox(height: 14),
-                  BezelCard(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        TextField(
-                          controller: _emailCtrl,
-                          keyboardType: TextInputType.emailAddress,
-                          autocorrect: false,
-                          textInputAction: TextInputAction.next,
-                          autofillHints: const [AutofillHints.email],
-                          decoration: const InputDecoration(
-                            labelText: 'Correo electrónico',
-                            prefixIcon: Icon(Icons.alternate_email_rounded),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _passCtrl,
-                          obscureText: _obscure,
-                          textInputAction: TextInputAction.done,
-                          autofillHints: const [AutofillHints.password],
-                          onSubmitted: (_) => busy ? null : _submit(),
-                          decoration: InputDecoration(
-                            labelText: 'Contraseña',
-                            prefixIcon: const Icon(Icons.lock_outline_rounded),
-                            suffixIcon: IconButton(
-                              tooltip: _obscure
-                                  ? 'Mostrar contraseña'
-                                  : 'Ocultar contraseña',
-                              icon: Icon(
-                                _obscure
-                                    ? Icons.visibility_off_outlined
-                                    : Icons.visibility_outlined,
-                                size: 20,
-                              ),
-                              onPressed: () =>
-                                  setState(() => _obscure = !_obscure),
-                            ),
-                          ),
-                        ),
-                        if (cloud) ...[
-                          const SizedBox(height: 8),
-                          Wrap(
-                            alignment: WrapAlignment.spaceBetween,
-                            spacing: 6,
-                            runSpacing: 4,
-                            children: [
-                              TextButton.icon(
-                                onPressed: busy ? null : _magicCodeLogin,
-                                icon: const Icon(Icons.pin_outlined, size: 15),
-                                style: TextButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 4,
-                                  ),
-                                  minimumSize: Size.zero,
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                ),
-                                label: const Text('Entrar con código'),
-                              ),
-                              TextButton(
-                                onPressed: busy ? null : _recoverPassword,
-                                style: TextButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 4,
-                                  ),
-                                  minimumSize: Size.zero,
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                ),
-                                child: const Text('¿Olvidaste tu contraseña?'),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ],
+                    'Registra comidas, hábitos y entrenamiento en segundos.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'Manrope',
+                      fontSize: 14.5,
+                      height: 1.38,
+                      color: c.inkSoft,
                     ),
                   ),
-                  if (_error case final error?) ...[
-                    const SizedBox(height: 12),
-                    Semantics(
-                      liveRegion: true,
-                      child: AppCard(
-                        color: needsConfirm ? c.tint : c.dangerFill,
-                        borderColor: (needsConfirm ? c.warning : c.danger)
-                            .withValues(alpha: 0.4),
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                  const SizedBox(height: 24),
+                  ActionPillButton(
+                    label: 'Comenzar',
+                    icon: Icons.arrow_forward_rounded,
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => const RegisterScreen(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Center(
+                    child: TextButton(
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => const LoginScreen(),
+                        ),
+                      ),
+                      style: TextButton.styleFrom(
+                        foregroundColor: c.inkSoft,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                      ),
+                      child: Text.rich(
+                        TextSpan(
+                          text: '¿Ya tienes cuenta? ',
+                          style: TextStyle(
+                            fontFamily: 'Manrope',
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: c.inkSoft,
+                          ),
                           children: [
-                            Text(
-                              error,
+                            TextSpan(
+                              text: 'Inicia sesión',
                               style: TextStyle(
-                                color: needsConfirm ? c.ink : c.danger,
-                                fontWeight: FontWeight.w600,
+                                fontFamily: 'Manrope',
+                                fontWeight: FontWeight.w800,
+                                color: c.ink,
                               ),
                             ),
-                            if (needsConfirm && cloud) ...[
-                              const SizedBox(height: 8),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 6,
-                                children: [
-                                  TextButton.icon(
-                                    onPressed: busy
-                                        ? null
-                                        : _resendConfirmation,
-                                    icon: const Icon(
-                                      Icons.mark_email_read_outlined,
-                                      size: 16,
-                                    ),
-                                    label: const Text('Reenviar correo'),
-                                  ),
-                                  TextButton.icon(
-                                    onPressed: busy
-                                        ? null
-                                        : () {
-                                            final email = _emailCtrl.text
-                                                .trim();
-                                            if (email.isEmpty) return;
-                                            Navigator.of(context).push(
-                                              MaterialPageRoute<void>(
-                                                builder: (_) => EmailCodeScreen(
-                                                  email: email,
-                                                  recovery: false,
-                                                  localPassword: _passCtrl.text,
-                                                ),
-                                              ),
-                                            );
-                                          },
-                                    icon: const Icon(
-                                      Icons.pin_outlined,
-                                      size: 16,
-                                    ),
-                                    label: const Text('Ingresar código'),
-                                  ),
-                                ],
-                              ),
-                            ],
                           ],
                         ),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 20),
-                  _ElevatedAuthButton(
-                    label: 'Iniciar sesión',
-                    busy: busy,
-                    onPressed: busy ? null : _submit,
-                  ),
-                  const Spacer(),
-                  const SizedBox(height: 22),
-                  Row(
-                    children: [
-                      Expanded(child: Divider(color: c.border)),
-                      Flexible(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          child: Text(
-                            '¿Nuevo en Helpy?',
-                            textAlign: TextAlign.center,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                              color: c.inkSoft,
-                            ),
-                          ),
-                        ),
-                      ),
-                      Expanded(child: Divider(color: c.border)),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  TactileTap(
-                    enabled: !busy,
-                    child: OutlinedButton.icon(
-                      onPressed: busy
-                          ? null
-                          : () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const RegisterScreen(),
-                              ),
-                            ),
-                      icon: const Icon(
-                        Icons.person_add_alt_1_rounded,
-                        size: 18,
-                      ),
-                      label: const Text('Crear cuenta'),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(52),
-                        shape: const StadiumBorder(),
-                        backgroundColor: c.surface,
-                        foregroundColor: c.ink,
-                        textStyle: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                        ),
-                        side: BorderSide(color: c.border, width: 1.2),
+                        textAlign: TextAlign.center,
                       ),
                     ),
                   ),
@@ -484,73 +233,239 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 }
 
-class _ElevatedAuthButton extends StatelessWidget {
-  const _ElevatedAuthButton({
-    required this.label,
-    required this.busy,
-    required this.onPressed,
-  });
-
-  final String label;
-  final bool busy;
-  final VoidCallback? onPressed;
+class _PhoneScannerPreviewCard extends StatelessWidget {
+  const _PhoneScannerPreviewCard();
 
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
-    return TactileTap(
-      enabled: !busy && onPressed != null,
-      child: DecoratedBox(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 248),
+      child: Container(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(999),
+          color: const Color(0xFF121316),
+          borderRadius: BorderRadius.circular(38),
+          border: Border.all(
+            color: isDark ? const Color(0xFF34363E) : const Color(0xFF27272A),
+            width: 5,
+          ),
           boxShadow: [
-            if (!busy && onPressed != null)
+            if (!isDark)
               BoxShadow(
-                color: c.accent.withValues(alpha: 0.14),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
+                color: const Color(0xFF18181B).withValues(alpha: 0.16),
+                blurRadius: 28,
+                offset: const Offset(0, 14),
               ),
           ],
         ),
-        child: FilledButton(
-          onPressed: onPressed,
-          style: FilledButton.styleFrom(
-            minimumSize: const Size.fromHeight(54),
-            backgroundColor: c.accent,
-            foregroundColor: Colors.white,
-            shape: const StadiumBorder(),
-            elevation: 0,
-            textStyle: const TextStyle(
-              fontSize: 15.5,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.2,
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Dynamic Island pill
+            Center(
+              child: Container(
+                width: 68,
+                height: 18,
+                decoration: BoxDecoration(
+                  color: Colors.black,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
             ),
-          ),
-          child: busy
-              ? const SizedBox.square(
-                  dimension: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.3,
-                    color: Colors.white,
+            const SizedBox(height: 12),
+            // Simulated viewfinder frame
+            Container(
+              height: 182,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(22),
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xFF262A33), Color(0xFF191B21)],
+                ),
+              ),
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: CustomPaint(painter: _MockReticlePainter()),
                   ),
-                )
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                  Center(
+                    child: Container(
+                      width: 82,
+                      height: 82,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: const Color(0xFFFFFFFF).withValues(alpha: 0.08),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.24),
+                          width: 1.5,
+                        ),
+                      ),
+                      child: const Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          MacroFlameIcon(size: 24, color: Colors.white),
+                          SizedBox(height: 2),
+                          Text(
+                            '480 kcal',
+                            style: TextStyle(
+                              fontFamily: 'Manrope',
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    const Icon(Icons.arrow_forward_rounded, size: 19),
-                  ],
+                  ),
+                  Positioned(
+                    left: 10,
+                    right: 10,
+                    bottom: 10,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceAround,
+                          children: [
+                            _MiniPreviewMacro(
+                              icon: MacroDrumstickIcon(size: 13),
+                              label: '34g',
+                            ),
+                            SizedBox(width: 12),
+                            _MiniPreviewMacro(
+                              icon: MacroWheatIcon(size: 13),
+                              label: '42g',
+                            ),
+                            SizedBox(width: 12),
+                            _MiniPreviewMacro(
+                              icon: MacroAvocadoIcon(size: 13),
+                              label: '16g',
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            // Bottom shutter pill preview
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Icon(
+                  Icons.qr_code_scanner_rounded,
+                  color: Colors.white.withValues(alpha: 0.72),
+                  size: 18,
                 ),
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white,
+                    border: Border.all(color: c.border, width: 2.5),
+                  ),
+                ),
+                Icon(
+                  Icons.photo_library_outlined,
+                  color: Colors.white.withValues(alpha: 0.72),
+                  size: 18,
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
   }
+}
+
+class _MiniPreviewMacro extends StatelessWidget {
+  const _MiniPreviewMacro({required this.icon, required this.label});
+  final Widget icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      icon,
+      const SizedBox(width: 4),
+      Text(
+        label,
+        style: const TextStyle(
+          fontFamily: 'Manrope',
+          fontSize: 11.5,
+          fontWeight: FontWeight.w800,
+          color: Color(0xFF18181B),
+          fontFeatures: [FontFeature.tabularFigures()],
+        ),
+      ),
+    ],
+  );
+}
+
+class _MockReticlePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = Colors.white.withValues(alpha: 0.65)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.4
+      ..strokeCap = StrokeCap.round;
+    const pad = 22.0;
+    const len = 18.0;
+    final r = Rect.fromLTRB(pad, pad, size.width - pad, size.height - 46);
+    // Top-left
+    canvas.drawPath(
+      Path()
+        ..moveTo(r.left, r.top + len)
+        ..lineTo(r.left, r.top)
+        ..lineTo(r.left + len, r.top),
+      p,
+    );
+    // Top-right
+    canvas.drawPath(
+      Path()
+        ..moveTo(r.right - len, r.top)
+        ..lineTo(r.right, r.top)
+        ..lineTo(r.right, r.top + len),
+      p,
+    );
+    // Bottom-left
+    canvas.drawPath(
+      Path()
+        ..moveTo(r.left, r.bottom - len)
+        ..lineTo(r.left, r.bottom)
+        ..lineTo(r.left + len, r.bottom),
+      p,
+    );
+    // Bottom-right
+    canvas.drawPath(
+      Path()
+        ..moveTo(r.right - len, r.bottom)
+        ..lineTo(r.right, r.bottom)
+        ..lineTo(r.right, r.bottom - len),
+      p,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

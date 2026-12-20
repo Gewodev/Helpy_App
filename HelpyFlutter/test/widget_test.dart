@@ -46,21 +46,21 @@ void main() {
       _host(_TestDiary(), home: const OnboardingScreen()),
     );
     await tester.pumpAndSettle();
-    // Step 0: Sex
+    // Step 0: Gender
     await tester.tap(find.text('Masculino'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Continuar'));
     await tester.pumpAndSettle();
-    // Step 1: Age (default 24) -> Step 2: Metrics -> Step 3: Goal
-    await tester.tap(find.text('Continuar'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Continuar'));
-    await tester.pumpAndSettle();
-    expect(find.text('Bajar grasa'), findsOneWidget);
+    // Step 1: Workouts -> Step 2: Curve -> Step 3: Height/Weight -> Step 4: Birthdate -> Step 5: Goal
+    for (var i = 0; i < 4; i++) {
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Perder peso'), findsOneWidget);
     expect(find.text('Ganar músculo'), findsOneWidget);
-    expect(find.text('Mantener peso'), findsOneWidget);
+    expect(find.text('Mantener'), findsOneWidget);
     expect(find.text('Rutina adolescente'), findsNothing);
-    await tester.tap(find.text('Bajar grasa'));
+    await tester.tap(find.text('Perder peso'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
@@ -84,11 +84,11 @@ void main() {
     (tester) async {
       await tester.pumpWidget(HelpyApp(authProvider: AuthProvider()));
       await tester.pumpAndSettle();
-      expect(find.text('Crear cuenta'), findsOneWidget);
+      expect(find.text('Comenzar'), findsOneWidget);
       expect(find.text('Continuar con Google'), findsNothing);
-      await tester.ensureVisible(find.text('Crear cuenta'));
+      await tester.ensureVisible(find.text('Comenzar'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Crear cuenta'));
+      await tester.tap(find.text('Comenzar'));
       await tester.pumpAndSettle();
       expect(find.byType(TextField), findsWidgets);
     },
@@ -120,30 +120,35 @@ void main() {
 
         if (tab == 'Hábitos') {
           expect(find.text('Progreso'), findsOneWidget);
+          await tester.scrollUntilVisible(
+            find.text('Tus hábitos'),
+            180,
+            scrollable: find.byType(Scrollable).first,
+          );
           expect(find.text('Tus hábitos'), findsOneWidget);
           expect(find.text('Enfoque'), findsNothing);
         }
 
         if (tab == 'Entreno') {
-          await tester.tap(find.byTooltip('Opciones y rutinas'));
-          await tester.pumpAndSettle();
-          final atlas = find.text('Detalle por músculo');
-          await tester.ensureVisible(atlas);
-          await tester.pumpAndSettle();
-          await tester.tap(atlas);
-          await tester.pumpAndSettle();
-          expect(find.byType(MuscleMap), findsOneWidget);
-          final posterior = find.byTooltip('Vista posterior');
-          await tester.ensureVisible(posterior);
-          await tester.pumpAndSettle();
-          await tester.tap(posterior);
-          await tester.pumpAndSettle();
+          final details = find.text('Detalles por músculo');
           await tester.scrollUntilVisible(
-            find.text('Espalda alta y dorsales'),
+            details,
+            180,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.ensureVisible(details);
+          await tester.pumpAndSettle();
+          await tester.tap(details);
+          await tester.pumpAndSettle();
+          expect(find.byType(MuscleMap), findsNWidgets(2));
+          expect(find.byTooltip('Vista posterior'), findsNothing);
+          await tester.scrollUntilVisible(
+            find.text('Intensidad semanal por zona'),
             140,
             scrollable: find.byType(Scrollable).last,
           );
-          expect(find.text('Espalda alta y dorsales'), findsOneWidget);
+          expect(find.text('Intensidad semanal por zona'), findsOneWidget);
+          expect(find.text('Ver ejercicios de Pecho'), findsOneWidget);
           await tester.pageBack();
           await tester.pumpAndSettle();
         }
@@ -332,11 +337,11 @@ void main() {
       await tester.tap(find.text('Palta (aguacate)'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.text('Valores de la porción'),
+        find.text('Calidad nutricional'),
         180,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Valores de la porción'), findsOneWidget);
+      expect(find.text('Calidad nutricional'), findsOneWidget);
       expect(find.textContaining('160'), findsWidgets);
       expect(find.text('Ajustar valores'), findsNothing);
       expect(find.textContaining('USDA'), findsNothing);
@@ -364,7 +369,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('Open Food Facts'), findsNothing);
-    expect(find.text('Valores de la porción'), findsOneWidget);
+    expect(find.text('Calidad nutricional'), findsOneWidget);
   });
 
   testWidgets(
@@ -382,6 +387,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(diary.habits.length, 1);
 
+      await tester.ensureVisible(
+        find.byTooltip('Marcar Beber 2 L de agua hoy'),
+      );
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -120));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Marcar Beber 2 L de agua hoy'));
       await tester.pumpAndSettle();
       expect(diary.habitsDoneCountOn(DateTime.now()), 1);
@@ -465,23 +475,31 @@ void main() {
       await tester.ensureVisible(find.text('Masculino'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Masculino'));
+      await tester.pump();
       await tester.tap(find.text('Continuar'));
       await tester.pumpAndSettle();
 
-      // Step 1: Age -> Step 2: Body metrics -> Step 3: Goal
-      await tester.tap(find.text('Continuar'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Continuar'));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Bajar grasa'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Bajar grasa'));
-      await tester.tap(find.text('Continuar'));
-      await tester.pumpAndSettle();
-
-      // Step 4: Diet -> Step 5: Activity -> Step 6: Equipment -> Step 7: Routine
-      for (var i = 0; i < 3; i++) {
+      // Steps 1..4: Workouts -> Curve -> Height/Weight -> Birthdate -> Step 5: Goal
+      for (var i = 0; i < 4; i++) {
         await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
+      }
+      await tester.ensureVisible(find.text('Perder peso'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Perder peso'));
+      await tester.pump();
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+
+      // Steps 6..11 -> final step shows Crear mi plan
+      for (var i = 0; i < 5; i++) {
+        final nextBtn = find.text('Continuar');
+        final skipHealth = find.text('Ahora no');
+        if (nextBtn.evaluate().isNotEmpty) {
+          await tester.tap(nextBtn);
+        } else if (skipHealth.evaluate().isNotEmpty) {
+          await tester.tap(skipHealth);
+        }
         await tester.pumpAndSettle();
       }
       expect(find.text('Crear mi plan'), findsOneWidget);
@@ -508,8 +526,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Crear cuenta'), findsOneWidget);
-      expect(find.text('Iniciar sesión'), findsWidgets);
+      expect(find.text('Comenzar'), findsOneWidget);
+      expect(find.textContaining('Inicia sesión'), findsOneWidget);
       await tester.tap(find.byTooltip('Cambiar tema'));
       await tester.pumpAndSettle();
       expect(HelpyThemeController.instance.mode, ThemeMode.light);
@@ -744,10 +762,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Calorías registradas'), findsOneWidget);
-    expect(find.text('Proteínas'), findsOneWidget);
-    expect(find.text('Carbos'), findsOneWidget);
-    expect(find.text('Grasas'), findsOneWidget);
+    expect(find.textContaining('Calorías'), findsWidgets);
+    expect(find.textContaining('Proteína'), findsWidgets);
+    expect(find.textContaining('Carbos'), findsWidgets);
+    expect(find.textContaining('Grasas'), findsWidgets);
 
     await tester.pumpWidget(_host(diary, home: SearchScreen(day: today)));
     await tester.pumpAndSettle();
@@ -839,7 +857,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('Prepárate'), findsOneWidget);
+      expect(find.text('PREPARADOS'), findsOneWidget);
       expect(find.text('5'), findsOneWidget);
       await tester.tap(find.text('Empezar ya'));
       await tester.pump();
@@ -1046,7 +1064,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.textContaining('Plato compuesto'), findsNothing);
-      expect(find.text('453 kcal', findRichText: true), findsOneWidget);
+      expect(find.text('453'), findsOneWidget);
 
       await tester.scrollUntilVisible(
         find.text('Arroz blanco'),
@@ -1072,9 +1090,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Arroz blanco'), findsNothing);
 
-      await tester.ensureVisible(find.text('Valores de la porción'));
+      await tester.ensureVisible(find.text('Calidad nutricional'));
       await tester.pumpAndSettle();
-      expect(find.text('261 kcal', findRichText: true), findsOneWidget);
+      expect(find.text('261'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Momento del día'));
       await tester.pumpAndSettle();
@@ -1448,6 +1466,7 @@ class _TestDiary extends AppProvider {
     DateTime? at,
     Uint8List? photo,
     String? mealType,
+    List<FoodIngredient> ingredients = const [],
   }) async {
     _logs.add(
       FoodLog(
@@ -1459,6 +1478,7 @@ class _TestDiary extends AppProvider {
         fat: fat,
         mealType: mealType ?? defaultMealTypeForTime(at ?? DateTime.now()),
         timestamp: (at ?? DateTime.now()).millisecondsSinceEpoch,
+        ingredients: ingredients,
       ),
     );
     notifyListeners();

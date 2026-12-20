@@ -5867,5 +5867,187 @@
       "manzanilla"
     ],
     "source": "USDA FDC"
+  },
+  {
+    "id": "pierna_pollo_con_hueso",
+    "name": "Pierna de pollo asada o guisada (con hueso, peso comestible)",
+    "serving": "100 g",
+    "calories": 192,
+    "protein": 24.5,
+    "carbs": 0,
+    "fat": 10.2,
+    "fiber": 0,
+    "aliases": [
+      "pierna de pollo con hueso",
+      "drumstick pollo",
+      "presa pierna pollo"
+    ],
+    "description": "Carne oscura de pierna de pollo cocida (peso comestible descontando ~32 % de hueso)."
+  },
+  {
+    "id": "muslo_pollo_con_hueso",
+    "name": "Muslo / encuentro de pollo cocido (con hueso, peso comestible)",
+    "serving": "100 g",
+    "calories": 214,
+    "protein": 23,
+    "carbs": 0,
+    "fat": 13.4,
+    "fiber": 0,
+    "aliases": [
+      "encuentro de pollo",
+      "muslo de pollo con hueso",
+      "contra muslo pollo"
+    ],
+    "description": "Corte jugoso de muslo/encuentro de pollo (descontando hueso)."
+  },
+  {
+    "id": "ala_pollo_con_hueso",
+    "name": "Ala de pollo cocida (con hueso, peso comestible)",
+    "serving": "100 g",
+    "calories": 254,
+    "protein": 23.8,
+    "carbs": 0,
+    "fat": 17.5,
+    "fiber": 0,
+    "aliases": [
+      "ala de pollo",
+      "alita de pollo"
+    ],
+    "description": "Carne y piel de ala de pollo cocida (descontando ~40 % de hueso)."
+  },
+  {
+    "id": "pollo_a_la_brasa_pierna",
+    "name": "Pollo a la brasa (pierna / encuentro con piel)",
+    "serving": "100 g",
+    "calories": 229,
+    "protein": 23.5,
+    "carbs": 0.5,
+    "fat": 14.8,
+    "fiber": 0,
+    "aliases": [
+      "pollo brasa pierna",
+      "cuarto de pollo pierna"
+    ],
+    "description": "Presa pierna/encuentro de pollo a la brasa peruano (peso comestible)."
+  },
+  {
+    "id": "pollo_a_la_brasa_pecho",
+    "name": "Pollo a la brasa (pecho con piel)",
+    "serving": "100 g",
+    "calories": 197,
+    "protein": 29,
+    "carbs": 0.5,
+    "fat": 8.6,
+    "fiber": 0,
+    "aliases": [
+      "pollo brasa pecho",
+      "cuarto de pollo pecho"
+    ],
+    "description": "Presa pecho de pollo a la brasa peruano (peso comestible)."
+  },
+  {
+    "id": "jugo_fresa",
+    "name": "Jugo de fresa natural",
+    "serving": "100 ml",
+    "calories": 41,
+    "protein": 0.5,
+    "carbs": 9.8,
+    "fat": 0.2,
+    "fiber": 1,
+    "aliases": [
+      "jugo de fresa",
+      "fresa licuada"
+    ],
+    "description": "Jugo de fresa fresca con agua y azúcar ligera."
+  },
+  {
+    "id": "jugo_fresa_con_leche",
+    "name": "Jugo de fresa con leche",
+    "serving": "100 ml",
+    "calories": 72,
+    "protein": 2.3,
+    "carbs": 11.2,
+    "fat": 2,
+    "fiber": 0.8,
+    "aliases": [
+      "batido de fresa",
+      "fresa con leche",
+      "licuado de fresa"
+    ],
+    "description": "Fresa licuada con leche y azúcar ligera."
+  },
+  {
+    "id": "jugo_papaya",
+    "name": "Jugo de papaya natural",
+    "serving": "100 ml",
+    "calories": 46,
+    "protein": 0.4,
+    "carbs": 11,
+    "fat": 0.2,
+    "fiber": 1.1,
+    "aliases": [
+      "jugo de papaya"
+    ],
+    "description": "Jugo de papaya fresca con agua."
+  },
+  {
+    "id": "jugo_papaya_con_leche",
+    "name": "Jugo de papaya con leche",
+    "serving": "100 ml",
+    "calories": 76,
+    "protein": 2.2,
+    "carbs": 12.1,
+    "fat": 2.1,
+    "fiber": 0.8,
+    "aliases": [
+      "papaya con leche",
+      "batido de papaya"
+    ],
+    "description": "Papaya licuada con leche y azúcar ligera."
+  },
+  {
+    "id": "jugo_lucuma_con_leche",
+    "name": "Jugo de lúcuma con leche",
+    "serving": "100 ml",
+    "calories": 95,
+    "protein": 2.5,
+    "carbs": 16.5,
+    "fat": 2.2,
+    "fiber": 0.9,
+    "aliases": [
+      "lucuma con leche",
+      "batido de lucuma"
+    ],
+    "description": "Pulpa de lúcuma licuada con leche."
+  },
+  {
+    "id": "jugo_platano_con_leche",
+    "name": "Batido de plátano con leche",
+    "serving": "100 ml",
+    "calories": 88,
+    "protein": 2.4,
+    "carbs": 15.2,
+    "fat": 2,
+    "fiber": 0.8,
+    "aliases": [
+      "platano con leche",
+      "jugo de platano con leche"
+    ],
+    "description": "Plátano de seda licuado con leche."
+  },
+  {
+    "id": "jugo_surtido",
+    "name": "Jugo surtido de frutas",
+    "serving": "100 ml",
+    "calories": 52,
+    "protein": 0.5,
+    "carbs": 12.6,
+    "fat": 0.2,
+    "fiber": 1,
+    "aliases": [
+      "jugo surtido",
+      "jugo mixto peruano"
+    ],
+    "description": "Combinación tradicional de papaya, piña, plátano y fresa."
   }
 ]

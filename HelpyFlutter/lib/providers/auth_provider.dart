@@ -11,11 +11,93 @@ class AuthProvider extends ChangeNotifier {
   final DatabaseHelper _db;
   final SupabaseClient? cloud;
 
-  static const authRedirectUrl =
+  static const webAuthRedirectUrl =
       'https://gewodev.github.io/Helpy_App/auth-confirmed.html';
+  static const nativeAuthRedirectUrl = 'helpy://auth-callback';
+
+  static String get authRedirectUrl =>
+      kIsWeb ? webAuthRedirectUrl : nativeAuthRedirectUrl;
+
+  StreamSubscription<AuthState>? _authSub;
+  bool _openingCloudProfile = false;
 
   AuthProvider({DatabaseHelper? db, this.cloud})
-    : _db = db ?? DatabaseHelper.instance;
+    : _db = db ?? DatabaseHelper.instance {
+    final client = cloud;
+    if (client != null) {
+      _authSub = client.auth.onAuthStateChange.listen((data) {
+        final event = data.event;
+        final user = data.session?.user;
+        if (user == null) return;
+        if (event == AuthChangeEvent.signedIn ||
+            event == AuthChangeEvent.tokenRefreshed ||
+            event == AuthChangeEvent.userUpdated) {
+          if (_cloudUserId == user.id && _isLoggedIn && !_isOfflineSession) {
+            return;
+          }
+          unawaited(_handleAutoAuthUser(user));
+        }
+      });
+    }
+  }
+
+  Future<void> _handleAutoAuthUser(User user) async {
+    if (_disposed || _openingCloudProfile) return;
+    _openingCloudProfile = true;
+    try {
+      final err = await _openCloudProfile(user);
+      if (err == null && !_disposed) {
+        _needsEmailConfirmation = false;
+        _pendingConfirmationEmail = null;
+        _notify();
+      }
+    } catch (_) {
+    } finally {
+      _openingCloudProfile = false;
+    }
+  }
+
+  /// Checks whether the user already confirmed their email via link in Gmail
+  /// without asking them to type the 6-digit code manually.
+  Future<bool> checkEmailConfirmedSilently({
+    required String email,
+    String? password,
+  }) async {
+    final client = cloud;
+    if (client == null || _disposed) return _isLoggedIn;
+    if (_isLoggedIn && !_isOfflineSession) return true;
+    final cleanEmail = email.trim().toLowerCase();
+    try {
+      final current = client.auth.currentUser;
+      if (current != null &&
+          (current.email?.trim().toLowerCase() == cleanEmail ||
+              cleanEmail.isEmpty)) {
+        final err = await _openCloudProfile(current, localPassword: password);
+        if (err == null) {
+          ConnectivityService.instance.markOnline();
+          return true;
+        }
+      }
+      if (password != null &&
+          password.isNotEmpty &&
+          _emailRe.hasMatch(cleanEmail)) {
+        final res = await client.auth
+            .signInWithPassword(email: cleanEmail, password: password)
+            .timeout(const Duration(seconds: 6));
+        final user = res.user;
+        if (user != null) {
+          final err = await _openCloudProfile(user, localPassword: password);
+          if (err == null) {
+            ConnectivityService.instance.markOnline();
+            return true;
+          }
+        }
+      }
+    } catch (_) {
+      // Still awaiting confirmation or offline; keep code screen ready.
+    }
+    return false;
+  }
 
   bool _disposed = false;
   bool _isBusy = false;
@@ -491,6 +573,7 @@ class AuthProvider extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    unawaited(_authSub?.cancel());
     super.dispose();
   }
 }

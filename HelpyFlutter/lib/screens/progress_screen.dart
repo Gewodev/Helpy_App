@@ -102,19 +102,397 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
         ),
     ];
 
+    final goalWeight = profile.targetWeight;
+    final weightPct = goalWeight == null
+        ? 0.0
+        : (profile.weight == goalWeight
+              ? 1.0
+              : (1.0 -
+                        ((profile.weight - goalWeight).abs() /
+                            math.max(10.0, profile.weight * 0.2)))
+                    .clamp(0.05, 1.0));
+    final streak = app.activityStreakDays(now);
+    final avgDeltaPct = (average == null || app.targetCalories <= 0)
+        ? null
+        : (((average - app.targetCalories) / app.targetCalories) * 100).round();
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Últimos $_days días', style: text.bodyMedium),
-        const SizedBox(height: 10),
-        SegmentedButton<int>(
-          showSelectedIcon: false,
-          segments: const [
-            ButtonSegment(value: 7, label: Text('7 días')),
-            ButtonSegment(value: 30, label: Text('30 días')),
-          ],
-          selected: {_days},
-          onSelectionChanged: (values) => setState(() => _days = values.single),
+        // Image #11 top 2-card row: Your Weight + Day Streak
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: Material(
+                  color: c.surface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                    side: BorderSide(color: c.border),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+                          child: Column(
+                            children: [
+                              Text(
+                                'Tu Peso',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: c.inkSoft,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  '${profile.weight.toStringAsFixed(1)} kg',
+                                  style: TextStyle(
+                                    fontFamily: 'Manrope',
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w800,
+                                    color: c.ink,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(999),
+                                child: LinearProgressIndicator(
+                                  value: goalWeight == null ? 0.5 : weightPct,
+                                  minHeight: 5,
+                                  backgroundColor: c.tint,
+                                  color: c.accent,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                goalWeight == null
+                                    ? 'Mantenimiento'
+                                    : 'Meta ${goalWeight.toStringAsFixed(1)} kg',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: c.inkSoft,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      InkWell(
+                        onTap: () => _openLogWeightDialog(context, app),
+                        child: Container(
+                          color: c.accent,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 9,
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  'Registrar peso',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: c.onAccent,
+                                  ),
+                                ),
+                              ),
+                              Icon(
+                                Icons.arrow_forward_rounded,
+                                size: 14,
+                                color: c.onAccent,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: AppCard(
+                  borderRadius: 20,
+                  padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Icon(
+                            Icons.local_fire_department_rounded,
+                            size: 46,
+                            color: c.carbs,
+                          ),
+                          Positioned(
+                            bottom: 4,
+                            child: Text(
+                              '$streak',
+                              style: const TextStyle(
+                                fontFamily: 'Manrope',
+                                fontSize: 16,
+                                fontWeight: FontWeight.w900,
+                                color: Colors.white,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        streak == 1 ? 'Día de racha' : 'Días de racha',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: c.carbs,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          for (var i = 6; i >= 0; i--)
+                            Builder(
+                              builder: (_) {
+                                final d = DateTime(
+                                  now.year,
+                                  now.month,
+                                  now.day - i,
+                                );
+                                final hit =
+                                    app.logsForDay(d).isNotEmpty ||
+                                    app.waterForDay(d) > 0;
+                                const letters = [
+                                  'L',
+                                  'M',
+                                  'X',
+                                  'J',
+                                  'V',
+                                  'S',
+                                  'D',
+                                ];
+                                return Column(
+                                  children: [
+                                    Text(
+                                      letters[d.weekday - 1],
+                                      style: TextStyle(
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: c.inkFaint,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Container(
+                                      width: 14,
+                                      height: 14,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: hit ? c.carbs : c.tint,
+                                      ),
+                                      child: hit
+                                          ? const Icon(
+                                              Icons.check_rounded,
+                                              size: 9,
+                                              color: Colors.white,
+                                            )
+                                          : null,
+                                    ),
+                                  ],
+                                );
+                              },
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        // Image #11: Weight Progress card with % pill + range tabs + consistency banner
+        AppCard(
+          borderRadius: 22,
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Progreso de peso',
+                      style: text.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  if (goalWeight != null)
+                    PillBadge(
+                      icon: Icons.flag_outlined,
+                      label: '${(weightPct * 100).round()}% de meta',
+                      background: c.tint,
+                      foreground: c.inkSoft,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (weights.isNotEmpty)
+                SizedBox(height: 165, child: _measureChart(c, dates, weights))
+              else
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 18),
+                  child: Text(
+                    'Registra al menos 2 pesos para ver tu curva.',
+                    textAlign: TextAlign.center,
+                    style: text.bodyMedium?.copyWith(color: c.inkSoft),
+                  ),
+                ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  for (final opt in const [
+                    (days: 7, label: '7D'),
+                    (days: 30, label: '30D'),
+                    (days: 90, label: '3M'),
+                    (days: 180, label: '6M'),
+                  ]) ...[
+                    if (opt.days != 7) const SizedBox(width: 6),
+                    Expanded(
+                      child: Material(
+                        color: _days == opt.days ? c.surface : c.tint,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          side: BorderSide(
+                            color: _days == opt.days
+                                ? c.border
+                                : Colors.transparent,
+                          ),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () => setState(() => _days = opt.days),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 7),
+                            child: Text(
+                              opt.label,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: _days == opt.days
+                                    ? FontWeight.w800
+                                    : FontWeight.w600,
+                                color: _days == opt.days ? c.ink : c.inkSoft,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: c.success.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  registered.length >= 3
+                      ? '¡Buen trabajo! La constancia marca la diferencia.'
+                      : 'Registra tus días para activar tu curva de tendencia.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: c.success,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        // Image #11: Daily Average Calories card
+        AppCard(
+          borderRadius: 20,
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Promedio calórico diario',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: c.inkSoft,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(
+                    average == null ? '—' : '${average.round()}',
+                    style: TextStyle(
+                      fontFamily: 'Manrope',
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                      color: c.ink,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  if (average != null) ...[
+                    const SizedBox(width: 5),
+                    Text(
+                      'kcal',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: c.inkSoft,
+                      ),
+                    ),
+                  ],
+                  if (avgDeltaPct != null) ...[
+                    const SizedBox(width: 10),
+                    Text(
+                      '${avgDeltaPct > 0 ? '↑' : '↓'} ${avgDeltaPct.abs()}% vs meta',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: avgDeltaPct.abs() <= 10 ? c.success : c.carbs,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 12),
         LayoutBuilder(
@@ -125,25 +503,6 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
               spacing: 10,
               runSpacing: 10,
               children: [
-                SizedBox(
-                  width: cardW,
-                  child: _MiniStat(
-                    'Promedio diario',
-                    average == null ? '—' : '${average.round()} kcal',
-                    Icons.local_fire_department_rounded,
-                    accent: c.carbs,
-                  ),
-                ),
-                SizedBox(
-                  width: cardW,
-                  child: _MiniStat(
-                    profile.isTeenPlan ? 'Peso y estatura' : 'Peso e IMC',
-                    '${profile.weight.toStringAsFixed(1)} kg · '
-                    '${profile.isTeenPlan ? '${profile.height.round()} cm' : profile.bmi.toStringAsFixed(1)}',
-                    Icons.scale_rounded,
-                    accent: c.accent,
-                  ),
-                ),
                 SizedBox(
                   width: cardW,
                   child: _MiniStat(
@@ -356,6 +715,53 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
     );
   }
 
+  Future<void> _openLogWeightDialog(
+    BuildContext context,
+    AppProvider app,
+  ) async {
+    final ctrl = TextEditingController(
+      text: app.profile.weight.toStringAsFixed(1),
+    );
+    final saved = await showDialog<double>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Registrar peso'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(labelText: 'Peso actual (kg)'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final val = double.tryParse(
+                ctrl.text.trim().replaceAll(',', '.'),
+              );
+              if (val == null || !val.isFinite || val < 30 || val > 250) return;
+              Navigator.pop(dialog, val);
+            },
+            child: const Text('Guardar'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (saved != null && context.mounted) {
+      await app.saveProfile(app.profile.copyWith(weight: saved));
+      if (context.mounted) {
+        showToast(
+          context,
+          'Peso actualizado a ${saved.toStringAsFixed(1)} kg.',
+        );
+      }
+    }
+  }
+
   FlTitlesData _axis(HelpyTokens c, List<DateTime> dates) => FlTitlesData(
     topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
     rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
@@ -380,9 +786,13 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
         interval: 1,
         getTitlesWidget: (value, meta) {
           final index = value.round();
-          final isLabel = dates.length == 7
-              ? index.isEven
-              : [0, 7, 14, 21, 29].contains(index);
+          final step = dates.length <= 7
+              ? 2
+              : (dates.length / 4).floor().clamp(1, 60);
+          final isLabel =
+              index == 0 ||
+              index == dates.length - 1 ||
+              (index % step == 0 && (dates.length - 1 - index) >= step ~/ 2);
           if (value != index ||
               index < 0 ||
               index >= dates.length ||

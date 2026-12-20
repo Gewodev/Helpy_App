@@ -22,7 +22,7 @@ class DatabaseHelper {
 
   static const int maxPhotoBytes = 512 * 1024;
   static const int maxAvatarBytes = 256 * 1024;
-  static const int schemaVersion = 11;
+  static const int schemaVersion = 12;
   static const int _dbVersion = schemaVersion;
   Future<Database>? _dbFuture;
 
@@ -92,7 +92,8 @@ class DatabaseHelper {
         carbs INTEGER NOT NULL,
         fat INTEGER NOT NULL,
         meal_type TEXT NOT NULL DEFAULT 'almuerzo',
-        timestamp INTEGER NOT NULL
+        timestamp INTEGER NOT NULL,
+        ingredients_json TEXT
       )''');
     b.execute('''
       CREATE TABLE water_logs (
@@ -260,6 +261,13 @@ class DatabaseHelper {
     }
     if (oldVersion < 11) {
       await _migrateV11ProfileColumns(db);
+    }
+    if (oldVersion < 12) {
+      if (!await _hasColumn(db, 'food_logs', 'ingredients_json')) {
+        await db.execute(
+          'ALTER TABLE food_logs ADD COLUMN ingredients_json TEXT',
+        );
+      }
     }
   }
 
@@ -1034,6 +1042,7 @@ class DatabaseHelper {
         'fat',
         'meal_type',
         'timestamp',
+        'ingredients_json',
         'photo IS NOT NULL AS has_photo',
       ],
       where: untilMs == null
@@ -1084,11 +1093,13 @@ class DatabaseHelper {
     return db.update(
       'food_logs',
       {
+        'name': log.name,
         'calories': log.calories,
         'protein': log.protein,
         'carbs': log.carbs,
         'fat': log.fat,
         'meal_type': log.mealType,
+        'ingredients_json': FoodLog.encodeIngredients(log.ingredients),
       },
       where: 'id = ? AND user_id = ?',
       whereArgs: [log.id, userId],

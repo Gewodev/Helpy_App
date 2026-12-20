@@ -1202,13 +1202,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   );
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 12),
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        statusDot('Pasos', diag.stepsGranted),
-                        statusDot('Calorías', diag.caloriesGranted),
-                        statusDot('Agua', diag.waterGranted),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            statusDot('Pasos', diag.stepsGranted),
+                            statusDot('Calorías', diag.caloriesGranted),
+                            statusDot('Agua', diag.waterGranted),
+                          ],
+                        ),
+                        if (diag.vendorApps.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            'Detectado: ${diag.vendorApps.join(', ')}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: c.ink,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   );
@@ -1229,8 +1245,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      '1. Abre Honor Health (o tu app de reloj) → Yo → Ajustes / Compartir datos → Health Connect y activa Pasos, Calorías y Agua.\n'
-                      '2. Toca «Conectar y sincronizar» abajo para conceder permisos a Helpy en Health Connect.',
+                      '1. Abre Honor Salud → Yo → Gestión de privacidad / Compartir datos → activa Health Connect.\n'
+                      '2. Toca «Conectar Health Connect» abajo y concede permisos a Helpy.',
                       style: TextStyle(
                         color: c.inkSoft,
                         fontSize: 13,
@@ -1241,22 +1257,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              FilledButton.icon(
+              ActionPillButton(
+                label: 'Conectar Health Connect',
+                icon: Icons.sync_rounded,
                 onPressed: app.stepsLoading
                     ? null
                     : () async {
                         Navigator.pop(sheet);
                         await app.syncSteps(requestPermission: true);
                       },
-                icon: const Icon(Icons.sync_rounded),
-                label: const Text('Conectar y sincronizar ahora'),
               ),
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 onPressed: () =>
-                    HealthService.instance.openHealthConnectSettings(),
-                icon: const Icon(Icons.settings_outlined, size: 18),
-                label: const Text('Abrir ajustes de Health Connect'),
+                    HealthService.instance.openHealthConnectPermissions(),
+                icon: const Icon(Icons.admin_panel_settings_outlined, size: 18),
+                label: const Text('Abrir permisos de Helpy'),
               ),
             ],
           ),
@@ -2029,10 +2045,10 @@ class _StreakSummaryCard extends StatelessWidget {
                             dimension: 28,
                             child: Center(
                               child: active
-                                  ? const Icon(
+                                  ? Icon(
                                       Icons.check_rounded,
                                       size: 15,
-                                      color: Colors.white,
+                                      color: c.onAccent,
                                     )
                                   : Text(
                                       '${d.day}',

@@ -65,6 +65,8 @@ void main() {
       120,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -140));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Editar cantidad de Arroz'));
     await tester.pumpAndSettle();
     await tester.enterText(
@@ -147,6 +149,7 @@ class _RecordingDiary extends AppProvider {
     DateTime? at,
     Uint8List? photo,
     String? mealType,
+    List<FoodIngredient> ingredients = const [],
   }) async {
     this.calories = calories;
   }

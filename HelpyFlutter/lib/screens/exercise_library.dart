@@ -254,10 +254,13 @@ class _ExerciseLibraryState extends State<ExerciseLibrary> {
                 ),
               ),
               SizedBox(
-                height: 40,
+                height: 46,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 3,
+                  ),
                   children: [
                     for (final item in [
                       if (widget.showRecommendations)
@@ -269,7 +272,7 @@ class _ExerciseLibraryState extends State<ExerciseLibrary> {
                       (env: _EnvironmentFilter.stretch, label: 'Estiramiento'),
                     ])
                       Padding(
-                        padding: const EdgeInsets.only(right: 8),
+                        padding: const EdgeInsets.only(right: 10),
                         child: ChoiceChip(
                           label: Text(item.label),
                           selected: _environment == item.env,
@@ -279,7 +282,7 @@ class _ExerciseLibraryState extends State<ExerciseLibrary> {
                       ),
                     if (_muscleGroup != 0 && widget.muscles.isEmpty)
                       Padding(
-                        padding: const EdgeInsets.only(right: 6),
+                        padding: const EdgeInsets.only(right: 10),
                         child: InputChip(
                           label: Text(_muscleChips[_muscleGroup].label),
                           onDeleted: () => setState(() => _muscleGroup = 0),
@@ -483,6 +486,77 @@ class _ExerciseDetail extends StatelessWidget {
                 const SizedBox(height: 14),
               ],
               AppCard(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Músculo objetivo',
+                            style: text.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        PillBadge(
+                          label: exercise.primary.label,
+                          background: kMusclePrimaryHighlight.withValues(
+                            alpha: 0.14,
+                          ),
+                          foreground: kMusclePrimaryHighlight,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: 150,
+                      child: FutureBuilder<AnatomyAtlas>(
+                        future: AnatomyAtlas.load(),
+                        builder: (_, snap) {
+                          final atlas = snap.data;
+                          if (atlas == null) {
+                            return const Center(
+                              child: CircularProgressIndicator(),
+                            );
+                          }
+                          final colors = <Muscle, Color>{
+                            exercise.primary: kMusclePrimaryHighlight,
+                            for (final sec in exercise.secondary)
+                              sec: const Color(0xFFF59E0B),
+                          };
+                          return Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              for (final view in [atlas.front, atlas.back])
+                                Expanded(
+                                  child: Center(
+                                    child: AspectRatio(
+                                      aspectRatio:
+                                          AnatomyView.width /
+                                          AnatomyView.height,
+                                      child: MuscleMap(
+                                        view: view,
+                                        loads: const {},
+                                        customColors: colors,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              AppCard(
                 padding: const EdgeInsets.all(14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -606,35 +680,73 @@ class _ExerciseDetail extends StatelessWidget {
               const SizedBox(height: 10),
               AppCard(
                 color: c.tint,
-                child: Column(
+                padding: const EdgeInsets.all(14),
+                child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Respiración recomendada', style: text.titleMedium),
-                    const SizedBox(height: 4),
-                    Text(exercise.breathing, style: text.bodyMedium),
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: c.surface,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(Icons.air_rounded, size: 18, color: c.water),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Respiración',
+                            style: text.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(exercise.breathing, style: text.bodyMedium),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
               if (exercise.commonMistakes.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                Text('Errores frecuentes', style: text.titleMedium),
-                const SizedBox(height: 8),
-                for (final mistake in exercise.commonMistakes)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          Icons.info_outline_rounded,
-                          size: 18,
-                          color: c.warning,
+                const SizedBox(height: 12),
+                AppCard(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Errores frecuentes',
+                        style: text.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(child: Text(mistake, style: text.bodyMedium)),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(height: 8),
+                      for (final mistake in exercise.commonMistakes)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 7),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                Icons.warning_amber_rounded,
+                                size: 17,
+                                color: c.warning,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(mistake, style: text.bodyMedium),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
                   ),
+                ),
               ],
               if (exercise.variants.isNotEmpty) ...[
                 const SizedBox(height: 14),

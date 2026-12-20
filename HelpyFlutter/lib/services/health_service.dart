@@ -27,6 +27,7 @@ class HealthDiagnostics {
     required this.caloriesGranted,
     required this.waterGranted,
     this.sources = const [],
+    this.vendorApps = const [],
     this.lastSync,
   });
 
@@ -36,6 +37,7 @@ class HealthDiagnostics {
   final bool caloriesGranted;
   final bool waterGranted;
   final List<String> sources;
+  final List<String> vendorApps;
   final DateTime? lastSync;
 }
 
@@ -127,6 +129,35 @@ class HealthService {
       return ok ?? false;
     } catch (_) {
       return false;
+    }
+  }
+
+  /// Opens Helpy's specific permission screen inside Health Connect on Android 14+.
+  Future<bool> openHealthConnectPermissions() async {
+    if (kIsWeb || _webOverride || _platform != TargetPlatform.android) {
+      return false;
+    }
+    try {
+      final ok = await _settingsChannel.invokeMethod<bool>(
+        'openHealthConnectPermissions',
+      );
+      return ok ?? false;
+    } catch (_) {
+      return openHealthConnectSettings();
+    }
+  }
+
+  Future<List<String>> _getInstalledVendorHealthApps() async {
+    if (kIsWeb || _webOverride || _platform != TargetPlatform.android) {
+      return const [];
+    }
+    try {
+      final res = await _settingsChannel.invokeListMethod<String>(
+        'getInstalledVendorHealthApps',
+      );
+      return res ?? const [];
+    } catch (_) {
+      return const [];
     }
   }
 
@@ -222,6 +253,7 @@ class HealthService {
           await _hasPerm(_energyTypes, _energyAccess) ||
           await _hasPerm(_totalEnergyTypes, _totalEnergyAccess);
       final water = await _hasPerm(_waterTypes, _waterAccess);
+      final vendorApps = await _getInstalledVendorHealthApps();
       return HealthDiagnostics(
         supported: true,
         sdkAvailable: true,
@@ -229,6 +261,7 @@ class HealthService {
         caloriesGranted: energy,
         waterGranted: water,
         sources: List<String>.unmodifiable(_lastSources),
+        vendorApps: vendorApps,
         lastSync: _lastSync,
       );
     } catch (_) {
@@ -270,23 +303,39 @@ class HealthService {
             permissions: _allAccess,
           );
         } catch (_) {
-          // Fallback to core 3 types if vendor ROM rejects TOTAL_CALORIES/WORKOUT.
+          // Fallback 1: read-only bundle (avoids write-permission blocks on Honor/Xiaomi ROMs).
           try {
             await _health.requestAuthorization(
               const [
                 HealthDataType.STEPS,
                 HealthDataType.ACTIVE_ENERGY_BURNED,
+                HealthDataType.TOTAL_CALORIES_BURNED,
                 HealthDataType.WATER,
               ],
               permissions: const [
                 HealthDataAccess.READ,
                 HealthDataAccess.READ,
-                HealthDataAccess.READ_WRITE,
+                HealthDataAccess.READ,
+                HealthDataAccess.READ,
               ],
             );
-          } on TimeoutException {
-            rethrow;
-          } catch (_) {}
+          } catch (_) {
+            // Fallback 2: minimal core read pair.
+            try {
+              await _health.requestAuthorization(
+                const [
+                  HealthDataType.STEPS,
+                  HealthDataType.ACTIVE_ENERGY_BURNED,
+                ],
+                permissions: const [
+                  HealthDataAccess.READ,
+                  HealthDataAccess.READ,
+                ],
+              );
+            } on TimeoutException {
+              rethrow;
+            } catch (_) {}
+          }
         }
         // Re-check every metric individually — never drop partial grants!
         stepsGranted = await _hasPerm(_stepsTypes, _stepsAccess);

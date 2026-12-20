@@ -174,10 +174,10 @@ void main() {
     await tester.pump();
     expect(find.text('Siguiente: ${benchPress.name}'), findsOneWidget);
     expect(find.text('10s'), findsOneWidget);
-    await tester.tap(find.text('-5 s'));
+    await tester.tap(find.text('-10 s'));
     await tester.pump();
-    expect(find.text('5s'), findsOneWidget);
-    await tester.tap(find.text('+5 s'));
+    expect(find.text('0s'), findsOneWidget);
+    await tester.tap(find.text('+10 s'));
     await tester.pump();
     expect(find.text('10s'), findsOneWidget);
     await tester.tap(find.text('Saltar descanso'));

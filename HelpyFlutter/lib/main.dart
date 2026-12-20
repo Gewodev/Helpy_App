@@ -8,6 +8,7 @@ import 'providers/auth_provider.dart';
 import 'theme/app_colors.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_controller.dart';
+import 'widgets/common_widgets.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/main_shell.dart';
 import 'screens/welcome_screen.dart';
@@ -121,8 +122,34 @@ class AppEntry extends StatelessWidget {
       );
     } else if (!ready) {
       page = Scaffold(
+        backgroundColor: c.canvas,
         body: Center(
-          child: CircularProgressIndicator(strokeWidth: 2, color: c.accent),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const LogoMark(size: 72),
+              const SizedBox(height: 16),
+              Text(
+                'Helpy',
+                style: TextStyle(
+                  fontFamily: 'Manrope',
+                  fontSize: 30,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -1.1,
+                  color: c.ink,
+                ),
+              ),
+              const SizedBox(height: 22),
+              SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.4,
+                  color: c.accent,
+                ),
+              ),
+            ],
+          ),
         ),
       );
     } else if (!onboarded) {
