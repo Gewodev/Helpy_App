@@ -536,24 +536,43 @@ class DatabaseHelper {
       final int id;
       if (local.isNotEmpty) {
         final existing = local.single;
-        final federated =
-            existing['auth_provider'] == 'google' &&
-            existing['google_id'] != null;
-        if ((!federated && existing['id'] != verifiedLocalId) ||
-            existing['supabase_id'] != null) {
-          return null;
-        }
-        id = existing['id'] as int;
-        await tx.update(
-          'users',
-          {
-            'supabase_id': cloudId,
+        final oldSupabaseId = existing['supabase_id'] as String?;
+        if (oldSupabaseId != null && oldSupabaseId != cloudId) {
+          // Account was deleted and re-created in Supabase: clear stale local record.
+          await tx.delete(
+            'users',
+            where: 'id = ?',
+            whereArgs: [existing['id']],
+          );
+          id = await tx.insert('users', {
+            'email': email,
+            'name': name,
             'auth_provider': 'supabase',
-            'password_hash': null,
-          },
-          where: 'id = ?',
-          whereArgs: [id],
-        );
+            'supabase_id': cloudId,
+            'created_at': DateTime.now().millisecondsSinceEpoch,
+          });
+        } else {
+          final federated =
+              existing['auth_provider'] == 'google' &&
+              existing['google_id'] != null;
+          if (!federated &&
+              verifiedLocalId != null &&
+              existing['id'] != verifiedLocalId) {
+            return null;
+          }
+          id = existing['id'] as int;
+          await tx.update(
+            'users',
+            {
+              'name': name,
+              'supabase_id': cloudId,
+              'auth_provider': 'supabase',
+              'password_hash': null,
+            },
+            where: 'id = ?',
+            whereArgs: [id],
+          );
+        }
       } else {
         id = await tx.insert('users', {
           'email': email,
@@ -969,16 +988,38 @@ class DatabaseHelper {
     return maps.map(FoodLog.fromMap).toList();
   }
 
+  static const int maxCachedFoodPhotos = 40;
+
   Future<int> insertFoodLog(int userId, FoodLog log, {Uint8List? photo}) async {
     if (photo != null && photo.length > maxPhotoBytes) {
       throw ArgumentError('La miniatura supera el tamaño permitido.');
     }
     final db = await database;
-    return db.insert('food_logs', {
+    final id = await db.insert('food_logs', {
       ...log.toMap()..remove('id'),
       'user_id': userId,
       'photo': photo,
     });
+    if (photo != null) {
+      // Caché LRU acotado: conserva solo las 40 miniaturas más recientes (~<1 MB)
+      // sin borrar jamás las calorías ni macros históricos.
+      await db.rawUpdate(
+        '''
+        UPDATE food_logs
+        SET photo = NULL
+        WHERE user_id = ?
+          AND photo IS NOT NULL
+          AND id NOT IN (
+            SELECT id FROM food_logs
+            WHERE user_id = ? AND photo IS NOT NULL
+            ORDER BY timestamp DESC, id DESC
+            LIMIT ?
+          )
+        ''',
+        [userId, userId, maxCachedFoodPhotos],
+      );
+    }
+    return id;
   }
 
   Future<int> updateFoodPortion(int userId, FoodLog log) async {

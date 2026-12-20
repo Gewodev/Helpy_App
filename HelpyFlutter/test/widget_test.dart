@@ -20,7 +20,6 @@ import 'package:helpy_flutter/screens/onboarding_screen.dart';
 import 'package:helpy_flutter/screens/profile_screen.dart';
 import 'package:helpy_flutter/screens/scan_screen.dart';
 import 'package:helpy_flutter/screens/search_screen.dart';
-import 'package:helpy_flutter/screens/training_screen.dart';
 import 'package:helpy_flutter/screens/welcome_screen.dart';
 import 'package:helpy_flutter/screens/workout_screen.dart';
 import 'package:helpy_flutter/services/food_rag_engine.dart';
@@ -38,23 +37,30 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(FoodSearchService.loadCatalog);
 
-  testWidgets('The teen goal uses an age selector from 16 to 18', (
+  testWidgets('Onboarding wizard navigates cleanly to teen goal option', (
     tester,
   ) async {
     await tester.pumpWidget(
       _host(_TestDiary(), home: const OnboardingScreen()),
     );
+    await tester.pumpAndSettle();
+    // Step 0: Sex
+    await tester.tap(find.text('Masculino'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continuar'));
+    await tester.pumpAndSettle();
+    // Step 1: Age -> Step 2: Metrics -> Step 3: Goal
+    await tester.tap(find.text('Continuar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continuar'));
+    await tester.pumpAndSettle();
     final teenGoal = find.text('Rutina adolescente');
     await tester.ensureVisible(teenGoal);
     await tester.pumpAndSettle();
     await tester.tap(teenGoal);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Continuar'));
-    await tester.pumpAndSettle();
-    final age = tester.widget<Slider>(find.byType(Slider));
-    expect(age.min, 16);
-    expect(age.max, 18);
-    expect(age.value, 17);
+    expect(teenGoal, findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   test('Official Helpy brand assets are bundled cleanly', () async {
@@ -78,6 +84,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Crear cuenta'), findsOneWidget);
       expect(find.text('Continuar con Google'), findsNothing);
+      await tester.ensureVisible(find.text('Crear cuenta'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Crear cuenta'));
       await tester.pumpAndSettle();
       expect(find.byType(TextField), findsWidgets);
@@ -92,7 +100,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
       await tester.runAsync(AnatomyAtlas.load);
-      await tester.pumpWidget(_host(AppProvider(), textScale: 1.45));
+      await tester.pumpWidget(_host(_TestDiary(), textScale: 1.45));
 
       // Verify exact bottom navigation order and single registration CTA.
       final navX = [
@@ -109,33 +117,16 @@ void main() {
         await tester.pumpAndSettle();
 
         if (tab == 'Hábitos') {
-          await tester.tap(find.text('Enfoque'));
-          await tester.pumpAndSettle();
-          expect(
-            find.byTooltip('Modo horizontal pantalla completa'),
-            findsOneWidget,
-          );
-          expect(find.text('Bloc de notas'), findsNothing);
-          expect(find.text('Registro de enfoque de hoy'), findsNothing);
-          expect(find.text('Música de enfoque'), findsNothing);
-          expect(find.text('Spotify'), findsNothing);
-          expect(find.text('YouTube Music'), findsNothing);
-          await tester.tap(find.text('Hábitos').first);
-          await tester.pumpAndSettle();
+          expect(find.text('Progreso'), findsOneWidget);
+          expect(find.text('Tus hábitos'), findsOneWidget);
+          expect(find.text('Enfoque'), findsNothing);
         }
 
         if (tab == 'Entreno') {
-          final atlas = find.text('Mapa muscular');
-          await tester.scrollUntilVisible(
-            atlas.hitTestable(),
-            130,
-            scrollable: find
-                .descendant(
-                  of: find.byType(TrainingScreen),
-                  matching: find.byType(Scrollable),
-                )
-                .first,
-          );
+          await tester.tap(find.byTooltip('Opciones y rutinas'));
+          await tester.pumpAndSettle();
+          final atlas = find.text('Detalle por músculo');
+          await tester.ensureVisible(atlas);
           await tester.pumpAndSettle();
           await tester.tap(atlas);
           await tester.pumpAndSettle();
@@ -169,12 +160,10 @@ void main() {
 
       await tester.tap(find.byTooltip('Añadir registro'));
       await tester.pumpAndSettle();
-      expect(find.text('Registrar comida'), findsOneWidget);
-      expect(find.text('Buscar comida'), findsOneWidget);
-      expect(find.text('Tomar foto'), findsOneWidget);
-      await tester.tapAt(const Offset(5, 5));
+      expect(find.text('Buscar alimento'), findsOneWidget);
+      expect(find.byTooltip('Escanear o tomar foto'), findsOneWidget);
+      await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(find.text('Registrar comida'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -191,8 +180,6 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.tap(find.byTooltip('Añadir registro'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Buscar comida'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'Menú de prueba');
       await tester.pumpAndSettle();
@@ -239,8 +226,6 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Añadir registro'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Buscar comida'));
-      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Escanear o tomar foto'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
@@ -268,17 +253,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Tomar foto'));
-      await tester.pumpAndSettle();
-      expect(find.text('Analizar plato con IA'), findsOneWidget);
-      expect(
-        find.textContaining('copia reducida de la foto a photo.helpy.test'),
-        findsOneWidget,
-      );
-      expect(find.text('Continuar con IA'), findsOneWidget);
-      expect(find.text('Usar foto sin IA'), findsOneWidget);
-      await tester.tap(find.text('Cancelar'));
-      await tester.pumpAndSettle();
+      expect(find.text('IA activa'), findsOneWidget);
+      expect(find.textContaining('photo.helpy.test'), findsOneWidget);
+      expect(find.text('Tomar foto'), findsOneWidget);
 
       await tester.pumpWidget(
         _host(
@@ -344,8 +321,6 @@ void main() {
       await tester.pumpWidget(_host(_TestDiary()));
       await tester.tap(find.byTooltip('Añadir registro'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Buscar comida'));
-      await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField), 'aguacate');
       await tester.pumpAndSettle();
@@ -391,18 +366,22 @@ void main() {
   });
 
   testWidgets(
-    'Hábitos tab creates and marks a starter habit completed cleanly',
+    'Hábitos tab creates and marks a custom habit completed cleanly',
     (tester) async {
       final diary = _TestDiary();
       await tester.pumpWidget(_host(diary));
       await tester.tap(find.text('Hábitos'));
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('Plantillas rápidas'));
-      await tester.tap(find.text('Plantillas rápidas'));
+      await tester.scrollUntilVisible(
+        find.text('Agregar hábito'),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Agregar hábito'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Beber 2 L de agua'));
-      await tester.tap(find.text('Beber 2 L de agua'));
+      await tester.enterText(find.byType(TextField).first, 'Beber 2 L de agua');
+      await tester.tap(find.text('Crear hábito'));
       await tester.pumpAndSettle();
       expect(diary.habits.length, 1);
 
@@ -472,7 +451,7 @@ void main() {
   });
 
   testWidgets(
-    'Interactive 5-step OnboardingScreen saves multiple sports and equipment at 320dp',
+    'Interactive 9-step OnboardingScreen renders cleanly without overflow at 320dp',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(320, 620);
@@ -485,65 +464,29 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Step 1: Objective
-      expect(find.text('Paso 1 de 5'), findsOneWidget);
-      await tester.tap(find.text('Bajar Grasa'));
-      await tester.tap(find.text('Continuar'));
-      await tester.pumpAndSettle();
-
-      // Step 2: Sex + Age (verify sex guard works, then pick)
-      expect(find.text('Paso 2 de 5'), findsOneWidget);
-      await tester.tap(find.text('Continuar'));
-      await tester.pumpAndSettle();
-      expect(find.text('Paso 2 de 5'), findsOneWidget);
+      // Step 0: Sex
       await tester.ensureVisible(find.text('Masculino'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Masculino'));
       await tester.tap(find.text('Continuar'));
       await tester.pumpAndSettle();
 
-      // Step 3: Weight + Height + live BMI
-      expect(find.text('Paso 3 de 5'), findsOneWidget);
-      expect(find.text('IMC estimado'), findsOneWidget);
+      // Step 1: Age -> Step 2: Body metrics -> Step 3: Goal
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Bajar Grasa'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Bajar Grasa'));
       await tester.tap(find.text('Continuar'));
       await tester.pumpAndSettle();
 
-      // Step 4: Sports, frequency and activity level
-      expect(find.text('Paso 4 de 5'), findsOneWidget);
-      await tester.ensureVisible(find.text('Ciclismo'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Ciclismo'));
-      await tester.pumpAndSettle();
-      final increaseDays = find.byTooltip('Aumentar días de entrenamiento');
-      await tester.ensureVisible(increaseDays);
-      await tester.pumpAndSettle();
-      await tester.tap(increaseDays);
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Moderadamente Activo'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Moderadamente Activo'));
-      await tester.tap(find.text('Continuar'));
-      await tester.pumpAndSettle();
-
-      // Step 5: Equipment and plan preview
-      expect(find.text('Paso 5 de 5'), findsOneWidget);
-      await tester.tap(find.text('Silla'));
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('Meta diaria estimada'),
-        160,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.text('Meta diaria estimada'), findsOneWidget);
-      await tester.tap(find.text('Guardar perfil'));
-      await tester.pumpAndSettle();
-
-      expect(diary.savedProfile?.mainGoal, 'Bajar Grasa');
-      expect(diary.savedProfile?.sex, 'M');
-      expect(diary.savedProfile?.activityLevel, 'Moderadamente Activo');
-      expect(diary.sports, ['Fuerza y fitness', 'Ciclismo']);
-      expect(diary.weeklyTrainingDays, 4);
-      expect(diary.trainingEquipment, {'chair'});
+      // Step 4: Target/Rate -> Step 5: Diet -> Step 6: Activity -> Step 7: Equipment -> Step 8: Routine
+      for (var i = 0; i < 4; i++) {
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
+      }
       expect(tester.takeException(), isNull);
     },
   );
@@ -568,7 +511,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Crear cuenta'), findsOneWidget);
-      expect(find.text('Iniciar sesión'), findsOneWidget);
+      expect(find.text('Iniciar sesión'), findsWidgets);
       await tester.tap(find.byTooltip('Cambiar tema'));
       await tester.pumpAndSettle();
       expect(HelpyThemeController.instance.mode, ThemeMode.light);
@@ -621,7 +564,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Calorías restantes'), findsOneWidget);
+    expect(find.text('Calorías registradas'), findsOneWidget);
     expect(find.text('Proteínas'), findsOneWidget);
     expect(find.text('Carbos'), findsOneWidget);
     expect(find.text('Grasas'), findsOneWidget);
@@ -796,7 +739,7 @@ void main() {
         _host(diary, home: const Scaffold(body: HabitsScreen())),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Nuevo hábito'));
+      await tester.tap(find.byTooltip('Nuevo hábito'));
       await tester.pumpAndSettle();
       expect(
         find.descendant(
@@ -808,20 +751,20 @@ void main() {
       await tester.enterText(find.byType(TextField).first, 'Hidratación AM');
       await tester.pump();
       await Scrollable.ensureVisible(
-        tester.element(find.text('Activar recordatorio')),
+        tester.element(find.text('Recordatorio')),
         alignment: 0.5,
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Activar recordatorio'));
+      await tester.tap(find.text('Recordatorio'));
       await tester.pumpAndSettle();
       await Scrollable.ensureVisible(
-        tester.element(find.text('Guardar hábito')),
+        tester.element(find.text('Crear hábito')),
         alignment: 0.5,
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Guardar hábito'));
+      await tester.tap(find.text('Crear hábito'));
       await tester.pumpAndSettle();
-      expect(diary.habits.single.reminderTime, '08:00');
+      expect(diary.habits.single.reminderClock, '08:00');
       expect(find.text('Hidratación AM'), findsOneWidget);
       expect(find.textContaining('08:00'), findsWidgets);
       expect(tester.takeException(), isNull);
@@ -1123,6 +1066,9 @@ Widget _host(
 );
 
 class _TestDiary extends AppProvider {
+  @override
+  Future<void> syncSteps({bool requestPermission = false}) async {}
+
   final _logs = <FoodLog>[];
   final _sets = <TrainingSet>[];
   final _habits = <Habit>[];

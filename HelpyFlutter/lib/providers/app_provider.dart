@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
@@ -63,6 +64,11 @@ class AppProvider extends ChangeNotifier {
     'gym',
   };
   int _weeklyTrainingDays = 3;
+  DietType _dietType = DietType.variada;
+  int? _customCalories;
+  int? _customProtein;
+  int? _customCarbs;
+  int? _customFat;
   Map<String, ({List<int> weekdays, String? time})> _builtInSchedules =
       const {};
   Future<void> _waterWrites = Future.value();
@@ -95,13 +101,27 @@ class AppProvider extends ChangeNotifier {
   List<String> get sports => _sports;
   Set<String> get trainingEquipment => _equipment;
   int get weeklyTrainingDays => _weeklyTrainingDays;
+  DietType get dietType => _dietType;
+  bool get hasCustomNutritionPlan =>
+      _customCalories != null ||
+      _customProtein != null ||
+      _customCarbs != null ||
+      _customFat != null;
   Map<String, ({List<int> weekdays, String? time})>
   get builtInRoutineSchedules => _builtInSchedules;
 
-  int get targetCalories => profile.targetCalories;
-  int get proteinGoal => profile.proteinGoal;
-  int get carbsGoal => profile.carbsGoal;
-  int get fatGoal => profile.fatGoal;
+  int get targetCalories => _customCalories ?? profile.targetCalories;
+  int get proteinGoal =>
+      _customProtein ??
+      profile
+          .macrosForDiet(_dietType, caloriesOverride: targetCalories)
+          .protein;
+  int get carbsGoal =>
+      _customCarbs ??
+      profile.macrosForDiet(_dietType, caloriesOverride: targetCalories).carbs;
+  int get fatGoal =>
+      _customFat ??
+      profile.macrosForDiet(_dietType, caloriesOverride: targetCalories).fat;
 
   WorkoutRoutine _applyBuiltInSchedule(WorkoutRoutine r) {
     final override = _builtInSchedules[r.scheduleKey];
@@ -152,7 +172,7 @@ class AppProvider extends ChangeNotifier {
   }
 
   int effectiveCalorieGoalForDay(DateTime day) =>
-      profile.isTeenPlan ? 0 : targetCalories + burnedCaloriesForDay(day);
+      targetCalories + burnedCaloriesForDay(day);
 
   int remainingCaloriesForDay(DateTime day) =>
       effectiveCalorieGoalForDay(day) - caloriesForDay(day);
@@ -206,7 +226,18 @@ class AppProvider extends ChangeNotifier {
 
   int caloriesForDay(DateTime day) =>
       logsForDay(day).fold(0, (sum, log) => sum + log.calories);
-  int waterForDay(DateTime day) => _waterByDay[dayKey(day)] ?? 0;
+  int waterForDay(DateTime day) {
+    final key = dayKey(day);
+    final local = _waterByDay[key] ?? 0;
+    if (key == dayKey(DateTime.now()) &&
+        steps.status == StepsStatus.ok &&
+        steps.waterMl > 0) {
+      final healthGlasses = (steps.waterMl / 250).round();
+      if (healthGlasses > local) return healthGlasses;
+    }
+    return local;
+  }
+
   Set<int> habitDaysFor(int habitId) => _habitDays[habitId] ?? const {};
   bool isHabitDoneOn(int habitId, DateTime day) =>
       (_habitDays[habitId] ?? const {}).contains(dayKey(day));
@@ -396,6 +427,7 @@ class AppProvider extends ChangeNotifier {
         daysRaw,
         schedulesRaw,
         trainingSetupRaw,
+        nutritionPlanRaw,
       ) = await (
         _db.getAppSetting(_userPrefKey(userId, 'focus_title')),
         _db.getAppSetting(_userPrefKey(userId, 'focus_note')),
@@ -403,8 +435,24 @@ class AppProvider extends ChangeNotifier {
         _db.getAppSetting(_userPrefKey(userId, 'weekly_days')),
         _db.getAppSetting(_userPrefKey(userId, 'builtin_schedules')),
         _db.getAppSetting(_userPrefKey(userId, 'training_setup')),
+        _db.getAppSetting(_userPrefKey(userId, 'nutrition_plan')),
       ).wait;
       if (!_active(session)) return;
+      _dietType = DietType.variada;
+      _customCalories = null;
+      _customProtein = null;
+      _customCarbs = null;
+      _customFat = null;
+      if (nutritionPlanRaw != null && nutritionPlanRaw.isNotEmpty) {
+        final plan = jsonDecode(nutritionPlanRaw);
+        if (plan is Map) {
+          _dietType = DietType.fromCode(plan['diet'] as String?);
+          _customCalories = (plan['calories'] as num?)?.round();
+          _customProtein = (plan['protein'] as num?)?.round();
+          _customCarbs = (plan['carbs'] as num?)?.round();
+          _customFat = (plan['fat'] as num?)?.round();
+        }
+      }
       _focusTitle = title ?? '';
       _focusNote = note ?? '';
       _sportDiscipline = (sport != null && sport.isNotEmpty)
@@ -498,6 +546,36 @@ class AppProvider extends ChangeNotifier {
     }
     if (!_active(session)) return;
     _applyTrainingSetup(sports, weeklyDays, equipment);
+    _notify();
+  }
+
+  Future<void> saveNutritionPlan({
+    required DietType dietType,
+    int? customCalories,
+    int? customProtein,
+    int? customCarbs,
+    int? customFat,
+  }) async {
+    final userId = _userId;
+    final session = _session;
+    if (userId != null) {
+      await _db.setAppSetting(
+        _userPrefKey(userId, 'nutrition_plan'),
+        jsonEncode({
+          'diet': dietType.code,
+          'calories': ?customCalories,
+          'protein': ?customProtein,
+          'carbs': ?customCarbs,
+          'fat': ?customFat,
+        }),
+      );
+    }
+    if (!_active(session)) return;
+    _dietType = dietType;
+    _customCalories = customCalories;
+    _customProtein = customProtein;
+    _customCarbs = customCarbs;
+    _customFat = customFat;
     _notify();
   }
 
@@ -856,10 +934,12 @@ class AppProvider extends ChangeNotifier {
       if (!_active(session)) return;
       if (add) {
         final now = DateTime.now();
-        final at = dayKey(now) == key
-            ? now
-            : DateTime(day.year, day.month, day.day, 12);
+        final isToday = dayKey(now) == key;
+        final at = isToday ? now : DateTime(day.year, day.month, day.day, 12);
         await _db.addWater(userId, 1, at);
+        if (isToday) {
+          unawaited(HealthService.instance.writeWaterMl(250, at: at));
+        }
       } else {
         await _db.removeLastWater(userId, day);
       }

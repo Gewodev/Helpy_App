@@ -32,12 +32,12 @@ void main() {
 
     expect(find.byTooltip('Tomar foto'), findsOneWidget);
     expect(find.byTooltip('Elegir de la galería'), findsOneWidget);
-    await tester.tap(find.text('Código de barras'));
+    await tester.tap(find.text('Código'));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byTooltip('Escribir código'), findsOneWidget);
     expect(find.byTooltip('Volver a escanear'), findsOneWidget);
     expect(find.byTooltip('Elegir de la galería'), findsOneWidget);
-    await tester.tap(find.text('Etiqueta nutricional'));
+    await tester.tap(find.text('Etiqueta'));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byTooltip('Tomar foto'), findsOneWidget);
     expect(find.byTooltip('Elegir de la galería'), findsOneWidget);

@@ -24,14 +24,24 @@ Future<void> main() async {
   );
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
-  const cloudUrl = String.fromEnvironment('SUPABASE_URL');
-  const cloudKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
+  const cloudUrl = String.fromEnvironment(
+    'SUPABASE_URL',
+    defaultValue: 'https://gcczueebdtrasvsfpihu.supabase.co',
+  );
+  const cloudKey = String.fromEnvironment(
+    'SUPABASE_PUBLISHABLE_KEY',
+    defaultValue: 'sb_publishable_aMq7y9Kw7kH-lvCz8ilF8A_jJLpuYb-',
+  );
   SupabaseClient? cloud;
   if (cloudUrl.isNotEmpty && cloudKey.isNotEmpty) {
-    cloud = (await Supabase.initialize(
-      url: cloudUrl,
-      publishableKey: cloudKey,
-    )).client;
+    try {
+      cloud = (await Supabase.initialize(
+        url: cloudUrl,
+        publishableKey: cloudKey,
+      )).client;
+    } catch (_) {
+      cloud = null;
+    }
   }
   final auth = AuthProvider(cloud: cloud);
   await Future.wait([

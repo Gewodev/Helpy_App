@@ -19,14 +19,14 @@ class HealthRationaleActivity : Activity() {
             setPadding(margin, margin * 2, margin, margin)
         }
         val title = TextView(this).apply {
-            text = "Datos de pasos en Helpy"
+            text = "Datos de salud en Helpy"
             textSize = 26f
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 isAccessibilityHeading = true
             }
         }
         val explanation = TextView(this).apply {
-            text = "Si autorizas a Helpy a leer los pasos de Health Connect, el diario muestra tu total de hoy. Helpy no escribe en Health Connect ni envía tus pasos a un servidor. Puedes retirar el permiso en los ajustes de Health Connect."
+            text = "Si autorizas a Helpy en Health Connect, el diario sincroniza tus pasos, calorías activas e hidratación (agua) desde tu reloj o app de salud (Honor Health, Huawei Health, Samsung Health, Garmin, Xiaomi o Wear OS), y puede registrar los vasos de agua que anotes en Helpy. Tus datos se mantienen privados en tu dispositivo y puedes revocar el permiso en cualquier momento desde Health Connect."
             textSize = 17f
             setPadding(0, margin, 0, margin)
         }

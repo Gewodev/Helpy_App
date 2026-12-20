@@ -4,7 +4,6 @@ import '../providers/auth_provider.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 import 'login_screen.dart';
-import 'email_code_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -37,14 +36,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (!mounted) return;
     if (error != null) {
       setState(() => _error = error);
-    } else if (auth.cloudEnabled && auth.cloud?.auth.currentUser == null) {
-      _passCtrl.clear();
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) =>
-              EmailCodeScreen(email: email, localPassword: password),
-        ),
-      );
     } else {
       Navigator.of(context).popUntil((r) => r.isFirst);
     }
@@ -54,7 +45,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
     final busy = context.select<AuthProvider, bool>((a) => a.isBusy);
-    final cloud = context.read<AuthProvider>().cloudEnabled;
     return Scaffold(
       appBar: AppBar(centerTitle: true, title: const HelpyLogotype(height: 22)),
       body: SafeArea(
@@ -63,11 +53,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
             children: [
-              PageTitle(
+              const Center(child: LogoMark(size: 52)),
+              const SizedBox(height: 14),
+              const PageTitle(
                 'Crear cuenta',
-                subtitle: cloud
-                    ? 'Confirma tu correo con un código para proteger el acceso.'
-                    : 'Tus datos se guardan en este dispositivo.',
+                subtitle:
+                    'Crea tu cuenta y guarda tu plan y progreso en la nube.',
               ),
               const SizedBox(height: 20),
               BezelCard(

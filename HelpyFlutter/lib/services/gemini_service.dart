@@ -1,32 +1,58 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/food_result.dart';
 import 'food_search_service.dart';
 
 class GeminiService {
   static final instance = GeminiService();
   static const _defaultEndpoint = String.fromEnvironment('HELPY_PHOTO_API');
+  static const _supabaseUrl = String.fromEnvironment(
+    'SUPABASE_URL',
+    defaultValue: 'https://gcczueebdtrasvsfpihu.supabase.co',
+  );
+  static const _supabasePublishableKey = String.fromEnvironment(
+    'SUPABASE_PUBLISHABLE_KEY',
+    defaultValue: 'sb_publishable_aMq7y9Kw7kH-lvCz8ilF8A_jJLpuYb-',
+  );
+
+  static String _resolveDefaultEndpoint() {
+    final explicit = _defaultEndpoint.trim();
+    if (explicit.isNotEmpty) return explicit;
+    final supa = _supabaseUrl.trim();
+    if (supa.isNotEmpty) {
+      final clean = supa.endsWith('/')
+          ? supa.substring(0, supa.length - 1)
+          : supa;
+      return '$clean/functions/v1/analyze-food';
+    }
+    return '';
+  }
 
   GeminiService({
     String? endpoint,
     http.Client? client,
+    String? Function()? accessTokenProvider,
     Future<Map<String, ({FoodResult food, List<String> aliases})>> Function()?
     loadCatalog,
   }) : this._withDeps(
-         endpoint: endpoint ?? _defaultEndpoint,
+         endpoint: endpoint ?? _resolveDefaultEndpoint(),
          client: client,
+         accessTokenProvider: accessTokenProvider,
          loadCatalog: loadCatalog ?? FoodSearchService.loadCatalog,
        );
 
   GeminiService._withDeps({
     required this._endpoint,
     required this._client,
+    required this._accessTokenProvider,
     required this._loadCatalog,
   });
 
   final String _endpoint;
   http.Client? _client;
+  final String? Function()? _accessTokenProvider;
   final Future<Map<String, ({FoodResult food, List<String> aliases})>>
   Function()
   _loadCatalog;
@@ -45,6 +71,15 @@ class GeminiService {
 
   bool get isConfigured => _uri != null;
 
+  String? _currentBearerToken() {
+    if (_accessTokenProvider != null) return _accessTokenProvider();
+    try {
+      return Supabase.instance.client.auth.currentSession?.accessToken;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<FoodResult?> analyzeFoodImage(Uint8List bytes, String mimeType) async {
     final uri = _uri;
     if (uri == null) throw StateError('Estimación de platos no configurada');
@@ -54,14 +89,30 @@ class GeminiService {
     if (bytes.isEmpty || bytes.length > 1500000) {
       throw const FormatException('La imagen debe pesar menos de 1,5 MB.');
     }
+    final headers = <String, String>{'Content-Type': mimeType};
+    final isSupabaseFn = uri.path.contains('/functions/v1/');
+    if (isSupabaseFn) {
+      if (_supabasePublishableKey.isNotEmpty) {
+        headers['apikey'] = _supabasePublishableKey;
+      }
+      final token = _currentBearerToken();
+      if (token != null && token.isNotEmpty) {
+        headers['Authorization'] = 'Bearer $token';
+      }
+    }
     final http.Response response;
     try {
       response = await (_client ??= http.Client())
-          .post(uri, headers: {'Content-Type': mimeType}, body: bytes)
-          .timeout(const Duration(seconds: 18));
+          .post(uri, headers: headers, body: bytes)
+          .timeout(const Duration(seconds: 24));
     } on Exception {
       throw const FormatException(
         'No pudimos conectar con el servicio de estimación. Puedes guardar la foto manualmente.',
+      );
+    }
+    if (response.statusCode == 401) {
+      throw const FormatException(
+        'Inicia sesión en tu cuenta en la nube para usar el análisis por foto con IA.',
       );
     }
     if (response.statusCode == 422) return null;

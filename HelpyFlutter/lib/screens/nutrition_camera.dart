@@ -2,22 +2,29 @@ import 'dart:async';
 
 import 'package:camera/camera.dart' as native;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../services/food_search_service.dart';
-import '../theme/app_colors.dart';
 
 enum NutritionCaptureMode {
-  food('Foto de comida'),
-  barcode('Código de barras'),
-  label('Etiqueta nutricional');
+  barcode('Código de barras', 'Código'),
+  food('Comida', 'Comida'),
+  label('Etiqueta nutricional', 'Etiqueta');
 
-  const NutritionCaptureMode(this.title);
+  const NutritionCaptureMode(this.title, this.shortTitle);
   final String title;
+  final String shortTitle;
+
+  String get hint => switch (this) {
+    food => 'Encuadra el plato',
+    barcode => 'Centra el código de barras',
+    label => 'Enfoca la tabla nutricional',
+  };
 
   IconData get icon => switch (this) {
-    food => Icons.camera_alt_outlined,
+    food => Icons.restaurant_rounded,
     barcode => Icons.qr_code_scanner_rounded,
     label => Icons.document_scanner_outlined,
   };
@@ -29,6 +36,8 @@ class NutritionCamera extends StatefulWidget {
     required this.onPhoto,
     required this.onBarcode,
     required this.onManualCode,
+    this.onManualFood,
+    this.onManualLabel,
     this.onRecoveredPhoto,
     this.onLabelFallback = false,
     this.status,
@@ -43,6 +52,8 @@ class NutritionCamera extends StatefulWidget {
   onPhoto;
   final Future<void> Function(String code) onBarcode;
   final Future<void> Function() onManualCode;
+  final Future<void> Function()? onManualFood;
+  final Future<void> Function()? onManualLabel;
   final Future<void> Function()? onRecoveredPhoto;
   final bool onLabelFallback;
   final String? status;
@@ -72,6 +83,7 @@ class _NutritionCameraState extends State<NutritionCamera>
   bool _currentRoute = false;
   bool _inAction = false;
   bool _loading = false;
+  bool _torchOn = false;
   String? _cameraError;
 
   @override
@@ -103,14 +115,10 @@ class _NutritionCameraState extends State<NutritionCamera>
   ) async {
     try {
       await camera?.dispose();
-    } catch (_) {
-      // Some devices release their controller before the route is closed.
-    }
+    } catch (_) {}
     try {
       await scanner?.dispose();
-    } catch (_) {
-      // The scanner may already have lost its platform view.
-    }
+    } catch (_) {}
   }
 
   void _refreshPreview() {
@@ -123,6 +131,7 @@ class _NutritionCameraState extends State<NutritionCamera>
       _photo = null;
       _barcode = null;
       _loading = start;
+      _torchOn = false;
       _cameraError = null;
     });
     _previewWork = _previewWork.then((_) async {
@@ -151,7 +160,7 @@ class _NutritionCameraState extends State<NutritionCamera>
           );
           camera = native.CameraController(
             selected,
-            native.ResolutionPreset.high,
+            native.ResolutionPreset.medium,
             enableAudio: false,
           );
           await camera.initialize();
@@ -187,11 +196,26 @@ class _NutritionCameraState extends State<NutritionCamera>
 
   void _switchMode(NutritionCaptureMode mode) {
     if (_inAction || _mode == mode) return;
+    HapticFeedback.selectionClick();
     final switchingScanner =
         mode == NutritionCaptureMode.barcode ||
         _mode == NutritionCaptureMode.barcode;
     setState(() => _mode = mode);
     if (switchingScanner) _refreshPreview();
+  }
+
+  Future<void> _toggleTorch() async {
+    final next = !_torchOn;
+    try {
+      if (_mode == NutritionCaptureMode.barcode) {
+        await _barcode?.toggleTorch();
+      } else {
+        await _photo?.setFlashMode(
+          next ? native.FlashMode.torch : native.FlashMode.off,
+        );
+      }
+      if (mounted) setState(() => _torchOn = next);
+    } catch (_) {}
   }
 
   String? _readBarcode(BarcodeCapture? capture) {
@@ -224,6 +248,7 @@ class _NutritionCameraState extends State<NutritionCamera>
   }
 
   Future<void> _shutter() async {
+    HapticFeedback.mediumImpact();
     final camera = _photo;
     if (camera == null) {
       await widget.onPhoto(_mode, ImageSource.camera, null);
@@ -234,8 +259,117 @@ class _NutritionCameraState extends State<NutritionCamera>
   }
 
   Future<void> _gallery() async {
-    if (_mode != NutritionCaptureMode.barcode) {
-      await widget.onPhoto(_mode, ImageSource.gallery, null);
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final sheetBg = isDark ? const Color(0xFF151518) : const Color(0xFFFFFFFF);
+    final sheetTint = isDark
+        ? const Color(0xFF232328)
+        : const Color(0xFFF0F0F3);
+    final sheetBorder = isDark
+        ? const Color(0xFF2C2C32)
+        : const Color(0xFFE4E4E7);
+    final sheetInk = isDark ? const Color(0xFFF4F4F5) : const Color(0xFF18181B);
+    final sheetSoft = isDark
+        ? const Color(0xFFA1A1AA)
+        : const Color(0xFF52525B);
+    final activeBg = isDark ? const Color(0xFFF4F4F5) : const Color(0xFF18181B);
+    final activeFg = isDark ? const Color(0xFF111113) : const Color(0xFFFFFFFF);
+    const ordered = [
+      NutritionCaptureMode.food,
+      NutritionCaptureMode.barcode,
+      NutritionCaptureMode.label,
+    ];
+    final chosenMode = await showModalBottomSheet<NutritionCaptureMode>(
+      context: context,
+      backgroundColor: sheetBg,
+      showDragHandle: false,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheet) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: sheetBorder,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Analizar imagen',
+                style: TextStyle(
+                  color: sheetInk,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.3,
+                ),
+              ),
+              const SizedBox(height: 12),
+              for (var i = 0; i < ordered.length; i++) ...[
+                if (i > 0) const SizedBox(height: 8),
+                Material(
+                  color: ordered[i] == _mode ? sheetTint : Colors.transparent,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(
+                      color: ordered[i] == _mode
+                          ? activeBg.withValues(alpha: 0.25)
+                          : sheetBorder,
+                    ),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 2,
+                    ),
+                    leading: Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: ordered[i] == _mode ? activeBg : sheetTint,
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: Icon(
+                        ordered[i].icon,
+                        size: 19,
+                        color: ordered[i] == _mode ? activeFg : sheetInk,
+                      ),
+                    ),
+                    title: Text(
+                      ordered[i].title,
+                      style: TextStyle(
+                        color: sheetInk,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    trailing: Icon(
+                      Icons.chevron_right_rounded,
+                      size: 20,
+                      color: sheetSoft,
+                    ),
+                    onTap: () => Navigator.pop(sheet, ordered[i]),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || chosenMode == null) return;
+    if (chosenMode != NutritionCaptureMode.barcode) {
+      await widget.onPhoto(chosenMode, ImageSource.gallery, null);
       return;
     }
     final file = await _picker.pickImage(
@@ -261,156 +395,577 @@ class _NutritionCameraState extends State<NutritionCamera>
 
   @override
   Widget build(BuildContext context) {
-    final c = HelpyTokens.of(context);
-    const cameraBackground = Color(0xff141819);
+    const cameraBackground = Color(0xFF0A0A0B);
     final camera = _photo;
     final scanner = _barcode;
     final scanning = _mode == NutritionCaptureMode.barcode;
     final busy = _inAction || widget.busyMessage != null;
-    final status = widget.busyMessage ?? widget.status ?? _cameraError;
-    return Column(
-      children: [
-        Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(22),
-            child: ColoredBox(
-              color: cameraBackground,
-              child: LayoutBuilder(
-                builder: (context, bounds) {
-                  final scanWindow = Rect.fromCenter(
-                    center: Offset(bounds.maxWidth / 2, bounds.maxHeight / 2),
-                    width: bounds.maxWidth * .8,
-                    height: (bounds.maxHeight * .45).clamp(0, 132),
-                  );
-                  return Stack(
-                    fit: StackFit.expand,
+    final status = widget.status ?? _cameraError;
+
+    return ColoredBox(
+      color: cameraBackground,
+      child: LayoutBuilder(
+        builder: (context, bounds) {
+          final double frameWidth;
+          final double frameHeight;
+          switch (_mode) {
+            case NutritionCaptureMode.food:
+              frameWidth = (bounds.maxWidth * 0.78).clamp(210.0, 340.0);
+              frameHeight = (bounds.maxHeight * 0.38).clamp(210.0, 330.0);
+            case NutritionCaptureMode.barcode:
+              frameWidth = (bounds.maxWidth * 0.84).clamp(230.0, 360.0);
+              frameHeight = (bounds.maxHeight * 0.18).clamp(108.0, 150.0);
+            case NutritionCaptureMode.label:
+              frameWidth = (bounds.maxWidth * 0.76).clamp(210.0, 330.0);
+              frameHeight = (bounds.maxHeight * 0.46).clamp(250.0, 390.0);
+          }
+          final scanWindow = Rect.fromCenter(
+            center: Offset(bounds.maxWidth / 2, bounds.maxHeight * 0.44),
+            width: frameWidth,
+            height: frameHeight,
+          );
+
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              // Live full-bleed camera or barcode scanner
+              if (camera != null && !scanning)
+                FittedBox(
+                  fit: BoxFit.cover,
+                  child: SizedBox(
+                    width: camera.value.previewSize?.height ?? bounds.maxWidth,
+                    height: camera.value.previewSize?.width ?? bounds.maxHeight,
+                    child: native.CameraPreview(camera),
+                  ),
+                )
+              else if (scanner != null && scanning)
+                MobileScanner(
+                  controller: scanner,
+                  scanWindow: scanWindow,
+                  useAppLifecycleState: false,
+                  onDetect: (capture) {
+                    if (busy) return;
+                    final code = _readBarcode(capture);
+                    if (code != null) {
+                      HapticFeedback.mediumImpact();
+                      unawaited(_act(() => widget.onBarcode(code)));
+                    }
+                  },
+                  errorBuilder: (_, _) => const SizedBox.expand(),
+                ),
+
+              // Loading or unavailable state
+              if (_loading)
+                const Center(
+                  child: CircularProgressIndicator(
+                    color: Colors.white,
+                    strokeWidth: 2.4,
+                  ),
+                )
+              else if (camera == null && !scanning)
+                Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (camera != null && !scanning)
-                        Center(child: native.CameraPreview(camera))
-                      else if (scanner != null && scanning)
-                        MobileScanner(
-                          controller: scanner,
-                          scanWindow: scanWindow,
-                          useAppLifecycleState: false,
-                          onDetect: (capture) {
-                            if (busy) return;
-                            final code = _readBarcode(capture);
-                            if (code != null) {
-                              unawaited(_act(() => widget.onBarcode(code)));
-                            }
-                          },
-                          errorBuilder: (_, _) => const SizedBox.expand(),
+                      const Icon(
+                        Icons.photo_camera_outlined,
+                        color: Color(0xFF71717A),
+                        size: 38,
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        _mode.hint,
+                        style: const TextStyle(
+                          color: Color(0xFFA1A1AA),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
                         ),
-                      if (_loading)
-                        const Center(child: CircularProgressIndicator())
-                      else if (scanning)
-                        IgnorePointer(
-                          child: Center(
-                            child: Container(
-                              width: scanWindow.width,
-                              height: scanWindow.height,
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: Colors.white,
-                                  width: 2,
+                      ),
+                    ],
+                  ),
+                ),
+
+              // Minimalist adaptive corner focus brackets
+              IgnorePointer(
+                child: Align(
+                  alignment: const Alignment(0, -0.12),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 240),
+                    curve: Curves.easeOutCubic,
+                    width: frameWidth,
+                    height: frameHeight,
+                    child: CustomPaint(
+                      painter: _CornerReticlePainter(
+                        color: Colors.white,
+                        cornerLength: scanning ? 22 : 28,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+              // Top scrim & floating controls (Back + Flash)
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.black.withValues(alpha: 0.56),
+                        Colors.transparent,
+                      ],
+                    ),
+                  ),
+                  child: SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 18),
+                      child: Row(
+                        children: [
+                          _GlassIconButton(
+                            tooltip: 'Volver',
+                            icon: Icons.close_rounded,
+                            onPressed: busy
+                                ? null
+                                : () => Navigator.of(context).maybePop(),
+                          ),
+                          const Spacer(),
+                          _GlassIconButton(
+                            tooltip: _torchOn
+                                ? 'Apagar flash'
+                                : 'Encender flash',
+                            icon: _torchOn
+                                ? Icons.flash_on_rounded
+                                : Icons.flash_off_rounded,
+                            active: _torchOn,
+                            onPressed: busy ? null : _toggleTorch,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+              // Bottom scrim & controls (hint + mode bar + Gallery / Shutter / Options)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.bottomCenter,
+                      end: Alignment.topCenter,
+                      colors: [
+                        Colors.black.withValues(alpha: 0.88),
+                        Colors.black.withValues(alpha: 0.45),
+                        Colors.transparent,
+                      ],
+                    ),
+                  ),
+                  child: SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 22, 18, 16),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (status != null)
+                            Semantics(
+                              liveRegion: true,
+                              child: Padding(
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: Text(
+                                  status,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Color(0xFFE4E4E7),
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w500,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        )
-                      else if (camera == null)
-                        const Icon(
-                          Icons.photo_camera_outlined,
-                          color: Color(0xffC7CFCC),
-                          size: 36,
-                        ),
-                      if (status != null)
-                        Align(
-                          alignment: Alignment.bottomCenter,
-                          child: Container(
-                            width: double.infinity,
-                            color: cameraBackground.withValues(alpha: .87),
-                            padding: const EdgeInsets.all(12),
-                            child: Semantics(
-                              liveRegion: true,
-                              child: Text(
-                                status,
-                                style: const TextStyle(color: Colors.white),
-                                textAlign: TextAlign.center,
+                          if (widget.onLabelFallback && scanning) ...[
+                            const SizedBox(height: 8),
+                            TextButton.icon(
+                              style: TextButton.styleFrom(
+                                foregroundColor: Colors.white,
+                              ),
+                              onPressed: busy
+                                  ? null
+                                  : () =>
+                                        _switchMode(NutritionCaptureMode.label),
+                              icon: const Icon(
+                                Icons.document_scanner_outlined,
+                                size: 17,
+                              ),
+                              label: const Text('Leer etiqueta nutricional'),
+                            ),
+                          ] else if (widget.onRecoveredPhoto != null &&
+                              !scanning) ...[
+                            const SizedBox(height: 8),
+                            TextButton.icon(
+                              style: TextButton.styleFrom(
+                                foregroundColor: Colors.white,
+                              ),
+                              onPressed: busy
+                                  ? null
+                                  : () => _act(widget.onRecoveredPhoto!),
+                              icon: const Icon(
+                                Icons.check_circle_outline_rounded,
+                                size: 17,
+                              ),
+                              label: const Text('Registrar con esta foto'),
+                            ),
+                          ],
+                          const SizedBox(height: 14),
+                          // Compact translucent mode selector pills
+                          Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.14),
                               ),
                             ),
+                            child: Row(
+                              children: [
+                                for (final mode in NutritionCaptureMode.values)
+                                  Expanded(
+                                    child: GestureDetector(
+                                      onTap: busy
+                                          ? null
+                                          : () => _switchMode(mode),
+                                      child: AnimatedContainer(
+                                        duration: const Duration(
+                                          milliseconds: 180,
+                                        ),
+                                        curve: Curves.easeOutCubic,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 8,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: _mode == mode
+                                              ? Colors.white
+                                              : Colors.transparent,
+                                          borderRadius: BorderRadius.circular(
+                                            999,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          mode.shortTitle,
+                                          textAlign: TextAlign.center,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: _mode == mode
+                                                ? FontWeight.w700
+                                                : FontWeight.w500,
+                                            color: _mode == mode
+                                                ? const Color(0xFF111113)
+                                                : const Color(0xFFE4E4E7),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
-                        ),
-                    ],
-                  );
-                },
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 6,
-          children: [
-            for (final mode in NutritionCaptureMode.values)
-              ChoiceChip(
-                label: Text(mode.title, textAlign: TextAlign.center),
-                selected: mode == _mode,
-                showCheckmark: false,
-                selectedColor: c.accent,
-                labelStyle: TextStyle(
-                  color: mode == _mode ? c.onAccent : c.ink,
+                          const SizedBox(height: 18),
+                          // Bottom shutter bar: Gallery (left) · Shutter (center) · Options / Manual code (right)
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              _GlassIconButton(
+                                tooltip: 'Elegir de la galería',
+                                icon: Icons.photo_library_outlined,
+                                size: 52,
+                                onPressed: busy ? null : () => _act(_gallery),
+                              ),
+                              Tooltip(
+                                message: scanning
+                                    ? 'Volver a escanear'
+                                    : 'Tomar foto',
+                                child: Semantics(
+                                  button: true,
+                                  label: scanning
+                                      ? 'Volver a escanear'
+                                      : 'Tomar foto',
+                                  child: GestureDetector(
+                                    onTap: busy || _loading
+                                        ? null
+                                        : scanning
+                                        ? _refreshPreview
+                                        : () => _act(_shutter),
+                                    child: AnimatedContainer(
+                                      duration: const Duration(
+                                        milliseconds: 160,
+                                      ),
+                                      width: 74,
+                                      height: 74,
+                                      padding: const EdgeInsets.all(4),
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: Colors.white.withValues(
+                                            alpha: busy ? 0.35 : 0.95,
+                                          ),
+                                          width: 3,
+                                        ),
+                                      ),
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          color: busy
+                                              ? Colors.white.withValues(
+                                                  alpha: 0.35,
+                                                )
+                                              : Colors.white,
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: Center(
+                                          child: AnimatedSwitcher(
+                                            duration: const Duration(
+                                              milliseconds: 200,
+                                            ),
+                                            child: Icon(
+                                              scanning
+                                                  ? Icons.refresh_rounded
+                                                  : _mode ==
+                                                        NutritionCaptureMode
+                                                            .label
+                                                  ? Icons
+                                                        .document_scanner_outlined
+                                                  : Icons.camera_alt_rounded,
+                                              key: ValueKey(_mode),
+                                              size: 26,
+                                              color: const Color(0xFF111113),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              _GlassIconButton(
+                                tooltip: switch (_mode) {
+                                  NutritionCaptureMode.barcode =>
+                                    'Escribir código',
+                                  NutritionCaptureMode.food =>
+                                    'Buscar o crear alimento',
+                                  NutritionCaptureMode.label =>
+                                    'Ingresar macros manualmente',
+                                },
+                                icon: switch (_mode) {
+                                  NutritionCaptureMode.barcode =>
+                                    Icons.keyboard_outlined,
+                                  NutritionCaptureMode.food =>
+                                    Icons.search_rounded,
+                                  NutritionCaptureMode.label =>
+                                    Icons.edit_note_rounded,
+                                },
+                                size: 52,
+                                onPressed: busy
+                                    ? null
+                                    : () => _act(switch (_mode) {
+                                        NutritionCaptureMode.barcode =>
+                                          widget.onManualCode,
+                                        NutritionCaptureMode.food =>
+                                          widget.onManualFood ??
+                                              widget.onManualCode,
+                                        NutritionCaptureMode.label =>
+                                          widget.onManualLabel ??
+                                              widget.onManualCode,
+                                      }),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
-                onSelected: busy ? null : (_) => _switchMode(mode),
               ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            IconButton.outlined(
-              tooltip: 'Elegir de la galería',
-              onPressed: busy ? null : () => _act(_gallery),
-              icon: const Icon(Icons.photo_library_outlined),
-            ),
-            const SizedBox(width: 18),
-            IconButton.filled(
-              tooltip: scanning ? 'Volver a escanear' : 'Tomar foto',
-              style: IconButton.styleFrom(minimumSize: const Size.square(62)),
-              onPressed: busy || _loading
-                  ? null
-                  : scanning
-                  ? _refreshPreview
-                  : () => _act(_shutter),
-              icon: Icon(_mode.icon, size: 28),
-            ),
-            const SizedBox(width: 18),
-            if (scanning)
-              IconButton.outlined(
-                tooltip: 'Escribir código',
-                onPressed: busy ? null : () => _act(widget.onManualCode),
-                icon: const Icon(Icons.keyboard_outlined),
-              )
-            else
-              const SizedBox(width: 48),
-          ],
-        ),
-        if (widget.onLabelFallback && scanning)
-          TextButton(
-            onPressed: busy
-                ? null
-                : () => _switchMode(NutritionCaptureMode.label),
-            child: const Text('Leer etiqueta nutricional'),
-          )
-        else if (widget.onRecoveredPhoto != null && !scanning)
-          TextButton(
-            onPressed: busy ? null : () => _act(widget.onRecoveredPhoto!),
-            child: const Text('Registrar con esta foto'),
-          ),
-      ],
+
+              // Minimalist processing overlay (Helpy emblem + spinner + "Procesando imagen…")
+              if (widget.busyMessage != null)
+                Positioned.fill(
+                  child: ColoredBox(
+                    color: Colors.black.withValues(alpha: 0.78),
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 72,
+                            height: 72,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                const SizedBox.square(
+                                  dimension: 72,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.6,
+                                    color: Colors.white,
+                                    backgroundColor: Color(0x33FFFFFF),
+                                  ),
+                                ),
+                                Container(
+                                  width: 46,
+                                  height: 46,
+                                  decoration: const BoxDecoration(
+                                    color: Colors.white,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: const Text(
+                                    'H',
+                                    style: TextStyle(
+                                      color: Color(0xFF111113),
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: -0.8,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          const Text(
+                            'Procesando imagen…',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
     );
   }
+}
+
+class _GlassIconButton extends StatelessWidget {
+  const _GlassIconButton({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+    this.active = false,
+    this.size = 44,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final bool active;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: active ? Colors.white : Colors.black.withValues(alpha: 0.48),
+      shape: CircleBorder(
+        side: BorderSide(
+          color: Colors.white.withValues(alpha: active ? 1 : 0.18),
+        ),
+      ),
+      child: IconButton(
+        tooltip: tooltip,
+        style: IconButton.styleFrom(minimumSize: Size.square(size)),
+        onPressed: onPressed,
+        icon: Icon(
+          icon,
+          size: 21,
+          color: active ? const Color(0xFF111113) : Colors.white,
+        ),
+      ),
+    );
+  }
+}
+
+class _CornerReticlePainter extends CustomPainter {
+  const _CornerReticlePainter({
+    required this.color,
+    required this.cornerLength,
+  });
+
+  final Color color;
+  final double cornerLength;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color.withValues(alpha: 0.92)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.8
+      ..strokeCap = StrokeCap.round;
+
+    const r = 16.0;
+    final len = cornerLength;
+
+    // Top-left
+    canvas.drawPath(
+      Path()
+        ..moveTo(0, len)
+        ..lineTo(0, r)
+        ..quadraticBezierTo(0, 0, r, 0)
+        ..lineTo(len, 0),
+      paint,
+    );
+    // Top-right
+    canvas.drawPath(
+      Path()
+        ..moveTo(size.width - len, 0)
+        ..lineTo(size.width - r, 0)
+        ..quadraticBezierTo(size.width, 0, size.width, r)
+        ..lineTo(size.width, len),
+      paint,
+    );
+    // Bottom-left
+    canvas.drawPath(
+      Path()
+        ..moveTo(0, size.height - len)
+        ..lineTo(0, size.height - r)
+        ..quadraticBezierTo(0, size.height, r, size.height)
+        ..lineTo(len, size.height),
+      paint,
+    );
+    // Bottom-right
+    canvas.drawPath(
+      Path()
+        ..moveTo(size.width - len, size.height)
+        ..lineTo(size.width - r, size.height)
+        ..quadraticBezierTo(
+          size.width,
+          size.height,
+          size.width,
+          size.height - r,
+        )
+        ..lineTo(size.width, size.height - len),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _CornerReticlePainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.cornerLength != cornerLength;
 }

@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../models/food_log.dart';
@@ -20,8 +21,10 @@ Future<bool> openFoodEditor(
   FoodLog? log,
 }) async =>
     await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => FoodEditor(
+      PageRouteBuilder<bool>(
+        transitionDuration: const Duration(milliseconds: 300),
+        reverseTransitionDuration: const Duration(milliseconds: 220),
+        pageBuilder: (_, _, _) => FoodEditor(
           day: day,
           food: food,
           initialName: initialName,
@@ -29,6 +32,19 @@ Future<bool> openFoodEditor(
           initialMealType: initialMealType,
           log: log,
         ),
+        transitionsBuilder: (_, animation, _, child) {
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          );
+          return SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.12),
+              end: Offset.zero,
+            ).animate(curved),
+            child: FadeTransition(opacity: curved, child: child),
+          );
+        },
       ),
     ) ??
     false;
@@ -58,8 +74,13 @@ class FoodEditor extends StatefulWidget {
 class _FoodEditorState extends State<FoodEditor> {
   final _form = GlobalKey<FormState>();
   late final _food = widget.food ?? _foodFromLog(widget.log);
-  late final _name = TextEditingController(text: widget.initialName);
-  late final _portion = TextEditingController(text: _byWeight ? '100' : '1');
+  late final _name = TextEditingController(
+    text: widget.initialName ?? widget.food?.name ?? widget.log?.name ?? '',
+  );
+  late bool _useWeightUnit = _initialByWeight;
+  late final _portion = TextEditingController(
+    text: _initialByWeight ? '100' : '1',
+  );
   final _calories = TextEditingController();
   final _protein = TextEditingController();
   final _carbs = TextEditingController();
@@ -70,12 +91,33 @@ class _FoodEditorState extends State<FoodEditor> {
     for (final ingredient in _food?.ingredients ?? const <FoodIngredient>[])
       (food: ingredient, grams: ingredient.grams),
   ];
+  final Set<int> _expandedIndices = <int>{};
 
+  Uint8List? _pickedPhoto;
+  bool _isCompoundManual = false;
+  bool _manualByGrams = true;
+  bool _shareCommunity = true;
+  bool _editingTitle = false;
   bool _busy = false;
-  late double _amount = _byWeight ? 100 : 1;
-  bool get _byWeight => _food?.serving == '100 g' || _food?.serving == '100 ml';
-  double get _maxAmount => _byWeight ? 2000 : 20;
-  double get _minAmount => _byWeight ? 1 : .1;
+  late double _amount = _initialByWeight ? 100 : 1;
+
+  Uint8List? get _effectivePhoto => _pickedPhoto ?? widget.photo;
+
+  bool get _initialByWeight =>
+      _food?.serving == '100 g' || _food?.serving == '100 ml';
+  String get _weightUnitLabel => _food?.serving == '100 ml' ? 'ml' : 'g';
+  bool get _isCompositeDish =>
+      (_food?.ingredients.isNotEmpty ?? false) || _ingredients.isNotEmpty;
+  bool get _canSwitchUnit =>
+      _food != null && (_initialByWeight || _ingredients.isNotEmpty);
+  double get _referenceGrams {
+    if (_initialByWeight) return 100;
+    final sum = _ingredients.fold<double>(0, (acc, item) => acc + item.grams);
+    return sum > 0 ? sum : 250;
+  }
+
+  double get _maxAmount => _useWeightUnit ? 3000 : 20;
+  double get _minAmount => _useWeightUnit ? 1 : .1;
 
   static FoodResult? _foodFromLog(FoodLog? log) => log == null
       ? null
@@ -110,7 +152,9 @@ class _FoodEditorState extends State<FoodEditor> {
   ({double calories, double protein, double carbs, double fat}) get _totals {
     final food = _food;
     final hasBase = food != null && food.ingredients.isEmpty;
-    final scale = _byWeight ? _amount / 100 : _amount;
+    final scale = _initialByWeight
+        ? (_useWeightUnit ? _amount / 100 : _amount)
+        : (_useWeightUnit ? _amount / _referenceGrams : _amount);
     var calories = hasBase ? food.calories * scale : 0.0;
     var protein = hasBase ? food.protein * scale : 0.0;
     var carbs = hasBase ? food.carbs * scale : 0.0;
@@ -122,6 +166,24 @@ class _FoodEditorState extends State<FoodEditor> {
       fat += item.food.fatFor(item.grams);
     }
     return (calories: calories, protein: protein, carbs: carbs, fat: fat);
+  }
+
+  void _toggleUnit(bool toWeight) {
+    if (toWeight == _useWeightUnit) return;
+    setState(() {
+      if (toWeight) {
+        final next = _initialByWeight
+            ? (_amount * 100).clamp(1.0, 3000.0)
+            : _referenceGrams.clamp(1.0, 3000.0);
+        _useWeightUnit = true;
+        _amount = next;
+      } else {
+        final next = _initialByWeight ? (_amount / 100).clamp(0.1, 20.0) : 1.0;
+        _useWeightUnit = false;
+        _amount = next;
+      }
+      _portion.text = _fmt(_amount);
+    });
   }
 
   void _changePortion(String value) {
@@ -263,24 +325,29 @@ class _FoodEditorState extends State<FoodEditor> {
         ? now
         : DateTime(widget.day.year, widget.day.month, widget.day.day, 12);
     final mealType = _selectedMealType ?? defaultMealTypeForTime(date);
+    final resolvedName = _name.text.trim().isNotEmpty
+        ? _name.text.trim()
+        : (food?.name ?? 'Alimento');
     setState(() => _busy = true);
     try {
       if (original == null) {
+        // Guarda solo la miniatura compacta (192 px); SQLite purga automáticamente
+        // las miniaturas más antiguas al superar el límite LRU (40 fotos, <1 MB).
         await provider.addFood(
-          food?.name ?? _name.text.trim(),
+          resolvedName,
           calories,
           protein,
           carbs,
           fat,
           at: date,
-          photo: widget.photo,
+          photo: _effectivePhoto,
           mealType: mealType,
         );
       } else {
         await provider.updateFoodPortion(
           FoodLog(
             id: original.id,
-            name: original.name,
+            name: resolvedName,
             calories: calories,
             protein: protein,
             carbs: carbs,
@@ -315,14 +382,6 @@ class _FoodEditorState extends State<FoodEditor> {
     validator: (raw) => _validateNumber(raw, max: max, required: required),
   );
 
-  Color _mealSlotColor(String? slotId, HelpyTokens c) => switch (slotId) {
-    'desayuno' => const Color(0xFFD97706),
-    'almuerzo' => const Color(0xFF059669),
-    'merienda' => const Color(0xFF2563EB),
-    'cena' => const Color(0xFF4F46E5),
-    _ => c.inkSoft,
-  };
-
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
@@ -332,10 +391,8 @@ class _FoodEditorState extends State<FoodEditor> {
     final activeSlot = _selectedMealType == null
         ? null
         : mealSlotFor(_selectedMealType!);
-    final slotColor = _mealSlotColor(activeSlot?.id, c);
-    final isEstimate = food?.source?.startsWith('Estimación') ?? false;
-    final portionLabel = _byWeight
-        ? 'Cantidad (${food!.serving!.split(' ').last})'
+    final portionLabel = _useWeightUnit
+        ? 'Cantidad ($_weightUnitLabel)'
         : 'Porciones';
     final totals = _totals;
 
@@ -350,7 +407,7 @@ class _FoodEditorState extends State<FoodEditor> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: kMaxContentWidth),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 6, 20, 12),
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
               child: Row(
                 children: [
                   Expanded(
@@ -383,11 +440,7 @@ class _FoodEditorState extends State<FoodEditor> {
                           value: slot.id,
                           child: Row(
                             children: [
-                              Icon(
-                                slot.icon,
-                                size: 18,
-                                color: _mealSlotColor(slot.id, c),
-                              ),
+                              Icon(slot.icon, size: 18, color: c.accent),
                               const SizedBox(width: 10),
                               Expanded(child: Text(slot.label)),
                             ],
@@ -403,14 +456,10 @@ class _FoodEditorState extends State<FoodEditor> {
                     ],
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: activeSlot == null
-                            ? c.tint
-                            : slotColor.withValues(alpha: .14),
+                        color: activeSlot == null ? c.tint : c.accent,
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(
-                          color: activeSlot == null
-                              ? c.border
-                              : slotColor.withValues(alpha: .45),
+                          color: activeSlot == null ? c.border : c.accent,
                         ),
                       ),
                       child: Padding(
@@ -423,12 +472,12 @@ class _FoodEditorState extends State<FoodEditor> {
                             Icon(
                               activeSlot?.icon ?? Icons.schedule_rounded,
                               size: 19,
-                              color: slotColor,
+                              color: activeSlot == null ? c.ink : c.onAccent,
                             ),
                             Icon(
                               Icons.keyboard_arrow_down_rounded,
                               size: 18,
-                              color: slotColor,
+                              color: activeSlot == null ? c.ink : c.onAccent,
                             ),
                           ],
                         ),
@@ -448,46 +497,252 @@ class _FoodEditorState extends State<FoodEditor> {
           child: Form(
             key: _form,
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
               children: [
-                if (widget.photo case final photo?) ...[
+                if (_effectivePhoto case final photo?) ...[
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(22),
                     child: Image.memory(
                       photo,
                       width: double.infinity,
-                      height: 200,
+                      height: 190,
                       fit: BoxFit.cover,
                       semanticLabel: 'Foto del alimento',
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 18),
                 ],
                 if (food == null) ...[
-                  TextFormField(
-                    controller: _name,
-                    decoration: const InputDecoration(
-                      labelText: 'Nombre del alimento',
-                    ),
-                    maxLength: 100,
-                    validator: (value) => (value?.trim().isEmpty ?? true)
-                        ? 'Ingresa un nombre.'
-                        : null,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: TextFormField(
+                          controller: _name,
+                          decoration: const InputDecoration(
+                            labelText: 'Nombre del alimento',
+                          ),
+                          maxLength: 100,
+                          validator: (value) => (value?.trim().isEmpty ?? true)
+                              ? 'Ingresa un nombre.'
+                              : null,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: IconButton.filledTonal(
+                          tooltip: _shareCommunity
+                              ? 'Apto para catálogo comunitario tras 7 días'
+                              : 'Solo personal',
+                          onPressed: () => setState(
+                            () => _shareCommunity = !_shareCommunity,
+                          ),
+                          style: IconButton.styleFrom(
+                            backgroundColor: _shareCommunity
+                                ? c.carbs.withValues(alpha: 0.16)
+                                : c.tint,
+                            minimumSize: const Size(44, 44),
+                            padding: EdgeInsets.zero,
+                          ),
+                          icon: Icon(
+                            _shareCommunity
+                                ? Icons.star_rounded
+                                : Icons.star_outline_rounded,
+                            color: _shareCommunity ? c.carbs : c.inkSoft,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
+                  SegmentedButton<bool>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('Simple')),
+                      ButtonSegment(value: true, label: Text('Compuesto')),
+                    ],
+                    selected: {_isCompoundManual},
+                    onSelectionChanged: (v) =>
+                        setState(() => _isCompoundManual = v.single),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final file = await ImagePicker().pickImage(
+                            source: ImageSource.camera,
+                            maxWidth: 480,
+                            imageQuality: 78,
+                            requestFullMetadata: false,
+                          );
+                          if (file == null || !mounted) return;
+                          final bytes = await file.readAsBytes();
+                          if (mounted) {
+                            setState(
+                              () => _pickedPhoto = Uint8List.fromList(bytes),
+                            );
+                          }
+                        },
+                        icon: const Icon(Icons.photo_camera_outlined, size: 17),
+                        label: Text(
+                          _effectivePhoto == null
+                              ? 'Agregar foto'
+                              : 'Cambiar foto',
+                        ),
+                      ),
+                      ChoiceChip(
+                        label: Text(
+                          _manualByGrams ? 'Por 100 g' : 'Por porción',
+                        ),
+                        selected: true,
+                        showCheckmark: false,
+                        onSelected: (_) =>
+                            setState(() => _manualByGrams = !_manualByGrams),
+                      ),
+                    ],
+                  ),
+                  if (_isCompoundManual) ...[
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        final picked = await Navigator.of(context)
+                            .push<FoodResult>(
+                              MaterialPageRoute(
+                                builder: (_) => SearchScreen(
+                                  day: widget.day,
+                                  selectIngredient: true,
+                                ),
+                              ),
+                            );
+                        if (picked == null || !mounted) return;
+                        setState(() {
+                          _ingredients.add((
+                            food: FoodIngredient(
+                              name: picked.name,
+                              grams: 100,
+                              caloriesPer100g: picked.calories.toDouble(),
+                              proteinPer100g: picked.protein.toDouble(),
+                              carbsPer100g: picked.carbs.toDouble(),
+                              fatPer100g: picked.fat.toDouble(),
+                            ),
+                            grams: 100,
+                          ));
+                          final kcalSum = _ingredients.fold<double>(
+                            0,
+                            (a, i) => a + i.food.caloriesFor(i.grams),
+                          );
+                          final pSum = _ingredients.fold<double>(
+                            0,
+                            (a, i) => a + i.food.proteinFor(i.grams),
+                          );
+                          final cSum = _ingredients.fold<double>(
+                            0,
+                            (a, i) => a + i.food.carbsFor(i.grams),
+                          );
+                          final fSum = _ingredients.fold<double>(
+                            0,
+                            (a, i) => a + i.food.fatFor(i.grams),
+                          );
+                          _calories.text = kcalSum.round().toString();
+                          _protein.text = pSum.round().toString();
+                          _carbs.text = cSum.round().toString();
+                          _fat.text = fSum.round().toString();
+                        });
+                      },
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Agregar ingrediente'),
+                    ),
+                    if (_ingredients.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (var i = 0; i < _ingredients.length; i++)
+                            InputChip(
+                              label: Text(
+                                '${_ingredients[i].food.name} (${_ingredients[i].grams.round()} g)',
+                              ),
+                              onDeleted: () => setState(() {
+                                _ingredients.removeAt(i);
+                                final kcalSum = _ingredients.fold<double>(
+                                  0,
+                                  (a, item) =>
+                                      a + item.food.caloriesFor(item.grams),
+                                );
+                                final pSum = _ingredients.fold<double>(
+                                  0,
+                                  (a, item) =>
+                                      a + item.food.proteinFor(item.grams),
+                                );
+                                final cSum = _ingredients.fold<double>(
+                                  0,
+                                  (a, item) =>
+                                      a + item.food.carbsFor(item.grams),
+                                );
+                                final fSum = _ingredients.fold<double>(
+                                  0,
+                                  (a, item) => a + item.food.fatFor(item.grams),
+                                );
+                                _calories.text = kcalSum.round().toString();
+                                _protein.text = pSum.round().toString();
+                                _carbs.text = cSum.round().toString();
+                                _fat.text = fSum.round().toString();
+                              }),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
+                  const SizedBox(height: 12),
                   _field(_calories, 'Energía (kcal)', 10000, required: true),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   _field(_protein, 'Proteínas (g)', 2000),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   _field(_carbs, 'Carbohidratos (g)', 2000),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   _field(_fat, 'Grasas (g)', 2000),
                 ] else ...[
-                  Text(food.name, style: text.headlineSmall),
-                  if (isEstimate)
-                    Text(
-                      'Estimación',
-                      style: text.labelMedium?.copyWith(color: c.warning),
+                  if (_editingTitle ||
+                      food.name.toLowerCase().contains('etiqueta') ||
+                      food.name.toLowerCase().contains('escanead'))
+                    TextFormField(
+                      controller: _name,
+                      decoration: const InputDecoration(
+                        labelText: 'Nombre del alimento',
+                        hintText: 'Ej. Yogurt griego, Galleta integral',
+                      ),
+                      maxLength: 100,
+                    )
+                  else
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _name.text.trim().isNotEmpty
+                                ? _name.text.trim()
+                                : food.name,
+                            style: text.headlineMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.6,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Editar nombre',
+                          onPressed: () => setState(() => _editingTitle = true),
+                          icon: Icon(
+                            Icons.edit_outlined,
+                            size: 19,
+                            color: c.inkSoft,
+                          ),
+                        ),
+                      ],
                     ),
                   if (food.brand case final brand? when brand.isNotEmpty) ...[
                     const SizedBox(height: 4),
@@ -496,124 +751,352 @@ class _FoodEditorState extends State<FoodEditor> {
                       style: text.bodyMedium?.copyWith(color: c.inkSoft),
                     ),
                   ],
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 20),
                   _PortionNutrition(
                     calories: totals.calories.round(),
                     protein: totals.protein.round(),
                     carbs: totals.carbs.round(),
                     fat: totals.fat.round(),
                   ),
-                  const SizedBox(height: 16),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      IconButton.outlined(
-                        tooltip: 'Reducir cantidad',
-                        onPressed: _amount <= _minAmount
-                            ? null
-                            : () => _stepPortion(_byWeight ? -25 : -.25),
-                        icon: const Icon(Icons.remove_rounded),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextFormField(
-                          controller: _portion,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          decoration: InputDecoration(labelText: portionLabel),
-                          onChanged: _changePortion,
-                          validator: (raw) => _validateNumber(
-                            raw,
-                            min: _minAmount,
-                            max: _maxAmount,
-                            required: true,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      IconButton.outlined(
-                        tooltip: 'Aumentar cantidad',
-                        onPressed: _amount >= _maxAmount
-                            ? null
-                            : () => _stepPortion(_byWeight ? 25 : .25),
-                        icon: const Icon(Icons.add_rounded),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Ingredientes de la porción',
-                          style: text.titleMedium,
-                        ),
-                      ),
-                      IconButton.filledTonal(
-                        tooltip: 'Añadir ingrediente',
-                        onPressed: _busy ? null : _addIngredient,
-                        icon: const Icon(Icons.add_rounded),
-                      ),
-                    ],
-                  ),
-                  if (_ingredients.isNotEmpty)
-                    GroupedSurface(
+                  const SizedBox(height: 20),
+                  if (_canSwitchUnit) ...[
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        for (final (index, item) in _ingredients.indexed)
-                          ListTile(
-                            contentPadding: const EdgeInsets.only(
-                              left: 14,
-                              right: 4,
-                            ),
-                            title: Text(item.food.name),
-                            subtitle: Text(
-                              [
-                                '${_fmt(item.grams)} g',
-                                '${item.food.caloriesFor(item.grams).round()} kcal',
-                                if (item.food.needsConfirmation)
-                                  'Por confirmar',
-                              ].join(' · '),
-                            ),
-                            onTap: () => _editIngredient(index),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  tooltip:
-                                      'Editar cantidad de ${item.food.name}',
-                                  onPressed: _busy
-                                      ? null
-                                      : () => _editIngredient(index),
-                                  icon: const Icon(
-                                    Icons.edit_outlined,
-                                    size: 19,
-                                  ),
-                                ),
-                                IconButton(
-                                  tooltip:
-                                      'Quitar ${item.food.name} de la porción',
-                                  onPressed: _busy
-                                      ? null
-                                      : () => setState(
-                                          () => _ingredients.removeAt(index),
-                                        ),
-                                  icon: Icon(
-                                    Icons.remove_circle_outline_rounded,
-                                    size: 20,
-                                    color: c.inkSoft,
-                                  ),
-                                ),
-                              ],
-                            ),
+                        Text(
+                          'Unidad de medida',
+                          style: text.labelLarge?.copyWith(color: c.inkSoft),
+                        ),
+                        SegmentedButton<bool>(
+                          showSelectedIcon: false,
+                          style: const ButtonStyle(
+                            visualDensity: VisualDensity.compact,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           ),
+                          segments: [
+                            ButtonSegment<bool>(
+                              value: true,
+                              label: Text(
+                                _weightUnitLabel == 'ml' ? 'ml' : 'Gramos',
+                              ),
+                            ),
+                            const ButtonSegment<bool>(
+                              value: false,
+                              label: Text('Porción'),
+                            ),
+                          ],
+                          selected: {_useWeightUnit},
+                          onSelectionChanged: (values) =>
+                              _toggleUnit(values.single),
+                        ),
                       ],
                     ),
+                    const SizedBox(height: 12),
+                  ],
+                  AppCard(
+                    padding: const EdgeInsets.all(14),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        IconButton.outlined(
+                          tooltip: 'Reducir cantidad',
+                          style: IconButton.styleFrom(
+                            minimumSize: const Size.square(46),
+                          ),
+                          onPressed: _amount <= _minAmount
+                              ? null
+                              : () => _stepPortion(_useWeightUnit ? -25 : -.25),
+                          icon: const Icon(Icons.remove_rounded),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextFormField(
+                            controller: _portion,
+                            textAlign: TextAlign.center,
+                            style: text.headlineSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            decoration: InputDecoration(
+                              labelText: portionLabel,
+                            ),
+                            onChanged: _changePortion,
+                            validator: (raw) => _validateNumber(
+                              raw,
+                              min: _minAmount,
+                              max: _maxAmount,
+                              required: true,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        IconButton.outlined(
+                          tooltip: 'Aumentar cantidad',
+                          style: IconButton.styleFrom(
+                            minimumSize: const Size.square(46),
+                          ),
+                          onPressed: _amount >= _maxAmount
+                              ? null
+                              : () => _stepPortion(_useWeightUnit ? 25 : .25),
+                          icon: const Icon(Icons.add_rounded),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_isCompositeDish) ...[
+                    const SizedBox(height: 22),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Ingredientes de la porción',
+                                style: text.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Toca un ingrediente para ver sus macros',
+                                style: text.bodySmall?.copyWith(
+                                  color: c.inkSoft,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton.filledTonal(
+                          tooltip: 'Añadir ingrediente',
+                          onPressed: _busy ? null : _addIngredient,
+                          icon: const Icon(Icons.add_rounded),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    if (_ingredients.isNotEmpty)
+                      GroupedSurface(
+                        children: [
+                          for (final (index, item) in _ingredients.indexed)
+                            _ExpandableIngredientTile(
+                              name: item.food.name,
+                              gramsLabel: '${_fmt(item.grams)} g',
+                              calories: item.food
+                                  .caloriesFor(item.grams)
+                                  .round(),
+                              protein: item.food.proteinFor(item.grams),
+                              carbs: item.food.carbsFor(item.grams),
+                              fat: item.food.fatFor(item.grams),
+                              needsConfirmation: item.food.needsConfirmation,
+                              expanded: _expandedIndices.contains(index),
+                              busy: _busy,
+                              onToggle: () => setState(() {
+                                if (!_expandedIndices.add(index)) {
+                                  _expandedIndices.remove(index);
+                                }
+                              }),
+                              onEdit: () => _editIngredient(index),
+                              onRemove: () => setState(() {
+                                _expandedIndices.remove(index);
+                                _ingredients.removeAt(index);
+                              }),
+                            ),
+                        ],
+                      ),
+                  ],
                 ],
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _ExpandableIngredientTile extends StatelessWidget {
+  const _ExpandableIngredientTile({
+    required this.name,
+    required this.gramsLabel,
+    required this.calories,
+    required this.protein,
+    required this.carbs,
+    required this.fat,
+    required this.needsConfirmation,
+    required this.expanded,
+    required this.busy,
+    required this.onToggle,
+    required this.onEdit,
+    required this.onRemove,
+  });
+
+  final String name;
+  final String gramsLabel;
+  final int calories;
+  final double protein;
+  final double carbs;
+  final double fat;
+  final bool needsConfirmation;
+  final bool expanded;
+  final bool busy;
+  final VoidCallback onToggle;
+  final VoidCallback onEdit;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    final text = Theme.of(context).textTheme;
+    return InkWell(
+      onTap: onToggle,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              name,
+                              style: text.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            expanded
+                                ? Icons.keyboard_arrow_up_rounded
+                                : Icons.keyboard_arrow_down_rounded,
+                            size: 18,
+                            color: c.inkFaint,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        [
+                          gramsLabel,
+                          '$calories kcal',
+                          if (needsConfirmation) 'Por confirmar',
+                        ].join(' · '),
+                        style: text.bodySmall?.copyWith(color: c.inkSoft),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Editar cantidad de $name',
+                  onPressed: busy ? null : onEdit,
+                  icon: const Icon(Icons.edit_outlined, size: 19),
+                ),
+                IconButton(
+                  tooltip: 'Quitar $name de la porción',
+                  onPressed: busy ? null : onRemove,
+                  icon: Icon(
+                    Icons.remove_circle_outline_rounded,
+                    size: 20,
+                    color: c.inkSoft,
+                  ),
+                ),
+              ],
+            ),
+            AnimatedCrossFade(
+              duration: const Duration(milliseconds: 200),
+              crossFadeState: expanded
+                  ? CrossFadeState.showSecond
+                  : CrossFadeState.showFirst,
+              firstChild: const SizedBox.shrink(),
+              secondChild: Padding(
+                padding: const EdgeInsets.only(top: 10, right: 8, bottom: 2),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.tint,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      _MiniMacroBadge(
+                        icon: ProteinMeatIcon(size: 14, color: c.protein),
+                        label: '${protein.toStringAsFixed(1)} g prot',
+                      ),
+                      _MiniMacroBadge(
+                        icon: Icon(
+                          Icons.grain_rounded,
+                          size: 14,
+                          color: c.carbs,
+                        ),
+                        label: '${carbs.toStringAsFixed(1)} g carb',
+                      ),
+                      _MiniMacroBadge(
+                        icon: Icon(
+                          Icons.water_drop_outlined,
+                          size: 14,
+                          color: c.fat,
+                        ),
+                        label: '${fat.toStringAsFixed(1)} g gras',
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniMacroBadge extends StatelessWidget {
+  const _MiniMacroBadge({required this.icon, required this.label});
+
+  final Widget icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    return Expanded(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          icon,
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: c.ink,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -636,27 +1119,80 @@ class _PortionNutrition extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
     final text = Theme.of(context).textTheme;
+    final pKcal = protein * 4.0;
+    final cKcal = carbs * 4.0;
+    final fKcal = fat * 9.0;
+    final totalMacroKcal = pKcal + cKcal + fKcal;
+    final pShare = totalMacroKcal > 0 ? pKcal / totalMacroKcal : 0.34;
+    final cShare = totalMacroKcal > 0 ? cKcal / totalMacroKcal : 0.33;
+    final fShare = totalMacroKcal > 0 ? fKcal / totalMacroKcal : 0.33;
+
     return AppCard(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Valores de la porción',
-            style: text.labelLarge?.copyWith(color: c.inkSoft),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Valores de la porción',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.labelLarge?.copyWith(color: c.inkSoft),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                Icons.local_fire_department_rounded,
+                size: 18,
+                color: c.accent,
+              ),
+            ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           Text.rich(
             TextSpan(
               text: '$calories ',
-              style: text.headlineMedium?.copyWith(
+              style: text.displaySmall?.copyWith(
                 fontWeight: FontWeight.w800,
+                letterSpacing: -1.0,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
-              children: [TextSpan(text: 'kcal', style: text.bodyMedium)],
+              children: [
+                TextSpan(
+                  text: 'kcal',
+                  style: text.titleMedium?.copyWith(color: c.inkSoft),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: SizedBox(
+              height: 6,
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: (pShare * 100).round().clamp(1, 100),
+                    child: ColoredBox(color: c.protein),
+                  ),
+                  const SizedBox(width: 2),
+                  Expanded(
+                    flex: (cShare * 100).round().clamp(1, 100),
+                    child: ColoredBox(color: c.carbs),
+                  ),
+                  const SizedBox(width: 2),
+                  Expanded(
+                    flex: (fShare * 100).round().clamp(1, 100),
+                    child: ColoredBox(color: c.fat),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -664,31 +1200,47 @@ class _PortionNutrition extends StatelessWidget {
                 (
                   name: 'Proteínas',
                   grams: protein,
+                  pct: totalMacroKcal > 0 ? (pShare * 100).round() : 0,
                   color: c.protein,
-                  icon: ProteinMeatIcon(size: 17, color: c.protein),
+                  icon: ProteinMeatIcon(size: 18, color: c.protein),
                 ),
                 (
                   name: 'Carbos',
                   grams: carbs,
+                  pct: totalMacroKcal > 0 ? (cShare * 100).round() : 0,
                   color: c.carbs,
-                  icon: Icon(Icons.grain_rounded, size: 17, color: c.carbs),
+                  icon: Icon(Icons.grain_rounded, size: 18, color: c.carbs),
                 ),
                 (
                   name: 'Grasas',
                   grams: fat,
+                  pct: totalMacroKcal > 0 ? (fShare * 100).round() : 0,
                   color: c.fat,
-                  icon: Icon(Icons.water_drop_outlined, size: 17, color: c.fat),
+                  icon: Icon(Icons.water_drop_outlined, size: 18, color: c.fat),
                 ),
               ])
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      macro.icon,
-                      const SizedBox(height: 3),
+                      Row(
+                        children: [
+                          macro.icon,
+                          const SizedBox(width: 5),
+                          Text(
+                            '${macro.pct}%',
+                            style: text.labelSmall?.copyWith(color: c.inkFaint),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
                       Text(
                         '${macro.grams} g',
-                        style: text.titleMedium?.copyWith(color: macro.color),
+                        style: text.titleLarge?.copyWith(
+                          color: macro.color,
+                          fontWeight: FontWeight.w800,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
                       Text(
                         macro.name,

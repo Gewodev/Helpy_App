@@ -376,6 +376,90 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  void _openHealthConnectSheet(
+    BuildContext context,
+    AppProvider app,
+    String healthName,
+  ) {
+    final c = HelpyTokens.of(context);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(22, 6, 22, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '$healthName y relojes',
+                      style: const TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Cerrar',
+                    onPressed: () => Navigator.pop(sheet),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Helpy se conecta de forma oficial mediante $healthName para leer pasos, calorías activas e hidratación desde tu reloj (Honor Health, Huawei Health, Samsung Health, Garmin, Xiaomi/Zepp o Wear OS) y sincronizar los vasos de agua que registres.',
+                style: TextStyle(color: c.inkSoft, height: 1.4),
+              ),
+              const SizedBox(height: 14),
+              AppCard(
+                color: c.tint,
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Cómo vincular tu reloj Honor / Android',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: c.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '1. Abre Honor Health (o tu app de reloj) → Yo → Ajustes / Compartir datos → Health Connect y activa Pasos, Calorías y Agua.\n'
+                      '2. Toca «Conectar y sincronizar» abajo para conceder permisos a Helpy en Health Connect.',
+                      style: TextStyle(
+                        color: c.inkSoft,
+                        fontSize: 13,
+                        height: 1.45,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: app.stepsLoading
+                    ? null
+                    : () async {
+                        Navigator.pop(sheet);
+                        await app.syncSteps(requestPermission: true);
+                      },
+                icon: const Icon(Icons.sync_rounded),
+                label: const Text('Conectar y sincronizar ahora'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _openPhotoAiInfo(BuildContext context, String? host) {
     final c = HelpyTokens.of(context);
     showModalBottomSheet<void>(
@@ -622,9 +706,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         spacing: 6,
                         runSpacing: 6,
                         children: [
-                          PillBadge(label: 'Prot. ${profile.proteinGoal} g'),
-                          PillBadge(label: 'Carb. ${profile.carbsGoal} g'),
-                          PillBadge(label: 'Grasas ${profile.fatGoal} g'),
+                          PillBadge(
+                            label: 'Dieta: ${app.dietType.label}',
+                            background: c.info.withValues(alpha: 0.12),
+                            foreground: c.info,
+                            borderColor: c.info.withValues(alpha: 0.3),
+                          ),
+                          PillBadge(label: 'Prot. ${app.proteinGoal} g'),
+                          PillBadge(label: 'Carb. ${app.carbsGoal} g'),
+                          PillBadge(label: 'Grasas ${app.fatGoal} g'),
                         ],
                       ),
                     ],
@@ -650,7 +740,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ),
                           ),
                           icon: const Icon(Icons.edit_outlined, size: 17),
-                          label: const Text('Editar objetivo y medidas'),
+                          label: const Text('Reconfigurar plan y metas'),
                         ),
                       ],
                     ),
@@ -767,29 +857,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     title: Text('$healthName y relojes'),
                     subtitle: Text(switch (app.steps.status) {
                       StepsStatus.ok =>
-                        '${app.steps.steps} pasos · ${app.burnedCaloriesForDay(DateTime.now())} kcal activas sincronizadas',
+                        '${app.steps.steps} pasos · ${app.burnedCaloriesForDay(DateTime.now())} kcal activas · ${app.waterForDay(DateTime.now()) * 250} ml de agua',
                       StepsStatus.noData =>
-                        'Sin mediciones hoy (compatible con Huawei Health, Samsung y Apple Watch)',
+                        'Sin mediciones hoy (Honor Health, Huawei, Samsung, Garmin, Apple Watch)',
                       StepsStatus.unavailable =>
-                        'No disponible en este dispositivo',
+                        'Instala o activa $healthName para conectar tu reloj',
                       _ =>
-                        'Conecta Huawei Health, Samsung o Apple Watch vía $healthName',
+                        'Conecta Honor Health, Huawei, Samsung, Garmin o Apple Watch vía $healthName',
                     }),
+                    onTap: () =>
+                        _openHealthConnectSheet(context, app, healthName),
                     trailing: IconButton(
-                      tooltip: 'Comprobar conexión de pasos',
+                      tooltip: 'Sincronizar salud',
                       onPressed: app.stepsLoading
                           ? null
                           : () => app.syncSteps(requestPermission: true),
-                      icon: const Icon(Icons.link_rounded),
+                      icon: const Icon(Icons.sync_rounded),
                     ),
                   ),
                   ListTile(
-                    leading: Icon(Icons.auto_awesome_outlined, color: c.accent),
-                    title: const Text('Estimación visual por foto'),
+                    leading: Icon(
+                      Icons.center_focus_strong_outlined,
+                      color: c.accent,
+                    ),
+                    title: const Text('Reconocimiento visual de platos'),
                     subtitle: Text(
                       photoHost != null
-                          ? 'Activa · $photoHost (consentimiento previo)'
-                          : 'Modo local activo (sin servicio externo en esta compilación)',
+                          ? 'Activo · las fotos no se almacenan en tu dispositivo'
+                          : 'Modo catálogo local activo',
                     ),
                     trailing: const Icon(Icons.info_outline_rounded, size: 20),
                     onTap: () => _openPhotoAiInfo(context, photoHost),
@@ -825,16 +920,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           : _saveBackup,
                     ),
                   ListTile(
-                    leading: Icon(Icons.storage_outlined, color: c.accent),
-                    title: const Text('Base de datos local'),
+                    leading: Icon(Icons.lock_outline_rounded, color: c.accent),
+                    title: const Text('Privacidad y almacenamiento'),
                     subtitle: const Text(
-                      'SQLite v${DatabaseHelper.schemaVersion} privada en tu dispositivo',
+                      'Tus registros se guardan de forma privada en tu dispositivo',
                     ),
                   ),
                   ListTile(
                     onTap: () => _openLicenses(context),
                     leading: Icon(Icons.info_outline_rounded, color: c.accent),
-                    title: const Text('Acerca de y licencias'),
+                    title: const Text('Acerca de Helpy'),
                     trailing: const Icon(Icons.chevron_right_rounded),
                   ),
                 ],

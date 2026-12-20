@@ -258,10 +258,10 @@ class _FocusViewState extends State<FocusView> {
           _formatClock(_remainingSeconds),
           textAlign: TextAlign.center,
           style: TextStyle(
-            fontSize: 68,
-            height: 1,
+            fontSize: 46,
+            height: 1.05,
             fontWeight: FontWeight.w800,
-            letterSpacing: -2.5,
+            letterSpacing: -1.6,
             color: c.ink,
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
@@ -274,7 +274,7 @@ class _FocusViewState extends State<FocusView> {
       children: [
         BezelCard(
           color: c.surface,
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -341,19 +341,19 @@ class _FocusViewState extends State<FocusView> {
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 8),
               Center(
                 child: Text(
                   '$_phaseLabel · ${(_progress * 100).round()}%',
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.w700,
                     color: c.inkSoft,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               if (_running)
                 clock
               else
@@ -371,7 +371,7 @@ class _FocusViewState extends State<FocusView> {
                   ],
                   child: clock,
                 ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 10),
               ClipRRect(
                 borderRadius: BorderRadius.circular(999),
                 child: LinearProgressIndicator(
@@ -381,7 +381,7 @@ class _FocusViewState extends State<FocusView> {
                   backgroundColor: c.tint,
                 ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 12),
               Row(
                 children: [
                   Expanded(

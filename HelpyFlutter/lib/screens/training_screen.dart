@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/training_set.dart';
@@ -57,7 +56,8 @@ class TrainingScreen extends StatefulWidget {
 }
 
 class _TrainingScreenState extends State<TrainingScreen> {
-  bool _showWeeklyIntensity = true;
+  final bool _showWeeklyIntensity = true;
+  bool _showBackView = false;
   final _atlas = AnatomyAtlas.load();
 
   @override
@@ -79,6 +79,210 @@ class _TrainingScreenState extends State<TrainingScreen> {
       if (!mounted) return;
       _openSessionChooser(context.read<AppProvider>(), routinesOnly: true);
     });
+  }
+
+  /// Panel lateral derecho animado con las rutinas (3 puntos).
+  void _openRoutinesSidebar() {
+    final app = context.read<AppProvider>();
+    final routines = app.customRoutines;
+    showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Cerrar rutinas',
+      barrierColor: Colors.black38,
+      transitionDuration: const Duration(milliseconds: 260),
+      transitionBuilder: (_, animation, _, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+        );
+        return SlideTransition(
+          position: Tween(
+            begin: const Offset(1, 0),
+            end: Offset.zero,
+          ).animate(curved),
+          child: FadeTransition(opacity: curved, child: child),
+        );
+      },
+      pageBuilder: (dialog, _, _) {
+        final c = HelpyTokens.of(dialog);
+        return Align(
+          alignment: Alignment.centerRight,
+          child: Material(
+            color: c.surface,
+            clipBehavior: Clip.antiAlias,
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.horizontal(left: Radius.circular(26)),
+            ),
+            child: SafeArea(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 320),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: double.infinity,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 18, 8, 8),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Rutinas',
+                                style: TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w800,
+                                  color: c.ink,
+                                  letterSpacing: -0.4,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Cerrar',
+                              onPressed: () => Navigator.pop(dialog),
+                              icon: const Icon(Icons.close_rounded, size: 20),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Divider(height: 1, color: c.border),
+                      Expanded(
+                        child: routines.isEmpty
+                            ? Center(
+                                child: Text(
+                                  'Sin rutinas todavía',
+                                  style: TextStyle(color: c.inkSoft),
+                                ),
+                              )
+                            : ListView.separated(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 8,
+                                ),
+                                itemCount: routines.length,
+                                separatorBuilder: (_, _) => Divider(
+                                  height: 1,
+                                  indent: 16,
+                                  endIndent: 16,
+                                  color: c.border.withValues(alpha: 0.7),
+                                ),
+                                itemBuilder: (_, i) {
+                                  final routine = routines[i];
+                                  final schedule = _formatRoutineSchedule(
+                                    routine.scheduledWeekdays,
+                                    routine.scheduledTime,
+                                  );
+                                  return ListTile(
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 4,
+                                    ),
+                                    leading: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: c.tint,
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(8),
+                                        child: Icon(
+                                          _routineIcon(routine.iconKey),
+                                          size: 20,
+                                          color: c.ink,
+                                        ),
+                                      ),
+                                    ),
+                                    title: Text(
+                                      routine.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: c.ink,
+                                      ),
+                                    ),
+                                    subtitle: schedule == null
+                                        ? null
+                                        : Text(
+                                            schedule,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              color: c.inkSoft,
+                                            ),
+                                          ),
+                                    trailing: Icon(
+                                      Icons.chevron_right_rounded,
+                                      color: c.inkSoft,
+                                    ),
+                                    onTap: () {
+                                      Navigator.pop(dialog);
+                                      _launchGuided(routine);
+                                    },
+                                  );
+                                },
+                              ),
+                      ),
+                      Divider(height: 1, color: c.border),
+                      ListTile(
+                        dense: true,
+                        leading: Icon(
+                          Icons.accessibility_new_rounded,
+                          size: 19,
+                          color: c.inkSoft,
+                        ),
+                        title: Text(
+                          'Detalle por músculo',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: c.ink,
+                          ),
+                        ),
+                        trailing: Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
+                          color: c.inkSoft,
+                        ),
+                        onTap: () {
+                          Navigator.of(dialog).pushReplacement<void, void>(
+                            MaterialPageRoute(
+                              builder: (_) => const _AtlasScreen(),
+                            ),
+                          );
+                        },
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: () {
+                              Navigator.pop(dialog);
+                              _openCreateRoutine();
+                            },
+                            style: FilledButton.styleFrom(
+                              backgroundColor: c.accent,
+                              foregroundColor: c.onAccent,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            icon: const Icon(Icons.add_rounded, size: 18),
+                            label: const Text('Crear rutina'),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   void _launchGuided(WorkoutRoutine routine, {double? overrideLoadKg}) {
@@ -874,9 +1078,6 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final app = context.watch<AppProvider>();
     final sets = app.training;
     final now = DateTime.now();
-    final weeklyStreak = trainingWeeklyStreak(sets, now);
-    final weekSessions = weeklySessionCount(sets, now);
-    final weekVolume = weeklyTrainingVolume(sets, now);
     final muscleLoads = {
       for (final muscle in Muscle.values)
         muscle: muscleLoad(
@@ -887,316 +1088,228 @@ class _TrainingScreenState extends State<TrainingScreen> {
           profile: app.profile,
         ),
     };
-    final avgLoad = muscleLoads.values.isEmpty
-        ? 0.0
-        : muscleLoads.values.reduce((a, b) => a + b) / muscleLoads.length;
-    final globalRecovery = (math.exp(-avgLoad / 2.5) * 100).round().clamp(
-      0,
-      100,
-    );
-
-    final sessions = <({int? id, int day}), List<TrainingSet>>{};
-    for (final set in sets) {
-      final key = (
-        id: set.sessionId,
-        day: set.sessionId == null ? AppProvider.dayKey(set.date) : 0,
-      );
-      sessions.putIfAbsent(key, () => []).add(set);
-    }
 
     final routines = app.customRoutines;
-
     final c = HelpyTokens.of(context);
-    final text = Theme.of(context).textTheme;
     final weeklyIntensities = allWeeklyIntensities(
       sets,
       now: now,
       profile: app.profile,
     );
-    final activeZones =
-        weeklyIntensities.entries
-            .where((e) => e.value != MuscleIntensity.none)
-            .toList()
-          ..sort((a, b) => b.value.level.compareTo(a.value.level));
+    final orderedLevels = allMuscleIntensitiesOrdered.reversed.toList();
+
     return SafeArea(
       child: ResponsiveBody(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
           children: [
-            const PageTitle('Entrenamiento', trailing: LogoMark(size: 38)),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 40),
+              child: Row(
+                children: [
+                  const LogoMark(size: 30),
+                  const Spacer(),
+                  Material(
+                    color: c.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: c.border),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: IconButton(
+                      tooltip: 'Opciones y rutinas',
+                      constraints: const BoxConstraints.tightFor(
+                        width: 38,
+                        height: 38,
+                      ),
+                      padding: EdgeInsets.zero,
+                      icon: Icon(
+                        Icons.more_horiz_rounded,
+                        size: 20,
+                        color: c.ink,
+                      ),
+                      onPressed: _openRoutinesSidebar,
+                    ),
+                  ),
+                ],
+              ),
+            ),
             const SizedBox(height: 16),
             BezelCard(
               outerColor: c.bezelOuter,
               outerBorderColor: c.border,
               color: c.heroBg,
               innerBorderColor: c.heroBorder,
-              onTap: () => Navigator.push<void>(
-                context,
-                MaterialPageRoute(builder: (_) => const _AtlasScreen()),
-              ),
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Row(
                     children: [
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Zonas trabajadas',
-                              style: TextStyle(
-                                color: c.heroInk,
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            Text(
-                              _showWeeklyIntensity
-                                  ? (activeZones.isEmpty
-                                        ? 'Sin series en 7 días · Recup. $globalRecovery%'
-                                        : '${activeZones.length} ${activeZones.length == 1 ? 'zona activa (7 d)' : 'zonas activas (7 d)'} · Recup. $globalRecovery%')
-                                  : 'Recuperación general $globalRecovery%',
-                              style: TextStyle(
-                                color: c.inkSoft,
-                                fontSize: 12.5,
-                              ),
-                            ),
-                          ],
+                        child: Text(
+                          'Mapa corporal',
+                          style: TextStyle(
+                            color: c.heroInk,
+                            fontSize: 19,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.4,
+                          ),
                         ),
                       ),
-                      PillBadge(
-                        label: globalRecovery >= 75
-                            ? 'Óptima'
-                            : globalRecovery >= 45
-                            ? 'Moderada'
-                            : 'Carga alta',
-                        background: c.tint,
-                        foreground: c.lime,
-                        borderColor: c.border,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  SegmentedButton<bool>(
-                    showSelectedIcon: false,
-                    style: SegmentedButton.styleFrom(
-                      backgroundColor: c.tint,
-                      foregroundColor: c.inkSoft,
-                      selectedBackgroundColor: c.accent,
-                      selectedForegroundColor: c.onAccent,
-                      side: BorderSide(color: c.border),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    segments: const [
-                      ButtonSegment(value: true, label: Text('Intensidad 7 d')),
-                      ButtonSegment(value: false, label: Text('Recuperación')),
-                    ],
-                    selected: {_showWeeklyIntensity},
-                    onSelectionChanged: (v) =>
-                        setState(() => _showWeeklyIntensity = v.single),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    height: 228,
-                    child: FutureBuilder<AnatomyAtlas>(
-                      future: _atlas,
-                      builder: (context, snapshot) {
-                        final atlas = snapshot.data;
-                        if (atlas == null) {
-                          return Center(
-                            child: Icon(
-                              Icons.accessibility_new_rounded,
-                              color: c.accent,
-                              size: 36,
+                      Material(
+                        color: c.tint,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(999),
+                          side: BorderSide(color: c.border),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () =>
+                              setState(() => _showBackView = !_showBackView),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 7,
                             ),
-                          );
-                        }
-                        return IgnorePointer(
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              for (final view in [atlas.front, atlas.back]) ...[
-                                if (view == atlas.back)
-                                  const SizedBox(width: 14),
-                                Flexible(
-                                  child: AspectRatio(
-                                    aspectRatio:
-                                        AnatomyView.width / AnatomyView.height,
-                                    child: MuscleMap(
-                                      view: view,
-                                      loads: muscleLoads,
-                                      intensities: _showWeeklyIntensity
-                                          ? weeklyIntensities
-                                          : null,
-                                    ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.sync_rounded,
+                                  size: 15,
+                                  color: c.ink,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  _showBackView ? 'Espalda' : 'Frente',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: c.ink,
                                   ),
                                 ),
                               ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    height: 390,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: Center(
+                            child: FutureBuilder<AnatomyAtlas>(
+                              future: _atlas,
+                              builder: (context, snapshot) {
+                                final atlas = snapshot.data;
+                                if (atlas == null) {
+                                  return Center(
+                                    child: Icon(
+                                      Icons.accessibility_new_rounded,
+                                      color: c.accent,
+                                      size: 40,
+                                    ),
+                                  );
+                                }
+                                final activeView = _showBackView
+                                    ? atlas.back
+                                    : atlas.front;
+                                return IgnorePointer(
+                                  child: AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 220),
+                                    child: AspectRatio(
+                                      key: ValueKey(_showBackView),
+                                      aspectRatio:
+                                          AnatomyView.width /
+                                          AnatomyView.height,
+                                      child: MuscleMap(
+                                        view: activeView,
+                                        loads: muscleLoads,
+                                        intensities: _showWeeklyIntensity
+                                            ? weeklyIntensities
+                                            : null,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 28),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(999),
+                                child: SizedBox(
+                                  width: 10,
+                                  child: Column(
+                                    children: [
+                                      for (final level in orderedLevels)
+                                        Expanded(
+                                          child: ColoredBox(
+                                            color: Color(level.colorValue),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 7),
+                              Column(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  for (final level in orderedLevels)
+                                    Text(
+                                      level.label,
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: c.heroInk.withValues(
+                                          alpha: 0.72,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
                             ],
                           ),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  if (_showWeeklyIntensity)
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 4,
-                      children: [
-                        for (final level in allMuscleIntensitiesOrdered)
-                          _AtlasLegendDot(level.label, Color(level.colorValue)),
-                      ],
-                    )
-                  else
-                    const Wrap(
-                      spacing: 12,
-                      runSpacing: 4,
-                      children: [
-                        _AtlasLegendDot('Descansado', Color(0xFFD4D8E0)),
-                        _AtlasLegendDot('Ligero', Color(0xFF60A5FA)),
-                        _AtlasLegendDot('Moderado', Color(0xFFF59E0B)),
-                        _AtlasLegendDot('Intenso', Color(0xFFE03146)),
-                      ],
-                    ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          'Mapa muscular',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                            color: c.accent,
-                          ),
                         ),
-                      ),
-                      const SizedBox(width: 4),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        size: 17,
-                        color: c.accent,
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 14),
-            AppCard(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.fitness_center_rounded,
-                        color: c.accent,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Sesión de fuerza',
-                          style: text.titleMedium,
-                        ),
-                      ),
-                      PillBadge(
-                        label: '$weeklyStreak sem',
-                        icon: Icons.local_fire_department_rounded,
-                        background: c.tint,
-                        foreground: c.ink,
-                        borderColor: c.border,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 16,
-                    runSpacing: 4,
-                    children: [
-                      Text(
-                        '$weekSessions ${weekSessions == 1 ? 'sesión' : 'sesiones'} esta semana',
-                        style: TextStyle(color: c.inkSoft, fontSize: 13),
-                      ),
-                      Text(
-                        '${weekVolume.round()} kg movidos',
-                        style: TextStyle(
-                          color: c.inkSoft,
-                          fontSize: 13,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  ActionPillButton(
-                    label: 'Empezar sesión',
-                    backgroundColor: c.accent,
-                    foregroundColor: c.onAccent,
-                    onPressed: () => _openSessionChooser(app),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                Text('Rutinas', style: text.headlineSmall),
-                if (routines.isNotEmpty)
-                  TextButton.icon(
-                    onPressed: _openCreateRoutine,
-                    style: TextButton.styleFrom(
-                      minimumSize: Size.zero,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 6,
-                      ),
-                    ),
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('Crear rutina'),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            if (routines.isEmpty)
-              AppCard(
-                onTap: _openCreateRoutine,
-                padding: EdgeInsets.zero,
-                child: ListTile(
-                  leading: Icon(Icons.add_rounded, color: c.accent),
-                  title: const Text('Crear rutina'),
-                  subtitle: const Text('Aún no tienes rutinas propias.'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                ),
-              ),
-            for (final routine in routines) ...[
-              _RoutineCard(
-                routine: routine,
-                weightKg: app.profile.weight,
-                onTap: () => _openRoutinePreview(routine),
-                onStart: () => _openStartOptions(app, routine),
-                onDelete: routine.isBuiltIn || routine.id == null
-                    ? null
-                    : () => app.deleteWorkoutRoutine(routine.id!),
-              ),
+            if (routines.isNotEmpty) ...[
+              const SizedBox(height: 18),
+              const SectionHeader('Tus rutinas'),
               const SizedBox(height: 10),
+              for (final routine in routines) ...[
+                _RoutineCard(
+                  routine: routine,
+                  weightKg: app.profile.weight,
+                  onTap: () => _openRoutinePreview(routine),
+                  onStart: () => _openStartOptions(app, routine),
+                  onDelete: routine.isBuiltIn || routine.id == null
+                      ? null
+                      : () => app.deleteWorkoutRoutine(routine.id!),
+                ),
+                const SizedBox(height: 10),
+              ],
             ],
-            TextButton.icon(
-              onPressed: () => _openSessionChooser(app, templates: true),
-              icon: const Icon(Icons.list_alt_rounded),
-              label: const Text('Ver plantillas de rutina'),
-            ),
             const SizedBox(height: 16),
             AppCard(
               onTap: () => Navigator.push<void>(
@@ -1206,38 +1319,81 @@ class _TrainingScreenState extends State<TrainingScreen> {
                       const ExerciseLibrary(showRecommendations: true),
                 ),
               ),
-              padding: EdgeInsets.zero,
-              child: ListTile(
-                leading: Icon(Icons.grid_view_rounded, color: c.accent),
-                title: const Text('Biblioteca de ejercicios'),
-                subtitle: const Text(
-                  'Sugerencias según tus deportes y tu equipo',
-                ),
-                trailing: const Icon(Icons.chevron_right_rounded),
-              ),
-            ),
-            const SizedBox(height: 22),
-            SectionHeader(
-              'Historial',
-              trailing: sessions.isEmpty
-                  ? null
-                  : '${sessions.length} ${sessions.length == 1 ? 'sesión' : 'sesiones'}',
-            ),
-            const SizedBox(height: 10),
-            if (sets.isEmpty)
-              AppCard(
-                child: Text(
-                  'Tus sesiones guardadas aparecerán aquí.',
-                  style: text.bodyMedium,
-                ),
-              )
-            else
-              GroupedSurface(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
                 children: [
-                  for (final session in sessions.values.take(8))
-                    _SessionRow(sets: session),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: c.accent.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: SizedBox.square(
+                      dimension: 44,
+                      child: Icon(
+                        Icons.grid_view_rounded,
+                        color: c.accent,
+                        size: 22,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Biblioteca de ejercicios',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: c.ink,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Explora movimientos por músculo y equipo',
+                          style: TextStyle(fontSize: 12.5, color: c.inkSoft),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right_rounded, color: c.inkSoft),
                 ],
               ),
+            ),
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                Expanded(
+                  child: ActionPillButton(
+                    label: 'Empezar sesión',
+                    icon: Icons.play_arrow_rounded,
+                    backgroundColor: c.accent,
+                    foregroundColor: c.onAccent,
+                    onPressed: () => _openSessionChooser(app),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                IconButton.filledTonal(
+                  tooltip: 'Elegir rutina',
+                  onPressed: () => _openSessionChooser(app, routinesOnly: true),
+                  style: IconButton.styleFrom(
+                    backgroundColor: c.surface,
+                    foregroundColor: c.ink,
+                    side: BorderSide(color: c.border),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    minimumSize: const Size(52, 52),
+                    padding: EdgeInsets.zero,
+                  ),
+                  icon: const Icon(
+                    Icons.format_list_bulleted_rounded,
+                    size: 22,
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),
@@ -1410,61 +1566,6 @@ class _RoutineCard extends StatelessWidget {
   }
 }
 
-class _SessionRow extends StatelessWidget {
-  const _SessionRow({required this.sets});
-  final List<TrainingSet> sets;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = HelpyTokens.of(context);
-    final date = sets.first.date;
-    final count = sets.map((set) => set.exerciseId).toSet().length;
-    final volume = sets.fold<double>(0, (s, set) => s + set.load * set.reps);
-    final title = '${date.day} de ${kSpanishMonths[date.month - 1]}';
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-      leading: Icon(Icons.history_rounded, color: c.accent),
-      title: Text(title),
-      subtitle: Text(
-        '$count ${count == 1 ? 'ejercicio' : 'ejercicios'} · ${sets.length} ${sets.length == 1 ? 'serie' : 'series'} · ${volume.round()} kg',
-      ),
-      trailing: const Icon(Icons.chevron_right_rounded),
-      onTap: () => Navigator.push<void>(
-        context,
-        MaterialPageRoute(
-          builder: (_) => Scaffold(
-            appBar: AppBar(title: Text(title)),
-            body: SafeArea(
-              top: false,
-              child: ResponsiveBody(
-                child: ListView.separated(
-                  padding: const EdgeInsets.all(20),
-                  itemCount: sets.length,
-                  separatorBuilder: (_, _) => const Divider(),
-                  itemBuilder: (_, index) {
-                    final set = sets[sets.length - 1 - index];
-                    final estimate = set.oneRepMax;
-                    return ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(set.exercise?.name ?? 'Ejercicio'),
-                      subtitle: Text(
-                        '${formatTrainingLoad(set.load)} kg × ${set.reps} rep.',
-                      ),
-                      trailing: estimate == null
-                          ? null
-                          : Text('${estimate.round()} kg 1RM'),
-                    );
-                  },
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _AtlasScreen extends StatefulWidget {
   const _AtlasScreen();
   @override
@@ -1562,61 +1663,69 @@ class _AtlasScreenState extends State<_AtlasScreen> {
                           spacing: 8,
                           runSpacing: 6,
                           children: [
-                            SegmentedButton<bool>(
-                              showSelectedIcon: false,
-                              style: SegmentedButton.styleFrom(
-                                backgroundColor: c.tint,
-                                foregroundColor: c.inkSoft,
-                                selectedBackgroundColor: c.accent,
-                                selectedForegroundColor: c.onAccent,
-                                side: BorderSide(color: c.border),
-                                visualDensity: VisualDensity.compact,
-                              ),
-                              segments: const [
-                                ButtonSegment(
-                                  value: true,
-                                  label: Text('Intensidad 7 d'),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: SegmentedButton<bool>(
+                                showSelectedIcon: false,
+                                style: SegmentedButton.styleFrom(
+                                  backgroundColor: c.tint,
+                                  foregroundColor: c.inkSoft,
+                                  selectedBackgroundColor: c.accent,
+                                  selectedForegroundColor: c.onAccent,
+                                  side: BorderSide(color: c.border),
+                                  visualDensity: VisualDensity.compact,
                                 ),
-                                ButtonSegment(
-                                  value: false,
-                                  label: Text('Recuperación'),
+                                segments: const [
+                                  ButtonSegment(
+                                    value: true,
+                                    label: Text('Intensidad 7 d'),
+                                  ),
+                                  ButtonSegment(
+                                    value: false,
+                                    label: Text('Recuperación'),
+                                  ),
+                                ],
+                                selected: {_showWeeklyIntensity},
+                                onSelectionChanged: (v) => setState(
+                                  () => _showWeeklyIntensity = v.single,
                                 ),
-                              ],
-                              selected: {_showWeeklyIntensity},
-                              onSelectionChanged: (v) => setState(
-                                () => _showWeeklyIntensity = v.single,
                               ),
                             ),
-                            SegmentedButton<bool>(
-                              showSelectedIcon: false,
-                              style: SegmentedButton.styleFrom(
-                                backgroundColor: c.tint,
-                                foregroundColor: c.inkSoft,
-                                selectedBackgroundColor: c.accent,
-                                selectedForegroundColor: c.onAccent,
-                                side: BorderSide(color: c.border),
-                                visualDensity: VisualDensity.compact,
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: SegmentedButton<bool>(
+                                showSelectedIcon: false,
+                                style: SegmentedButton.styleFrom(
+                                  backgroundColor: c.tint,
+                                  foregroundColor: c.inkSoft,
+                                  selectedBackgroundColor: c.accent,
+                                  selectedForegroundColor: c.onAccent,
+                                  side: BorderSide(color: c.border),
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                                segments: const [
+                                  ButtonSegment(
+                                    value: false,
+                                    label: Text('Anterior'),
+                                  ),
+                                  ButtonSegment(
+                                    value: true,
+                                    label: Text('Posterior'),
+                                  ),
+                                ],
+                                selected: {_back},
+                                onSelectionChanged: (v) {
+                                  final nextBack = v.single;
+                                  setState(() {
+                                    _back = nextBack;
+                                    _selected = nextBack
+                                        ? Muscle.upperBack
+                                        : Muscle.chest;
+                                  });
+                                },
                               ),
-                              segments: const [
-                                ButtonSegment(
-                                  value: false,
-                                  label: Text('Anterior'),
-                                ),
-                                ButtonSegment(
-                                  value: true,
-                                  label: Text('Posterior'),
-                                ),
-                              ],
-                              selected: {_back},
-                              onSelectionChanged: (v) {
-                                final nextBack = v.single;
-                                setState(() {
-                                  _back = nextBack;
-                                  _selected = nextBack
-                                      ? Muscle.upperBack
-                                      : Muscle.chest;
-                                });
-                              },
                             ),
                           ],
                         ),
@@ -1762,15 +1871,21 @@ class _AtlasScreenState extends State<_AtlasScreen> {
                               ? c.warning
                               : c.danger,
                           trackColor: c.tint,
-                          child: Text(
-                            '$recoveryPct%',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              color: c.ink,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
+                          child: Padding(
+                            padding: const EdgeInsets.all(6),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                '$recoveryPct%',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: c.ink,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -2193,62 +2308,73 @@ class _CreateRoutineSheetState extends State<_CreateRoutineSheet> {
               onSelectionChanged: (v) => setState(() => _location = v.single),
             ),
             const SizedBox(height: 12),
-            Row(
+            Wrap(
+              spacing: 12,
+              runSpacing: 10,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                for (final item in _routineIcons) ...[
-                  Tooltip(
-                    message: item.label,
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: () => setState(() => _iconKey = item.key),
-                      child: Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: _iconKey == item.key
-                              ? Color(_colorValue)
-                              : c.tint,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: _iconKey == item.key
-                                ? Color(_colorValue)
-                                : c.border,
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final item in _routineIcons)
+                      Tooltip(
+                        message: item.label,
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: () => setState(() => _iconKey = item.key),
+                          child: Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: _iconKey == item.key
+                                  ? Color(_colorValue)
+                                  : c.tint,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: _iconKey == item.key
+                                    ? Color(_colorValue)
+                                    : c.border,
+                              ),
+                            ),
+                            child: Icon(
+                              item.icon,
+                              size: 18,
+                              color: _iconKey == item.key
+                                  ? Colors.white
+                                  : c.inkSoft,
+                            ),
                           ),
                         ),
-                        child: Icon(
-                          item.icon,
-                          size: 18,
-                          color: _iconKey == item.key
-                              ? Colors.white
-                              : c.inkSoft,
+                      ),
+                  ],
+                ),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final hex in _routineColors)
+                      InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => setState(() => _colorValue = hex),
+                        child: Container(
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            color: Color(hex),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: _colorValue == hex
+                                  ? c.ink
+                                  : Colors.transparent,
+                              width: 2,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                ],
-                const Spacer(),
-                for (final hex in _routineColors) ...[
-                  InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: () => setState(() => _colorValue = hex),
-                    child: Container(
-                      width: 24,
-                      height: 24,
-                      decoration: BoxDecoration(
-                        color: Color(hex),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: _colorValue == hex
-                              ? c.ink
-                              : Colors.transparent,
-                          width: 2,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 5),
-                ],
+                  ],
+                ),
               ],
             ),
             const SizedBox(height: 12),
@@ -2325,9 +2451,27 @@ class _CreateRoutineSheetState extends State<_CreateRoutineSheet> {
                 visualDensity: VisualDensity.compact,
               ),
               segments: const [
-                ButtonSegment(value: 0, label: Text('Calent.')),
-                ButtonSegment(value: 1, label: Text('Principal')),
-                ButtonSegment(value: 2, label: Text('Estiram.')),
+                ButtonSegment(
+                  value: 0,
+                  label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('Calent.'),
+                  ),
+                ),
+                ButtonSegment(
+                  value: 1,
+                  label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('Principal'),
+                  ),
+                ),
+                ButtonSegment(
+                  value: 2,
+                  label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('Estiram.'),
+                  ),
+                ),
               ],
               selected: {_phaseTab},
               onSelectionChanged: (v) => setState(() => _phaseTab = v.single),

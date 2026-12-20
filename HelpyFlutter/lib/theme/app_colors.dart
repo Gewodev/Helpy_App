@@ -1,30 +1,32 @@
 import 'package:flutter/material.dart';
 
-const Color bg = Color(0xFFF5F5F7); // Apple Alabaster Studio
+const Color bg = Color(0xFFF5F5F7); // Studio Alabaster
 const Color surface = Color(0xFFFFFFFF); // Pure White
-const Color ink = Color(0xFF1D1D1F); // Graphite Ink
-const Color inkSoft = Color(0xFF6E6E73); // Secondary Gray
-const Color inkFaint = Color(0xFF8E8E93); // Muted Metadata
-const Color line = Color(0xFFE5E5EA); // Apple Hairline
-const Color fill = Color(0xFFEFEFF4); // Soft Surface Fill
-const Color accent = Color(0xFF1D1D1F); // Monochrome Graphite Accent
-const Color forestDeep = Color(0xFF111214); // Deep Studio Graphite
-const Color lime = Color(0xFF0071E3); // Apple Azure Interactive Highlight
-const Color limeBorder = Color(0xFF005BB5);
+const Color ink = Color(0xFF18181B); // Deep Charcoal Ink
+const Color inkSoft = Color(
+  0xFF52525B,
+); // High-Contrast Neutral Gray (WCAG AA+)
+const Color inkFaint = Color(0xFF71717A); // Refined Metadata Gray (WCAG AA)
+const Color line = Color(0xFFE4E4E7); // Hairline Neutral Border
+const Color fill = Color(0xFFF0F0F3); // Soft Neutral Surface Fill
+const Color accent = Color(0xFF18181B); // Monochrome Obsidian Accent
+const Color forestDeep = Color(0xFF111113); // Deep Studio Graphite
+const Color lime = Color(0xFF18181B); // Monochrome Primary Interactive
+const Color limeBorder = Color(0xFF3F3F46);
 
-const Color success = Color(0xFF34C759);
-const Color info = Color(0xFF0071E3);
+const Color success = Color(0xFF16A34A);
+const Color info = Color(0xFF3F3F46);
 const Color warning = Color(0xFFD97706);
 const Color warningFill = Color(0xFFFEF3C7);
 const Color danger = Color(0xFFDC2626);
 
-const Color cProtein = Color(0xFFE15B64);
-const Color cCarbs = Color(0xFFE09132);
-const Color cFat = Color(0xFF4E8DF5);
-const Color cWater = Color(0xFF0A84FF);
-const Color cSteps = Color(0xFF5E5CE6);
+const Color cProtein = Color(0xFFE05263);
+const Color cCarbs = Color(0xFFEA8C38);
+const Color cFat = Color(0xFF3B82F6);
+const Color cWater = Color(0xFF0EA5E9);
+const Color cSteps = Color(0xFF10B981);
 
-/// Adaptive Apple flat design tokens for Light and Midnight Graphite Dark modes.
+/// Adaptive monochrome flat design tokens for Light and Midnight Graphite Dark modes.
 @immutable
 class HelpyTokens extends ThemeExtension<HelpyTokens> {
   const HelpyTokens({
@@ -92,65 +94,65 @@ class HelpyTokens extends ThemeExtension<HelpyTokens> {
   static const HelpyTokens light = HelpyTokens(
     canvas: Color(0xFFF5F5F7),
     surface: Color(0xFFFFFFFF),
-    surfaceElevated: Color(0xFFFBFBFD),
-    bezelOuter: Color(0xFFECEEF2),
-    tint: Color(0xFFEFEFF4),
-    border: Color(0xFFE5E5EA),
+    surfaceElevated: Color(0xFFFAFAFC),
+    bezelOuter: Color(0xFFECECEF),
+    tint: Color(0xFFF0F0F3),
+    border: Color(0xFFE4E4E7),
     borderHighlight: Color(0xFFFFFFFF),
-    ink: Color(0xFF1D1D1F),
-    inkSoft: Color(0xFF6E6E73),
-    inkFaint: Color(0xFF8E8E93),
-    accent: Color(0xFF1D1D1F),
+    ink: Color(0xFF18181B),
+    inkSoft: Color(0xFF52525B),
+    inkFaint: Color(0xFF71717A),
+    accent: Color(0xFF18181B),
     onAccent: Color(0xFFFFFFFF),
     heroBg: Color(0xFFFFFFFF),
-    heroBgDeep: Color(0xFFF5F5F7),
-    heroBorder: Color(0xFFE5E5EA),
-    heroInk: Color(0xFF1D1D1F),
-    lime: Color(0xFF0071E3),
-    limeBorder: Color(0xFF005BB5),
-    success: Color(0xFF34C759),
-    info: Color(0xFF0071E3),
+    heroBgDeep: Color(0xFFF4F4F6),
+    heroBorder: Color(0xFFE4E4E7),
+    heroInk: Color(0xFF18181B),
+    lime: Color(0xFF18181B),
+    limeBorder: Color(0xFF3F3F46),
+    success: Color(0xFF16A34A),
+    info: Color(0xFF3F3F46),
     warning: Color(0xFFD97706),
     warningFill: Color(0xFFFEF3C7),
     danger: Color(0xFFDC2626),
     dangerFill: Color(0xFFFEE2E2),
-    protein: Color(0xFFE15B64),
-    carbs: Color(0xFFE09132),
-    fat: Color(0xFF4E8DF5),
-    water: Color(0xFF0A84FF),
-    steps: Color(0xFF5E5CE6),
+    protein: Color(0xFFE05263),
+    carbs: Color(0xFFEA8C38),
+    fat: Color(0xFF3B82F6),
+    water: Color(0xFF0EA5E9),
+    steps: Color(0xFF10B981),
   );
 
   static const HelpyTokens dark = HelpyTokens(
     canvas: Color(0xFF0A0A0C),
-    surface: Color(0xFF161618),
-    surfaceElevated: Color(0xFF1F1F22),
-    bezelOuter: Color(0xFF121214),
-    tint: Color(0xFF242428),
-    border: Color(0xFF2C2C30),
+    surface: Color(0xFF151518),
+    surfaceElevated: Color(0xFF1E1E22),
+    bezelOuter: Color(0xFF111114),
+    tint: Color(0xFF232328),
+    border: Color(0xFF2C2C32),
     borderHighlight: Color(0x14FFFFFF),
-    ink: Color(0xFFF5F5F7),
-    inkSoft: Color(0xFF98989D),
-    inkFaint: Color(0xFF6E6E73),
-    accent: Color(0xFFF5F5F7),
+    ink: Color(0xFFF4F4F5),
+    inkSoft: Color(0xFFA1A1AA),
+    inkFaint: Color(0xFF8E8E98),
+    accent: Color(0xFFF4F4F5),
     onAccent: Color(0xFF111113),
-    heroBg: Color(0xFF161618),
-    heroBgDeep: Color(0xFF111113),
-    heroBorder: Color(0xFF2C2C30),
-    heroInk: Color(0xFFF5F5F7),
-    lime: Color(0xFF0A84FF),
-    limeBorder: Color(0xFF3B9BFF),
+    heroBg: Color(0xFF151518),
+    heroBgDeep: Color(0xFF101012),
+    heroBorder: Color(0xFF2C2C32),
+    heroInk: Color(0xFFF4F4F5),
+    lime: Color(0xFFF4F4F5),
+    limeBorder: Color(0xFFD4D4D8),
     success: Color(0xFF30D158),
-    info: Color(0xFF0A84FF),
+    info: Color(0xFFD4D4D8),
     warning: Color(0xFFF59E0B),
     warningFill: Color(0xFF261E10),
     danger: Color(0xFFFF453A),
     dangerFill: Color(0xFF2B1516),
-    protein: Color(0xFFFF6B73),
-    carbs: Color(0xFFF5A642),
-    fat: Color(0xFF64A0FF),
-    water: Color(0xFF38A3FF),
-    steps: Color(0xFF7D7AFF),
+    protein: Color(0xFFF87171),
+    carbs: Color(0xFFFBBF24),
+    fat: Color(0xFF60A5FA),
+    water: Color(0xFF38BDF8),
+    steps: Color(0xFF34D399),
   );
 
   static HelpyTokens of(BuildContext context) =>
@@ -255,4 +257,23 @@ class HelpyTokens extends ThemeExtension<HelpyTokens> {
       steps: Color.lerp(steps, other.steps, t)!,
     );
   }
+}
+
+/// Centralized spacing tokens (4dp grid).
+abstract final class AppSpacing {
+  static const double xxs = 4;
+  static const double xs = 8;
+  static const double sm = 12;
+  static const double md = 16;
+  static const double lg = 20;
+  static const double xl = 24;
+}
+
+/// Centralized corner radius tokens.
+abstract final class AppRadius {
+  static const double sm = 10;
+  static const double md = 14;
+  static const double lg = 20;
+  static const double xl = 24;
+  static const double pill = 999;
 }

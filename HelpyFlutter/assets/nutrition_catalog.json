@@ -52,7 +52,7 @@
     "calories": 196,
     "protein": 29.2,
     "carbs": 0,
-    "fat": 8.0,
+    "fat": 8,
     "aliases": [
       "carne de res",
       "bife",
@@ -609,7 +609,7 @@
     "name": "Crema de maní natural",
     "calories": 588,
     "protein": 25.09,
-    "carbs": 20.0,
+    "carbs": 20,
     "fat": 50.39,
     "aliases": [
       "mantequilla de maní",
@@ -703,9 +703,9 @@
     "id": "whey_protein",
     "name": "Proteína de suero en polvo",
     "calories": 385,
-    "protein": 78.0,
-    "carbs": 8.0,
-    "fat": 4.0,
+    "protein": 78,
+    "carbs": 8,
+    "fat": 4,
     "aliases": [
       "proteína",
       "whey",
@@ -752,7 +752,7 @@
     "id": "chicken_thigh",
     "name": "Muslo o pierna de pollo asado",
     "calories": 209,
-    "protein": 26.0,
+    "protein": 26,
     "carbs": 0,
     "fat": 10.9,
     "aliases": [
@@ -778,7 +778,7 @@
     "id": "shrimp",
     "name": "Camarones cocidos",
     "calories": 99,
-    "protein": 24.0,
+    "protein": 24,
     "carbs": 0.2,
     "fat": 0.3,
     "aliases": [
@@ -815,7 +815,7 @@
     "id": "oat_milk",
     "name": "Bebida vegetal de avena",
     "calories": 48,
-    "protein": 1.0,
+    "protein": 1,
     "carbs": 7.5,
     "fat": 1.5,
     "aliases": [
@@ -924,7 +924,7 @@
     "id": "papa_amarilla",
     "name": "Papa amarilla cocida",
     "calories": 103,
-    "protein": 2.0,
+    "protein": 2,
     "carbs": 23.6,
     "fat": 0.1,
     "aliases": [
@@ -985,7 +985,7 @@
     "name": "Galletas de soda",
     "calories": 433,
     "protein": 9.5,
-    "carbs": 72.0,
+    "carbs": 72,
     "fat": 11.5,
     "aliases": [
       "galleta soda",
@@ -997,7 +997,7 @@
     "name": "Leche evaporada entera",
     "calories": 134,
     "protein": 6.8,
-    "carbs": 10.0,
+    "carbs": 10,
     "fat": 7.6,
     "aliases": [
       "leche evaporada",
@@ -1008,9 +1008,9 @@
     "id": "aceituna",
     "name": "Aceituna negra de botija",
     "calories": 145,
-    "protein": 1.0,
+    "protein": 1,
     "carbs": 3.8,
-    "fat": 14.0,
+    "fat": 14,
     "aliases": [
       "aceituna",
       "aceituna negra"
@@ -1020,8 +1020,8 @@
     "id": "chicharron_cerdo",
     "name": "Chicharrón de cerdo",
     "calories": 365,
-    "protein": 24.0,
-    "carbs": 0.0,
+    "protein": 24,
+    "carbs": 0,
     "fat": 29.8,
     "aliases": [
       "chicharrón",
@@ -1044,7 +1044,7 @@
     "id": "pollo_brasa",
     "name": "Pollo a la brasa con piel",
     "calories": 226,
-    "protein": 25.0,
+    "protein": 25,
     "carbs": 1.2,
     "fat": 13.2,
     "aliases": [
@@ -1083,7 +1083,7 @@
     "calories": 34,
     "protein": 0.1,
     "carbs": 8.4,
-    "fat": 0.0,
+    "fat": 0,
     "aliases": [
       "chicha morada",
       "refresco de maíz morado"
@@ -1166,7 +1166,7 @@
     "calories": 360,
     "protein": 0.9,
     "carbs": 6.2,
-    "fat": 37.0,
+    "fat": 37,
     "aliases": [
       "mayonesa",
       "aderezo"
@@ -1176,7 +1176,7 @@
     "id": "cecina",
     "name": "Cecina amazónica de cerdo",
     "calories": 290,
-    "protein": 34.0,
+    "protein": 34,
     "carbs": 0.5,
     "fat": 16.5,
     "aliases": [
@@ -1201,7 +1201,7 @@
     "name": "Plátano verde majado (tacacho)",
     "calories": 195,
     "protein": 1.6,
-    "carbs": 34.0,
+    "carbs": 34,
     "fat": 5.8,
     "aliases": [
       "tacacho",
@@ -1249,7 +1249,7 @@
     "name": "Trucha andina cocida",
     "calories": 148,
     "protein": 20.5,
-    "carbs": 0.0,
+    "carbs": 0,
     "fat": 6.8,
     "aliases": [
       "trucha",
@@ -1332,7 +1332,7 @@
     "name": "Pescado bonito cocido",
     "calories": 138,
     "protein": 23.4,
-    "carbs": 0.0,
+    "carbs": 0,
     "fat": 4.5,
     "aliases": [
       "bonito",
@@ -1343,7 +1343,7 @@
     "id": "charqui",
     "name": "Charqui deshilachado",
     "calories": 255,
-    "protein": 51.0,
+    "protein": 51,
     "carbs": 1.2,
     "fat": 4.8,
     "aliases": [
@@ -1367,9 +1367,9 @@
     "id": "aguaje",
     "name": "Pulpa de aguaje",
     "calories": 283,
-    "protein": 3.0,
+    "protein": 3,
     "carbs": 18.5,
-    "fat": 22.0,
+    "fat": 22,
     "aliases": [
       "aguaje"
     ]
@@ -1379,8 +1379,8 @@
     "name": "Cacao puro amazónico",
     "calories": 560,
     "protein": 12.5,
-    "carbs": 28.0,
-    "fat": 44.0,
+    "carbs": 28,
+    "fat": 44,
     "aliases": [
       "cacao",
       "pasta de cacao"
@@ -1391,7 +1391,7 @@
     "name": "Mazamorra morada tradicional",
     "calories": 98,
     "protein": 0.3,
-    "carbs": 24.0,
+    "carbs": 24,
     "fat": 0.2,
     "aliases": [
       "mazamorra morada",
@@ -1414,7 +1414,7 @@
     "name": "Picarones con miel de chancaca",
     "calories": 265,
     "protein": 3.2,
-    "carbs": 43.0,
+    "carbs": 43,
     "fat": 9.2,
     "aliases": [
       "picarones"
@@ -1483,7 +1483,7 @@
     "calories": 195,
     "protein": 6.2,
     "carbs": 11.8,
-    "fat": 14.0,
+    "fat": 14,
     "aliases": [
       "salsa ocopa",
       "crema de ocopa"
@@ -1530,7 +1530,7 @@
     "name": "Fideos orientales cocidos",
     "calories": 148,
     "protein": 4.5,
-    "carbs": 28.0,
+    "carbs": 28,
     "fat": 1.8,
     "aliases": [
       "fideos chinos",
@@ -1542,7 +1542,7 @@
     "name": "Wantán relleno o frito",
     "calories": 295,
     "protein": 8.5,
-    "carbs": 54.0,
+    "carbs": 54,
     "fat": 4.8,
     "aliases": [
       "wantan",
@@ -1553,8 +1553,8 @@
     "id": "pato_asado",
     "name": "Carne de pato guisada",
     "calories": 245,
-    "protein": 23.0,
-    "carbs": 0.0,
+    "protein": 23,
+    "carbs": 0,
     "fat": 16.5,
     "aliases": [
       "pato",
@@ -1566,7 +1566,7 @@
     "name": "Carne de cabrito guisada",
     "calories": 185,
     "protein": 24.5,
-    "carbs": 0.0,
+    "carbs": 0,
     "fat": 9.2,
     "aliases": [
       "cabrito",
@@ -1590,7 +1590,7 @@
     "name": "Caldo concentrado marino o criollo",
     "calories": 32,
     "protein": 3.5,
-    "carbs": 2.0,
+    "carbs": 2,
     "fat": 1.1,
     "aliases": [
       "caldo marino",
@@ -1603,7 +1603,7 @@
     "name": "Carne de cuy andino asado",
     "calories": 136,
     "protein": 20.3,
-    "carbs": 0.0,
+    "carbs": 0,
     "fat": 5.6,
     "aliases": [
       "cuy",
@@ -1615,9 +1615,9 @@
     "id": "sugar",
     "name": "Azúcar o chancaca granulada",
     "calories": 387,
-    "protein": 0.0,
+    "protein": 0,
     "carbs": 99.8,
-    "fat": 0.0,
+    "fat": 0,
     "aliases": [
       "azucar",
       "chancaca",
@@ -3402,5 +3402,633 @@
     "sourceUrl": "https://www.recetasnestle.com.pe/recetas/picante-de-carne",
     "description": "Valores publicados por Recetas Nestlé Perú para una porción de esta versión. Los valores pueden cambiar según la preparación.",
     "serving": "porción"
+  },
+  {
+    "id": "bonito_fresco",
+    "name": "Bonito fresco",
+    "calories": 138,
+    "protein": 23.4,
+    "carbs": 0,
+    "fat": 4.2,
+    "aliases": [
+      "pescado bonito",
+      "bonito crudo",
+      "bonito a la plancha"
+    ]
+  },
+  {
+    "id": "jurel_fresco",
+    "name": "Jurel fresco",
+    "calories": 120,
+    "protein": 19.7,
+    "carbs": 0,
+    "fat": 4,
+    "aliases": [
+      "pescado jurel",
+      "jurel al horno"
+    ]
+  },
+  {
+    "id": "caballa_fresca",
+    "name": "Caballa fresca",
+    "calories": 127,
+    "protein": 19.5,
+    "carbs": 0,
+    "fat": 5,
+    "aliases": [
+      "caballa",
+      "pescado caballa"
+    ]
+  },
+  {
+    "id": "trucha_fresca",
+    "name": "Trucha fresca",
+    "calories": 111,
+    "protein": 19.5,
+    "carbs": 0,
+    "fat": 3.3,
+    "aliases": [
+      "trucha arcoiris",
+      "trucha a la plancha"
+    ]
+  },
+  {
+    "id": "perico_fresco",
+    "name": "Perico fresco",
+    "calories": 85,
+    "protein": 18.5,
+    "carbs": 0,
+    "fat": 0.7,
+    "aliases": [
+      "pescado perico",
+      "dorado",
+      "mahi mahi"
+    ]
+  },
+  {
+    "id": "pota_calamar",
+    "name": "Pota / calamar cocido",
+    "calories": 92,
+    "protein": 15.6,
+    "carbs": 3.1,
+    "fat": 1.4,
+    "aliases": [
+      "pota",
+      "calamar",
+      "chicharron de pota base"
+    ]
+  },
+  {
+    "id": "merluza_fresca",
+    "name": "Merluza fresca",
+    "calories": 71,
+    "protein": 16.5,
+    "carbs": 0,
+    "fat": 0.6,
+    "aliases": [
+      "merluza",
+      "pescado blanco"
+    ]
+  },
+  {
+    "id": "res_higado",
+    "name": "Hígado de res cocido",
+    "calories": 191,
+    "protein": 29.1,
+    "carbs": 5.1,
+    "fat": 5.3,
+    "aliases": [
+      "higado de res",
+      "higado encebollado"
+    ]
+  },
+  {
+    "id": "pallar_cocido",
+    "name": "Pallar cocido",
+    "calories": 115,
+    "protein": 7.8,
+    "carbs": 20.9,
+    "fat": 0.4,
+    "aliases": [
+      "pallares",
+      "pallar guisado"
+    ]
+  },
+  {
+    "id": "tarwi_cocido",
+    "name": "Tarwi (chocho) cocido",
+    "calories": 149,
+    "protein": 11.6,
+    "carbs": 9.8,
+    "fat": 7,
+    "aliases": [
+      "chocho",
+      "tarwi",
+      "ceviche de chocho"
+    ]
+  },
+  {
+    "id": "papa_huayro",
+    "name": "Papa huayro sancochada",
+    "calories": 98,
+    "protein": 2,
+    "carbs": 22,
+    "fat": 0.2,
+    "aliases": [
+      "papa nativa",
+      "papa huayro"
+    ]
+  },
+  {
+    "id": "camote_morado",
+    "name": "Camote morado sancochado",
+    "calories": 110,
+    "protein": 1.4,
+    "carbs": 25.7,
+    "fat": 0.3,
+    "aliases": [
+      "camote morado",
+      "batata morada"
+    ]
+  },
+  {
+    "id": "oca_cocida",
+    "name": "Oca cocida",
+    "calories": 61,
+    "protein": 1,
+    "carbs": 13.3,
+    "fat": 0.6,
+    "aliases": [
+      "oca",
+      "oca serrana"
+    ]
+  },
+  {
+    "id": "platano_verde_cocido",
+    "name": "Plátano verde (bellaco) cocido",
+    "calories": 116,
+    "protein": 0.8,
+    "carbs": 31.2,
+    "fat": 0.2,
+    "aliases": [
+      "platano bellaco",
+      "inguiri",
+      "platano verde"
+    ]
+  },
+  {
+    "id": "platano_maduro_frito",
+    "name": "Plátano maduro frito",
+    "calories": 252,
+    "protein": 1.4,
+    "carbs": 41.2,
+    "fat": 9.2,
+    "aliases": [
+      "platano frito",
+      "maduro frito",
+      "tajadas"
+    ]
+  },
+  {
+    "id": "kiwicha_cruda",
+    "name": "Kiwicha grano",
+    "calories": 351,
+    "protein": 12.8,
+    "carbs": 65,
+    "fat": 6.5,
+    "aliases": [
+      "kiwicha",
+      "amaranto"
+    ]
+  },
+  {
+    "id": "canihua_grano",
+    "name": "Cañihua grano",
+    "calories": 381,
+    "protein": 15.7,
+    "carbs": 62.5,
+    "fat": 7.5,
+    "aliases": [
+      "canihua",
+      "kaniwa"
+    ]
+  },
+  {
+    "id": "trigo_mote_cocido",
+    "name": "Trigo mote cocido",
+    "calories": 115,
+    "protein": 3.6,
+    "carbs": 24.5,
+    "fat": 0.4,
+    "aliases": [
+      "trigo mote",
+      "trigo guisado",
+      "mote de trigo"
+    ]
+  },
+  {
+    "id": "pan_ciabatta",
+    "name": "Pan ciabatta",
+    "calories": 271,
+    "protein": 8.7,
+    "carbs": 50.2,
+    "fat": 3.9,
+    "aliases": [
+      "ciabatta",
+      "chapata"
+    ]
+  },
+  {
+    "id": "aji_panca",
+    "name": "Ají panca en pasta",
+    "calories": 42,
+    "protein": 2,
+    "carbs": 8,
+    "fat": 0.5,
+    "aliases": [
+      "aji panca",
+      "aji colorado",
+      "pasta de aji panca"
+    ]
+  },
+  {
+    "id": "vainita_cocida",
+    "name": "Vainita cocida",
+    "calories": 35,
+    "protein": 1.9,
+    "carbs": 7.9,
+    "fat": 0.3,
+    "aliases": [
+      "vainitas",
+      "ejotes",
+      "judias verdes"
+    ]
+  },
+  {
+    "id": "lucuma_fresca",
+    "name": "Lúcuma fresca",
+    "calories": 99,
+    "protein": 1.5,
+    "carbs": 25,
+    "fat": 0.5,
+    "aliases": [
+      "lucuma",
+      "pulpa de lucuma"
+    ]
+  },
+  {
+    "id": "tuna_fresca",
+    "name": "Tuna fresca",
+    "calories": 41,
+    "protein": 0.7,
+    "carbs": 9.6,
+    "fat": 0.5,
+    "aliases": [
+      "tuna verde",
+      "tuna roja"
+    ]
+  },
+  {
+    "id": "granadilla",
+    "name": "Granadilla fresca",
+    "calories": 78,
+    "protein": 2.2,
+    "carbs": 17,
+    "fat": 0.6,
+    "aliases": [
+      "granadilla"
+    ]
+  },
+  {
+    "id": "pecanas",
+    "name": "Pecanas",
+    "calories": 691,
+    "protein": 9.2,
+    "carbs": 13.9,
+    "fat": 72,
+    "aliases": [
+      "nuez pecana",
+      "pecana"
+    ]
+  },
+  {
+    "id": "aderezo_cesar",
+    "name": "Aderezo César",
+    "calories": 440,
+    "protein": 2.8,
+    "carbs": 6.5,
+    "fat": 45,
+    "aliases": [
+      "salsa cesar",
+      "caesar dressing"
+    ]
+  },
+  {
+    "id": "crutones",
+    "name": "Crutones de pan tostado",
+    "calories": 407,
+    "protein": 11.9,
+    "carbs": 73.5,
+    "fat": 6.6,
+    "aliases": [
+      "crutones",
+      "pan tostado en cubos"
+    ]
+  },
+  {
+    "id": "sopa_verde",
+    "name": "Sopa verde (caldo verde cajamarquino)",
+    "category": "Platos peruanos",
+    "calories": 85,
+    "protein": 4.8,
+    "carbs": 7.5,
+    "fat": 3.8,
+    "servingGrams": 350,
+    "servingLabel": "1 plato (350 g)",
+    "aliases": [
+      "caldo verde",
+      "chupe verde",
+      "sopa verde peruana",
+      "caldo de paico"
+    ]
+  },
+  {
+    "id": "paico_hierbas_verdes",
+    "name": "Hierbas verdes (paico, huacatay, perejil)",
+    "category": "Verduras",
+    "calories": 36,
+    "protein": 3,
+    "carbs": 6.3,
+    "fat": 0.6,
+    "servingGrams": 25,
+    "servingLabel": "1/2 taza (25 g)",
+    "aliases": [
+      "paico",
+      "huacatay",
+      "muna",
+      "hierbas verdes"
+    ]
+  },
+  {
+    "id": "caldo_gallina",
+    "name": "Caldo de gallina con fideos y huevo",
+    "category": "Platos peruanos",
+    "calories": 72,
+    "protein": 5.4,
+    "carbs": 7.8,
+    "fat": 2.1,
+    "servingGrams": 400,
+    "servingLabel": "1 plato (400 g)",
+    "aliases": [
+      "caldo de gallina",
+      "sopa de gallina"
+    ]
+  },
+  {
+    "id": "patasca",
+    "name": "Patasca (sopa de mote serrana)",
+    "category": "Platos peruanos",
+    "calories": 92,
+    "protein": 6.5,
+    "carbs": 11.2,
+    "fat": 2.4,
+    "servingGrams": 380,
+    "servingLabel": "1 plato (380 g)",
+    "aliases": [
+      "patasca",
+      "sopa de mote",
+      "mondongo serrano"
+    ]
+  },
+  {
+    "id": "chupe_camarones",
+    "name": "Chupe de camarones arequipeño",
+    "category": "Platos peruanos",
+    "calories": 108,
+    "protein": 6.8,
+    "carbs": 11,
+    "fat": 4.1,
+    "servingGrams": 380,
+    "servingLabel": "1 plato (380 g)",
+    "aliases": [
+      "chupe de camarones",
+      "chupe arequipeno"
+    ]
+  },
+  {
+    "id": "parihuela",
+    "name": "Parihuela de pescado y mariscos",
+    "category": "Platos peruanos",
+    "calories": 95,
+    "protein": 11.4,
+    "carbs": 5.2,
+    "fat": 3.1,
+    "servingGrams": 380,
+    "servingLabel": "1 plato (380 g)",
+    "aliases": [
+      "parihuela",
+      "sopa de mariscos"
+    ]
+  },
+  {
+    "id": "pachamanca",
+    "name": "Pachamanca tradicional (carnes, papa, habas y choclo)",
+    "category": "Platos peruanos",
+    "calories": 162,
+    "protein": 11.2,
+    "carbs": 17.5,
+    "fat": 5.2,
+    "servingGrams": 400,
+    "servingLabel": "1 plato (400 g)",
+    "aliases": [
+      "pachamanca",
+      "pachamanca a la olla"
+    ]
+  },
+  {
+    "id": "juane_pollo",
+    "name": "Juane amazónico de gallina",
+    "category": "Platos peruanos",
+    "calories": 178,
+    "protein": 8.6,
+    "carbs": 24.5,
+    "fat": 5,
+    "servingGrams": 320,
+    "servingLabel": "1 juane (320 g)",
+    "aliases": [
+      "juane",
+      "juane de pollo",
+      "juane de gallina"
+    ]
+  },
+  {
+    "id": "tacacho_cecina",
+    "name": "Tacacho con cecina amazónica",
+    "category": "Platos peruanos",
+    "calories": 215,
+    "protein": 10.4,
+    "carbs": 24,
+    "fat": 8.6,
+    "servingGrams": 300,
+    "servingLabel": "1 plato (300 g)",
+    "aliases": [
+      "tacacho con cecina",
+      "tacacho",
+      "cecina"
+    ]
+  },
+  {
+    "id": "cuy_chactado",
+    "name": "Cuy chactado con papa y mote",
+    "category": "Platos peruanos",
+    "calories": 195,
+    "protein": 16.5,
+    "carbs": 14,
+    "fat": 8.2,
+    "servingGrams": 300,
+    "servingLabel": "1/2 cuy con guarnición (300 g)",
+    "aliases": [
+      "cuy chactado",
+      "cuy frito"
+    ]
+  },
+  {
+    "id": "anticuchos_corazon",
+    "name": "Anticuchos de corazón de res",
+    "category": "Proteínas",
+    "calories": 158,
+    "protein": 23,
+    "carbs": 2,
+    "fat": 6.4,
+    "servingGrams": 180,
+    "servingLabel": "2 palitos (180 g)",
+    "aliases": [
+      "anticuchos",
+      "anticucho de corazon"
+    ]
+  },
+  {
+    "id": "papa_rellena",
+    "name": "Papa rellena de carne",
+    "category": "Platos peruanos",
+    "calories": 176,
+    "protein": 6.4,
+    "carbs": 23.2,
+    "fat": 6.4,
+    "servingGrams": 220,
+    "servingLabel": "1 unidad (220 g)",
+    "aliases": [
+      "papa rellena",
+      "papas rellenas"
+    ]
+  },
+  {
+    "id": "tamal_criollo",
+    "name": "Tamal criollo de pollo o cerdo",
+    "category": "Platos peruanos",
+    "calories": 185,
+    "protein": 5.8,
+    "carbs": 24,
+    "fat": 7.3,
+    "servingGrams": 200,
+    "servingLabel": "1 tamal (200 g)",
+    "aliases": [
+      "tamal",
+      "tamal criollo",
+      "tamal de pollo"
+    ]
+  },
+  {
+    "id": "humita_salada",
+    "name": "Humita serrana de choclo y queso",
+    "category": "Platos peruanos",
+    "calories": 168,
+    "protein": 5.4,
+    "carbs": 25,
+    "fat": 5.2,
+    "servingGrams": 180,
+    "servingLabel": "1 humita (180 g)",
+    "aliases": [
+      "humita",
+      "humita salada",
+      "humita dulce"
+    ]
+  },
+  {
+    "id": "quinua_manzana",
+    "name": "Quinua con manzana y canela (desayuno)",
+    "category": "Bebidas",
+    "calories": 64,
+    "protein": 1.6,
+    "carbs": 13.4,
+    "fat": 0.5,
+    "servingGrams": 250,
+    "servingLabel": "1 vaso (250 ml)",
+    "aliases": [
+      "quinua con manzana",
+      "quinoa de desayuno"
+    ]
+  },
+  {
+    "id": "salchipapa",
+    "name": "Salchipapa clásica",
+    "category": "Platos peruanos",
+    "calories": 218,
+    "protein": 6.5,
+    "carbs": 22.8,
+    "fat": 11.2,
+    "servingGrams": 280,
+    "servingLabel": "1 plato (280 g)",
+    "aliases": [
+      "salchipapa",
+      "salchipapas"
+    ]
+  },
+  {
+    "id": "chanfainita",
+    "name": "Chanfainita limeña con mote",
+    "category": "Platos peruanos",
+    "calories": 135,
+    "protein": 10.8,
+    "carbs": 16.5,
+    "fat": 2.8,
+    "servingGrams": 300,
+    "servingLabel": "1 plato (300 g)",
+    "aliases": [
+      "chanfainita",
+      "bofe con papa"
+    ]
+  },
+  {
+    "id": "olluquito_charqui",
+    "name": "Olluquito con charqui o carne",
+    "category": "Platos peruanos",
+    "calories": 115,
+    "protein": 9.2,
+    "carbs": 13.5,
+    "fat": 2.7,
+    "servingGrams": 280,
+    "servingLabel": "1 plato (280 g)",
+    "aliases": [
+      "olluquito",
+      "olluquito con carne",
+      "olluquito con charqui"
+    ]
+  },
+  {
+    "id": "trucha_frita",
+    "name": "Trucha andina a la plancha o frita",
+    "category": "Proteínas",
+    "calories": 168,
+    "protein": 22.4,
+    "carbs": 1.5,
+    "fat": 8,
+    "servingGrams": 180,
+    "servingLabel": "1 filete (180 g)",
+    "aliases": [
+      "trucha",
+      "trucha frita",
+      "trucha a la plancha"
+    ]
   }
 ]

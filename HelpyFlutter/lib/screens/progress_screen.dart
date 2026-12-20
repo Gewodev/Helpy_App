@@ -110,7 +110,8 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
                   child: _MiniStat(
                     'Promedio diario',
                     average == null ? '—' : '${average.round()} kcal',
-                    Icons.bolt_outlined,
+                    Icons.local_fire_department_rounded,
+                    accent: c.carbs,
                   ),
                 ),
                 SizedBox(
@@ -119,7 +120,8 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
                     profile.isTeenPlan ? 'Peso y estatura' : 'Peso e IMC',
                     '${profile.weight.toStringAsFixed(1)} kg · '
                     '${profile.isTeenPlan ? '${profile.height.round()} cm' : profile.bmi.toStringAsFixed(1)}',
-                    Icons.monitor_weight_outlined,
+                    Icons.scale_rounded,
+                    accent: c.accent,
                   ),
                 ),
                 SizedBox(
@@ -128,6 +130,7 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
                     'Fuerza (7 días)',
                     '$weekWorkouts ${weekWorkouts == 1 ? 'sesión' : 'sesiones'}',
                     Icons.fitness_center_rounded,
+                    accent: c.steps,
                   ),
                 ),
                 SizedBox(
@@ -135,7 +138,8 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
                   child: _MiniStat(
                     'Hidratación',
                     '$totalWater ${totalWater == 1 ? 'vaso' : 'vasos'}',
-                    Icons.water_drop_outlined,
+                    Icons.water_drop_rounded,
+                    accent: c.water,
                   ),
                 ),
               ],
@@ -145,7 +149,7 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
         const SizedBox(height: 12),
         _ChartCard(
           title: 'Energía diaria',
-          icon: Icons.bolt_outlined,
+          icon: Icons.local_fire_department_rounded,
           summary: average == null
               ? 'Todavía no hay alimentos registrados.'
               : '${average.round()} kcal de promedio · ${registered.length} ${registered.length == 1 ? 'día registrado' : 'días registrados'}',
@@ -155,7 +159,7 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
                   c,
                   dates,
                   kcal,
-                  c.accent,
+                  c.carbs,
                   'kcal',
                   goal: app.targetCalories,
                 ),
@@ -163,7 +167,7 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
         const SizedBox(height: 12),
         _ChartCard(
           title: 'Peso',
-          icon: Icons.monitor_weight_outlined,
+          icon: Icons.scale_rounded,
           summary:
               '${profile.weight.toStringAsFixed(1)} kg'
               '${profile.isTeenPlan ? '' : ' · IMC estimado ${profile.bmi.toStringAsFixed(1)}'}',
@@ -178,14 +182,14 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
         const SizedBox(height: 12),
         _ChartCard(
           title: 'Estatura',
-          icon: Icons.straighten_rounded,
+          icon: Icons.height_rounded,
           summary: '${profile.height.round()} cm',
           chart: heights.isEmpty ? null : _measureChart(c, dates, heights),
         ),
         const SizedBox(height: 12),
         _ChartCard(
           title: 'Hidratación',
-          icon: Icons.water_drop_outlined,
+          icon: Icons.water_drop_rounded,
           summary: water.every((v) => v == 0)
               ? 'Todavía no hay vasos registrados.'
               : '${water.reduce((a, b) => a + b)} vasos en $_days días',
@@ -351,41 +355,53 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
 }
 
 class _MiniStat extends StatelessWidget {
-  const _MiniStat(this.label, this.value, this.icon);
+  const _MiniStat(this.label, this.value, this.icon, {this.accent});
 
   final String label;
   final String value;
   final IconData icon;
+  final Color? accent;
 
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
+    final tone = accent ?? c.accent;
     return AppCard(
+      borderRadius: 18,
       padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           DecoratedBox(
-            decoration: BoxDecoration(color: c.tint, shape: BoxShape.circle),
+            decoration: BoxDecoration(
+              color: tone.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(10),
+            ),
             child: Padding(
               padding: const EdgeInsets.all(7),
-              child: Icon(icon, size: 16, color: c.accent),
+              child: Icon(icon, size: 17, color: tone),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Text(
             value,
             style: TextStyle(
-              fontSize: 15,
+              fontSize: 15.5,
               fontWeight: FontWeight.w800,
               color: c.ink,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
           const SizedBox(height: 2),
           Text(
             label,
-            style: TextStyle(fontSize: 11.5, color: c.inkSoft),
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: c.inkSoft,
+            ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),

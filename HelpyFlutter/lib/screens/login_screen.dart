@@ -26,12 +26,11 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  Future<void> _submit({bool localOnly = false}) async {
+  Future<void> _submit() async {
     FocusScope.of(context).unfocus();
     final error = await context.read<AuthProvider>().login(
       _emailCtrl.text,
       _passCtrl.text,
-      localOnly: localOnly,
     );
     if (!mounted) return;
     if (error != null) {
@@ -143,20 +142,11 @@ class _LoginScreenState extends State<LoginScreen> {
                 busy: busy,
                 onPressed: busy ? null : () => _submit(),
               ),
-              if (cloud) ...[
+              if (cloud)
                 TextButton(
                   onPressed: busy ? null : () => _emailCode(recovery: true),
-                  child: const Text('Olvidé mi contraseña'),
+                  child: const Text('¿Olvidaste tu contraseña?'),
                 ),
-                TextButton(
-                  onPressed: busy ? null : () => _emailCode(recovery: false),
-                  child: const Text('Reenviar código de confirmación'),
-                ),
-                TextButton(
-                  onPressed: busy ? null : () => _submit(localOnly: true),
-                  child: const Text('Abrir un perfil local'),
-                ),
-              ],
               const SizedBox(height: 10),
               TextButton(
                 onPressed: () => Navigator.pushReplacement(

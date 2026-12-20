@@ -48,8 +48,10 @@ android {
 
     buildTypes.named("release") {
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-        if (releaseSigned) {
-            signingConfig = signingConfigs.getByName("helpyRelease")
+        signingConfig = if (releaseSigned) {
+            signingConfigs.getByName("helpyRelease")
+        } else {
+            signingConfigs.getByName("debug")
         }
     }
 }

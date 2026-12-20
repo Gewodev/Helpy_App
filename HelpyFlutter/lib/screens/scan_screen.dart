@@ -10,7 +10,6 @@ import '../services/food_rag_engine.dart';
 import '../services/food_search_service.dart';
 import '../services/gemini_service.dart';
 import '../services/label_reader.dart';
-import '../services/photo_food_suggestions.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 import 'food_editor.dart';
@@ -55,6 +54,62 @@ Future<Uint8List> _boundedFoodPng(Uint8List bytes, int maximumSide) async {
     }
   } finally {
     buffer.dispose();
+  }
+}
+
+/// Fast on-device lighting/contrast check (32x32 sample) before spending AI quota.
+Future<({bool tooDark, bool lowContrast})> _assessPhotoQuality(
+  Uint8List bytes,
+) async {
+  try {
+    final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+    try {
+      final descriptor = await ui.ImageDescriptor.encoded(buffer);
+      try {
+        final codec = await descriptor.instantiateCodec(
+          targetWidth: 32,
+          targetHeight: 32,
+        );
+        try {
+          final image = (await codec.getNextFrame()).image;
+          try {
+            final rgba = await image.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            );
+            if (rgba == null) return (tooDark: false, lowContrast: false);
+            final data = rgba.buffer.asUint8List(
+              rgba.offsetInBytes,
+              rgba.lengthInBytes,
+            );
+            var sum = 0.0;
+            var sumSq = 0.0;
+            final pixels = data.length ~/ 4;
+            if (pixels == 0) return (tooDark: false, lowContrast: false);
+            for (var i = 0; i < data.length; i += 4) {
+              final luma =
+                  0.2126 * data[i] +
+                  0.7152 * data[i + 1] +
+                  0.0722 * data[i + 2];
+              sum += luma;
+              sumSq += luma * luma;
+            }
+            final mean = sum / pixels;
+            final variance = (sumSq / pixels) - (mean * mean);
+            return (tooDark: mean < 28, lowContrast: variance < 110);
+          } finally {
+            image.dispose();
+          }
+        } finally {
+          codec.dispose();
+        }
+      } finally {
+        descriptor.dispose();
+      }
+    } finally {
+      buffer.dispose();
+    }
+  } catch (_) {
+    return (tooDark: false, lowContrast: false);
   }
 }
 
@@ -227,25 +282,6 @@ class _ScanScreenState extends State<ScanScreen> {
     }
   }
 
-  Future<void> _openLocalPlatePicker(
-    Uint8List photo, {
-    String? initialPrompt,
-  }) async {
-    final choice =
-        await showModalBottomSheet<
-          ({FoodResult? food, String? name, bool open})
-        >(
-          context: context,
-          isScrollControlled: true,
-          builder: (_) => _LocalPlatePickerSheet(
-            photo: photo,
-            initialPrompt: initialPrompt,
-          ),
-        );
-    if (!mounted || choice == null || !choice.open) return;
-    await _confirm(food: choice.food, initialName: choice.name, photo: photo);
-  }
-
   Future<void> _findCode([String? scanned]) async {
     final ean = extractBarcodeFromScan(_code.text);
     final upc = normalizeRetailBarcode(_code.text, upce: true);
@@ -415,22 +451,14 @@ class _ScanScreenState extends State<ScanScreen> {
     final ImageSource source;
     final bool useAi;
 
-    if (canEstimate) {
-      final decision = await _askPhotoConsent(
-        canEstimate: true,
-        fixedSource: direct,
-      );
+    if (direct != null) {
+      source = direct;
+      useAi = canEstimate;
+    } else {
+      final decision = await _askPhotoConsent(canEstimate: canEstimate);
       if (!mounted || decision == null) return;
       source = decision.source;
       useAi = decision.useAi;
-    } else if (direct != null) {
-      source = direct;
-      useAi = false;
-    } else {
-      final decision = await _askPhotoConsent(canEstimate: false);
-      if (!mounted || decision == null) return;
-      source = decision.source;
-      useAi = false;
     }
 
     if (!mounted || _busy) return;
@@ -471,74 +499,196 @@ class _ScanScreenState extends State<ScanScreen> {
     if (!mounted || image == null || photo == null) return;
     setState(() => _pendingPhoto = photo);
     if (useAi) {
+      final quality = await _assessPhotoQuality(photo);
+      if (mounted && (quality.tooDark || quality.lowContrast)) {
+        final proceed = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Foto con poca luz o contraste'),
+            content: Text(
+              quality.tooDark
+                  ? 'La imagen se ve muy oscura. Para mayor precisión espacial te recomendamos repetirla con flash o mejor iluminación.'
+                  : 'La imagen tiene muy poco contraste o está cubierta. ¿Deseas analizarla de todas formas?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Repetir foto'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Analizar igual'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted || proceed != true) return;
+      }
       await _run(
         () async {
           final bytes = await image.readAsBytes();
-          if (captured != null) {
+          try {
+            final normalized = await _boundedFoodPng(bytes, 1024);
+            return _gemini.analyzeFoodImage(normalized, 'image/png');
+          } catch (_) {
+            final jpeg =
+                bytes.length >= 3 &&
+                bytes[0] == 0xff &&
+                bytes[1] == 0xd8 &&
+                bytes[2] == 0xff;
+            const pngSig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+            var png = bytes.length >= 8;
+            for (var i = 0; i < 8 && png; i++) {
+              png = bytes[i] == pngSig[i];
+            }
+            if (!jpeg && !png) {
+              throw const FormatException(
+                'No se pudo procesar la imagen. Intenta con otra foto.',
+              );
+            }
             return _gemini.analyzeFoodImage(
-              await _boundedFoodPng(bytes, 600),
-              'image/png',
+              bytes,
+              jpeg ? 'image/jpeg' : 'image/png',
             );
           }
-          final jpeg =
-              bytes.length >= 3 &&
-              bytes[0] == 0xff &&
-              bytes[1] == 0xd8 &&
-              bytes[2] == 0xff;
-          const pngSig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-          var png = bytes.length >= 8;
-          for (var i = 0; i < 8 && png; i++) {
-            png = bytes[i] == pngSig[i];
-          }
-          if (!jpeg && !png) {
-            throw const FormatException('Elige una imagen JPG o PNG.');
-          }
-          return _gemini.analyzeFoodImage(
-            bytes,
-            jpeg ? 'image/jpeg' : 'image/png',
-          );
         },
-        'No se pudo estimar el plato. Puedes guardarlo con esta foto.',
+        'No se pudo identificar el plato. Puedes registrarlo manualmente.',
         photo: photo,
-        busyMessage: 'Analizando plato con IA…',
+        busyMessage: 'Analizando foto con IA…',
       );
     } else if (!meal) {
-      await _run(
-        () => readFoodLabel(image.path),
-        'No pudimos leer los valores por 100 g o 100 ml de la etiqueta.',
-        photo: photo,
-        busyMessage: 'Leyendo etiqueta nutricional…',
-      );
+      await _readLabelWithServingPrompt(image.path, photo: photo);
     } else if (widget.initialAction == ScanEntryAction.capture) {
-      await _estimatePhotoLocally(image, photo);
+      await _confirm(photo: photo);
     } else {
-      FoodResult? ocrMatch;
+      LabelReadOutcome? outcome;
       try {
-        ocrMatch = await readFoodLabel(image.path);
+        outcome = await readFoodLabelDetailed(image.path);
       } catch (_) {
-        ocrMatch = null;
+        outcome = null;
       }
       if (!mounted) return;
-      if (ocrMatch != null) {
-        await _confirm(food: ocrMatch, photo: photo);
+      if (outcome != null) {
+        final resolved = await _resolveLabelOutcome(outcome);
+        if (resolved != null && mounted) {
+          await _confirm(food: resolved, photo: photo);
+        }
       } else {
-        await _estimatePhotoLocally(image, photo);
+        await _confirm(photo: photo);
       }
     }
   }
 
-  Future<void> _estimatePhotoLocally(XFile image, Uint8List photo) async {
+  Future<void> _readLabelWithServingPrompt(
+    String imagePath, {
+    Uint8List? photo,
+  }) async {
     setState(() {
       _busy = true;
-      _busyMessage = 'Buscando sugerencias para la foto…';
+      _busyMessage = 'Leyendo tabla nutricional…';
+      _status = null;
     });
-    final suggestion = await suggestFoodInPhoto(image.path);
+    LabelReadOutcome? outcome;
+    try {
+      outcome = await readFoodLabelDetailed(imagePath);
+    } catch (_) {
+      outcome = null;
+    }
     if (!mounted) return;
     setState(() {
       _busy = false;
       _busyMessage = null;
     });
-    await _openLocalPlatePicker(photo, initialPrompt: suggestion);
+    if (outcome == null) {
+      setState(
+        () => _status =
+            'No pudimos leer la tabla nutricional. Puedes ingresarla manualmente.',
+      );
+      return;
+    }
+    final resolved = await _resolveLabelOutcome(outcome);
+    if (resolved != null && mounted) {
+      await _confirm(food: resolved, photo: photo);
+    }
+  }
+
+  Future<FoodResult?> _resolveLabelOutcome(LabelReadOutcome outcome) async {
+    if (!outcome.needsServingPrompt) return outcome.food;
+    final ctrl = TextEditingController(text: '100');
+    final grams = await showDialog<double>(
+      context: context,
+      builder: (dialog) {
+        final c = HelpyTokens.of(dialog);
+        return AlertDialog(
+          title: const Text('¿Cuál es el peso de la porción?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Leímos ${outcome.food.calories.round()} kcal (P ${outcome.food.protein.round()}g · C ${outcome.food.carbs.round()}g · G ${outcome.food.fat.round()}g), pero la etiqueta no indicó el tamaño de porción.',
+                style: Theme.of(
+                  dialog,
+                ).textTheme.bodySmall?.copyWith(color: c.inkSoft),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: ctrl,
+                autofocus: true,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Tamaño de porción (${outcome.unit})',
+                  hintText: 'Ej. 30, 50 o 100',
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  for (final preset in const [30, 50, 100, 200])
+                    ActionChip(
+                      label: Text('$preset ${outcome.unit}'),
+                      onPressed: () => Navigator.pop(dialog, preset.toDouble()),
+                    ),
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final parsed = double.tryParse(
+                  ctrl.text.trim().replaceAll(',', '.'),
+                );
+                if (parsed != null && parsed >= 5 && parsed <= 1000) {
+                  Navigator.pop(dialog, parsed);
+                }
+              },
+              child: const Text('Continuar'),
+            ),
+          ],
+        );
+      },
+    );
+    ctrl.dispose();
+    if (grams == null || grams <= 0) return null;
+    final scale = 100.0 / grams;
+    return FoodResult(
+      name: outcome.food.name,
+      serving: '100 ${outcome.unit}',
+      source: 'Etiqueta (porción ${grams.round()} ${outcome.unit})',
+      calories: (outcome.food.calories * scale).clamp(0, 950),
+      protein: (outcome.food.protein * scale).clamp(0, 100),
+      carbs: (outcome.food.carbs * scale).clamp(0, 100),
+      fat: (outcome.food.fat * scale).clamp(0, 100),
+    );
   }
 
   @override
@@ -547,29 +697,29 @@ class _ScanScreenState extends State<ScanScreen> {
     final text = Theme.of(context).textTheme;
     if (widget.initialAction == ScanEntryAction.capture) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Cámara y escáner')),
-        body: SafeArea(
-          top: false,
-          child: ResponsiveBody(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-              child: NutritionCamera(
-                onPhoto: (mode, source, file) => _photo(
-                  meal: mode == NutritionCaptureMode.food,
-                  direct: source,
-                  captured: file,
-                ),
-                onBarcode: _findCode,
-                onManualCode: _askForCode,
-                onLabelFallback: _barcodeNotFound,
-                status: _status,
-                busyMessage: _busyMessage,
-                onRecoveredPhoto: _pendingPhoto == null
-                    ? null
-                    : () => _openLocalPlatePicker(_pendingPhoto!),
-              ),
-            ),
+        backgroundColor: const Color(0xFF0A0A0B),
+        body: NutritionCamera(
+          onPhoto: (mode, source, file) => _photo(
+            meal: mode == NutritionCaptureMode.food,
+            direct: source,
+            captured: file,
           ),
+          onBarcode: _findCode,
+          onManualCode: _askForCode,
+          onManualFood: () async {
+            if (mounted) Navigator.of(context).pop(false);
+          },
+          onManualLabel: () async {
+            final navigator = Navigator.of(context);
+            final saved = await openFoodEditor(context, widget.day);
+            if (saved && mounted) navigator.pop(true);
+          },
+          onLabelFallback: _barcodeNotFound,
+          status: _status,
+          busyMessage: _busyMessage,
+          onRecoveredPhoto: _pendingPhoto == null
+              ? null
+              : () => _confirm(photo: _pendingPhoto),
         ),
       );
     }
@@ -921,12 +1071,11 @@ class _ScanScreenState extends State<ScanScreen> {
                             OutlinedButton.icon(
                               onPressed: _busy
                                   ? null
-                                  : () => _openLocalPlatePicker(_pendingPhoto!),
-                              icon: const Icon(
-                                Icons.restaurant_menu_rounded,
-                                size: 18,
+                                  : () => _confirm(photo: _pendingPhoto),
+                              icon: const Icon(Icons.edit_outlined, size: 18),
+                              label: const Text(
+                                'Registrar manualmente con foto',
                               ),
-                              label: const Text('Elegir plato sin IA (local)'),
                             ),
                           ],
                         ],
@@ -1261,163 +1410,4 @@ class _ScannerViewfinderPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _ScannerViewfinderPainter oldDelegate) =>
       oldDelegate.tokens != tokens || oldDelegate.scanProgress != scanProgress;
-}
-
-class _LocalPlatePickerSheet extends StatefulWidget {
-  const _LocalPlatePickerSheet({required this.photo, this.initialPrompt});
-
-  final Uint8List photo;
-  final String? initialPrompt;
-
-  @override
-  State<_LocalPlatePickerSheet> createState() => _LocalPlatePickerSheetState();
-}
-
-class _LocalPlatePickerSheetState extends State<_LocalPlatePickerSheet> {
-  late final _controller = TextEditingController(text: widget.initialPrompt);
-  List<FoodResult> _dishes = const [];
-  bool _loading = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    final items = await FoodRagEngine.instance.suggestDishes();
-    if (mounted) setState(() => _dishes = items.take(8).toList());
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Future<void> _calculate() async {
-    final query = _controller.text.trim();
-    if (query.isEmpty || _loading) return;
-    setState(() => _loading = true);
-    final result = await FoodRagEngine.instance.analyzePrompt(query);
-    if (!mounted) return;
-    setState(() => _loading = false);
-    Navigator.pop(context, (
-      food: result,
-      name: result == null ? query : null,
-      open: true,
-    ));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = HelpyTokens.of(context);
-    final text = Theme.of(context).textTheme;
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 22),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: Image.memory(
-                      widget.photo,
-                      width: 64,
-                      height: 64,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Foto lista para registrar',
-                          style: text.titleLarge,
-                        ),
-                        Text(
-                          widget.initialPrompt == null
-                              ? 'Describe el plato o elige una referencia local.'
-                              : 'Revisa el alimento sugerido antes de calcular.',
-                          style: text.bodyMedium?.copyWith(color: c.inkSoft),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _controller,
-                      maxLength: 160,
-                      textInputAction: TextInputAction.done,
-                      onSubmitted: (_) => _calculate(),
-                      decoration: const InputDecoration(
-                        labelText: 'Ej. Pollo con arroz y aguacate',
-                        counterText: '',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    onPressed: _loading ? null : _calculate,
-                    child: const Text('Calcular'),
-                  ),
-                ],
-              ),
-              if (_dishes.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Text('Platos rápidos (offline)', style: text.titleMedium),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    for (final dish in _dishes)
-                      ActionChip(
-                        label: Text(
-                          '${dish.name} · ${dish.calories.round()} kcal',
-                        ),
-                        onPressed: () => Navigator.pop(context, (
-                          food: dish,
-                          name: null,
-                          open: true,
-                        )),
-                      ),
-                  ],
-                ),
-              ],
-              const SizedBox(height: 14),
-              OutlinedButton.icon(
-                onPressed: () => Navigator.pop(context, (
-                  food: null,
-                  name: null,
-                  open: true,
-                )),
-                icon: const Icon(Icons.edit_outlined),
-                label: const Text('Ingresar valores manualmente'),
-              ),
-              const SizedBox(height: 4),
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancelar'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }

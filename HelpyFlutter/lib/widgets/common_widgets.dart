@@ -268,17 +268,22 @@ class SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
     final t = Theme.of(context).textTheme;
     return Row(
       children: [
-        Expanded(child: Text(title, style: t.headlineSmall)),
+        Expanded(
+          child: Text(title, style: t.headlineSmall?.copyWith(color: c.ink)),
+        ),
         if (action case final widget?)
           widget
         else if (trailing case final label?)
           Text(
             label,
-            style: t.bodyMedium?.copyWith(
+            style: TextStyle(
+              fontSize: 12.5,
               fontWeight: FontWeight.w600,
+              color: c.inkSoft,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
@@ -455,7 +460,7 @@ class HelpySmileMark extends StatelessWidget {
   Widget build(BuildContext context) => LogoMark(size: size);
 }
 
-/// Minimalist Apple-crafted meat / chicken drumstick protein icon.
+/// Crisp native protein icon.
 class ProteinMeatIcon extends StatelessWidget {
   const ProteinMeatIcon({super.key, this.size = 18, this.color});
 
@@ -465,65 +470,8 @@ class ProteinMeatIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tint = color ?? HelpyTokens.of(context).protein;
-    return SizedBox.square(
-      dimension: size,
-      child: CustomPaint(painter: _ProteinDrumstickPainter(tint)),
-    );
+    return Icon(Icons.egg_alt_rounded, size: size, color: tint);
   }
-}
-
-class _ProteinDrumstickPainter extends CustomPainter {
-  const _ProteinDrumstickPainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = math.min(size.width, size.height);
-    final fill = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
-    final bonePaint = Paint()
-      ..color = color.withValues(alpha: 0.55)
-      ..strokeWidth = s * 0.13
-      ..strokeCap = StrokeCap.round;
-
-    // Clean short tibia shaft extending bottom-left with symmetric double knuckles.
-    canvas.drawLine(
-      Offset(s * 0.44, s * 0.56),
-      Offset(s * 0.21, s * 0.79),
-      bonePaint,
-    );
-    canvas.drawCircle(Offset(s * 0.17, s * 0.75), s * 0.085, bonePaint);
-    canvas.drawCircle(Offset(s * 0.25, s * 0.83), s * 0.085, bonePaint);
-
-    // Sculpted, unmistakable teardrop chicken drumstick silhouette angled top-right.
-    final meat = Path()
-      ..moveTo(s * 0.36, s * 0.56)
-      ..cubicTo(s * 0.26, s * 0.42, s * 0.36, s * 0.16, s * 0.62, s * 0.13)
-      ..cubicTo(s * 0.82, s * 0.11, s * 0.92, s * 0.28, s * 0.86, s * 0.48)
-      ..cubicTo(s * 0.78, s * 0.66, s * 0.54, s * 0.72, s * 0.36, s * 0.56)
-      ..close();
-    canvas.drawPath(meat, fill);
-
-    // Minimal editorial sheen along upper curve.
-    final sheen = Paint()
-      ..color = Colors.white.withValues(alpha: 0.42)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = s * 0.075
-      ..strokeCap = StrokeCap.round;
-    canvas.drawArc(
-      Rect.fromLTWH(s * 0.46, s * 0.21, s * 0.30, s * 0.26),
-      -math.pi * 0.78,
-      math.pi * 0.46,
-      false,
-      sheen,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _ProteinDrumstickPainter oldDelegate) =>
-      oldDelegate.color != color;
 }
 
 /// Animated circular progress ring with rounded stroke caps.
@@ -667,7 +615,7 @@ class PillBadge extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 11.5,
+                  fontSize: 12,
                   fontWeight: FontWeight.w700,
                   color: fg,
                   fontFeatures: const [FontFeature.tabularFigures()],

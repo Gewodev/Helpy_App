@@ -63,7 +63,22 @@ class AuthProvider extends ChangeNotifier {
 
   Future<void> checkSession() async {
     try {
-      final remote = cloud?.auth.currentUser;
+      final client = cloud;
+      User? remote = client?.auth.currentUser;
+      if (client != null && client.auth.currentSession != null) {
+        try {
+          final verified = await client.auth.getUser();
+          remote = verified.user;
+        } on AuthException {
+          await client.auth.signOut(scope: SignOutScope.local);
+          await _db.clearSession();
+          remote = null;
+          _notify();
+          return;
+        } catch (_) {
+          // Offline or transient network error: keep cached session.
+        }
+      }
       final session = await _db.getActiveSession();
       if (remote != null) {
         final error = await _openCloudProfile(remote);
@@ -71,8 +86,13 @@ class AuthProvider extends ChangeNotifier {
       }
       if (!_disposed &&
           session != null &&
-          (remote == null || session['supabase_id'] == remote.id)) {
+          session['supabase_id'] == null &&
+          remote == null) {
         _applyUser(session, id: session['user_id'] as int);
+      } else if (session != null &&
+          session['supabase_id'] != null &&
+          remote == null) {
+        await _db.clearSession();
       }
     } catch (_) {}
     _notify();
@@ -92,15 +112,6 @@ class AuthProvider extends ChangeNotifier {
     try {
       final client = cloud;
       if (client != null) {
-        final existing = await _db.findUserByEmail(email);
-        if (existing != null && existing['supabase_id'] != null) {
-          return 'Esta cuenta ya está conectada. Inicia sesión.';
-        }
-        if (existing != null &&
-            existing['auth_provider'] != 'google' &&
-            await _db.authenticateUser(email, password) == null) {
-          return 'Usa la contraseña de tu perfil local para conservar su historial.';
-        }
         final response = await client.auth.signUp(
           email: email,
           password: password,
@@ -110,7 +121,10 @@ class AuthProvider extends ChangeNotifier {
         if (user != null && response.session != null) {
           return await _openCloudProfile(user, localPassword: password);
         }
-        return null;
+        if (user != null) {
+          return null;
+        }
+        return 'No se pudo completar el registro. Inténtalo de nuevo.';
       }
       if (await _db.findUserByEmail(email) != null) {
         return 'Este correo ya está registrado';
@@ -120,6 +134,14 @@ class AuthProvider extends ChangeNotifier {
       await _db.createSession(user['id'] as int);
       if (!_disposed) _applyUser(user);
       return null;
+    } on AuthException catch (error) {
+      return switch (error.code) {
+        'user_already_exists' =>
+          'Este correo ya está registrado. Inicia sesión.',
+        'weak_password' => 'La contraseña debe tener al menos 6 caracteres.',
+        'invalid_credentials' => 'Correo o contraseña incorrectos.',
+        _ => 'No se pudo crear la cuenta. Inténtalo de nuevo.',
+      };
     } catch (_) {
       return 'No se pudo crear la cuenta. Comprueba la conexión e inténtalo de nuevo.';
     } finally {
@@ -160,7 +182,7 @@ class AuthProvider extends ChangeNotifier {
       return switch (error.code) {
         'invalid_credentials' => 'Correo o contraseña incorrectos.',
         'email_not_confirmed' =>
-          'Confirma tu correo con el código que recibiste.',
+          'Confirma tu correo o vuelve a intentarlo en unos segundos.',
         _ => 'No se pudo iniciar sesión. Inténtalo de nuevo.',
       };
     } catch (_) {
@@ -172,8 +194,8 @@ class AuthProvider extends ChangeNotifier {
 
   Future<String?> _openCloudProfile(User user, {String? localPassword}) async {
     final email = user.email?.trim().toLowerCase();
-    if (email == null || user.emailConfirmedAt == null) {
-      return 'Confirma tu correo para abrir tu cuenta.';
+    if (email == null) {
+      return 'No se pudo leer el correo de tu cuenta.';
     }
     final local = localPassword == null
         ? null

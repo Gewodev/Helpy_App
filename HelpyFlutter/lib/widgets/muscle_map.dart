@@ -131,18 +131,22 @@ class MuscleMap extends StatelessWidget {
     final brightness = Theme.of(context).brightness;
     return LayoutBuilder(
       builder: (context, box) {
-        final painter = CustomPaint(
-          painter: _MusclePainter(
-            view: view,
-            selected: selected,
-            loads: loads,
-            intensities: intensities,
-            customColors: customColors,
-            compactOutline: compactOutline,
-            tokens: tokens,
-            brightness: brightness,
+        final painter = RepaintBoundary(
+          child: CustomPaint(
+            isComplex: true,
+            willChange: false,
+            painter: _MusclePainter(
+              view: view,
+              selected: selected,
+              loads: loads,
+              intensities: intensities,
+              customColors: customColors,
+              compactOutline: compactOutline,
+              tokens: tokens,
+              brightness: brightness,
+            ),
+            child: const SizedBox.expand(),
           ),
-          child: const SizedBox.expand(),
         );
         final callback = onSelected;
         if (callback == null) return painter;
@@ -248,6 +252,13 @@ class _MusclePainter extends CustomPainter {
 
     canvas.drawPath(view.outline, Paint()..color = bodyBase);
 
+    final fillPaint = Paint()..style = PaintingStyle.fill;
+    final sepPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeW
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..color = separatorColor;
     final selectedParts = <({Path shape, Color fill})>[];
     for (final part in view._parts) {
       final muscle = part.muscle;
@@ -269,16 +280,9 @@ class _MusclePainter extends CustomPainter {
         continue;
       }
 
-      canvas.drawPath(part.shape, Paint()..color = fillColor);
-      canvas.drawPath(
-        part.shape,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = strokeW
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round
-          ..color = separatorColor,
-      );
+      fillPaint.color = fillColor;
+      canvas.drawPath(part.shape, fillPaint);
+      canvas.drawPath(part.shape, sepPaint);
     }
 
     for (final entry in selectedParts) {
@@ -310,9 +314,9 @@ class _MusclePainter extends CustomPainter {
   bool shouldRepaint(covariant _MusclePainter oldDelegate) =>
       oldDelegate.view != view ||
       oldDelegate.selected != selected ||
-      oldDelegate.loads != loads ||
-      oldDelegate.intensities != intensities ||
-      oldDelegate.customColors != customColors ||
+      !mapEquals(oldDelegate.loads, loads) ||
+      !mapEquals(oldDelegate.intensities, intensities) ||
+      !mapEquals(oldDelegate.customColors, customColors) ||
       oldDelegate.compactOutline != compactOutline ||
       oldDelegate.tokens != tokens ||
       oldDelegate.brightness != brightness;

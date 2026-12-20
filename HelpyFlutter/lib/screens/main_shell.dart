@@ -9,7 +9,6 @@ import '../widgets/common_widgets.dart';
 import 'habits_screen.dart';
 import 'home_screen.dart';
 import 'profile_screen.dart';
-import 'scan_screen.dart';
 import 'search_screen.dart';
 import 'training_screen.dart';
 import 'workout_screen.dart';
@@ -102,99 +101,17 @@ class _MainShellState extends State<MainShell> {
       _tab = tab;
       _visited.add(tab);
     });
+    if (tab == 0) {
+      unawaited(context.read<AppProvider>().syncSteps());
+    }
   }
 
   Future<void> _openAddSheet() async {
     final now = widget.now();
     final day = _selectedDay ?? now;
-    final date = '${day.day} de ${kSpanishMonths[day.month - 1]}';
-    final choice = await showGeneralDialog<_AddOption>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: 'Cerrar acciones de comida',
-      barrierColor: Colors.black38,
-      transitionDuration: const Duration(milliseconds: 180),
-      transitionBuilder: (_, animation, _, child) => FadeTransition(
-        opacity: animation,
-        child: SlideTransition(
-          position: Tween(
-            begin: const Offset(0, .025),
-            end: Offset.zero,
-          ).animate(animation),
-          child: child,
-        ),
-      ),
-      pageBuilder: (dialog, _, _) {
-        final c = HelpyTokens.of(dialog);
-        return SafeArea(
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 76),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 340),
-                child: Material(
-                  color: c.surface,
-                  clipBehavior: Clip.antiAlias,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(22),
-                    side: BorderSide(color: c.border),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Registrar comida',
-                          style: Theme.of(dialog).textTheme.titleMedium,
-                        ),
-                        Text(
-                          isSameDay(day, now) ? 'Hoy' : date,
-                          style: Theme.of(dialog).textTheme.bodySmall,
-                        ),
-                        const SizedBox(height: 10),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: _FoodQuickAction(
-                                icon: Icons.search_rounded,
-                                title: 'Buscar comida',
-                                onTap: () =>
-                                    Navigator.pop(dialog, _AddOption.search),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _FoodQuickAction(
-                                icon: Icons.camera_alt_outlined,
-                                title: 'Tomar foto',
-                                onTap: () =>
-                                    Navigator.pop(dialog, _AddOption.camera),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-    if (!mounted || choice == null) return;
-    final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => choice == _AddOption.search
-            ? SearchScreen(day: day)
-            : ScanScreen(day: day, initialAction: ScanEntryAction.capture),
-      ),
-    );
+    final saved = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(builder: (_) => SearchScreen(day: day)));
     if (mounted && saved == true) showToast(context, 'Alimento registrado');
   }
 
@@ -286,52 +203,6 @@ class _MainShellState extends State<MainShell> {
   }
 }
 
-enum _AddOption { search, camera }
-
-class _FoodQuickAction extends StatelessWidget {
-  const _FoodQuickAction({
-    required this.icon,
-    required this.title,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = HelpyTokens.of(context);
-    return Ink(
-      decoration: BoxDecoration(
-        color: c.tint,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, color: c.accent, size: 24),
-                const SizedBox(height: 4),
-                Text(
-                  title,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.labelLarge,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _HelpyBottomBar extends StatelessWidget {
   const _HelpyBottomBar({
     required this.selectedIndex,
@@ -371,8 +242,8 @@ class _HelpyBottomBar extends StatelessWidget {
                 child: Row(
                   children: [
                     _NavSlot(
-                      icon: Icons.home_outlined,
-                      selectedIcon: Icons.home_rounded,
+                      icon: Icons.auto_stories_outlined,
+                      selectedIcon: Icons.auto_stories_rounded,
                       label: 'Diario',
                       selected: selectedIndex == 0,
                       onTap: () => onTabSelected(0),
@@ -500,7 +371,7 @@ class _NavSlot extends StatelessWidget {
                   child: Icon(
                     selected ? selectedIcon : icon,
                     size: 21,
-                    color: selected ? activeColor : c.inkFaint,
+                    color: selected ? activeColor : c.inkSoft,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -509,9 +380,9 @@ class _NavSlot extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 12,
                     fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                    color: selected ? activeColor : c.inkFaint,
+                    color: selected ? activeColor : c.inkSoft,
                   ),
                 ),
               ],
@@ -574,7 +445,7 @@ class _MinimizedWorkoutBar extends StatelessWidget {
                     '${workout.currentExerciseName} · Serie ${workout.setIndex}/${workout.currentTargetSets}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11.5, color: c.inkSoft),
+                    style: TextStyle(fontSize: 12, color: c.inkSoft),
                   ),
                 ],
               ),

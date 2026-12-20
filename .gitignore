@@ -15,9 +15,16 @@
 .cxx
 local.properties
 .env
+.env.*
 .env.local
 .env.*.local
+HelpyFlutter/assets/.env
+*.pem
+*.key
 *.jks
 *.keystore
 debug.keystore
 .wrangler/
+supabase/.temp/
+graphify-out/
+/dist/

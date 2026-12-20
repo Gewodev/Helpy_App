@@ -39,8 +39,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Añadir registro'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Buscar comida'));
-    await tester.pumpAndSettle();
 
     final selected = tester.widget<SearchScreen>(find.byType(SearchScreen)).day;
     expect(selected, yesterday);
@@ -58,7 +56,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Registrar hábito'), findsNothing);
     expect(find.text('Empezar rutina'), findsNothing);
-    await tester.tap(find.text('Tomar foto'));
+    await tester.tap(find.byTooltip('Escanear o tomar foto'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     final screen = tester.widget<ScanScreen>(find.byType(ScanScreen));
@@ -95,7 +93,7 @@ void main() {
     await tester.tap(find.text('Editar hábito'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Leer 20 minutos');
-    final save = find.text('Guardar hábito');
+    final save = find.text('Guardar cambios');
     await tester.ensureVisible(save);
     await tester.pumpAndSettle();
     await tester.tap(save);

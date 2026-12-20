@@ -140,12 +140,6 @@ class _SearchScreenState extends State<SearchScreen> {
     if (saved && mounted) Navigator.pop(context, true);
   }
 
-  Future<void> _analyzeRagPrompt(String prompt) async {
-    final estimate = await FoodRagEngine.instance.analyzePrompt(prompt);
-    if (!mounted) return;
-    await _edit(estimate);
-  }
-
   bool _quickAdding = false;
 
   Future<void> _quickAdd(FoodResult result) async {
@@ -351,10 +345,6 @@ class _SearchScreenState extends State<SearchScreen> {
     final slot = widget.initialMealType == null
         ? null
         : mealSlotFor(widget.initialMealType!);
-    final canRagPrompt =
-        !isPicker &&
-        query.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length >= 2 &&
-        !RegExp(r'^\d+$').hasMatch(query);
 
     return Scaffold(
       appBar: AppBar(
@@ -436,40 +426,110 @@ class _SearchScreenState extends State<SearchScreen> {
                 ),
               ),
               SizedBox(
-                height: MediaQuery.textScalerOf(context).scale(14) + 34,
+                height: MediaQuery.textScalerOf(context).scale(14) + 36,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   children: [
                     for (final option in [
-                      (scope: _SearchScope.all, label: 'Todos'),
+                      (
+                        scope: _SearchScope.all,
+                        label: 'Todos',
+                        icon: Icons.apps_rounded,
+                      ),
                       if (!isPicker)
-                        (scope: _SearchScope.dishes, label: 'Platos'),
-                      (scope: _SearchScope.protein, label: 'Proteínas'),
-                      (scope: _SearchScope.carbs, label: 'Carbos'),
+                        (
+                          scope: _SearchScope.dishes,
+                          label: 'Platos',
+                          icon: Icons.restaurant_rounded,
+                        ),
+                      (
+                        scope: _SearchScope.protein,
+                        label: 'Proteínas',
+                        icon: Icons.set_meal_rounded,
+                      ),
+                      (
+                        scope: _SearchScope.carbs,
+                        label: 'Carbos',
+                        icon: Icons.bakery_dining_rounded,
+                      ),
                       if (!isPicker)
-                        (scope: _SearchScope.basics, label: 'Básicos'),
+                        (
+                          scope: _SearchScope.basics,
+                          label: 'Básicos',
+                          icon: Icons.kitchen_outlined,
+                        ),
                       if (!isPicker)
-                        (scope: _SearchScope.recent, label: 'Recientes'),
-                      (scope: _SearchScope.produce, label: 'Frutas y verduras'),
-                      (scope: _SearchScope.dairy, label: 'Lácteos'),
+                        (
+                          scope: _SearchScope.recent,
+                          label: 'Recientes',
+                          icon: Icons.history_rounded,
+                        ),
+                      (
+                        scope: _SearchScope.produce,
+                        label: 'Frutas y verduras',
+                        icon: Icons.eco_outlined,
+                      ),
+                      (
+                        scope: _SearchScope.dairy,
+                        label: 'Lácteos',
+                        icon: Icons.local_drink_outlined,
+                      ),
                     ])
                       Padding(
                         padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text(option.label),
-                          selected: _scope == option.scope,
-                          showCheckmark: false,
-                          backgroundColor: c.surface,
-                          selectedColor: c.accent,
-                          side: BorderSide(
-                            color: _scope == option.scope ? c.accent : c.border,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          curve: Curves.easeOutCubic,
+                          decoration: BoxDecoration(
+                            color: _scope == option.scope
+                                ? c.accent
+                                : c.surface,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: _scope == option.scope
+                                  ? c.accent
+                                  : c.border,
+                            ),
                           ),
-                          labelStyle: text.labelLarge?.copyWith(
-                            color: _scope == option.scope ? c.onAccent : c.ink,
+                          child: Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: () =>
+                                  setState(() => _scope = option.scope),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 13,
+                                  vertical: 8,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      option.icon,
+                                      size: 16,
+                                      color: _scope == option.scope
+                                          ? c.onAccent
+                                          : c.inkSoft,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      option.label,
+                                      style: text.labelLarge?.copyWith(
+                                        color: _scope == option.scope
+                                            ? c.onAccent
+                                            : c.ink,
+                                        fontWeight: _scope == option.scope
+                                            ? FontWeight.w700
+                                            : FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                           ),
-                          onSelected: (_) =>
-                              setState(() => _scope = option.scope),
                         ),
                       ),
                   ],
@@ -486,54 +546,6 @@ class _SearchScreenState extends State<SearchScreen> {
                       ScrollViewKeyboardDismissBehavior.onDrag,
                   padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
                   children: [
-                    if (canRagPrompt) ...[
-                      AppCard(
-                        color: c.tint,
-                        onTap: () => _analyzeRagPrompt(query),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 12,
-                        ),
-                        child: Row(
-                          children: [
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: c.surface,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.all(8),
-                                child: Icon(
-                                  Icons.auto_awesome_rounded,
-                                  color: c.accent,
-                                  size: 20,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Calcular «$query»',
-                                    style: text.titleMedium,
-                                  ),
-                                  Text(
-                                    'Estima ingredientes y macros en tu teléfono sin conexión',
-                                    style: text.bodyMedium?.copyWith(
-                                      color: c.inkSoft,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Icon(Icons.chevron_right_rounded, color: c.accent),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                    ],
                     if (matches.isNotEmpty) ...[
                       if (canShowSuggestions || query.isNotEmpty)
                         Padding(
@@ -578,16 +590,9 @@ class _SearchScreenState extends State<SearchScreen> {
                             ),
                           ),
                         ),
-                      )
-                    else if (matches.isEmpty && !_loading && query.isNotEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 12),
-                        child: Text(
-                          'Pulsa la lupa para ampliar la búsqueda en el catálogo completo.',
-                        ),
                       ),
                     const SizedBox(height: 4),
-                    if (!isPicker)
+                    if (!isPicker) ...[
                       AppCard(
                         color: c.tint,
                         onTap: _edit,
@@ -626,6 +631,42 @@ class _SearchScreenState extends State<SearchScreen> {
                           ],
                         ),
                       ),
+                      const SizedBox(height: 10),
+                      AppCard(
+                        color: c.surface,
+                        onTap: _scan,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: c.tint,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.all(8),
+                                child: Icon(
+                                  Icons.photo_camera_outlined,
+                                  color: c.accent,
+                                  size: 20,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                'Tomar foto',
+                                style: text.titleMedium,
+                              ),
+                            ),
+                            Icon(Icons.chevron_right_rounded, color: c.inkSoft),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
