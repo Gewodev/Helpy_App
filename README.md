@@ -1,152 +1,180 @@
 <div align="center">
-  <img src="HelpyFlutter/assets/helpy-mark.png" width="80" alt="Isotipo de Helpy">
-  <h1>Helpy</h1>
-  <p>Diario privado de nutrición, hábitos y entrenamiento.</p>
-  <a href="https://github.com/Gewodev/Helpy_App/actions/workflows/android.yml"><img src="https://github.com/Gewodev/Helpy_App/actions/workflows/android.yml/badge.svg?branch=main" alt="Verificación Android"></a>
-  <a href="https://github.com/Gewodev/Helpy_App/actions/workflows/web.yml"><img src="https://github.com/Gewodev/Helpy_App/actions/workflows/web.yml/badge.svg?branch=main" alt="Web Deploy"></a>
-  <a href="https://gewodev.github.io/Helpy_App/"><img src="https://img.shields.io/badge/Web%20App-Live-brightgreen" alt="Web App"></a>
+  <img src="HelpyFlutter/assets/helpy-logotipo.png" width="220" alt="Logo oficial de Helpy">
+  <p><strong>Diario privado offline-first de nutrición, hábitos y entrenamiento de fuerza.</strong></p>
+  <p>
+    <a href="https://github.com/Gewodev/Helpy_App/actions/workflows/android.yml"><img src="https://github.com/Gewodev/Helpy_App/actions/workflows/android.yml/badge.svg?branch=main" alt="Android CI"></a>
+    <a href="https://github.com/Gewodev/Helpy_App/actions/workflows/ios.yml"><img src="https://github.com/Gewodev/Helpy_App/actions/workflows/ios.yml/badge.svg?branch=main" alt="iOS CI"></a>
+    <a href="https://github.com/Gewodev/Helpy_App/actions/workflows/web.yml"><img src="https://github.com/Gewodev/Helpy_App/actions/workflows/web.yml/badge.svg?branch=main" alt="Web Deploy"></a>
+    <a href="https://gewodev.github.io/Helpy_App/"><img src="https://img.shields.io/badge/Web%20App-Live-16A34A" alt="Web App"></a>
+    <img src="https://img.shields.io/badge/Flutter-3.50.3-02569B?logo=flutter&logoColor=white" alt="Flutter 3.50.3">
+  </p>
 </div>
 
-## 🚀 Demo en línea
-**App web funcional**: https://gewodev.github.io/Helpy_App/
+## Demo en línea
 
-La versión web se despliega automáticamente desde `main` en cada push via GitHub Actions. Funciona para pruebas unitarias, colaboración en tiempo real y validación de flujos sin instalar la app nativa.
-
----
-
-## Qué puedes hacer
-
-- **Diario nutricional**: registrar comidas por búsqueda, foto, código de barras o lectura de etiquetas (OCR). Revisa y ajusta cantidades e ingredientes antes de guardar.
-- **Catálogo offline + online**: 77 platos peruanos compuestos (RAG local) + USDA/TPCA + cascada 4 niveles OpenFoodFacts (world → pe → es → OCR).
-- **Hábitos y Enfoque**: crear hábitos con icono/color/meta semanal/recordatorio; Pomodoro + bloc de notas persistente.
-- **Entrenamiento**: sesiones guiadas (calentamiento · principal · estiramiento), 1RM Epley, mapa muscular interactivo anterior/posterior, intensidad semanal con curva de recuperación exponencial.
-- **Modo adolescente (16-18 años)**: hábitos y actividad sin metas automáticas de peso/calorías.
-- **Privacidad total**: SQLite v10 local (14 tablas, WAL, aislamiento por `user_id`). Supabase opcional para backup privado (RLS) y auth con códigos email 6 dígitos.
-- **IA fotográfica opcional**: Worker Cloudflare + Gemini 3.5 Flash-Lite → JSON schema estricto → aritmética determinista en cliente (`calculatePhotoNutrition`). Sin API keys en la app.
+- **App Web**: [gewodev.github.io/Helpy_App](https://gewodev.github.io/Helpy_App/) (despliegue automático desde `main` vía GitHub Actions).
+- **Worker API (`/health`)**: `https://helpy-photo.maxcerronbarrial.workers.dev/health` (`catalogSize: 436`, `exercisesSize: 166`, `dailyLimit: 300`, CORS activo).
 
 ---
 
-## Ejecutar en Android
+## Capacidades verificadas
 
-**Requisitos**: Flutter 3.44, Java 17, Android SDK. Emulador o dispositivo físico. Node.js 24 + pnpm para verificar el Worker.
-
-```sh
-cd HelpyFlutter
-flutter pub get --enforce-lockfile
-flutter run
-```
-
-SQLite conserva los registros en el dispositivo. Para actualizar una instalación existente: mismo `applicationId`, misma firma, `versionCode` mayor. `adb install -r <archivo.apk>` preserva los datos.
-
----
-
-## Cuentas y copia privada (Supabase opcional)
-
-Flutter habilita Supabase solo si recibe `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY` (valores públicos). Sin ellos, usa perfiles 100% locales.
-
-1. Crea `HelpyFlutter/.env.local` (ignorado por Git):
-   ```dotenv
-   SUPABASE_URL=https://<project-ref>.supabase.co
-   SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
-   ```
-
-2. En Supabase de prueba: aplica la [migración](supabase/migrations/20261214000000_private_helpy_backups.sql) y las [plantillas de correo](supabase/templates/) (verificación y recuperación con códigos de 6 dígitos). Para local: `supabase start` (Docker/Podman) y usa `supabase status`.
-
-3. Ejecuta: `flutter run --dart-define-from-file=.env.local` desde `HelpyFlutter`.
-
-4. En **Perfil → Guardar copia privada**: respalda tus registros, medidas y preferencias de entrenamiento. En dispositivo nuevo: **Recuperar mi copia privada** durante onboarding. La copia es manual, excluye fotos, y cada cuenta accede solo a la suya. Al enlazar perfil previo, usa mismo correo y contraseña local si aplica.
-
-> Antes de desplegar a producción: revisa tablas y config actual. La migración añade tabla privada con RLS. Email requiere SMTP propio en plan gratuito. [Guía Supabase](https://supabase.com/docs/guides/getting-started/quickstarts/flutter)
+| Área | Detalle |
+| --- | --- |
+| **Catálogo nutricional** | **436 alimentos** sincronizados entre cliente y Edge Function (TPCA CENAN Perú + USDA FoodData Central, `0` outliers Atwater). |
+| **Platos compuestos (RAG local)** | **112 recetas regionales** (`555` referencias de ingredientes), BM25 preindexado, sinónimos LATAM, fallback por trigramas Jaccard (`>= 0.42`) y modificadores de porción. |
+| **Códigos de barras** | **770 códigos offline** verificados GS1 Mod-10 (`265` Perú `775…`, `270` LATAM, `235` globales) + `101` inline + cascada en vivo `L1 Edge → L2 Supabase verified_barcodes → L3 Open Food Facts → L3.5 USDA Branded → L4 FatSecret v3 → L5 OCR`. |
+| **Cámara y galería** | Cámara en vivo dividida en `Comida / Código / Etiqueta`. Al cargar desde galería autodetecta **código → tabla nutricional (OCR) → foto de plato** sin preguntas manuales. |
+| **Entrenamiento y hábitos** | **166 ejercicios** con variantes biomecánicas, errores comunes, 1RM Epley, mapa muscular interactivo anterior/posterior, hábitos con racha semanal y temporizador Pomodoro. |
+| **Privacidad offline-first** | **SQLite v11** aislado por usuario en el dispositivo. Supabase Auth opcional con confirmación por correo (OTP 6 dígitos + deep link `helpy://auth-callback`) y copia privada con RLS. |
+| **Modo adolescente (13–17)** | Enfoque en hábitos, hidratación y movimiento sin déficits calóricos restrictivos ni metas automáticas de pérdida de peso. |
 
 ---
 
-## Pipeline foto → IA (Worker Cloudflare)
+## Base científica y reglas de cálculo
+
+| Componente | Modelo / Regla | Dónde se aplica |
+| --- | --- | --- |
+| **Gasto basal (BMR)** | Mifflin-St Jeor (1990) por defecto; **Katch-McArdle** (`370 + 21.6 × LBM`) si el usuario registra `%` de grasa corporal (`4–60 %`). | `user_profile.dart`, `profile_screen.dart` |
+| **Macros y pisos** | Proteína **1,2–2,2 g/kg** (referencia ISSN), grasa esencial `≥ 0,7 g/kg` y carbohidratos como remanente energético (`4P + 4C + 9G`). | `macrosForDiet`, `evaluateMacroEdit` |
+| **Metas hacia adelante** | Al personalizar calorías/macros desde Perfil se guarda un registro con fecha efectiva (`history`); los días pasados conservan su meta original. | `app_provider.dart`, `home_screen.dart` |
+| **Periodización** | Redistribuye carbohidratos entre días de entrenamiento y descanso manteniendo intacto el promedio calórico semanal. | `periodizedDayTargets` |
+| **Control nutricional** | Validación **Atwater** (`±25 %` de tolerancia) y dígito de control **GS1 Mod-10** para productos escaneados y catálogo. | `verify_integrity.mjs`, `worker.mjs`, `food_search_service.dart` |
+| **Fuerza** | Estimación de **1RM (fórmula de Epley)** y volumen semanal por grupo muscular. | `training_set.dart`, `progress_screen.dart` |
+
+---
+
+## Arquitectura
 
 ```mermaid
 flowchart LR
-    A[Captura ≤960px JPEG/PNG] --> B[Worker Cloudflare /estimate]
-    B --> C[Gemini 3.5 Flash-Lite + schema JSON]
-    C --> D[ingredients[]: {id, grams, confidence}]
-    D --> E[calculatePhotoNutrition en cliente]
-    E --> F[FoodEditor: hero calórico + slider + desglose ingredientes]
-    F --> G[Guardar en SQLite local]
+    U[App Flutter 3.50.3\nAndroid · iOS · Web] <--> DB[(SQLite v11\nOffline-first)]
+    U -->|Auto-detect galería / cámara| S[Escáner GS1 + OCR ML Kit\n+ RAG local BM25]
+    U -->|POST /estimate · /label · /routine\nGET /barcode · /foods/search| W[Cloudflare Worker\nhelpy-photo · CORS · 300/día]
+    U <-->|Auth · Backup RLS\nverified_barcodes| SB[(Supabase\nPostgreSQL + Edge v4)]
+    W <--> SB
+    W --> G[Gemini 3.5 Flash-Lite\nJSON schema estricto]
+    W --> OFF[Open Food Facts v2]
+    W --> USDA[USDA FoodData Central]
+    W --> FS[FatSecret v3 opcional]
+    G -->|IDs + gramos| U
 ```
 
-**Seguridad**: `GEMINI_API_KEY` solo en Worker (secreto). `DailyBudget` (DurableObject) + `CLIENT_RATE` (rate limit por IP). Sin `--dart-define=HELPY_PHOTO_API`, la app usa cámara + OCR local sin red.
-
-Configura el Worker: [photo-api/README.md](photo-api/README.md)
+La IA **nunca** devuelve el total de calorías: identifica ingredientes o campos de etiqueta y el cliente/backend ejecuta toda la aritmética contra el catálogo oficial.
 
 ---
 
-## Verificación y firma
+## Inicio rápido para colaboradores
 
-```sh
+### Requisitos
+- **Flutter `3.50.3`** / Dart `3.14.3`
+- **Java 17** y Android SDK (para APK/AAB)
+- **Node.js 24+** y **`pnpm`** (no usar `npm`/`yarn`/`npx`)
+
+### 1. Ejecutar en local (Android / Web)
+
+```powershell
+cd HelpyFlutter
+flutter pub get --enforce-lockfile
+flutter run --no-pub
+```
+
+Para habilitar Supabase y un Worker propio, crea `HelpyFlutter/.env.local` (ignorado por Git):
+
+```dotenv
+SUPABASE_URL=https://<project-ref>.supabase.co
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+HELPY_PHOTO_API=https://helpy-photo.maxcerronbarrial.workers.dev/estimate
+USDA_FDC_API_KEY=<opcional>
+```
+
+Ejecuta con:
+
+```powershell
+flutter run --no-pub --dart-define-from-file=.env.local
+```
+
+### 2. Verificación completa antes de abrir PR
+
+```powershell
+# Integridad de catálogo, platos, códigos de barras y ejercicios
+node scripts/verify_integrity.mjs
+
+# Sintaxis y pruebas del Worker Cloudflare
+node --check photo-api/worker.mjs
+node --test photo-api/worker.test.mjs
+
+# Formato, análisis estático y pruebas Flutter
 cd HelpyFlutter
 dart format --output=none --set-exit-if-changed lib test
 dart analyze --fatal-infos
+flutter analyze --no-pub
 flutter test --no-pub
 ```
 
-Worker tests (desde raíz):
-```sh
-node --test photo-api/worker.test.mjs
+> En entornos con proxy local, usa `$env:NO_PROXY='localhost,127.0.0.1,::1'` y `--no-pub`.
+
+### 3. Compilar APK Release ARM64 (conservando datos SQLite)
+
+```powershell
+flutter precache --android
+.\scripts\build_helpy_apk.ps1 -BuildNumber 4007
+adb install -r dist\Helpy-release-arm64.apk
 ```
 
-**Build Android release**:
-```sh
-flutter build apk --release --split-per-abi --build-number=<N>
-flutter build appbundle --release --build-number=<N>
-# Con Supabase:
-flutter build apk --release --split-per-abi --dart-define-from-file=.env.local --build-number=<N>
-```
-
-APK en `HelpyFlutter/build/app/outputs/flutter-apk/`, AAB en `HelpyFlutter/build/app/outputs/bundle/release/`.
-
-**iOS** (macOS + Xcode):
-```sh
-flutter build ios --release --no-codesign --dart-define-from-file=.env.local
-```
-Verifica hashes de modelos ML Kit. GitHub Actions compila `main` y publica binario sin firma. TestFlight/App Store requieren equipo de firma Apple. [iOS workflow](https://github.com/Gewodev/Helpy_App/actions/workflows/ios.yml)
+Usa siempre `adb install -r` (nunca desinstalar) para preservar los registros locales SQLite.
 
 ---
 
-## CI/CD — GitHub Actions
+## APIs gratuitas y secretos
 
-| Workflow | Trigger | Qué hace |
-|----------|---------|----------|
-| **Android** | push/PR `main`, `dev` | `flutter test`, `flutter build apk --release`, `node --test photo-api/worker.test.mjs` |
-| **iOS** | push/PR `main`, `dev` | `flutter build ios --release --no-codesign`, verifica ML Kit bundles |
-| **Web (GitHub Pages)** | push `main` + `workflow_dispatch` | `flutter build web --base-href "/Helpy_App/"` → deploy a `https://gewodev.github.io/Helpy_App/` |
+| Servicio | Variable / Secreto | Para qué sirve | Nivel gratuito |
+| --- | --- | --- | --- |
+| **Cloudflare Worker (`photo-api`)** | `GEMINI_API_KEY` (secreto Wrangler) | Visión de platos, OCR de respaldo y rutinas (`300/día` UTC) | Gratis en Workers + Gemini API |
+| **USDA FoodData Central** | `USDA_FDC_API_KEY` (secreto Wrangler / `--dart-define`) | Búsqueda y códigos `Branded` (GTIN) en `L3.5` sin saturar `DEMO_KEY` (`30 req/h`) | Gratis (`1,000 req/h`) en [fdc.nal.usda.gov](https://fdc.nal.usda.gov/api-key-signup) |
+| **Supabase** | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (públicos) | Auth, backups privados RLS, `verified_barcodes` y Edge `analyze-food` v4 | Free Tier |
+| **Resend / Brevo (SMTP)** | Dashboard Supabase → Auth → SMTP | Activa las plantillas HTML en `supabase/templates/` para correos de confirmación y recuperación | Resend `3,000/mes` · Brevo `300/día` |
+| **FatSecret v3** *(opcional)* | `FATSECRET_CLIENT_ID`, `FATSECRET_CLIENT_SECRET` | Capa `L4` de códigos de barras | Opcional |
 
-Todos los workflows corren `dart format`, `dart analyze --fatal-infos`, `flutter test --no-pub` antes de build.
+Despliegue del Worker:
+
+```powershell
+pnpm dlx wrangler@4.173.1 deploy --config photo-api/wrangler.toml
+pnpm dlx wrangler@4.173.1 secret put USDA_FDC_API_KEY --config photo-api/wrangler.toml
+```
 
 ---
 
-## Colaborar
+## Flujo de ramas y CI/CD
 
-- `main` = rama estable (protegida). `dev` = integra cambios en revisión.
-- Crea rama de trabajo desde `main` o `dev`, verifica el flujo afectado, abre PR con explicación y evidencia (capturas, logs, tests).
-- [Guía de contribución](CONTRIBUTING.md) · [Arquitectura](docs/arquitectura-super-app-helpy.md) · [Catálogo nutricional](docs/catalogo-nutricional.md) · [Auditoría técnica](docs/auditoria-integraciones.md)
+| Rama / Workflow | Propósito |
+| --- | --- |
+| `main` | Rama estable de producción. Cada push dispara CI Web (GitHub Pages), Android e iOS. |
+| `dev` | Integración previa antes de promover cambios a `main`. |
+| `.github/workflows/android.yml` | Formato, análisis, tests Flutter, tests Worker y build Android release. |
+| `.github/workflows/ios.yml` | Build iOS release sin firma y verificación de modelos ML Kit. |
+| `.github/workflows/web.yml` | Despliegue automático a [gewodev.github.io/Helpy_App](https://gewodev.github.io/Helpy_App/). |
+
+Consulta [CONTRIBUTING.md](CONTRIBUTING.md), [photo-api/README.md](photo-api/README.md) y `docs/` para más detalles de arquitectura y contribución.
 
 ---
 
 ## Estructura del repositorio
 
 | Ruta | Contenido |
-|------|-----------|
-| `HelpyFlutter/lib` | Pantallas, providers, DB, modelos, servicios, tema, widgets |
-| `HelpyFlutter/test` | 82 tests: UI, persistencia, nutrición, entrenamiento, integraciones |
-| `photo-api` | Worker Cloudflare (TypeScript/JS) + tests Node.js |
-| `supabase` | Migración backup privado + plantillas email |
-| `docs` | Arquitectura, catálogo, referencias UI, auditoría |
-| `.github/workflows` | CI: Android, iOS, Web (GitHub Pages) |
+| --- | --- |
+| `HelpyFlutter/lib/` | Pantallas, providers (`AppProvider`, `AuthProvider`), SQLite v11, modelos, servicios RAG y tema adaptable claro/oscuro. |
+| `HelpyFlutter/assets/` | `nutrition_catalog.json` (`436`), `barcodes_pe.json` (`770`), atlas muscular SVG, animaciones WebP de ejercicios, tipografía Manrope y logo oficial. |
+| `HelpyFlutter/test/` | Suite automatizada de widgets, persistencia, nutrición, entrenamiento, nube/auth y servicios. |
+| `photo-api/` | Worker Cloudflare (`worker.mjs`, `wrangler.toml`, `exercises_index.json`, `worker.test.mjs`). |
+| `supabase/` | Migraciones SQL (backups privados, cuota, `verified_barcodes`), Edge Function `analyze-food` y plantillas HTML. |
+| `scripts/` | `build_helpy_apk.ps1` (build ARM64 firmado) y `verify_integrity.mjs` (auditoría de datos). |
 
 ---
 
 ## Licencias y atribuciones
 
-- **Datos**: USDA FoodData Central (dominio público), TPCA CENAN Perú (pública INS), Open Food Facts (ODbL 1.0).
-- **Ejercicios**: `yuhonas/free-exercise-db` (Unlicense/CC0) — 100 ejercicios con variantes biomecánicas.
-- **Arte anatómico**: `HichamELBSI/react-native-body-highlighter` (MIT) — atlas anterior/posterior SVG; `bryllim/workout-guide` + `everkinetic/data` (CC BY-SA 4.0) — 387 WebP con atribución en `assets/exercises/LICENSE.txt`.
-- **Tipografía**: Manrope (OFL).
-- **Código propio**: MIT (salvo indicado).
+- **Datos nutricionales**: USDA FoodData Central (CC0), TPCA CENAN Perú (INS), Open Food Facts (ODbL 1.0).
+- **Ejercicios y anatomía**: `yuhonas/free-exercise-db` (Unlicense), `HichamELBSI/react-native-body-highlighter` (MIT), `bryllim/workout-guide` (MIT) y `everkinetic/data` (CC BY-SA 4.0).
+- **Tipografía**: Manrope (SIL Open Font License 1.1).
+- **Código propio**: MIT (salvo indicación contraria).
