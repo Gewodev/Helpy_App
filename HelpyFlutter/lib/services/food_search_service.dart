@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../database/database_helper.dart';
 import '../models/food_result.dart';
+import 'gemini_service.dart';
 
 String? normalizeRetailBarcode(String value, {bool upce = false}) {
   var code = value.replaceAll(RegExp(r'[\s-]+'), '');
@@ -247,24 +249,34 @@ String normalizeFoodDisplayName({
 }
 
 class FoodSearchService {
+  static const _usdaApiKey = String.fromEnvironment(
+    'USDA_FDC_API_KEY',
+    defaultValue: 'DEMO_KEY',
+  );
   static final instance = FoodSearchService._();
   FoodSearchService._()
     : _lookupBarcode = null,
       _cacheBarcode = null,
+      _workerBarcodeBaseUri = _defaultWorkerBarcodeBaseUri,
       _now = DateTime.now,
       _retryDelay = const Duration(milliseconds: 400);
+
+  static Uri? _defaultWorkerBarcodeBaseUri() =>
+      GeminiService.instance.barcodeBaseUri;
 
   @visibleForTesting
   FoodSearchService.forTest({
     http.Client? client,
     Future<String?> Function(String code)? lookupBarcode,
     Future<void> Function(String code, String details)? cacheBarcode,
+    Uri? Function()? workerBarcodeBaseUri,
     DateTime Function()? now,
     Duration retryDelay = Duration.zero,
   }) : this._withDeps(
          client: client,
          lookupBarcode: lookupBarcode,
          cacheBarcode: cacheBarcode,
+         workerBarcodeBaseUri: workerBarcodeBaseUri,
          now: now ?? DateTime.now,
          retryDelay: retryDelay,
        );
@@ -273,6 +285,7 @@ class FoodSearchService {
     required this._client,
     required this._lookupBarcode,
     required this._cacheBarcode,
+    required this._workerBarcodeBaseUri,
     required this._now,
     required this._retryDelay,
   });
@@ -280,6 +293,7 @@ class FoodSearchService {
   http.Client? _client;
   final Future<String?> Function(String code)? _lookupBarcode;
   final Future<void> Function(String code, String details)? _cacheBarcode;
+  final Uri? Function()? _workerBarcodeBaseUri;
   final DateTime Function() _now;
   final Duration _retryDelay;
   DateTime? _rateLimitedUntil;
@@ -292,6 +306,61 @@ class FoodSearchService {
   };
   static const _fields =
       'product_name,product_name_es,generic_name,generic_name_es,brands,quantity,product_quantity,nutriments,product_quantity_unit,serving_size,serving_quantity';
+
+  static const _supabaseUrl = String.fromEnvironment(
+    'SUPABASE_URL',
+    defaultValue: 'https://gcczueebdtrasvsfpihu.supabase.co',
+  );
+  static const _supabasePublishableKey = String.fromEnvironment(
+    'SUPABASE_PUBLISHABLE_KEY',
+    defaultValue: 'sb_publishable_aMq7y9Kw7kH-lvCz8ilF8A_jJLpuYb-',
+  );
+
+  static Future<Map<String, FoodResult>>? _barcodesFuture;
+  static Map<String, FoodResult>? _barcodesData;
+
+  /// Loads 770+ verified offline barcodes (`assets/barcodes_pe.json`) merged
+  /// over the inline core map, cached in memory for O(1) 0 ms lookups.
+  static Future<Map<String, FoodResult>> loadVerifiedBarcodes() {
+    final cached = _barcodesData;
+    if (cached != null) return SynchronousFuture(cached);
+    return _barcodesFuture ??= _readVerifiedBarcodes();
+  }
+
+  static Future<Map<String, FoodResult>> _readVerifiedBarcodes() async {
+    final merged = <String, FoodResult>{..._verifiedLocalBarcodes};
+    try {
+      final asset = await rootBundle.load('assets/barcodes_pe.json');
+      final bytes = asset.buffer.asUint8List(
+        asset.offsetInBytes,
+        asset.lengthInBytes,
+      );
+      final rows = (jsonDecode(utf8.decode(bytes)) as List)
+          .cast<Map<String, dynamic>>();
+      for (final row in rows) {
+        final code = row['code'] as String?;
+        final name = row['name'] as String?;
+        if (code == null || name == null || name.isEmpty) continue;
+        final brand = (row['brand'] as String?)?.trim();
+        final unit = row['unit'] == 'ml' ? 'ml' : 'g';
+        merged[code] = FoodResult(
+          name: name,
+          brand: (brand == null || brand.isEmpty) ? null : brand,
+          serving: '100 $unit',
+          calories: (row['kcal'] as num).toDouble(),
+          protein: (row['p'] as num).toDouble(),
+          carbs: (row['c'] as num).toDouble(),
+          fat: (row['f'] as num).toDouble(),
+          source: row['src'] as String? ?? 'Catálogo verificado PE',
+        );
+      }
+      return _barcodesData = merged;
+    } catch (_) {
+      // Pure unit tests without asset bundle still get the inline core map.
+      _barcodesFuture = null;
+      return merged;
+    }
+  }
 
   static Future<Map<String, ({FoodResult food, List<String> aliases})>>?
   _catalog;
@@ -459,6 +528,10 @@ class FoodSearchService {
     _inFlightBarcodes[clean] = request;
     return request;
   }
+
+  @visibleForTesting
+  static Map<String, FoodResult> get verifiedLocalBarcodesForTest =>
+      _verifiedLocalBarcodes;
 
   /// Catálogo local verificado (Open Food Facts PE / GS1 Mod-10 + Atwater) para
   /// resolución instantánea offline de códigos de barras frecuentes en Perú (775).
@@ -633,56 +706,6 @@ class FoodSearchService {
       fat: 21.5,
       source: 'Catálogo verificado PE',
     ),
-    '7750106000148': FoodResult(
-      name: 'Galletas Casino Menta',
-      brand: 'Alicorp',
-      serving: '100 g',
-      calories: 486,
-      protein: 5.5,
-      carbs: 70.0,
-      fat: 20.5,
-      source: 'Catálogo verificado PE',
-    ),
-    '7750106000117': FoodResult(
-      name: 'Galletas Casino Chocolate',
-      brand: 'Alicorp',
-      serving: '100 g',
-      calories: 488,
-      protein: 5.8,
-      carbs: 69.5,
-      fat: 20.8,
-      source: 'Catálogo verificado PE',
-    ),
-    '7750106000254': FoodResult(
-      name: 'Galletas Tentación Chocolate',
-      brand: 'Alicorp',
-      serving: '100 g',
-      calories: 480,
-      protein: 6.0,
-      carbs: 68.0,
-      fat: 20.0,
-      source: 'Catálogo verificado PE',
-    ),
-    '7750106000391': FoodResult(
-      name: 'Galletas Glacitas Fresa',
-      brand: 'Alicorp',
-      serving: '100 g',
-      calories: 485,
-      protein: 5.2,
-      carbs: 71.0,
-      fat: 20.0,
-      source: 'Catálogo verificado PE',
-    ),
-    '7750106000551': FoodResult(
-      name: 'Galletas Margarita',
-      brand: 'Alicorp',
-      serving: '100 g',
-      calories: 465,
-      protein: 6.5,
-      carbs: 72.0,
-      fat: 16.5,
-      source: 'Catálogo verificado PE',
-    ),
     '7750243000147': FoodResult(
       name: 'Galletas Morochas',
       brand: 'Nestlé',
@@ -733,16 +756,6 @@ class FoodSearchService {
       fat: 0.1,
       source: 'Catálogo verificado PE',
     ),
-    '7750106001817': FoodResult(
-      name: 'Mermelada de fresa',
-      brand: 'Fanny',
-      serving: '100 g',
-      calories: 260,
-      protein: 0.3,
-      carbs: 64.5,
-      fat: 0.0,
-      source: 'Catálogo verificado PE',
-    ),
     '7750643000105': FoodResult(
       name: 'Mermelada de fresa',
       brand: 'A-1',
@@ -783,16 +796,6 @@ class FoodSearchService {
       fat: 1.6,
       source: 'Catálogo verificado PE',
     ),
-    '7750151000018': FoodResult(
-      name: 'Leche fresca UHT entera',
-      brand: 'Laive',
-      serving: '100 ml',
-      calories: 60,
-      protein: 3.1,
-      carbs: 4.8,
-      fat: 3.2,
-      source: 'Catálogo verificado PE',
-    ),
     '7750243002561': FoodResult(
       name: 'Chocolate Sublime Clásico',
       brand: 'Nestlé',
@@ -811,46 +814,6 @@ class FoodSearchService {
       protein: 11.5,
       carbs: 67.0,
       fat: 10.5,
-      source: 'Catálogo verificado PE',
-    ),
-    '7750182000117': FoodResult(
-      name: 'Avena tradicional',
-      brand: '3 Ositos',
-      serving: '100 g',
-      calories: 374,
-      protein: 13.0,
-      carbs: 66.0,
-      fat: 6.5,
-      source: 'Catálogo verificado PE',
-    ),
-    '7750182001053': FoodResult(
-      name: 'Gaseosa Coca-Cola Original',
-      brand: 'Coca-Cola',
-      serving: '100 ml',
-      calories: 42,
-      protein: 0.0,
-      carbs: 10.6,
-      fat: 0.0,
-      source: 'Catálogo verificado PE',
-    ),
-    '7750182003101': FoodResult(
-      name: 'Gaseosa Coca-Cola Sin Azúcar',
-      brand: 'Coca-Cola',
-      serving: '100 ml',
-      calories: 0,
-      protein: 0.0,
-      carbs: 0.0,
-      fat: 0.0,
-      source: 'Catálogo verificado PE',
-    ),
-    '7750182002227': FoodResult(
-      name: 'Agua mineral sin gas San Luis',
-      brand: 'San Luis',
-      serving: '100 ml',
-      calories: 0,
-      protein: 0.0,
-      carbs: 0.0,
-      fat: 0.0,
       source: 'Catálogo verificado PE',
     ),
     '7751271027526': FoodResult(
@@ -973,11 +936,761 @@ class FoodSearchService {
       fat: 33.5,
       source: 'Catálogo verificado PE',
     ),
+    '7750151008945': FoodResult(
+      name: 'Leche de tarro Sin Lactosa',
+      brand: 'Laive',
+      serving: '100 g',
+      calories: 119,
+      protein: 6,
+      carbs: 9.3,
+      fat: 6.4,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750151008686': FoodResult(
+      name: 'Leche Sbelt 0% Grasa UHT',
+      brand: 'Laive',
+      serving: '100 g',
+      calories: 32,
+      protein: 3,
+      carbs: 4.8,
+      fat: 0,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750151008099': FoodResult(
+      name: 'Vio bebida de coco',
+      brand: 'Laive',
+      serving: '100 ml',
+      calories: 27,
+      protein: 0.4,
+      carbs: 1.5,
+      fat: 2,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750151008471': FoodResult(
+      name: 'Yogurt probiótico vainilla francesa',
+      brand: 'Laive',
+      serving: '100 g',
+      calories: 64,
+      protein: 2.7,
+      carbs: 10,
+      fat: 1.5,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750151003834': FoodResult(
+      name: 'Queso Crema',
+      brand: 'Laive',
+      serving: '100 g',
+      calories: 332,
+      protein: 3.6,
+      carbs: 7.1,
+      fat: 32.1,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750151009485': FoodResult(
+      name: 'Yogurt griego natural',
+      brand: 'Laive',
+      serving: '100 g',
+      calories: 79,
+      protein: 5,
+      carbs: 9,
+      fat: 2.7,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750243286145': FoodResult(
+      name: 'Spaghetti',
+      brand: 'Alicorp',
+      serving: '100 g',
+      calories: 350,
+      protein: 13,
+      carbs: 73,
+      fat: 2,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750243053334': FoodResult(
+      name: 'Refresco Frutísimos con stevia',
+      brand: 'Negrita',
+      serving: '100 g',
+      calories: 0,
+      protein: 0,
+      carbs: 0.1,
+      fat: 0.3,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750243042949': FoodResult(
+      name: 'Aceite vegetal',
+      brand: 'Primor',
+      serving: '100 g',
+      calories: 929,
+      protein: 0,
+      carbs: 0,
+      fat: 100,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750243052054': FoodResult(
+      name: 'Margarina Manty Clásica',
+      brand: 'Alicorp',
+      serving: '100 g',
+      calories: 429,
+      protein: 0,
+      carbs: 0,
+      fat: 42.9,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750885016933': FoodResult(
+      name: 'Harina sin preparar',
+      brand: 'Molitalia',
+      serving: '100 g',
+      calories: 340,
+      protein: 9.7,
+      carbs: 73.2,
+      fat: 0.9,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750885020152': FoodResult(
+      name: 'Pomarola',
+      brand: 'Molitalia',
+      serving: '100 g',
+      calories: 42,
+      protein: 1.6,
+      carbs: 8,
+      fat: 0.4,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750885021203': FoodResult(
+      name: 'Galletas Frac Menta',
+      brand: 'Costa',
+      serving: '100 g',
+      calories: 485,
+      protein: 5.6,
+      carbs: 67.3,
+      fat: 21.5,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750182001809': FoodResult(
+      name: 'Inca Kola sin azúcar',
+      brand: 'Inca Kola',
+      serving: '100 ml',
+      calories: 0,
+      protein: 0,
+      carbs: 0,
+      fat: 0,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750106000277': FoodResult(
+      name: 'Galletas Soda Gourmet',
+      brand: 'San Jorge',
+      serving: '100 g',
+      calories: 437,
+      protein: 8,
+      carbs: 75,
+      fat: 12,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750106002974': FoodResult(
+      name: 'Galletas crackers multigranos',
+      brand: 'San Jorge',
+      serving: '100 g',
+      calories: 433,
+      protein: 10,
+      carbs: 73.3,
+      fat: 10,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750106001465': FoodResult(
+      name: 'Galletas de Soda',
+      brand: 'San Jorge',
+      serving: '100 g',
+      calories: 437,
+      protein: 8,
+      carbs: 74,
+      fat: 12,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750243038973': FoodResult(
+      name: 'Salsa Roja Completa',
+      brand: 'Don Vittorio',
+      serving: '100 g',
+      calories: 67,
+      protein: 1,
+      carbs: 7,
+      fat: 4,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750243286152': FoodResult(
+      name: 'Tallarín/Linguini',
+      brand: 'Don Vittorio',
+      serving: '100 g',
+      calories: 350,
+      protein: 12,
+      carbs: 73,
+      fat: 2,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750243072588': FoodResult(
+      name: 'Pasta Fettuccine',
+      brand: 'Don Vittorio',
+      serving: '100 g',
+      calories: 350,
+      protein: 13.8,
+      carbs: 73.8,
+      fat: 1.9,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750243043816': FoodResult(
+      name: 'Salsa Roja',
+      brand: 'Don Vittorio',
+      serving: '100 g',
+      calories: 67,
+      protein: 1,
+      carbs: 7,
+      fat: 4,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750243037563': FoodResult(
+      name: 'Fideos Tornillo',
+      brand: 'Don Vittorio',
+      serving: '100 g',
+      calories: 350,
+      protein: 12,
+      carbs: 75,
+      fat: 0,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750243037570': FoodResult(
+      name: 'Fideos Coditos',
+      brand: 'Don Vittorio',
+      serving: '100 g',
+      calories: 350,
+      protein: 12,
+      carbs: 75,
+      fat: 0,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750243046107': FoodResult(
+      name: 'Mayonesa clásica',
+      brand: 'AlaCena',
+      serving: '100 g',
+      calories: 667,
+      protein: 0,
+      carbs: 6.7,
+      fat: 73.3,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750243046114': FoodResult(
+      name: 'Mayonesa',
+      brand: 'AlaCena',
+      serving: '100 g',
+      calories: 733,
+      protein: 0.1,
+      carbs: 0.3,
+      fat: 80,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750243066198': FoodResult(
+      name: 'Salsa Huancaína',
+      brand: 'AlaCena',
+      serving: '100 g',
+      calories: 333,
+      protein: 3.3,
+      carbs: 30,
+      fat: 21.7,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750243087315': FoodResult(
+      name: 'Ketchup sin azúcares añadidos',
+      brand: 'AlaCena',
+      serving: '100 g',
+      calories: 33,
+      protein: 1.3,
+      carbs: 7.3,
+      fat: 0,
+      source: 'Catálogo verificado PE',
+    ),
+    '8410109050882': FoodResult(
+      name: 'Chocolate Negro 70% 0% Azúcares Añadidos',
+      brand: 'Valor',
+      serving: '100 g',
+      calories: 481,
+      protein: 11,
+      carbs: 34,
+      fat: 36,
+      source: 'Catálogo verificado LATAM',
+    ),
+    '0038000184949': FoodResult(
+      name: 'Crema y Cebolla',
+      brand: 'Pringles',
+      serving: '100 g',
+      calories: 544,
+      protein: 4.8,
+      carbs: 60,
+      fat: 32,
+      source: 'Catálogo verificado LATAM',
+    ),
+    '0038000846755': FoodResult(
+      name: 'Pringles Queso',
+      brand: 'Pringles',
+      serving: '100 g',
+      calories: 525,
+      protein: 5,
+      carbs: 62.5,
+      fat: 27.5,
+      source: 'Catálogo verificado LATAM',
+    ),
+    '7752056002486': FoodResult(
+      name: 'Granola con miel de abeja',
+      brand: 'Unión',
+      serving: '100 g',
+      calories: 480,
+      protein: 13.3,
+      carbs: 63.3,
+      fat: 19.3,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750182001267': FoodResult(
+      name: 'Néctar de durazno',
+      brand: 'Frugos del Valle',
+      serving: '100 ml',
+      calories: 19.6,
+      protein: 0,
+      carbs: 4.89,
+      fat: 0,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750182003346': FoodResult(
+      name: 'Bebida de durazno 1 L',
+      brand: 'Frugos del Valle',
+      serving: '100 g',
+      calories: 39,
+      protein: 0,
+      carbs: 9.8,
+      fat: 0,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750182003377': FoodResult(
+      name: 'Bebida de naranja 1 L',
+      brand: 'Frugos del Valle',
+      serving: '100 g',
+      calories: 18,
+      protein: 0,
+      carbs: 4,
+      fat: 0,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750632005258': FoodResult(
+      name: 'Yogurt frutado con aguaymanto',
+      brand: 'Danlac',
+      serving: '100 g',
+      calories: 82.1,
+      protein: 3.9,
+      carbs: 10.1,
+      fat: 2.9,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750632007191': FoodResult(
+      name: 'Yogurt Line Deslactosado Piña Pitahaya',
+      brand: 'Danlac',
+      serving: '100 g',
+      calories: 44.2,
+      protein: 4,
+      carbs: 6.7,
+      fat: 0,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750632005111': FoodResult(
+      name: 'Yogurt Griego Natural',
+      brand: 'Danlac',
+      serving: '100 g',
+      calories: 94.7,
+      protein: 6.6,
+      carbs: 4.9,
+      fat: 5.4,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750632005883': FoodResult(
+      name: 'Yogurt natural con probióticos',
+      brand: 'Danlac',
+      serving: '100 g',
+      calories: 94.7,
+      protein: 6.56,
+      carbs: 4.88,
+      fat: 5.44,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750632006224': FoodResult(
+      name: 'Yogur Griego con Arándano',
+      brand: 'Danlac',
+      serving: '100 g',
+      calories: 50.4,
+      protein: 6.88,
+      carbs: 5.31,
+      fat: 0,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750632007092': FoodResult(
+      name: 'Yogurt frutado maracumango',
+      brand: 'Danlac',
+      serving: '100 g',
+      calories: 80.6,
+      protein: 3.81,
+      carbs: 10,
+      fat: 2.81,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750632005210': FoodResult(
+      name: 'Yogurt de fresa',
+      brand: 'Danlac',
+      serving: '100 g',
+      calories: 107,
+      protein: 3.7,
+      carbs: 15.9,
+      fat: 3.2,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750632006514': FoodResult(
+      name: 'Yogurt Griego Con Mango',
+      brand: 'Danlac',
+      serving: '100 g',
+      calories: 44,
+      protein: 6.7,
+      carbs: 4.1,
+      fat: 0,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750632006668': FoodResult(
+      name: 'Leche Deslactosada Light UHT',
+      brand: 'Danlac',
+      serving: '100 g',
+      calories: 49,
+      protein: 3.2,
+      carbs: 4.9,
+      fat: 1.8,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750632007665': FoodResult(
+      name: 'Yogurt Frutado Con Chirimoya',
+      brand: 'Danlac',
+      serving: '100 g',
+      calories: 81.3,
+      protein: 3.88,
+      carbs: 9.94,
+      fat: 2.88,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750632007368': FoodResult(
+      name: 'Yogurt Griego Aguaymanto Con Zanahoria',
+      brand: 'Danlac',
+      serving: '100 g',
+      calories: 49.1,
+      protein: 6.88,
+      carbs: 5.19,
+      fat: 0,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750632007207': FoodResult(
+      name: 'Yogurt descremado deslactosado frutado con fresa',
+      brand: 'Danlac',
+      serving: '100 g',
+      calories: 43.8,
+      protein: 4,
+      carbs: 6.7,
+      fat: 0,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750632007740': FoodResult(
+      name: 'Yogurt Griego con Arándano Descremado',
+      brand: 'Danlac',
+      serving: '100 g',
+      calories: 78,
+      protein: 10.4,
+      carbs: 8.6,
+      fat: 0,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750632008082': FoodResult(
+      name: 'Yogurt deslactosado granadilla y linaza',
+      brand: 'Danlac',
+      serving: '100 g',
+      calories: 52,
+      protein: 4.2,
+      carbs: 7.9,
+      fat: 0.4,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750632005449': FoodResult(
+      name: 'Leche Sabor Chocolate',
+      brand: 'Danlac',
+      serving: '100 ml',
+      calories: 65.3,
+      protein: 3.4,
+      carbs: 5.35,
+      fat: 3.35,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750632008228': FoodResult(
+      name: 'Yogurt guindón con higo y linaza',
+      brand: 'Danlac',
+      serving: '100 g',
+      calories: 52.2,
+      protein: 4.1,
+      carbs: 8.1,
+      fat: 0.4,
+      source: 'Catálogo verificado PE',
+    ),
+    '7751271034081': FoodResult(
+      name: 'Leche Reconstituida',
+      brand: 'Gloria',
+      serving: '100 g',
+      calories: 131,
+      protein: 6,
+      carbs: 9.9,
+      fat: 7.5,
+      source: 'Catálogo verificado PE',
+    ),
+    '7751271034135': FoodResult(
+      name: 'Leche Light',
+      brand: 'Gloria',
+      serving: '100 g',
+      calories: 99,
+      protein: 6,
+      carbs: 9.9,
+      fat: 3.7,
+      source: 'Catálogo verificado PE',
+    ),
+    '7751271034180': FoodResult(
+      name: 'Leche Zero Lacto',
+      brand: 'Gloria',
+      serving: '100 g',
+      calories: 90,
+      protein: 6,
+      carbs: 3.7,
+      fat: 5.5,
+      source: 'Catálogo verificado PE',
+    ),
+    '7751271036290': FoodResult(
+      name: 'Leche Entera UHT',
+      brand: 'Gloria',
+      serving: '100 ml',
+      calories: 59,
+      protein: 2.9,
+      carbs: 4.8,
+      fat: 3.1,
+      source: 'Catálogo verificado PE',
+    ),
+    '7751271031769': FoodResult(
+      name: 'Mezcla Láctea Familiar',
+      brand: 'Bonlé',
+      serving: '100 g',
+      calories: 119,
+      protein: 4,
+      carbs: 12.3,
+      fat: 6,
+      source: 'Catálogo verificado PE',
+    ),
+    '7751271034043': FoodResult(
+      name: 'Leche Slim Triple Zero',
+      brand: 'Gloria',
+      serving: '100 ml',
+      calories: 32,
+      protein: 3,
+      carbs: 4.95,
+      fat: 0,
+      source: 'Catálogo verificado PE',
+    ),
+    '7751271033626': FoodResult(
+      name: 'Leche Zero Lacto parcialmente descremada UHT',
+      brand: 'Gloria',
+      serving: '100 ml',
+      calories: 44.5,
+      protein: 3.05,
+      carbs: 4.75,
+      fat: 1.45,
+      source: 'Catálogo verificado PE',
+    ),
+    '7751271033794': FoodResult(
+      name: 'Mantequilla Con Sal',
+      brand: 'Gloria',
+      serving: '100 g',
+      calories: 723,
+      protein: 0.6,
+      carbs: 0,
+      fat: 80,
+      source: 'Catálogo verificado PE',
+    ),
+    '7751271038263': FoodResult(
+      name: 'Leche Light Zero Lacto',
+      brand: 'Gloria',
+      serving: '100 g',
+      calories: 74,
+      protein: 6,
+      carbs: 3.7,
+      fat: 3.7,
+      source: 'Catálogo verificado PE',
+    ),
+    '7751271036320': FoodResult(
+      name: 'Leche sabor chocolate UHT',
+      brand: 'Gloria',
+      serving: '100 ml',
+      calories: 56.1,
+      protein: 2.9,
+      carbs: 5.5,
+      fat: 2.5,
+      source: 'Catálogo verificado PE',
+    ),
+    '7751271011693': FoodResult(
+      name: 'Yogurt bebible de lúcuma',
+      brand: 'Gloria',
+      serving: '100 g',
+      calories: 89,
+      protein: 2.8,
+      carbs: 14.1,
+      fat: 2.4,
+      source: 'Catálogo verificado PE',
+    ),
   };
+
+  Future<({Object? raw, FoodResult? food, Object? partial})>
+  _firstNonNullProduct(List<Future<({Object? raw, FoodResult? food})?>> tasks) {
+    if (tasks.isEmpty) {
+      return SynchronousFuture((raw: null, food: null, partial: null));
+    }
+    final completer =
+        Completer<({Object? raw, FoodResult? food, Object? partial})>();
+    var remaining = tasks.length;
+    Object? partial;
+    for (final task in tasks) {
+      task
+          .then((hit) {
+            if (completer.isCompleted) return;
+            if (hit != null) {
+              if (hit.food != null) {
+                completer.complete((
+                  raw: hit.raw,
+                  food: hit.food,
+                  partial: partial ?? hit.raw,
+                ));
+                return;
+              }
+              if (partial == null && hit.raw is Map) {
+                partial = hit.raw;
+              }
+            }
+            if (--remaining == 0 && !completer.isCompleted) {
+              completer.complete((raw: null, food: null, partial: partial));
+            }
+          })
+          .catchError((Object _) {
+            if (completer.isCompleted) return;
+            if (--remaining == 0 && !completer.isCompleted) {
+              completer.complete((raw: null, food: null, partial: partial));
+            }
+          });
+    }
+    return completer.future;
+  }
+
+  Future<({Object? raw, FoodResult? food})?> _readWorkerBarcode(
+    Uri base,
+    String code,
+  ) async {
+    final client = _client ??= http.Client();
+    final prefix = base.path.endsWith('/')
+        ? base.path.substring(0, base.path.length - 1)
+        : base.path;
+    final uri = base.replace(path: '$prefix/barcode/$code', query: null);
+    try {
+      final response = await client
+          .get(uri, headers: _headers)
+          .timeout(const Duration(milliseconds: 4500));
+      if (response.statusCode != 200) return null;
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      if (decoded is! Map) return null;
+      final rawProduct = decoded['product'];
+      if (rawProduct is! Map) return null;
+      if (decoded['found'] == false) return null;
+      return (raw: rawProduct, food: _fromProduct(rawProduct));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<({Object? raw, FoodResult? food})?> _readSupabaseVerifiedBarcode(
+    String code,
+  ) async {
+    if (_supabaseUrl.isEmpty || _supabasePublishableKey.isEmpty) return null;
+    final base = Uri.tryParse(_supabaseUrl);
+    if (base == null || base.scheme != 'https') return null;
+    final uri = base.replace(
+      path: '/rest/v1/verified_barcodes',
+      queryParameters: {
+        'select': 'gtin13,name,brand,serving,calories,protein,carbs,fat,source',
+        'gtin13': 'eq.$code',
+        'limit': '1',
+      },
+    );
+    final client = _client ??= http.Client();
+    try {
+      final response = await client
+          .get(
+            uri,
+            headers: {
+              'apikey': _supabasePublishableKey,
+              'Accept': 'application/json',
+            },
+          )
+          .timeout(const Duration(milliseconds: 3500));
+      if (response.statusCode != 200) return null;
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      if (decoded is! List || decoded.isEmpty) return null;
+      final row = decoded.first;
+      if (row is! Map) return null;
+      final name = row['name']?.toString().trim() ?? '';
+      if (name.isEmpty) return null;
+      final brand = row['brand']?.toString().trim();
+      final serving = row['serving']?.toString().trim() ?? '100 g';
+      final kcal = (row['calories'] as num?)?.toDouble();
+      final p = (row['protein'] as num?)?.toDouble() ?? 0.0;
+      final c = (row['carbs'] as num?)?.toDouble() ?? 0.0;
+      final f = (row['fat'] as num?)?.toDouble() ?? 0.0;
+      if (kcal == null ||
+          !isAtwaterConsistent(kcal: kcal, protein: p, carbs: c, fat: f)) {
+        return null;
+      }
+      final food = FoodResult(
+        name: name,
+        brand: (brand == null || brand.isEmpty) ? null : brand,
+        serving: serving,
+        calories: kcal,
+        protein: p,
+        carbs: c,
+        fat: f,
+        source: row['source']?.toString() ?? 'Comunidad verificada',
+      );
+      final raw = {
+        'code': code,
+        'product_name_es': name,
+        'brands': brand ?? '',
+        'serving_size': serving,
+        'nutriments': {
+          'energy-kcal_100g': kcal,
+          'proteins_100g': p,
+          'carbohydrates_100g': c,
+          'fat_100g': f,
+        },
+      };
+      return (raw: raw, food: food);
+    } catch (_) {
+      return null;
+    }
+  }
 
   Future<FoodResult?> _lookupOrFetchBarcode(String code) async {
     final localMatch = _verifiedLocalBarcodes[code];
     if (localMatch != null) return localMatch;
+    if (_workerBarcodeBaseUri != null) {
+      final assetMap = await loadVerifiedBarcodes();
+      final assetMatch = assetMap[code];
+      if (assetMatch != null) return assetMatch;
+    }
     try {
       final cached = await (_lookupBarcode != null
           ? _lookupBarcode(code)
@@ -989,30 +1702,71 @@ class FoodSearchService {
     } catch (_) {
       // A cache failure must not prevent direct lookup.
     }
-    var product = (await _read('/api/v2/product/$code', {
-      'fields': _fields,
-    }))?['product'];
-    var result = _fromProduct(product);
-    // Some UPC-A entries on Open Food Facts are indexed as 12 digits without leading 0.
-    if (result == null && code.length == 13 && code.startsWith('0')) {
-      final altProduct = (await _read('/api/v2/product/${code.substring(1)}', {
+
+    Object? product;
+    FoodResult? result;
+    Object? partialProduct;
+    final workerBase = _workerBarcodeBaseUri?.call();
+    final fastRaceUsed = workerBase != null;
+    final isPeru = gs1RegionFromBarcode(code) == 'PE';
+
+    if (fastRaceUsed) {
+      final fastHit = await _firstNonNullProduct([
+        _readSupabaseVerifiedBarcode(code),
+        _readWorkerBarcode(workerBase, code),
+        if (isPeru)
+          _readHost('pe.openfoodfacts.org', '/api/v2/product/$code', {
+                'fields': _fields,
+              }, timeout: const Duration(seconds: 6))
+              .then((data) {
+                final raw = data?['product'];
+                return raw == null ? null : (raw: raw, food: _fromProduct(raw));
+              })
+              .catchError((Object _) => null),
+        _readHost('world.openfoodfacts.org', '/api/v2/product/$code', {
+              'fields': _fields,
+            }, timeout: const Duration(seconds: 6))
+            .then((data) {
+              final raw = data?['product'];
+              return raw == null ? null : (raw: raw, food: _fromProduct(raw));
+            })
+            .catchError((Object _) => null),
+      ]);
+      product = fastHit.raw;
+      result = fastHit.food;
+      partialProduct ??= fastHit.partial;
+    } else {
+      product = (await _read('/api/v2/product/$code', {
         'fields': _fields,
       }))?['product'];
-      final altResult = _fromProduct(altProduct);
-      if (altResult != null) {
-        product = altProduct;
-        result = altResult;
+      result = _fromProduct(product);
+      // Some UPC-A entries on Open Food Facts are indexed as 12 digits without leading 0.
+      if (result == null && code.length == 13 && code.startsWith('0')) {
+        final altProduct = (await _read(
+          '/api/v2/product/${code.substring(1)}',
+          {'fields': _fields},
+        ))?['product'];
+        final altResult = _fromProduct(altProduct);
+        if (altResult != null) {
+          product = altProduct;
+          result = altResult;
+        }
       }
     }
+
     // Tier 1: Parallel regional & global Open Food Facts / Open Products Facts (>3.5M worldwide products).
-    Object? partialProduct;
     if (result == null) {
-      if (product is Map) partialProduct = product;
+      if (product is Map) partialProduct ??= product;
       final altUpc = code.length == 13 && code.startsWith('0')
           ? code.substring(1)
           : null;
       final fallbacks = <(String host, String path, Map<String, String> query)>[
-        ('pe.openfoodfacts.org', '/api/v2/product/$code', {'fields': _fields}),
+        if (!(fastRaceUsed && isPeru))
+          (
+            'pe.openfoodfacts.org',
+            '/api/v2/product/$code',
+            {'fields': _fields},
+          ),
         ('es.openfoodfacts.org', '/api/v2/product/$code', {'fields': _fields}),
         ('mx.openfoodfacts.org', '/api/v2/product/$code', {'fields': _fields}),
         ('us.openfoodfacts.org', '/api/v2/product/$code', {'fields': _fields}),
@@ -1029,26 +1783,31 @@ class FoodSearchService {
             {'fields': _fields},
           ),
       ];
-      final responses = await Future.wait(
-        fallbacks.map((entry) async {
-          try {
-            return (await _readHost(entry.$1, entry.$2, entry.$3))?['product'];
-          } catch (_) {
-            return null;
-          }
-        }),
+      final fallbackHit = await _firstNonNullProduct(
+        fallbacks
+            .map(
+              (entry) =>
+                  _readHost(
+                        entry.$1,
+                        entry.$2,
+                        entry.$3,
+                        timeout: const Duration(seconds: 6),
+                      )
+                      .then((data) {
+                        final raw = data?['product'];
+                        return raw == null
+                            ? null
+                            : (raw: raw, food: _fromProduct(raw));
+                      })
+                      .catchError((Object _) => null),
+            )
+            .toList(growable: false),
       );
-      for (final altProduct in responses) {
-        if (altProduct == null) continue;
-        if (partialProduct == null && altProduct is Map) {
-          partialProduct = altProduct;
-        }
-        final altResult = _fromProduct(altProduct);
-        if (altResult != null) {
-          product = altProduct;
-          result = altResult;
-          break;
-        }
+      if (fallbackHit.food != null) {
+        product = fallbackHit.raw;
+        result = fallbackHit.food;
+      } else {
+        partialProduct ??= fallbackHit.partial;
       }
     }
     if (result != null) {
@@ -1152,7 +1911,7 @@ class FoodSearchService {
       try {
         final data =
             await _readHost('api.nal.usda.gov', '/fdc/v1/foods/search', {
-              'api_key': 'DEMO_KEY',
+              'api_key': _usdaApiKey,
               'query': queryCode,
               'dataType': 'Branded',
               'pageSize': '5',
@@ -1243,7 +2002,7 @@ class FoodSearchService {
       try {
         final data =
             await _readHost('api.nal.usda.gov', '/fdc/v1/foods/search', {
-              'api_key': 'DEMO_KEY',
+              'api_key': _usdaApiKey,
               'query': displayName,
               'dataType': 'Branded',
               'pageSize': '3',
@@ -1322,8 +2081,40 @@ class FoodSearchService {
       await _cacheBarcode(gtin13, payload);
     } else {
       await DatabaseHelper.instance.cacheBarcode(gtin13, payload);
+      // Fire-and-forget community flywheel sync for signed-in cloud users.
+      unawaited(_publishVerifiedBarcodeToCloud(gtin13, food));
     }
     return true;
+  }
+
+  Future<void> _publishVerifiedBarcodeToCloud(
+    String gtin13,
+    FoodResult food,
+  ) async {
+    try {
+      final client = Supabase.instance.client;
+      final user = client.auth.currentUser;
+      if (user == null) return;
+      await client
+          .from('verified_barcodes')
+          .upsert({
+            'gtin13': gtin13,
+            'name': food.name.trim().length > 120
+                ? food.name.trim().substring(0, 120)
+                : food.name.trim(),
+            'brand': food.brand?.trim(),
+            'serving': food.serving,
+            'calories': food.calories,
+            'protein': food.protein,
+            'carbs': food.carbs,
+            'fat': food.fat,
+            'source': 'Comunidad verificada',
+            'created_by': user.id,
+          }, onConflict: 'gtin13')
+          .timeout(const Duration(seconds: 5));
+    } catch (_) {
+      // Non-fatal: local SQLite cache already holds the verified product.
+    }
   }
 
   Future<Map<String, dynamic>?> _read(String path, Map<String, String> query) =>
@@ -1332,17 +2123,16 @@ class FoodSearchService {
   Future<Map<String, dynamic>?> _readHost(
     String host,
     String path,
-    Map<String, String> query,
-  ) async {
+    Map<String, String> query, {
+    Duration timeout = const Duration(seconds: 10),
+  }) async {
     final client = _client ??= http.Client();
     final uri = Uri.https(host, path, query);
     for (var attempt = 0; attempt < 2; attempt++) {
       _checkRateLimitCooldown(_now());
       final http.Response response;
       try {
-        response = await client
-            .get(uri, headers: _headers)
-            .timeout(const Duration(seconds: 10));
+        response = await client.get(uri, headers: _headers).timeout(timeout);
       } on Exception {
         if (attempt == 0) {
           if (_retryDelay > Duration.zero) {

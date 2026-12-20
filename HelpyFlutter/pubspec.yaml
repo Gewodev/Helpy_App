@@ -40,6 +40,7 @@ flutter:
     - assets/helpy-logotipo.png
     - assets/helpy-isotipo.svg
     - assets/nutrition_catalog.json
+    - assets/barcodes_pe.json
     - assets/anatomy/atlas.json
     - assets/anatomy/LICENSE.txt
     - assets/exercises/

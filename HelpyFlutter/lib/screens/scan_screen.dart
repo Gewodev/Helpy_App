@@ -1,11 +1,15 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import '../models/food_log.dart';
 import '../models/food_result.dart';
+import '../services/connectivity_service.dart';
 import '../services/food_rag_engine.dart';
 import '../services/food_search_service.dart';
 import '../services/gemini_service.dart';
@@ -139,9 +143,328 @@ class _ScanScreenState extends State<ScanScreen> {
   final _picker = ImagePicker();
   bool _busy = false;
   bool _barcodeNotFound = false;
+  String? _lastMissedBarcode;
   String? _busyMessage;
   String? _status;
   Uint8List? _pendingPhoto;
+
+  static const _autoBarcodeFormats = [
+    BarcodeFormat.ean13,
+    BarcodeFormat.ean8,
+    BarcodeFormat.upcA,
+    BarcodeFormat.upcE,
+    BarcodeFormat.code128,
+    BarcodeFormat.code39,
+    BarcodeFormat.code93,
+    BarcodeFormat.itf14,
+    BarcodeFormat.qrCode,
+    BarcodeFormat.dataMatrix,
+  ];
+
+  static bool _isJpegBytes(Uint8List bytes) =>
+      bytes.length >= 3 &&
+      bytes[0] == 0xff &&
+      bytes[1] == 0xd8 &&
+      bytes[2] == 0xff;
+
+  static bool _isPngBytes(Uint8List bytes) {
+    const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+    if (bytes.length < 8) return false;
+    for (var i = 0; i < 8; i++) {
+      if (bytes[i] != sig[i]) return false;
+    }
+    return true;
+  }
+
+  /// Prepares guaranteed upload-ready bytes (<= 1.2 MB JPEG or bounded PNG).
+  Future<({Uint8List bytes, String mime})> _normalizeForAi(
+    Uint8List raw,
+  ) async {
+    if (_isJpegBytes(raw) && raw.length <= 1200000) {
+      return (bytes: raw, mime: 'image/jpeg');
+    }
+    if (_isPngBytes(raw) && raw.length <= 1200000) {
+      return (bytes: raw, mime: 'image/png');
+    }
+    for (final side in const [896, 720, 576]) {
+      final png = await _boundedFoodPng(raw, side);
+      if (png.length <= 1150000) {
+        return (bytes: png, mime: 'image/png');
+      }
+    }
+    final smallest = await _boundedFoodPng(raw, 480);
+    return (bytes: smallest, mime: 'image/png');
+  }
+
+  Future<File?> _writeTempImage(Uint8List bytes, String ext) async {
+    try {
+      final file = File(
+        '${Directory.systemTemp.path}/helpy_scan_${DateTime.now().microsecondsSinceEpoch}.$ext',
+      );
+      await file.writeAsBytes(bytes, flush: true);
+      return file;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String? _extractBarcode(BarcodeCapture? capture) {
+    for (final barcode in capture?.barcodes ?? const <Barcode>[]) {
+      final raw = barcode.rawValue ?? '';
+      final code = barcode.format == BarcodeFormat.upcE
+          ? extractBarcodeFromScan(raw, upce: true) ??
+                extractBarcodeFromScan(raw)
+          : extractBarcodeFromScan(raw);
+      if (code != null) return code;
+    }
+    return null;
+  }
+
+  Future<void> _pickAndAutoDetectFromGallery() async {
+    if (_busy) return;
+    XFile? file;
+    try {
+      file = await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 92,
+        requestFullMetadata: false,
+      );
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      final denied =
+          e.code.toLowerCase().contains('denied') ||
+          e.code.toLowerCase().contains('permission');
+      setState(
+        () => _status = denied
+            ? 'Permite acceso a fotos para elegir imágenes de tu galería.'
+            : 'No se pudo abrir la galería. Inténtalo de nuevo.',
+      );
+      return;
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _status = 'No se pudo abrir la galería. Inténtalo de nuevo.',
+        );
+      }
+      return;
+    }
+    if (!mounted || file == null) return;
+    await _handleGalleryAutoDetect(file);
+  }
+
+  /// Unified gallery auto-detect: Barcode -> Nutrition Label (with serving prompt
+  /// + OCR fallback) -> AI Food Vision RAG. Zero manual mode questions.
+  Future<void> _handleGalleryAutoDetect(XFile file) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _busyMessage = 'Analizando imagen…';
+      _status = null;
+      _barcodeNotFound = false;
+    });
+    File? tempFile;
+    try {
+      final rawBytes = await file.readAsBytes();
+      Uint8List? thumb;
+      try {
+        thumb = await encodeFoodThumbnail(rawBytes);
+        if (mounted) setState(() => _pendingPhoto = thumb);
+      } catch (_) {
+        // Keep analysis running even if thumbnail decoding fails for exotic codecs.
+      }
+
+      final normalized = await _normalizeForAi(rawBytes);
+      String scanPath = file.path;
+      if (!kIsWeb) {
+        final lowerPath = file.path.toLowerCase();
+        final hasStandardExt =
+            lowerPath.endsWith('.jpg') ||
+            lowerPath.endsWith('.jpeg') ||
+            lowerPath.endsWith('.png');
+        final needsTempCopy =
+            file.path.isEmpty ||
+            !hasStandardExt ||
+            (!_isJpegBytes(rawBytes) && !_isPngBytes(rawBytes));
+        if (needsTempCopy) {
+          tempFile = await _writeTempImage(
+            normalized.bytes,
+            normalized.mime == 'image/jpeg' ? 'jpg' : 'png',
+          );
+          if (tempFile != null) scanPath = tempFile.path;
+        }
+      }
+
+      // Step A: Try barcode / QR detection first (native only).
+      String? detectedCode;
+      if (!kIsWeb) {
+        final candidatePaths = <String>{
+          if (file.path.isNotEmpty) file.path,
+          if (scanPath.isNotEmpty) scanPath,
+        };
+        for (final path in candidatePaths) {
+          try {
+            final capture = await MobileScannerPlatform.instance.analyzeImage(
+              path,
+              formats: _autoBarcodeFormats,
+            );
+            detectedCode = _extractBarcode(capture);
+            if (detectedCode != null) break;
+          } catch (_) {}
+        }
+        if (detectedCode == null && scanPath.isNotEmpty) {
+          try {
+            final capture = await MobileScannerPlatform.instance.analyzeImage(
+              scanPath,
+            );
+            detectedCode = _extractBarcode(capture);
+          } catch (_) {}
+        }
+      }
+      if (!mounted) return;
+      if (detectedCode != null) {
+        setState(() {
+          _busy = false;
+          _busyMessage = null;
+        });
+        _code.text = detectedCode;
+        await _findCode(detectedCode);
+        return;
+      }
+
+      // Step B: Try on-device nutrition label OCR (native only).
+      LabelReadOutcome? outcome;
+      var looksLikeLabel = false;
+      if (!kIsWeb && scanPath.isNotEmpty) {
+        try {
+          final recognizer = TextRecognizer(
+            script: TextRecognitionScript.latin,
+          );
+          try {
+            final recognized = await recognizer.processImage(
+              InputImage.fromFilePath(scanPath),
+            );
+            final rawText = recognized.text.toLowerCase();
+            outcome = parseFoodLabelDetailed(recognized.text);
+            looksLikeLabel = RegExp(
+              r'informacion nutricional|información nutricional|nutrition facts|por porcion|por porción|por 100\s*(?:g|ml)|carbohidratos|proteinas|proteínas|valor energetico|valor energético',
+            ).hasMatch(rawText);
+          } finally {
+            await recognizer.close();
+          }
+        } catch (_) {}
+      }
+      if (!mounted) return;
+
+      if (outcome != null) {
+        setState(() {
+          _busy = false;
+          _busyMessage = null;
+        });
+        final resolved = await _resolveLabelOutcome(outcome);
+        if (resolved != null && mounted) {
+          if (_lastMissedBarcode != null) {
+            unawaited(
+              FoodSearchService.instance.saveScannedBarcodeProduct(
+                _lastMissedBarcode!,
+                resolved,
+              ),
+            );
+            _lastMissedBarcode = null;
+          }
+          await _confirm(food: resolved, photo: thumb);
+        }
+        return;
+      }
+
+      var online = await ConnectivityService.instance.checkOnline();
+      if (!online) {
+        online = await ConnectivityService.instance.checkOnline(force: true);
+      }
+      if (looksLikeLabel && online && _gemini.isConfigured) {
+        final aiLabel = await _gemini.analyzeLabelImage(
+          normalized.bytes,
+          normalized.mime,
+          gtin13: _lastMissedBarcode,
+        );
+        if (!mounted) return;
+        if (aiLabel != null) {
+          if (_lastMissedBarcode != null) {
+            unawaited(
+              FoodSearchService.instance.saveScannedBarcodeProduct(
+                _lastMissedBarcode!,
+                aiLabel,
+              ),
+            );
+            _lastMissedBarcode = null;
+          }
+          setState(() {
+            _busy = false;
+            _busyMessage = null;
+          });
+          await _confirm(food: aiLabel, photo: thumb);
+          return;
+        }
+      }
+
+      // Step C: Treat as a food photo and analyze via Gemini Vision RAG.
+      if (!online) {
+        setState(() {
+          _status =
+              'Sin conexión a internet. Conéctate para que Helpy analice fotos de comida.';
+        });
+        return;
+      }
+      if (!_gemini.isConfigured) {
+        setState(() {
+          _busy = false;
+          _busyMessage = null;
+        });
+        await _confirm(photo: thumb);
+        return;
+      }
+      if (mounted) {
+        setState(() => _busyMessage = 'Helpy está analizando tu plato…');
+      }
+      final food = await _gemini.analyzeFoodImage(
+        normalized.bytes,
+        normalized.mime,
+      );
+      if (!mounted) return;
+      if (food == null) {
+        setState(
+          () => _status =
+              'No pudimos identificar el plato en esta imagen. Toca «Usar foto» para registrarlo manualmente.',
+        );
+      } else {
+        setState(() {
+          _busy = false;
+          _busyMessage = null;
+        });
+        await _confirm(food: food, photo: thumb);
+      }
+    } on FormatException catch (e) {
+      if (mounted) setState(() => _status = e.message);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _status =
+              'No pudimos analizar esta imagen. Prueba con una toma más nítida.',
+        );
+      }
+    } finally {
+      if (tempFile != null) {
+        unawaited(tempFile.delete().catchError((_) => tempFile!));
+      }
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _busyMessage = null;
+        });
+      }
+    }
+  }
 
   GeminiService get _gemini => widget.gemini ?? GeminiService.instance;
 
@@ -149,16 +472,15 @@ class _ScanScreenState extends State<ScanScreen> {
   void initState() {
     super.initState();
     _recoverImage();
-    if (widget.initialAction == ScanEntryAction.camera ||
-        widget.initialAction == ScanEntryAction.gallery) {
+    if (widget.initialAction == ScanEntryAction.camera) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        _photo(
-          meal: true,
-          direct: widget.initialAction == ScanEntryAction.camera
-              ? ImageSource.camera
-              : ImageSource.gallery,
-        );
+        _photo(meal: true, direct: ImageSource.camera);
+      });
+    } else if (widget.initialAction == ScanEntryAction.gallery) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _pickAndAutoDetectFromGallery();
       });
     }
   }
@@ -169,6 +491,15 @@ class _ScanScreenState extends State<ScanScreen> {
       final file = response.file ?? response.files?.firstOrNull;
       if (response.isEmpty || response.exception != null || file == null) {
         return;
+      }
+      if (!mounted) return;
+      if (!_busy) {
+        try {
+          await _handleGalleryAutoDetect(file);
+          return;
+        } catch (_) {
+          // Fallback to attaching recovered thumbnail if auto-detect fails.
+        }
       }
       final thumbnail = await encodeFoodThumbnail(await file.readAsBytes());
       if (mounted && _pendingPhoto == null) {
@@ -193,7 +524,7 @@ class _ScanScreenState extends State<ScanScreen> {
     Future<FoodResult?> Function() lookup,
     String notFound, {
     Uint8List? photo,
-    String busyMessage = 'Procesando…',
+    String busyMessage = 'Helpy está procesando…',
     bool offerLabelOcrOnMiss = false,
   }) async {
     if (_busy) return;
@@ -298,9 +629,16 @@ class _ScanScreenState extends State<ScanScreen> {
         final catalog = FoodSearchService.instance;
         final result = await catalog.byBarcode(code);
         if (result != null || scanned != null || upc == null || upc == code) {
+          if (result == null) {
+            _lastMissedBarcode = code;
+          } else {
+            _lastMissedBarcode = null;
+          }
           return result;
         }
-        return catalog.byBarcode(upc);
+        final alt = await catalog.byBarcode(upc);
+        _lastMissedBarcode = alt == null ? code : null;
+        return alt;
       },
       'No encontramos información completa para este código. Puedes fotografiar la tabla nutricional.',
       busyMessage: 'Consultando código de barras…',
@@ -366,7 +704,7 @@ class _ScanScreenState extends State<ScanScreen> {
                 children: [
                   const Expanded(
                     child: Text(
-                      'Analizar plato con IA',
+                      'Analizar plato con Helpy',
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
@@ -383,7 +721,7 @@ class _ScanScreenState extends State<ScanScreen> {
               const SizedBox(height: 6),
               Text(
                 canEstimate && host != null
-                    ? 'Si aceptas, se enviará una copia reducida de la foto a $host para estimar ingredientes y gramos. Podrás revisar y corregir todo antes de guardar.'
+                    ? 'Se enviará una copia reducida de tu foto para que Helpy estime ingredientes y porciones. Podrás revisar y ajustar todo antes de guardar.'
                     : 'Elige de dónde tomar la imagen para adjuntarla en tu diario.',
                 style: Theme.of(sheet).textTheme.bodyMedium,
               ),
@@ -392,15 +730,15 @@ class _ScanScreenState extends State<ScanScreen> {
                 FilledButton.icon(
                   onPressed: () =>
                       Navigator.pop(sheet, (source: fixedSource, useAi: true)),
-                  icon: const Icon(Icons.auto_awesome_outlined),
-                  label: const Text('Continuar con IA'),
+                  icon: const Icon(Icons.center_focus_strong_rounded),
+                  label: const Text('Continuar'),
                 ),
                 const SizedBox(height: 10),
                 OutlinedButton.icon(
                   onPressed: () =>
                       Navigator.pop(sheet, (source: fixedSource, useAi: false)),
                   icon: const Icon(Icons.photo_outlined),
-                  label: const Text('Usar foto sin IA'),
+                  label: const Text('Solo guardar foto'),
                 ),
               ] else ...[
                 ListTile(
@@ -427,7 +765,7 @@ class _ScanScreenState extends State<ScanScreen> {
                       source: ImageSource.camera,
                       useAi: false,
                     )),
-                    child: const Text('Usar cámara sin IA'),
+                    child: const Text('Tomar foto sin analizar'),
                   ),
               ],
               const SizedBox(height: 6),
@@ -527,34 +865,12 @@ class _ScanScreenState extends State<ScanScreen> {
       await _run(
         () async {
           final bytes = await image.readAsBytes();
-          try {
-            final normalized = await _boundedFoodPng(bytes, 1024);
-            return _gemini.analyzeFoodImage(normalized, 'image/png');
-          } catch (_) {
-            final jpeg =
-                bytes.length >= 3 &&
-                bytes[0] == 0xff &&
-                bytes[1] == 0xd8 &&
-                bytes[2] == 0xff;
-            const pngSig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-            var png = bytes.length >= 8;
-            for (var i = 0; i < 8 && png; i++) {
-              png = bytes[i] == pngSig[i];
-            }
-            if (!jpeg && !png) {
-              throw const FormatException(
-                'No se pudo procesar la imagen. Intenta con otra foto.',
-              );
-            }
-            return _gemini.analyzeFoodImage(
-              bytes,
-              jpeg ? 'image/jpeg' : 'image/png',
-            );
-          }
+          final normalized = await _normalizeForAi(bytes);
+          return _gemini.analyzeFoodImage(normalized.bytes, normalized.mime);
         },
         'No se pudo identificar el plato. Puedes registrarlo manualmente.',
         photo: photo,
-        busyMessage: 'Analizando foto con IA…',
+        busyMessage: 'Helpy está analizando tu plato…',
       );
     } else if (!meal) {
       await _readLabelWithServingPrompt(image.path, photo: photo);
@@ -608,6 +924,15 @@ class _ScanScreenState extends State<ScanScreen> {
     }
     final resolved = await _resolveLabelOutcome(outcome);
     if (resolved != null && mounted) {
+      if (_lastMissedBarcode != null) {
+        unawaited(
+          FoodSearchService.instance.saveScannedBarcodeProduct(
+            _lastMissedBarcode!,
+            resolved,
+          ),
+        );
+        _lastMissedBarcode = null;
+      }
       await _confirm(food: resolved, photo: photo);
     }
   }
@@ -620,13 +945,13 @@ class _ScanScreenState extends State<ScanScreen> {
       builder: (dialog) {
         final c = HelpyTokens.of(dialog);
         return AlertDialog(
-          title: const Text('¿Cuál es el peso de la porción?'),
+          title: const Text('Tenemos una pregunta'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Leímos ${outcome.food.calories.round()} kcal (P ${outcome.food.protein.round()}g · C ${outcome.food.carbs.round()}g · G ${outcome.food.fat.round()}g), pero la etiqueta no indicó el tamaño de porción.',
+                'Leímos ${outcome.food.calories.round()} kcal (P ${outcome.food.protein.round()}g · C ${outcome.food.carbs.round()}g · G ${outcome.food.fat.round()}g), pero no detectamos si corresponde a 100 ${outcome.unit} o a una porción. ¿De cuánto es la medida?',
                 style: Theme.of(
                   dialog,
                 ).textTheme.bodySmall?.copyWith(color: c.inkSoft),
@@ -704,6 +1029,7 @@ class _ScanScreenState extends State<ScanScreen> {
             direct: source,
             captured: file,
           ),
+          onGalleryAutoDetect: _handleGalleryAutoDetect,
           onBarcode: _findCode,
           onManualCode: _askForCode,
           onManualFood: () async {
@@ -780,7 +1106,7 @@ class _ScanScreenState extends State<ScanScreen> {
                 child: Text('Foto de tu comida', style: text.titleLarge),
               ),
               PillBadge(
-                label: aiReady ? 'IA activa' : 'Privado local',
+                label: aiReady ? 'Helpy Visión' : 'Modo local',
                 background: aiReady ? c.lime : c.surface,
                 foreground: aiReady ? Colors.white : c.ink,
                 borderColor: aiReady ? c.lime : c.border,
@@ -790,7 +1116,7 @@ class _ScanScreenState extends State<ScanScreen> {
           const SizedBox(height: 6),
           Text(
             aiReady
-                ? 'Captura tu plato para estimar ingredientes con ${_gemini.configuredHost} y confirmar tus macros.'
+                ? 'Captura tu plato para que Helpy estime ingredientes y macros al instante.'
                 : 'Guarda una foto privada en tu dispositivo junto con tus valores.',
             style: text.bodyMedium,
           ),
@@ -809,9 +1135,7 @@ class _ScanScreenState extends State<ScanScreen> {
               const SizedBox(width: 8),
               IconButton.outlined(
                 tooltip: 'Elegir de la galería',
-                onPressed: _busy
-                    ? null
-                    : () => _photo(meal: true, direct: ImageSource.gallery),
+                onPressed: _busy ? null : _pickAndAutoDetectFromGallery,
                 icon: const Icon(Icons.photo_library_outlined),
                 style: IconButton.styleFrom(
                   minimumSize: const Size.square(50),
@@ -838,11 +1162,11 @@ class _ScanScreenState extends State<ScanScreen> {
         children: [
           Row(
             children: [
-              Icon(Icons.auto_awesome_rounded, color: c.accent),
+              Icon(Icons.restaurant_menu_rounded, color: c.accent),
               const SizedBox(width: 8),
               Expanded(child: Text('Describir plato', style: text.titleLarge)),
               PillBadge(
-                label: 'RAG local',
+                label: 'Sin conexión',
                 background: c.tint,
                 foreground: c.accent,
               ),

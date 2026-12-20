@@ -204,6 +204,25 @@ class _ExerciseLibraryState extends State<ExerciseLibrary> {
                       ),
                     ),
                     const SizedBox(width: 8),
+                    PopupMenuButton<int>(
+                      tooltip: _muscleGroup == 0
+                          ? 'Grupo muscular'
+                          : 'Músculo: ${_muscleChips[_muscleGroup].label}',
+                      icon: Icon(
+                        Icons.accessibility_new_rounded,
+                        color: _muscleGroup == 0 ? c.ink : c.accent,
+                      ),
+                      onSelected: (value) =>
+                          setState(() => _muscleGroup = value),
+                      itemBuilder: (_) => [
+                        for (final (idx, group) in _muscleChips.indexed)
+                          CheckedPopupMenuItem(
+                            value: idx,
+                            checked: _muscleGroup == idx,
+                            child: Text(group.label),
+                          ),
+                      ],
+                    ),
                     PopupMenuButton<String>(
                       tooltip: _equipment == null
                           ? 'Filtrar por equipo'
@@ -258,6 +277,14 @@ class _ExerciseLibraryState extends State<ExerciseLibrary> {
                               setState(() => _environment = item.env),
                         ),
                       ),
+                    if (_muscleGroup != 0 && widget.muscles.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: InputChip(
+                          label: Text(_muscleChips[_muscleGroup].label),
+                          onDeleted: () => setState(() => _muscleGroup = 0),
+                        ),
+                      ),
                     if (_equipment != null)
                       InputChip(
                         label: Text(_equipment!),
@@ -266,43 +293,7 @@ class _ExerciseLibraryState extends State<ExerciseLibrary> {
                   ],
                 ),
               ),
-              if (widget.muscles.isEmpty) ...[
-                const SizedBox(height: 6),
-                SizedBox(
-                  height: 36,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    children: [
-                      for (final (idx, group) in _muscleChips.indexed)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: ChoiceChip(
-                            label: Text(group.label),
-                            selected: _muscleGroup == idx,
-                            onSelected: (_) =>
-                                setState(() => _muscleGroup = idx),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-              const SizedBox(height: 6),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
-                child: Row(
-                  children: [
-                    PillBadge(
-                      label:
-                          '${results.length} ${results.length == 1 ? 'ejercicio' : 'ejercicios'}',
-                      background: c.tint,
-                      foreground: c.inkSoft,
-                      borderColor: c.border,
-                    ),
-                  ],
-                ),
-              ),
+              const SizedBox(height: 8),
               Expanded(
                 child: results.isEmpty
                     ? const Padding(

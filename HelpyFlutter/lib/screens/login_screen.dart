@@ -3,8 +3,9 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
-import 'register_screen.dart';
 import 'email_code_screen.dart';
+import 'register_screen.dart';
+import 'welcome_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -28,6 +29,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _submit() async {
     FocusScope.of(context).unfocus();
+    setState(() => _error = null);
     final error = await context.read<AuthProvider>().login(
       _emailCtrl.text,
       _passCtrl.text,
@@ -36,13 +38,21 @@ class _LoginScreenState extends State<LoginScreen> {
     if (error != null) {
       setState(() => _error = error);
     } else {
-      // Root (AppEntry) already switched; remove auth routes from the stack.
       Navigator.of(context).popUntil((r) => r.isFirst);
     }
   }
 
   Future<void> _emailCode({required bool recovery}) async {
-    final email = _emailCtrl.text.trim();
+    var email = _emailCtrl.text.trim();
+    if (recovery && !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$').hasMatch(email)) {
+      final asked = await showForgotPasswordEmailDialog(
+        context,
+        initialEmail: email,
+      );
+      if (!mounted || asked == null) return;
+      email = asked;
+      _emailCtrl.text = email;
+    }
     final error = await context.read<AuthProvider>().sendEmailCode(
       email,
       recovery: recovery,
@@ -67,20 +77,45 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
     final busy = context.select<AuthProvider, bool>((a) => a.isBusy);
+    final needsConfirm = context.select<AuthProvider, bool>(
+      (a) => a.needsEmailConfirmation,
+    );
     final cloud = context.read<AuthProvider>().cloudEnabled;
     return Scaffold(
-      appBar: AppBar(centerTitle: true, title: const HelpyLogotype(height: 22)),
+      appBar: AppBar(centerTitle: true),
       body: SafeArea(
         top: false,
         child: ResponsiveBody(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
+            padding: const EdgeInsets.fromLTRB(24, 6, 24, 24),
             children: [
-              const PageTitle(
-                'Iniciar sesión',
-                subtitle: 'Usa el correo de tu cuenta Helpy.',
+              const Center(child: LogoMark(size: 56)),
+              const SizedBox(height: 10),
+              Text(
+                'Tu progreso diario, siempre contigo.',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: c.inkSoft,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 24),
+              Text(
+                'Iniciar sesión',
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.5,
+                  color: c.ink,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Usa el correo de tu cuenta Helpy.',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyMedium?.copyWith(color: c.inkSoft),
+              ),
+              const SizedBox(height: 14),
               BezelCard(
                 padding: const EdgeInsets.all(16),
                 child: Column(
@@ -121,6 +156,26 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                     ),
+                    if (cloud) ...[
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: busy
+                              ? null
+                              : () => _emailCode(recovery: true),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 4,
+                            ),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: const Text('¿Olvidaste tu contraseña?'),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -129,31 +184,54 @@ class _LoginScreenState extends State<LoginScreen> {
                 Semantics(
                   liveRegion: true,
                   child: AppCard(
-                    color: c.dangerFill,
-                    borderColor: c.danger.withValues(alpha: 0.4),
+                    color: needsConfirm ? c.tint : c.dangerFill,
+                    borderColor: (needsConfirm ? c.warning : c.danger)
+                        .withValues(alpha: 0.4),
                     padding: const EdgeInsets.all(12),
-                    child: Text(error, style: TextStyle(color: c.danger)),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          error,
+                          style: TextStyle(
+                            color: needsConfirm ? c.ink : c.danger,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        if (needsConfirm && cloud) ...[
+                          const SizedBox(height: 6),
+                          TextButton.icon(
+                            onPressed: busy
+                                ? null
+                                : () => _emailCode(recovery: false),
+                            icon: const Icon(
+                              Icons.mark_email_read_outlined,
+                              size: 16,
+                            ),
+                            label: const Text('Reenviar o ingresar código'),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                 ),
               ],
               const SizedBox(height: 22),
               ActionPillButton(
-                label: 'Entrar',
+                label: 'Iniciar sesión',
+                icon: Icons.arrow_forward_rounded,
                 busy: busy,
                 onPressed: busy ? null : () => _submit(),
               ),
-              if (cloud)
-                TextButton(
-                  onPressed: busy ? null : () => _emailCode(recovery: true),
-                  child: const Text('¿Olvidaste tu contraseña?'),
+              const SizedBox(height: 14),
+              Center(
+                child: TextButton(
+                  onPressed: () => Navigator.pushReplacement(
+                    context,
+                    MaterialPageRoute(builder: (_) => const RegisterScreen()),
+                  ),
+                  child: const Text('¿Nuevo en Helpy? Crear cuenta'),
                 ),
-              const SizedBox(height: 10),
-              TextButton(
-                onPressed: () => Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(builder: (_) => const RegisterScreen()),
-                ),
-                child: const Text('¿No tienes cuenta? Regístrate'),
               ),
             ],
           ),

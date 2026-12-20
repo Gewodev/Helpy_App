@@ -251,14 +251,15 @@ class HomeScreen extends StatelessWidget {
         >((app) {
           final teenPlan = app.profile.isTeenPlan;
           final burned = app.burnedCaloriesForDay(day);
+          final dayGoals = app.nutritionGoalsForDay(day);
           return (
             teenPlan: teenPlan,
             water: app.waterForDay(day),
             burned: burned,
-            goal: app.targetCalories + burned,
-            proteinGoal: app.proteinGoal,
-            carbsGoal: app.carbsGoal,
-            fatGoal: app.fatGoal,
+            goal: app.effectiveCalorieGoalForDay(day),
+            proteinGoal: dayGoals.protein,
+            carbsGoal: dayGoals.carbs,
+            fatGoal: dayGoals.fat,
             streak: app.activityStreakDays(today),
           );
         });
@@ -391,7 +392,7 @@ class HomeScreen extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 24),
               _DayStrip(
                 day: day,
                 today: today,
@@ -399,7 +400,7 @@ class HomeScreen extends StatelessWidget {
                 activityDays: activityDays,
                 onChanged: onDateChanged,
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 24),
               RepaintBoundary(
                 child: _CalorieHeroCard(
                   calories: kcal,
@@ -407,7 +408,7 @@ class HomeScreen extends StatelessWidget {
                   burned: summary.burned,
                 ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 20),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -417,20 +418,20 @@ class HomeScreen extends StatelessWidget {
                       consumed: protein,
                       goal: summary.proteinGoal,
                       color: c.protein,
-                      icon: ProteinMeatIcon(size: 18, color: c.protein),
+                      icon: ProteinMeatIcon(size: 16, color: c.protein),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: _MacroCard(
                       label: 'Carbos',
                       consumed: carbs,
                       goal: summary.carbsGoal,
                       color: c.carbs,
-                      icon: Icon(Icons.grain_rounded, size: 18, color: c.carbs),
+                      icon: Icon(Icons.grain_rounded, size: 16, color: c.carbs),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: _MacroCard(
                       label: 'Grasas',
@@ -439,7 +440,7 @@ class HomeScreen extends StatelessWidget {
                       color: c.fat,
                       icon: Icon(
                         Icons.water_drop_rounded,
-                        size: 18,
+                        size: 16,
                         color: c.fat,
                       ),
                     ),
@@ -787,7 +788,7 @@ class _MacroCard extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: c.surface,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: c.border),
         boxShadow: [
           BoxShadow(
@@ -798,13 +799,42 @@ class _MacroCard extends StatelessWidget {
         ],
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
+        padding: const EdgeInsets.fromLTRB(9, 13, 9, 12),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
+            Row(
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: SizedBox.square(
+                    dimension: 24,
+                    child: Center(child: icon),
+                  ),
+                ),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: c.inkSoft,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
             FittedBox(
               fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.baseline,
                 textBaseline: TextBaseline.alphabetic,
@@ -812,7 +842,7 @@ class _MacroCard extends StatelessWidget {
                   Text(
                     '${consumed}g',
                     style: TextStyle(
-                      fontSize: 20,
+                      fontSize: 19,
                       height: 1.05,
                       fontWeight: FontWeight.w800,
                       color: c.ink,
@@ -835,45 +865,26 @@ class _MacroCard extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: c.inkSoft,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            const SizedBox(height: 12),
-            CircularProgressRing(
-              progress: progress,
-              size: 56,
-              strokeWidth: 5.5,
-              color: color,
-              trackColor: color.withValues(alpha: 0.14),
-              semanticsLabel: 'Progreso de $label',
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
-                ),
-                child: SizedBox.square(
-                  dimension: 36,
-                  child: Center(child: icon),
-                ),
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 7,
+                backgroundColor: color.withValues(alpha: 0.14),
+                valueColor: AlwaysStoppedAnimation<Color>(color),
+                semanticsLabel: 'Progreso de $label',
               ),
             ),
             if (goal > 0) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 7),
               Text(
                 consumed >= goal ? 'Meta lista' : 'Faltan ${remaining}g',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
                   color: consumed >= goal ? color : c.inkFaint,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),

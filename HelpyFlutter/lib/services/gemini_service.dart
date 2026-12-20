@@ -3,10 +3,15 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/food_result.dart';
+import '../models/training_set.dart';
+import '../models/workout_routine.dart';
+import 'connectivity_service.dart';
 import 'food_search_service.dart';
 
 class GeminiService {
   static final instance = GeminiService();
+  static const _workerFallbackEndpoint =
+      'https://helpy-photo.maxcerronbarrial.workers.dev/estimate';
   static const _defaultEndpoint = String.fromEnvironment('HELPY_PHOTO_API');
   static const _supabaseUrl = String.fromEnvironment(
     'SUPABASE_URL',
@@ -20,14 +25,7 @@ class GeminiService {
   static String _resolveDefaultEndpoint() {
     final explicit = _defaultEndpoint.trim();
     if (explicit.isNotEmpty) return explicit;
-    final supa = _supabaseUrl.trim();
-    if (supa.isNotEmpty) {
-      final clean = supa.endsWith('/')
-          ? supa.substring(0, supa.length - 1)
-          : supa;
-      return '$clean/functions/v1/analyze-food';
-    }
-    return '';
+    return _workerFallbackEndpoint;
   }
 
   GeminiService({
@@ -67,6 +65,44 @@ class GeminiService {
         : null;
   }
 
+  Uri? get _supabaseFnUri {
+    final supa = _supabaseUrl.trim();
+    if (supa.isEmpty) return null;
+    final clean = supa.endsWith('/')
+        ? supa.substring(0, supa.length - 1)
+        : supa;
+    final uri = Uri.tryParse('$clean/functions/v1/analyze-food');
+    return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty
+        ? uri
+        : null;
+  }
+
+  Uri? _workerSibling(String segment) {
+    final base = _uri;
+    if (base == null || base.path.contains('/functions/v1/')) return null;
+    final p = base.path;
+    final nextPath = p.endsWith('/estimate')
+        ? '${p.substring(0, p.length - '/estimate'.length)}/$segment'
+        : (p.isEmpty || p == '/' ? '/$segment' : '$p/$segment');
+    return base.replace(path: nextPath);
+  }
+
+  Uri? get _routineUri => _workerSibling('routine') ?? _supabaseFnUri;
+  Uri? get _labelUri => _workerSibling('label') ?? _supabaseFnUri;
+
+  /// Public HTTPS origin used by fast L2/L3 barcode cascade (`/barcode/:code`).
+  Uri? get barcodeBaseUri {
+    final base = _uri;
+    if (base == null || base.path.contains('/functions/v1/')) {
+      return Uri.tryParse('https://helpy-photo.maxcerronbarrial.workers.dev');
+    }
+    final p = base.path;
+    final root = p.endsWith('/estimate')
+        ? p.substring(0, p.length - '/estimate'.length)
+        : '';
+    return base.replace(path: root, query: null);
+  }
+
   String? get configuredHost => _uri?.host;
 
   bool get isConfigured => _uri != null;
@@ -80,6 +116,104 @@ class GeminiService {
     }
   }
 
+  Map<String, String> _headersFor(
+    Uri uri,
+    String contentType, {
+    String? task,
+    String? gtin13,
+  }) {
+    final headers = <String, String>{'Content-Type': contentType};
+    if (gtin13 != null && gtin13.trim().isNotEmpty) {
+      headers['X-Helpy-GTIN13'] = gtin13.trim();
+    }
+    if (uri.path.contains('/functions/v1/')) {
+      if (_supabasePublishableKey.isNotEmpty) {
+        headers['apikey'] = _supabasePublishableKey;
+      }
+      final token = _currentBearerToken();
+      if (token != null && token.isNotEmpty) {
+        headers['Authorization'] = 'Bearer $token';
+      }
+      if (task != null) headers['X-Helpy-Task'] = task;
+    }
+    return headers;
+  }
+
+  Future<http.Response> _postWithFailover({
+    required Uri primary,
+    Uri? fallback,
+    required String contentType,
+    required Object body,
+    String? task,
+    String? gtin13,
+    Duration timeout = const Duration(seconds: 22),
+  }) async {
+    final client = _client ??= http.Client();
+    http.Response? lastResponse;
+    try {
+      lastResponse = await client
+          .post(
+            primary,
+            headers: _headersFor(
+              primary,
+              contentType,
+              task: task,
+              gtin13: gtin13,
+            ),
+            body: body,
+          )
+          .timeout(timeout);
+      ConnectivityService.instance.markOnline();
+      if (lastResponse.statusCode != 401 &&
+          lastResponse.statusCode != 429 &&
+          lastResponse.statusCode < 500) {
+        return lastResponse;
+      }
+    } on Exception catch (error) {
+      if (fallback == null) {
+        final offline = ConnectivityService.isNetworkError(error);
+        if (offline) ConnectivityService.instance.markOffline();
+        throw FormatException(
+          offline
+              ? 'Sin conexión a internet. Conéctate para que Helpy analice tu imagen.'
+              : 'No pudimos conectar con el servicio de estimación. Puedes guardar la foto manualmente.',
+        );
+      }
+    }
+
+    if (fallback != null && fallback.toString() != primary.toString()) {
+      final token = _currentBearerToken();
+      final canTryFallback =
+          !fallback.path.contains('/functions/v1/') ||
+          (token != null && token.isNotEmpty);
+      if (canTryFallback) {
+        try {
+          final res = await client
+              .post(
+                fallback,
+                headers: _headersFor(
+                  fallback,
+                  contentType,
+                  task: task,
+                  gtin13: gtin13,
+                ),
+                body: body,
+              )
+              .timeout(timeout);
+          ConnectivityService.instance.markOnline();
+          return res;
+        } on Exception {
+          // Return primary response if available, else throw below.
+        }
+      }
+    }
+
+    if (lastResponse != null) return lastResponse;
+    throw const FormatException(
+      'Sin conexión a internet. Conéctate para que Helpy analice tu imagen.',
+    );
+  }
+
   Future<FoodResult?> analyzeFoodImage(Uint8List bytes, String mimeType) async {
     final uri = _uri;
     if (uri == null) throw StateError('Estimación de platos no configurada');
@@ -89,30 +223,20 @@ class GeminiService {
     if (bytes.isEmpty || bytes.length > 1500000) {
       throw const FormatException('La imagen debe pesar menos de 1,5 MB.');
     }
-    final headers = <String, String>{'Content-Type': mimeType};
-    final isSupabaseFn = uri.path.contains('/functions/v1/');
-    if (isSupabaseFn) {
-      if (_supabasePublishableKey.isNotEmpty) {
-        headers['apikey'] = _supabasePublishableKey;
-      }
-      final token = _currentBearerToken();
-      if (token != null && token.isNotEmpty) {
-        headers['Authorization'] = 'Bearer $token';
-      }
-    }
-    final http.Response response;
-    try {
-      response = await (_client ??= http.Client())
-          .post(uri, headers: headers, body: bytes)
-          .timeout(const Duration(seconds: 24));
-    } on Exception {
-      throw const FormatException(
-        'No pudimos conectar con el servicio de estimación. Puedes guardar la foto manualmente.',
-      );
-    }
+    final fallback = uri.path.contains('/functions/v1/')
+        ? Uri.tryParse(_workerFallbackEndpoint)
+        : _supabaseFnUri;
+    final response = await _postWithFailover(
+      primary: uri,
+      fallback: fallback,
+      contentType: mimeType,
+      body: bytes,
+      task: 'estimate',
+      timeout: const Duration(seconds: 24),
+    );
     if (response.statusCode == 401) {
       throw const FormatException(
-        'Inicia sesión en tu cuenta en la nube para usar el análisis por foto con IA.',
+        'Inicia sesión en tu cuenta para usar el análisis visual de Helpy.',
       );
     }
     if (response.statusCode == 422) return null;
@@ -155,6 +279,158 @@ class GeminiService {
       for (final item in catalog.entries) item.key: item.value.food,
     });
   }
+
+  /// OCR fallback via Gemini Vision when on-device ML Kit cannot read a nutrition label.
+  Future<FoodResult?> analyzeLabelImage(
+    Uint8List bytes,
+    String mimeType, {
+    String? gtin13,
+  }) async {
+    final uri = _labelUri;
+    if (uri == null) return null;
+    if (mimeType != 'image/jpeg' && mimeType != 'image/png') {
+      throw const FormatException('Elige una imagen JPG o PNG.');
+    }
+    if (bytes.isEmpty || bytes.length > 1500000) {
+      throw const FormatException('La imagen debe pesar menos de 1,5 MB.');
+    }
+    final http.Response response;
+    try {
+      response = await _postWithFailover(
+        primary: uri,
+        fallback: _supabaseFnUri,
+        contentType: mimeType,
+        body: bytes,
+        task: 'label',
+        gtin13: gtin13,
+        timeout: const Duration(seconds: 20),
+      );
+    } on FormatException {
+      return null;
+    }
+    if (response.statusCode == 422) return null;
+    if (response.statusCode == 429) {
+      throw const FormatException('Se alcanzó el límite de lectura por ahora.');
+    }
+    if (response.statusCode != 200) return null;
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    } catch (_) {
+      return null;
+    }
+    if (decoded is! Map<String, dynamic> || decoded['per100g'] is! Map) {
+      return null;
+    }
+    final per = decoded['per100g'] as Map;
+    final unit = (decoded['baseUnit'] as String?) == 'ml' ? 'ml' : 'g';
+    final name = (decoded['productName'] as String?)?.trim() ?? '';
+    if (name.isEmpty) return null;
+    final brand = (decoded['brandName'] as String?)?.trim();
+    final atwaterOk = decoded['atwaterOk'] != false;
+    final delta = (decoded['atwaterDeltaPct'] as num?)?.toDouble();
+    final notes = <String>[
+      if (brand != null && brand.isNotEmpty) 'Marca $brand',
+      if (!atwaterOk && delta != null)
+        'Revisa los valores (diferencia energética ${delta.round()}%)',
+      'Extraído por OCR desde la etiqueta',
+    ];
+    return FoodResult(
+      name: normalizeFoodDisplayName(
+        rawName: name,
+        rawBrand: brand,
+        unit: unit,
+      ),
+      brand: brand?.isNotEmpty == true ? brand : null,
+      serving: '100 $unit',
+      source: 'Lectura de etiqueta',
+      description: notes.join(' · '),
+      calories: (per['energyKcal'] as num?)?.toDouble() ?? 0,
+      protein: (per['proteinG'] as num?)?.toDouble() ?? 0,
+      carbs: (per['carbsG'] as num?)?.toDouble() ?? 0,
+      fat: (per['fatG'] as num?)?.toDouble() ?? 0,
+    );
+  }
+
+  /// Extracts a structured workout routine from a photo/screenshot.
+  Future<WorkoutRoutine?> analyzeRoutineFromImage(
+    Uint8List bytes,
+    String mimeType, {
+    double weightKg = 70,
+  }) async {
+    final uri = _routineUri;
+    if (uri == null) throw StateError('Importación de rutinas no configurada');
+    if (mimeType != 'image/jpeg' && mimeType != 'image/png') {
+      throw const FormatException('Elige una imagen JPG o PNG.');
+    }
+    if (bytes.isEmpty || bytes.length > 1500000) {
+      throw const FormatException('La imagen debe pesar menos de 1,5 MB.');
+    }
+    final response = await _postWithFailover(
+      primary: uri,
+      fallback: _supabaseFnUri,
+      contentType: mimeType,
+      body: bytes,
+      task: 'routine',
+      timeout: const Duration(seconds: 22),
+    );
+    if (response.statusCode == 422) return null;
+    if (response.statusCode == 429) {
+      throw const FormatException(
+        'Se alcanzó el límite de análisis por ahora.',
+      );
+    }
+    if (response.statusCode != 200) {
+      throw const FormatException(
+        'No pudimos interpretar la rutina en este momento.',
+      );
+    }
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    } catch (_) {
+      return null;
+    }
+    if (decoded is! Map<String, dynamic>) return null;
+    return parseAiRoutine(decoded, fallbackLocation: 'En casa');
+  }
+
+  Future<WorkoutRoutine?> analyzeRoutineFromText(
+    String text, {
+    double weightKg = 70,
+    String goal = 'Fuerza',
+    String level = 'Intermedio',
+  }) async {
+    final clean = text.trim();
+    if (clean.length < 3) return null;
+    final uri = _workerSibling('routine');
+    if (uri != null) {
+      try {
+        final response = await (_client ??= http.Client())
+            .post(
+              uri,
+              headers: const {'Content-Type': 'application/json'},
+              body: jsonEncode({
+                'text': clean,
+                'weightKg': weightKg,
+                'goal': goal,
+                'level': level,
+              }),
+            )
+            .timeout(const Duration(seconds: 15));
+        if (response.statusCode == 200) {
+          final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+          if (decoded is Map<String, dynamic>) {
+            final parsed = parseAiRoutine(decoded);
+            if (parsed != null) return parsed;
+          }
+        }
+      } on Exception {
+        // Fall back seamlessly to local deterministic exercise matcher offline.
+      }
+    }
+    return parseRoutineTextOffline(clean);
+  }
 }
 
 FoodResult? calculatePhotoNutrition(
@@ -185,6 +461,7 @@ FoodResult? calculatePhotoNutrition(
     'mayonesa_ligera',
     'olive_oil',
     'aceituna',
+    'aceite_ajonjoli',
     'tomato_sauce',
     'honey',
     'butter',
@@ -249,5 +526,187 @@ FoodResult? calculatePhotoNutrition(
     protein: proteins,
     carbs: carbs,
     fat: fat,
+  );
+}
+
+WorkoutRoutine? parseAiRoutine(
+  Map<String, dynamic> data, {
+  String fallbackLocation = 'Gimnasio',
+}) {
+  final rawName = data['name'];
+  final rawLocation = data['location'];
+  final rawDays = data['days'];
+  final rawExercises = data['exercises'];
+  if (rawExercises is! List || rawExercises.isEmpty) return null;
+
+  final seen = <String>{};
+  final specs = <RoutineExerciseSpec>[];
+  final ids = <String>[];
+  for (final item in rawExercises) {
+    if (item is! Map) continue;
+    final id = item['id'];
+    if (id is! String || !exerciseById.containsKey(id) || !seen.add(id)) {
+      continue;
+    }
+    final ex = exerciseById[id]!;
+    final sets = ((item['sets'] as num?)?.toInt() ?? 3).clamp(1, 8);
+    final reps =
+        ((item['reps'] as num?)?.toInt() ??
+                (ex.isTimed ? ex.defaultHoldSeconds : 10))
+            .clamp(1, 300);
+    final loadRaw = (item['loadKg'] as num?)?.toDouble();
+    final loadKg = loadRaw != null && loadRaw > 0
+        ? (loadRaw * 2).round() / 2.0
+        : null;
+    ids.add(id);
+    specs.add(
+      RoutineExerciseSpec(
+        exerciseId: id,
+        sets: sets,
+        reps: reps,
+        loadKg: ex.isTimed ? null : loadKg,
+        durationSeconds: ex.isTimed ? reps.clamp(10, 300) : null,
+      ),
+    );
+    if (ids.length >= 10) break;
+  }
+  if (ids.isEmpty) return null;
+
+  final days = rawDays is List
+      ? (rawDays
+            .whereType<num>()
+            .map((d) => d.toInt())
+            .where((d) => d >= 1 && d <= 7)
+            .toSet()
+            .toList()
+          ..sort())
+      : <int>[];
+  final locStr = rawLocation is String ? rawLocation.trim() : fallbackLocation;
+  final cleanLoc = locStr == 'En casa' || locStr == 'Gimnasio'
+      ? locStr
+      : (ids.every((id) => exerciseById[id]!.isHomeFriendly)
+            ? 'En casa'
+            : 'Gimnasio');
+  final name = rawName is String && rawName.trim().isNotEmpty
+      ? rawName.trim()
+      : 'Rutina importada';
+
+  return WorkoutRoutine(
+    name: name.length > 48 ? name.substring(0, 48).trim() : name,
+    location: cleanLoc,
+    exerciseIds: List.unmodifiable(ids),
+    exerciseSpecs: List.unmodifiable(specs),
+    scheduledWeekdays: List.unmodifiable(days),
+    defaultSets: specs.first.sets,
+    defaultReps: specs.first.reps,
+    createdAt: DateTime.now().millisecondsSinceEpoch,
+  );
+}
+
+WorkoutRoutine? parseRoutineTextOffline(String text) {
+  final lower = FoodSearchService.normalizeQuery(text);
+  if (lower.isEmpty) return null;
+
+  const dayAliases = <String, int>{
+    'lunes': 1,
+    'martes': 2,
+    'miercoles': 3,
+    'jueves': 4,
+    'viernes': 5,
+    'sabado': 6,
+    'domingo': 7,
+  };
+  final days = <int>[
+    for (final e in dayAliases.entries)
+      if (RegExp('\\b${e.key}\\b').hasMatch(lower)) e.value,
+  ]..sort();
+
+  const keywordIds = <String, String>{
+    'ab coaster': 'Ab_Coaster_Knee_Tuck',
+    'deslizador abdominal': 'Ab_Coaster_Knee_Tuck',
+    'silla romana': 'Captains_Chair_Knee_Raise',
+    'rodillas colgado': 'Hanging_Knee_Raise',
+    'dominadas neutras': 'Neutral_Grip_Pullups',
+    'dominadas': 'Pullups',
+    'pullup': 'Pullups',
+    'chinup': 'Chinups',
+    'press de banca': 'Barbell_Bench_Press_-_Medium_Grip',
+    'press banca': 'Barbell_Bench_Press_-_Medium_Grip',
+    'flexiones': 'Pushups',
+    'lagartijas': 'Pushups',
+    'fondos': 'Bench_Dips',
+    'sentadilla': 'Bodyweight_Squat',
+    'peso muerto': 'Barbell_Deadlift',
+    'zancadas': 'Dumbbell_Lunges',
+    'plancha': 'Plank_Hold',
+    'banda': 'Resistance_Band_Row',
+    'liga': 'Resistance_Band_Row',
+    'cuerda': 'Jump_Rope',
+    'hip thrust': 'Barbell_Hip_Thrust',
+    'curl': 'Dumbbell_Bicep_Curl',
+    'remo': 'One_Arm_Dumbbell_Row',
+    'hombro': 'Dumbbell_Shoulder_Press',
+  };
+
+  final lines = text
+      .split(RegExp(r'[\n,;]+'))
+      .map((s) => s.trim())
+      .where((s) => s.isNotEmpty)
+      .toList();
+  final specs = <RoutineExerciseSpec>[];
+  final seen = <String>{};
+
+  for (final chunk in lines) {
+    final chunkNorm = FoodSearchService.normalizeQuery(chunk);
+    Exercise? match;
+    for (final entry in keywordIds.entries) {
+      if (chunkNorm.contains(entry.key)) {
+        match = exerciseById[entry.value];
+        if (match != null) break;
+      }
+    }
+    match ??= exercises.where((ex) {
+      final exNorm = FoodSearchService.normalizeQuery(ex.name);
+      return chunkNorm.contains(exNorm) ||
+          (chunkNorm.length >= 4 && exNorm.contains(chunkNorm));
+    }).firstOrNull;
+    if (match == null || !seen.add(match.id)) continue;
+
+    final sr = RegExp(r'(\d+)\s*[x×]\s*(\d+)').firstMatch(chunkNorm);
+    final loadM = RegExp(r'(\d+(?:[.,]\d+)?)\s*kg').firstMatch(chunkNorm);
+    final sets = sr != null ? int.parse(sr.group(1)!).clamp(1, 8) : 3;
+    final reps = sr != null
+        ? int.parse(sr.group(2)!).clamp(1, 120)
+        : (match.isTimed ? match.defaultHoldSeconds : 10);
+    final loadKg = loadM != null
+        ? double.tryParse(loadM.group(1)!.replaceAll(',', '.'))
+        : null;
+    specs.add(
+      RoutineExerciseSpec(
+        exerciseId: match.id,
+        sets: sets,
+        reps: reps,
+        loadKg: match.isTimed ? null : loadKg,
+        durationSeconds: match.isTimed ? reps.clamp(10, 300) : null,
+      ),
+    );
+    if (specs.length >= 10) break;
+  }
+  if (specs.isEmpty) return null;
+
+  final loc =
+      lower.contains('casa') ||
+          specs.every((s) => exerciseById[s.exerciseId]!.isHomeFriendly)
+      ? 'En casa'
+      : 'Gimnasio';
+  return WorkoutRoutine(
+    name: 'Rutina importada',
+    location: loc,
+    exerciseIds: List.unmodifiable([for (final s in specs) s.exerciseId]),
+    exerciseSpecs: List.unmodifiable(specs),
+    scheduledWeekdays: List.unmodifiable(days),
+    defaultSets: specs.first.sets,
+    defaultReps: specs.first.reps,
+    createdAt: DateTime.now().millisecondsSinceEpoch,
   );
 }

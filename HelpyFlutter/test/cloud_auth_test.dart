@@ -53,6 +53,41 @@ void main() {
       expect(db.localRegistrations, 0);
     },
   );
+
+  test(
+    'checkSession preserves local SQLite session on network/retryable error',
+    () async {
+      final db = _CloudProfileDb(
+        activeSession: {
+          'user_id': 7,
+          'name': 'Helpy Offline',
+          'email': 'offline@example.invalid',
+          'supabase_id': '00000000-0000-4000-8000-000000000007',
+          'created_at': 1700000000000,
+        },
+      );
+      final client = SupabaseClient(
+        'https://example.invalid',
+        'test-publishable-key',
+        authOptions: AuthClientOptions(pkceAsyncStorage: _MemoryPkceStorage()),
+        httpClient: MockClient(
+          (_) async => throw http.ClientException('network unreachable'),
+        ),
+      );
+      final auth = AuthProvider(db: db, cloud: client);
+      addTearDown(() async {
+        auth.dispose();
+        await client.dispose();
+      });
+
+      await auth.checkSession();
+      expect(auth.isLoggedIn, isTrue);
+      expect(auth.isOfflineSession, isTrue);
+      expect(auth.userId, 7);
+      expect(auth.userEmail, 'offline@example.invalid');
+      expect(db.clearSessionCalls, 0);
+    },
+  );
 }
 
 class _MemoryPkceStorage extends GotrueAsyncStorage {
@@ -73,9 +108,19 @@ class _MemoryPkceStorage extends GotrueAsyncStorage {
 }
 
 class _CloudProfileDb extends DatabaseHelper {
-  _CloudProfileDb() : super.forTest();
+  _CloudProfileDb({this.activeSession}) : super.forTest();
 
+  final Map<String, Object?>? activeSession;
   int localRegistrations = 0;
+  int clearSessionCalls = 0;
+
+  @override
+  Future<Map<String, Object?>?> getActiveSession() async => activeSession;
+
+  @override
+  Future<void> clearSession() async {
+    clearSessionCalls++;
+  }
 
   @override
   Future<Map<String, Object?>?> findUserByEmail(String email) async => null;

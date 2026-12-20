@@ -36,6 +36,7 @@ class NutritionCamera extends StatefulWidget {
     required this.onPhoto,
     required this.onBarcode,
     required this.onManualCode,
+    this.onGalleryAutoDetect,
     this.onManualFood,
     this.onManualLabel,
     this.onRecoveredPhoto,
@@ -50,6 +51,7 @@ class NutritionCamera extends StatefulWidget {
     XFile? file,
   )
   onPhoto;
+  final Future<void> Function(XFile file)? onGalleryAutoDetect;
   final Future<void> Function(String code) onBarcode;
   final Future<void> Function() onManualCode;
   final Future<void> Function()? onManualFood;
@@ -71,6 +73,11 @@ class _NutritionCameraState extends State<NutritionCamera>
     BarcodeFormat.upcA,
     BarcodeFormat.upcE,
     BarcodeFormat.code128,
+    BarcodeFormat.code39,
+    BarcodeFormat.code93,
+    BarcodeFormat.itf14,
+    BarcodeFormat.qrCode,
+    BarcodeFormat.dataMatrix,
   ];
 
   final _picker = ImagePicker();
@@ -83,6 +90,7 @@ class _NutritionCameraState extends State<NutritionCamera>
   bool _currentRoute = false;
   bool _inAction = false;
   bool _loading = false;
+  bool _pickingGallery = false;
   bool _torchOn = false;
   String? _cameraError;
 
@@ -106,6 +114,7 @@ class _NutritionCameraState extends State<NutritionCamera>
     final foreground = state == AppLifecycleState.resumed;
     if (_foreground == foreground) return;
     _foreground = foreground;
+    if (_pickingGallery) return;
     _refreshPreview();
   }
 
@@ -259,137 +268,62 @@ class _NutritionCameraState extends State<NutritionCamera>
   }
 
   Future<void> _gallery() async {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final sheetBg = isDark ? const Color(0xFF151518) : const Color(0xFFFFFFFF);
-    final sheetTint = isDark
-        ? const Color(0xFF232328)
-        : const Color(0xFFF0F0F3);
-    final sheetBorder = isDark
-        ? const Color(0xFF2C2C32)
-        : const Color(0xFFE4E4E7);
-    final sheetInk = isDark ? const Color(0xFFF4F4F5) : const Color(0xFF18181B);
-    final sheetSoft = isDark
-        ? const Color(0xFFA1A1AA)
-        : const Color(0xFF52525B);
-    final activeBg = isDark ? const Color(0xFFF4F4F5) : const Color(0xFF18181B);
-    final activeFg = isDark ? const Color(0xFF111113) : const Color(0xFFFFFFFF);
-    const ordered = [
-      NutritionCaptureMode.food,
-      NutritionCaptureMode.barcode,
-      NutritionCaptureMode.label,
-    ];
-    final chosenMode = await showModalBottomSheet<NutritionCaptureMode>(
-      context: context,
-      backgroundColor: sheetBg,
-      showDragHandle: false,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheet) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: sheetBorder,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Analizar imagen',
-                style: TextStyle(
-                  color: sheetInk,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.3,
-                ),
-              ),
-              const SizedBox(height: 12),
-              for (var i = 0; i < ordered.length; i++) ...[
-                if (i > 0) const SizedBox(height: 8),
-                Material(
-                  color: ordered[i] == _mode ? sheetTint : Colors.transparent,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    side: BorderSide(
-                      color: ordered[i] == _mode
-                          ? activeBg.withValues(alpha: 0.25)
-                          : sheetBorder,
-                    ),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 2,
-                    ),
-                    leading: Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: ordered[i] == _mode ? activeBg : sheetTint,
-                        borderRadius: BorderRadius.circular(11),
-                      ),
-                      child: Icon(
-                        ordered[i].icon,
-                        size: 19,
-                        color: ordered[i] == _mode ? activeFg : sheetInk,
-                      ),
-                    ),
-                    title: Text(
-                      ordered[i].title,
-                      style: TextStyle(
-                        color: sheetInk,
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    trailing: Icon(
-                      Icons.chevron_right_rounded,
-                      size: 20,
-                      color: sheetSoft,
-                    ),
-                    onTap: () => Navigator.pop(sheet, ordered[i]),
-                  ),
-                ),
-              ],
-            ],
+    _pickingGallery = true;
+    XFile? file;
+    try {
+      try {
+        file = await _picker.pickImage(
+          source: ImageSource.gallery,
+          maxWidth: 1600,
+          maxHeight: 1600,
+          imageQuality: 92,
+          requestFullMetadata: false,
+        );
+      } on PlatformException catch (e) {
+        if (!mounted) return;
+        final denied =
+            e.code.toLowerCase().contains('denied') ||
+            e.code.toLowerCase().contains('permission');
+        setState(
+          () => _cameraError = denied
+              ? 'Permite acceso a fotos para elegir imágenes de tu galería.'
+              : 'No se pudo abrir la galería. Inténtalo de nuevo.',
+        );
+        return;
+      }
+      if (!mounted || file == null) return;
+      final autoDetect = widget.onGalleryAutoDetect;
+      if (autoDetect != null) {
+        await autoDetect(file);
+        return;
+      }
+      if (_mode == NutritionCaptureMode.barcode) {
+        final code = _readBarcode(
+          await MobileScannerPlatform.instance.analyzeImage(
+            file.path,
+            formats: _formats,
           ),
-        ),
-      ),
-    );
-    if (!mounted || chosenMode == null) return;
-    if (chosenMode != NutritionCaptureMode.barcode) {
-      await widget.onPhoto(chosenMode, ImageSource.gallery, null);
-      return;
-    }
-    final file = await _picker.pickImage(
-      source: ImageSource.gallery,
-      requestFullMetadata: false,
-    );
-    if (!mounted || file == null) return;
-    final code = _readBarcode(
-      await MobileScannerPlatform.instance.analyzeImage(
-        file.path,
-        formats: _formats,
-      ),
-    );
-    if (!mounted) return;
-    if (code != null) {
-      await widget.onBarcode(code);
-    } else {
-      setState(
-        () => _cameraError = 'No se detectó un código de barras válido.',
-      );
+        );
+        if (!mounted) return;
+        if (code != null) {
+          await widget.onBarcode(code);
+        } else {
+          setState(
+            () => _cameraError = 'No se detectó un código de barras válido.',
+          );
+        }
+        return;
+      }
+      await widget.onPhoto(_mode, ImageSource.gallery, file);
+    } finally {
+      _pickingGallery = false;
+      if (mounted &&
+          _foreground &&
+          _currentRoute &&
+          _photo == null &&
+          _barcode == null) {
+        _refreshPreview();
+      }
     }
   }
 
@@ -571,7 +505,7 @@ class _NutritionCameraState extends State<NutritionCamera>
                   child: SafeArea(
                     top: false,
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 22, 18, 16),
+                      padding: const EdgeInsets.fromLTRB(18, 28, 18, 20),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -833,7 +767,7 @@ class _NutritionCameraState extends State<NutritionCamera>
                                     style: TextStyle(
                                       color: Color(0xFF111113),
                                       fontSize: 22,
-                                      fontWeight: FontWeight.w900,
+                                      fontWeight: FontWeight.w700,
                                       letterSpacing: -0.8,
                                     ),
                                   ),
@@ -843,7 +777,7 @@ class _NutritionCameraState extends State<NutritionCamera>
                           ),
                           const SizedBox(height: 18),
                           const Text(
-                            'Procesando imagen…',
+                            'Helpy está analizando tu imagen…',
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 15,

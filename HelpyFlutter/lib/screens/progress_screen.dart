@@ -81,6 +81,26 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
     final text = Theme.of(context).textTheme;
     final weekWorkouts = weeklySessionCount(app.training, now);
     final totalWater = water.reduce((a, b) => a + b);
+    final checkIn = app.computeAdaptiveCheckIn(now: now);
+    final muscleSets = <({String label, int sets, Color color})>[
+      for (final m in [
+        (label: 'Pecho', m: Muscle.chest),
+        (label: 'Espalda', m: Muscle.upperBack),
+        (label: 'Pierna', m: Muscle.quads),
+        (label: 'Hombros', m: Muscle.shoulders),
+        (label: 'Core', m: Muscle.core),
+      ])
+        (
+          label: m.label,
+          sets: weeklyMuscleSummary(
+            m.m,
+            app.training,
+            now: now,
+            profile: profile,
+          ).weeklySets,
+          color: c.accent,
+        ),
+    ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -146,6 +166,75 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
             );
           },
         ),
+        if (checkIn != null) ...[
+          const SizedBox(height: 12),
+          AppCard(
+            color: c.tint,
+            borderColor: c.accent.withValues(alpha: 0.35),
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.auto_graph_rounded, color: c.accent, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Check-in adaptativo',
+                        style: text.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    PillBadge(
+                      label: '${checkIn.estimatedTdeeKcal} kcal TDEE',
+                      background: c.surface,
+                      foreground: c.accent,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  checkIn.explanation,
+                  style: text.bodySmall?.copyWith(
+                    color: c.inkSoft,
+                    height: 1.4,
+                  ),
+                ),
+                if (checkIn.adjustmentKcal.abs() >= 40) ...[
+                  const SizedBox(height: 10),
+                  FilledButton.icon(
+                    onPressed: () async {
+                      final nextKcal = checkIn.suggestedGoalKcal;
+                      final macros = profile.macrosForDiet(
+                        app.dietType,
+                        caloriesOverride: nextKcal,
+                      );
+                      await app.saveNutritionPlan(
+                        dietType: app.dietType,
+                        customCalories: nextKcal,
+                        customProtein: macros.protein,
+                        customCarbs: macros.carbs,
+                        customFat: macros.fat,
+                      );
+                      if (context.mounted) {
+                        showToast(
+                          context,
+                          'Meta ajustada a $nextKcal kcal según tu progreso real.',
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.check_rounded, size: 18),
+                    label: Text(
+                      'Aplicar ajuste (${checkIn.adjustmentKcal > 0 ? '+' : ''}${checkIn.adjustmentKcal} kcal)',
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 12),
         _ChartCard(
           title: 'Energía diaria',
@@ -185,6 +274,65 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
           icon: Icons.height_rounded,
           summary: '${profile.height.round()} cm',
           chart: heights.isEmpty ? null : _measureChart(c, dates, heights),
+        ),
+        const SizedBox(height: 12),
+        _ChartCard(
+          title: 'Volumen semanal por músculo',
+          icon: Icons.fitness_center_rounded,
+          summary:
+              '$weekWorkouts ${weekWorkouts == 1 ? 'sesión' : 'sesiones'} en los últimos 7 días',
+          chart: null,
+          footer: Column(
+            children: [
+              for (final row in muscleSets) ...[
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 68,
+                        child: Text(
+                          row.label,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: c.ink,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            value: (row.sets / 14).clamp(0.0, 1.0),
+                            minHeight: 8,
+                            backgroundColor: c.tint,
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              row.sets >= 10 ? c.success : row.color,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: 48,
+                        child: Text(
+                          '${row.sets} ser',
+                          textAlign: TextAlign.right,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: c.inkSoft,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
         const SizedBox(height: 12),
         _ChartCard(
@@ -328,30 +476,54 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
     HelpyTokens c,
     List<DateTime> dates,
     List<FlSpot> measures,
-  ) => LineChart(
-    LineChartData(
-      minX: 0,
-      maxX: dates.length - 1.0,
-      minY: measures.map((v) => v.y).reduce(math.min).floorToDouble() - 1,
-      maxY: measures.map((v) => v.y).reduce(math.max).ceilToDouble() + 1,
-      titlesData: _axis(c, dates),
-      gridData: _grid(c),
-      borderData: FlBorderData(show: false),
-      lineBarsData: [
-        LineChartBarData(
-          spots: measures,
-          color: c.accent,
-          barWidth: 2.5,
-          isStrokeCapRound: true,
-          belowBarData: BarAreaData(
-            show: true,
-            color: c.lime.withValues(alpha: 0.12),
-          ),
+  ) {
+    // Compute 7-point moving average curve to smooth daily water fluctuations.
+    final smoothed = <FlSpot>[];
+    for (var i = 0; i < measures.length; i++) {
+      final start = math.max(0, i - 6);
+      var sum = 0.0;
+      for (var j = start; j <= i; j++) {
+        sum += measures[j].y;
+      }
+      smoothed.add(FlSpot(measures[i].x, sum / (i - start + 1)));
+    }
+    return RepaintBoundary(
+      child: LineChart(
+        LineChartData(
+          minX: 0,
+          maxX: dates.length - 1.0,
+          minY: measures.map((v) => v.y).reduce(math.min).floorToDouble() - 1,
+          maxY: measures.map((v) => v.y).reduce(math.max).ceilToDouble() + 1,
+          titlesData: _axis(c, dates),
+          gridData: _grid(c),
+          borderData: FlBorderData(show: false),
+          lineBarsData: [
+            LineChartBarData(
+              spots: measures,
+              color: c.accent.withValues(alpha: 0.45),
+              barWidth: 2,
+              isStrokeCapRound: true,
+              dotData: const FlDotData(show: true),
+              belowBarData: BarAreaData(
+                show: true,
+                color: c.lime.withValues(alpha: 0.09),
+              ),
+            ),
+            if (smoothed.length >= 2)
+              LineChartBarData(
+                spots: smoothed,
+                color: c.accent,
+                barWidth: 2.8,
+                isCurved: true,
+                isStrokeCapRound: true,
+                dotData: const FlDotData(show: false),
+              ),
+          ],
         ),
-      ],
-    ),
-    duration: const Duration(milliseconds: 160),
-  );
+        duration: const Duration(milliseconds: 160),
+      ),
+    );
+  }
 }
 
 class _MiniStat extends StatelessWidget {

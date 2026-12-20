@@ -1,9 +1,12 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../models/training_set.dart';
 import '../models/user_profile.dart';
 import '../models/workout_routine.dart';
 import '../providers/app_provider.dart';
+import '../services/gemini_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/exercise_character.dart';
@@ -57,8 +60,90 @@ class TrainingScreen extends StatefulWidget {
 
 class _TrainingScreenState extends State<TrainingScreen> {
   final bool _showWeeklyIntensity = true;
-  bool _showBackView = false;
   final _atlas = AnatomyAtlas.load();
+  bool _importingRoutine = false;
+
+  Future<void> _importRoutineFromPhoto() async {
+    if (_importingRoutine) return;
+    final app = context.read<AppProvider>();
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Importar rutina con foto',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Sube una captura o foto de tu plan y la convertiremos automáticamente.',
+                style: TextStyle(color: HelpyTokens.of(sheet).inkSoft),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                leading: const Icon(Icons.photo_camera_outlined),
+                title: const Text('Tomar foto'),
+                onTap: () => Navigator.pop(sheet, ImageSource.camera),
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Elegir de la galería'),
+                onTap: () => Navigator.pop(sheet, ImageSource.gallery),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+    setState(() => _importingRoutine = true);
+    try {
+      final file = await ImagePicker().pickImage(
+        source: source,
+        maxWidth: 1200,
+        maxHeight: 1200,
+        imageQuality: 80,
+        requestFullMetadata: false,
+      );
+      if (file == null || !mounted) return;
+      final bytes = await file.readAsBytes();
+      final mime =
+          bytes.length >= 3 &&
+              bytes[0] == 0xff &&
+              bytes[1] == 0xd8 &&
+              bytes[2] == 0xff
+          ? 'image/jpeg'
+          : 'image/png';
+      final routine = await GeminiService.instance.analyzeRoutineFromImage(
+        bytes,
+        mime,
+        weightKg: app.profile.weight,
+      );
+      if (!mounted) return;
+      if (routine == null) {
+        showToast(
+          context,
+          'No pudimos detectar ejercicios claros en la imagen.',
+          error: true,
+        );
+        return;
+      }
+      await _openCreateRoutine(initialRoutine: routine);
+    } on FormatException catch (e) {
+      if (mounted) showToast(context, e.message, error: true);
+    } catch (_) {
+      if (mounted) {
+        showToast(context, 'No se pudo importar la rutina.', error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _importingRoutine = false);
+    }
+  }
 
   @override
   void initState() {
@@ -255,23 +340,40 @@ class _TrainingScreenState extends State<TrainingScreen> {
                       ),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
-                        child: SizedBox(
-                          width: double.infinity,
-                          child: FilledButton.icon(
-                            onPressed: () {
-                              Navigator.pop(dialog);
-                              _openCreateRoutine();
-                            },
-                            style: FilledButton.styleFrom(
-                              backgroundColor: c.accent,
-                              foregroundColor: c.onAccent,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: () {
+                                Navigator.pop(dialog);
+                                _importRoutineFromPhoto();
+                              },
+                              icon: const Icon(
+                                Icons.document_scanner_outlined,
+                                size: 18,
+                              ),
+                              label: const Text('Importar rutina con foto'),
+                            ),
+                            const SizedBox(height: 8),
+                            SizedBox(
+                              width: double.infinity,
+                              child: FilledButton.icon(
+                                onPressed: () {
+                                  Navigator.pop(dialog);
+                                  _openCreateRoutine();
+                                },
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: c.accent,
+                                  foregroundColor: c.onAccent,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                                icon: const Icon(Icons.add_rounded, size: 18),
+                                label: const Text('Crear rutina'),
                               ),
                             ),
-                            icon: const Icon(Icons.add_rounded, size: 18),
-                            label: const Text('Crear rutina'),
-                          ),
+                          ],
                         ),
                       ),
                     ],
@@ -306,7 +408,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
     );
   }
 
-  Future<void> _openCreateRoutine() async {
+  Future<void> _openCreateRoutine({WorkoutRoutine? initialRoutine}) async {
     final app = context.read<AppProvider>();
     final result =
         await showModalBottomSheet<
@@ -328,8 +430,12 @@ class _TrainingScreenState extends State<TrainingScreen> {
         >(
           context: context,
           isScrollControlled: true,
-          builder: (_) =>
-              _CreateRoutineSheet(atlasFuture: _atlas, profile: app.profile),
+          builder: (_) => _CreateRoutineSheet(
+            atlasFuture: _atlas,
+            profile: app.profile,
+            initialRoutine: initialRoutine,
+            onImportPhoto: _importRoutineFromPhoto,
+          ),
         );
     if (result == null || !mounted) return;
     try {
@@ -872,19 +978,23 @@ class _TrainingScreenState extends State<TrainingScreen> {
                                   children: [
                                     AspectRatio(
                                       aspectRatio: 0.5,
-                                      child: MuscleMap(
-                                        view: atlas.front,
-                                        loads: previewLoads,
-                                        onSelected: (_) {},
+                                      child: RepaintBoundary(
+                                        child: MuscleMap(
+                                          view: atlas.front,
+                                          loads: previewLoads,
+                                          onSelected: (_) {},
+                                        ),
                                       ),
                                     ),
                                     const SizedBox(width: 14),
                                     AspectRatio(
                                       aspectRatio: 0.5,
-                                      child: MuscleMap(
-                                        view: atlas.back,
-                                        loads: previewLoads,
-                                        onSelected: (_) {},
+                                      child: RepaintBoundary(
+                                        child: MuscleMap(
+                                          view: atlas.back,
+                                          loads: previewLoads,
+                                          onSelected: (_) {},
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -1096,7 +1206,10 @@ class _TrainingScreenState extends State<TrainingScreen> {
       now: now,
       profile: app.profile,
     );
-    final orderedLevels = allMuscleIntensitiesOrdered.reversed.toList();
+    final weeklyScore =
+        (weeklyIntensities.values.fold<int>(0, (s, i) => s + i.level) /
+                (Muscle.values.length * 2.2))
+            .clamp(0.0, 1.0);
 
     return SafeArea(
       child: ResponsiveBody(
@@ -1104,11 +1217,17 @@ class _TrainingScreenState extends State<TrainingScreen> {
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
           children: [
             ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 40),
+              constraints: const BoxConstraints(minHeight: 46),
               child: Row(
                 children: [
                   const LogoMark(size: 30),
-                  const Spacer(),
+                  Expanded(
+                    child: Center(
+                      child: RepaintBoundary(
+                        child: _WeeklyIntensityGauge(score: weeklyScore, c: c),
+                      ),
+                    ),
+                  ),
                   Material(
                     color: c.surface,
                     shape: RoundedRectangleBorder(
@@ -1124,8 +1243,8 @@ class _TrainingScreenState extends State<TrainingScreen> {
                       ),
                       padding: EdgeInsets.zero,
                       icon: Icon(
-                        Icons.more_horiz_rounded,
-                        size: 20,
+                        Icons.view_list_rounded,
+                        size: 21,
                         color: c.ink,
                       ),
                       onPressed: _openRoutinesSidebar,
@@ -1140,157 +1259,103 @@ class _TrainingScreenState extends State<TrainingScreen> {
               outerBorderColor: c.border,
               color: c.heroBg,
               innerBorderColor: c.heroBorder,
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Mapa corporal',
-                          style: TextStyle(
-                            color: c.heroInk,
-                            fontSize: 19,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.4,
-                          ),
-                        ),
-                      ),
-                      Material(
-                        color: c.tint,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(999),
-                          side: BorderSide(color: c.border),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: () =>
-                              setState(() => _showBackView = !_showBackView),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 7,
-                            ),
+              padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
+              child: SizedBox(
+                height: 380,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: FutureBuilder<AnatomyAtlas>(
+                        future: _atlas,
+                        builder: (context, snapshot) {
+                          final atlas = snapshot.data;
+                          if (atlas == null) {
+                            return Center(
+                              child: Icon(
+                                Icons.accessibility_new_rounded,
+                                color: c.accent,
+                                size: 42,
+                              ),
+                            );
+                          }
+                          return IgnorePointer(
                             child: Row(
-                              mainAxisSize: MainAxisSize.min,
+                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                               children: [
-                                Icon(
-                                  Icons.sync_rounded,
-                                  size: 15,
-                                  color: c.ink,
-                                ),
-                                const SizedBox(width: 5),
-                                Text(
-                                  _showBackView ? 'Espalda' : 'Frente',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: c.ink,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    height: 390,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(
-                          child: Center(
-                            child: FutureBuilder<AnatomyAtlas>(
-                              future: _atlas,
-                              builder: (context, snapshot) {
-                                final atlas = snapshot.data;
-                                if (atlas == null) {
-                                  return Center(
-                                    child: Icon(
-                                      Icons.accessibility_new_rounded,
-                                      color: c.accent,
-                                      size: 40,
-                                    ),
-                                  );
-                                }
-                                final activeView = _showBackView
-                                    ? atlas.back
-                                    : atlas.front;
-                                return IgnorePointer(
-                                  child: AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 220),
-                                    child: AspectRatio(
-                                      key: ValueKey(_showBackView),
-                                      aspectRatio:
-                                          AnatomyView.width /
-                                          AnatomyView.height,
-                                      child: MuscleMap(
-                                        view: activeView,
-                                        loads: muscleLoads,
-                                        intensities: _showWeeklyIntensity
-                                            ? weeklyIntensities
-                                            : null,
+                                for (final view in [atlas.front, atlas.back])
+                                  Expanded(
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                      ),
+                                      child: Center(
+                                        child: AspectRatio(
+                                          aspectRatio:
+                                              AnatomyView.width /
+                                              AnatomyView.height,
+                                          child: RepaintBoundary(
+                                            child: MuscleMap(
+                                              view: view,
+                                              loads: muscleLoads,
+                                              intensities: _showWeeklyIntensity
+                                                  ? weeklyIntensities
+                                                  : null,
+                                            ),
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ),
-                                );
-                              },
+                              ],
                             ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 26),
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.local_fire_department_rounded,
+                            size: 13,
+                            color: Color(MuscleIntensity.peak.colorValue),
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 28),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(999),
-                                child: SizedBox(
-                                  width: 10,
-                                  child: Column(
-                                    children: [
-                                      for (final level in orderedLevels)
-                                        Expanded(
-                                          child: ColoredBox(
-                                            color: Color(level.colorValue),
-                                          ),
-                                        ),
+                          const SizedBox(height: 4),
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(999),
+                              child: Container(
+                                width: 10,
+                                decoration: const BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      Color(0xFFE03146),
+                                      Color(0xFFF59E0B),
+                                      Color(0xFF2563EB),
+                                      Color(0xFF60A5FA),
+                                      Color(0xFFCBD2DC),
                                     ],
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 7),
-                              Column(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  for (final level in orderedLevels)
-                                    Text(
-                                      level.label,
-                                      style: TextStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: c.heroInk.withValues(
-                                          alpha: 0.72,
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ],
+                            ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 4),
+                          Icon(
+                            Icons.remove_rounded,
+                            size: 13,
+                            color: c.heroInk.withValues(alpha: 0.45),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             if (routines.isNotEmpty) ...[
@@ -2154,10 +2219,17 @@ class _MiniStepper extends StatelessWidget {
 }
 
 class _CreateRoutineSheet extends StatefulWidget {
-  const _CreateRoutineSheet({required this.atlasFuture, required this.profile});
+  const _CreateRoutineSheet({
+    required this.atlasFuture,
+    required this.profile,
+    this.initialRoutine,
+    this.onImportPhoto,
+  });
 
   final Future<AnatomyAtlas> atlasFuture;
   final UserProfile profile;
+  final WorkoutRoutine? initialRoutine;
+  final VoidCallback? onImportPhoto;
 
   @override
   State<_CreateRoutineSheet> createState() => _CreateRoutineSheetState();
@@ -2166,7 +2238,7 @@ class _CreateRoutineSheet extends StatefulWidget {
 class _CreateRoutineSheetState extends State<_CreateRoutineSheet> {
   final _nameCtrl = TextEditingController();
   String _location = 'En casa';
-  String _iconKey = _routineIcons.first.key;
+  final String _iconKey = 'fitness';
   int _colorValue = _routineColors.first;
   int _phaseTab = 1; // 0: warmup, 1: main, 2: cooldown
   final List<String> _warmupIds = [];
@@ -2184,6 +2256,32 @@ class _CreateRoutineSheetState extends State<_CreateRoutineSheet> {
   bool _enableSchedule = false;
   final Set<int> _days = {};
   String _scheduledTime = '18:00';
+
+  @override
+  void initState() {
+    super.initState();
+    final seed = widget.initialRoutine;
+    if (seed != null) {
+      _nameCtrl.text = seed.name;
+      _location = seed.location;
+      _warmupIds.addAll(seed.warmupIds);
+      _cooldownIds.addAll(seed.cooldownIds);
+      for (final ex in seed.resolvedExercises) {
+        final spec = seed.specFor(ex.id);
+        _mainSpecs.add((
+          exercise: ex,
+          sets: spec.sets,
+          reps: spec.reps,
+          loadKg: spec.loadKg,
+          durationSeconds: spec.durationSeconds,
+        ));
+      }
+      if (seed.scheduledWeekdays.isNotEmpty) {
+        _enableSchedule = true;
+        _days.addAll(seed.scheduledWeekdays);
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -2308,140 +2406,147 @@ class _CreateRoutineSheetState extends State<_CreateRoutineSheet> {
               onSelectionChanged: (v) => setState(() => _location = v.single),
             ),
             const SizedBox(height: 12),
-            Wrap(
-              spacing: 12,
-              runSpacing: 10,
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
+            Row(
               children: [
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final item in _routineIcons)
-                      Tooltip(
-                        message: item.label,
-                        child: InkWell(
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: Color(_colorValue),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.fitness_center_rounded,
+                    size: 19,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      for (final hex in _routineColors)
+                        InkWell(
                           customBorder: const CircleBorder(),
-                          onTap: () => setState(() => _iconKey = item.key),
+                          onTap: () => setState(() => _colorValue = hex),
                           child: Container(
-                            width: 36,
-                            height: 36,
+                            width: 26,
+                            height: 26,
                             decoration: BoxDecoration(
-                              color: _iconKey == item.key
-                                  ? Color(_colorValue)
-                                  : c.tint,
+                              color: Color(hex),
                               shape: BoxShape.circle,
                               border: Border.all(
-                                color: _iconKey == item.key
-                                    ? Color(_colorValue)
-                                    : c.border,
+                                color: _colorValue == hex
+                                    ? c.ink
+                                    : Colors.transparent,
+                                width: 2.2,
                               ),
                             ),
-                            child: Icon(
-                              item.icon,
-                              size: 18,
-                              color: _iconKey == item.key
-                                  ? Colors.white
-                                  : c.inkSoft,
-                            ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final hex in _routineColors)
-                      InkWell(
-                        customBorder: const CircleBorder(),
-                        onTap: () => setState(() => _colorValue = hex),
-                        child: Container(
-                          width: 24,
-                          height: 24,
-                          decoration: BoxDecoration(
-                            color: Color(hex),
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: _colorValue == hex
-                                  ? c.ink
-                                  : Colors.transparent,
-                              width: 2,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+                if (widget.onImportPhoto != null)
+                  IconButton.outlined(
+                    tooltip: 'Importar desde foto',
+                    onPressed: () {
+                      Navigator.pop(context);
+                      widget.onImportPhoto!();
+                    },
+                    icon: const Icon(Icons.document_scanner_outlined, size: 19),
+                  ),
               ],
             ),
-            const SizedBox(height: 12),
-            AppCard(
-              color: c.tint,
-              padding: const EdgeInsets.all(12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Impacto estimado',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w800,
-                            color: c.ink,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${widget.profile.weight.round()} kg · ${widget.profile.height.round()} cm · ~$estKcal kcal',
-                          style: TextStyle(fontSize: 12, color: c.inkSoft),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${_mainSpecs.length} principales · ${_warmupIds.length} calent. · ${_cooldownIds.length} estir.',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: c.accent,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  SizedBox(
-                    width: 92,
-                    height: 88,
-                    child: FutureBuilder<AnatomyAtlas>(
-                      future: widget.atlasFuture,
-                      builder: (_, snapshot) {
-                        final atlas = snapshot.data;
-                        if (atlas == null) return const SizedBox.shrink();
-                        return Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            for (final view in [atlas.front, atlas.back]) ...[
-                              if (view == atlas.back) const SizedBox(width: 4),
-                              Flexible(
-                                child: AspectRatio(
-                                  aspectRatio:
-                                      AnatomyView.width / AnatomyView.height,
-                                  child: MuscleMap(
-                                    view: view,
-                                    loads: previewLoads,
-                                  ),
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () {
+                  showModalBottomSheet<void>(
+                    context: context,
+                    builder: (detailSheet) {
+                      final dc = HelpyTokens.of(detailSheet);
+                      return SafeArea(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const Text(
+                                'Detalles técnicos',
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                '${widget.profile.weight.round()} kg · ${widget.profile.height.round()} cm · ~$estKcal kcal estimadas',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  color: dc.inkSoft,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${_mainSpecs.length} principales · ${_warmupIds.length} calentamiento · ${_cooldownIds.length} estiramiento',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: dc.accent,
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              SizedBox(
+                                height: 220,
+                                child: FutureBuilder<AnatomyAtlas>(
+                                  future: widget.atlasFuture,
+                                  builder: (_, snapshot) {
+                                    final atlas = snapshot.data;
+                                    if (atlas == null) {
+                                      return const Center(
+                                        child: CircularProgressIndicator(),
+                                      );
+                                    }
+                                    return Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceEvenly,
+                                      children: [
+                                        for (final view in [
+                                          atlas.front,
+                                          atlas.back,
+                                        ])
+                                          Expanded(
+                                            child: Center(
+                                              child: AspectRatio(
+                                                aspectRatio:
+                                                    AnatomyView.width /
+                                                    AnatomyView.height,
+                                                child: MuscleMap(
+                                                  view: view,
+                                                  loads: previewLoads,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    );
+                                  },
                                 ),
                               ),
                             ],
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                ],
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                },
+                icon: const Icon(Icons.analytics_outlined, size: 17),
+                label: const Text('Detalles técnicos'),
               ),
             ),
             const SizedBox(height: 12),
@@ -2913,4 +3018,95 @@ class _CreateRoutineSheetState extends State<_CreateRoutineSheet> {
       ),
     );
   }
+}
+
+class _WeeklyIntensityGauge extends StatelessWidget {
+  const _WeeklyIntensityGauge({required this.score, required this.c});
+  final double score;
+  final HelpyTokens c;
+
+  @override
+  Widget build(BuildContext context) {
+    final pct = (score * 100).round();
+    final levelColor = score >= 0.78
+        ? const Color(0xFFF59E0B)
+        : score >= 0.45
+        ? c.accent
+        : const Color(0xFF60A5FA);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: c.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 34,
+            height: 20,
+            child: CustomPaint(
+              painter: _GaugePainter(
+                progress: score,
+                trackColor: c.border,
+                fillColor: levelColor,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            '$pct%',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: c.ink,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GaugePainter extends CustomPainter {
+  const _GaugePainter({
+    required this.progress,
+    required this.trackColor,
+    required this.fillColor,
+  });
+
+  final double progress;
+  final Color trackColor;
+  final Color fillColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height - 2);
+    final radius = size.width * 0.42;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    final track = Paint()
+      ..color = trackColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(rect, math.pi, math.pi, false, track);
+    final fill = Paint()
+      ..color = fillColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(
+      rect,
+      math.pi,
+      math.pi * progress.clamp(0.04, 1.0),
+      false,
+      fill,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _GaugePainter old) =>
+      old.progress != progress || old.fillColor != fillColor;
 }

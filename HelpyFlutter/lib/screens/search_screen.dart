@@ -631,41 +631,6 @@ class _SearchScreenState extends State<SearchScreen> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 10),
-                      AppCard(
-                        color: c.surface,
-                        onTap: _scan,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 12,
-                        ),
-                        child: Row(
-                          children: [
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: c.tint,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.all(8),
-                                child: Icon(
-                                  Icons.photo_camera_outlined,
-                                  color: c.accent,
-                                  size: 20,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                'Tomar foto',
-                                style: text.titleMedium,
-                              ),
-                            ),
-                            Icon(Icons.chevron_right_rounded, color: c.inkSoft),
-                          ],
-                        ),
-                      ),
                     ],
                   ],
                 ),

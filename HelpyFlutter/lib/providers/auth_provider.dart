@@ -1,11 +1,16 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../database/database_helper.dart';
 import '../services/cloud_backup.dart';
+import '../services/connectivity_service.dart';
 
 class AuthProvider extends ChangeNotifier {
   final DatabaseHelper _db;
   final SupabaseClient? cloud;
+
+  static const authRedirectUrl =
+      'https://gewodev.github.io/Helpy_App/auth-confirmed.html';
 
   AuthProvider({DatabaseHelper? db, this.cloud})
     : _db = db ?? DatabaseHelper.instance;
@@ -13,6 +18,9 @@ class AuthProvider extends ChangeNotifier {
   bool _disposed = false;
   bool _isBusy = false;
   bool _isLoggedIn = false;
+  bool _isOfflineSession = false;
+  bool _needsEmailConfirmation = false;
+  String? _pendingConfirmationEmail;
   int? _userId;
   String _userName = '';
   String _userEmail = '';
@@ -21,6 +29,9 @@ class AuthProvider extends ChangeNotifier {
   /// True while a login/register/google action is running (buttons only).
   bool get isBusy => _isBusy;
   bool get isLoggedIn => _isLoggedIn;
+  bool get isOfflineSession => _isOfflineSession;
+  bool get needsEmailConfirmation => _needsEmailConfirmation;
+  String? get pendingConfirmationEmail => _pendingConfirmationEmail;
   bool get cloudEnabled => cloud != null;
   String? get cloudUserId => _cloudUserId;
   String? _cloudUserId;
@@ -49,7 +60,13 @@ class AuthProvider extends ChangeNotifier {
     _notify();
   }
 
-  void _applyUser(Map<String, Object?> user, {int? id}) {
+  void clearConfirmationPrompt() {
+    _needsEmailConfirmation = false;
+    _pendingConfirmationEmail = null;
+    _notify();
+  }
+
+  void _applyUser(Map<String, Object?> user, {int? id, bool offline = false}) {
     _userId = id ?? user['id'] as int;
     _userName = user['name'] as String;
     _userEmail = user['email'] as String;
@@ -58,44 +75,95 @@ class AuthProvider extends ChangeNotifier {
     _memberSince = created == null
         ? null
         : DateTime.fromMillisecondsSinceEpoch(created);
+    _isOfflineSession = offline;
     _isLoggedIn = true;
+    _needsEmailConfirmation = false;
   }
 
+  bool _isExplicitRevocation(AuthException error) {
+    if (error is AuthRetryableFetchException) return false;
+    final code = (error.code ?? '').toLowerCase();
+    final status = error.statusCode ?? '';
+    final explicitRevokedCodes = {
+      'user_not_found',
+      'session_not_found',
+      'refresh_token_not_found',
+      'bad_jwt',
+      'invalid_jwt',
+      'user_banned',
+    };
+    return (status == '401' || status == '403') &&
+        explicitRevokedCodes.contains(code);
+  }
+
+  /// Offline-first session restore: opens the persisted SQLite session
+  /// immediately without blocking on the network, then validates with Supabase
+  /// only when online. Never logs users out on network/timeout/retryable errors.
   Future<void> checkSession() async {
+    Map<String, Object?>? session;
     try {
-      final client = cloud;
-      User? remote = client?.auth.currentUser;
-      if (client != null && client.auth.currentSession != null) {
-        try {
-          final verified = await client.auth.getUser();
-          remote = verified.user;
-        } on AuthException {
-          await client.auth.signOut(scope: SignOutScope.local);
-          await _db.clearSession();
-          remote = null;
-          _notify();
-          return;
-        } catch (_) {
-          // Offline or transient network error: keep cached session.
-        }
-      }
-      final session = await _db.getActiveSession();
-      if (remote != null) {
-        final error = await _openCloudProfile(remote);
-        if (error == null) return;
-      }
-      if (!_disposed &&
-          session != null &&
-          session['supabase_id'] == null &&
-          remote == null) {
-        _applyUser(session, id: session['user_id'] as int);
-      } else if (session != null &&
-          session['supabase_id'] != null &&
-          remote == null) {
-        await _db.clearSession();
+      session = await _db.getActiveSession();
+      if (session != null && !_disposed) {
+        final hasCloudId = session['supabase_id'] != null;
+        _applyUser(session, id: session['user_id'] as int, offline: hasCloudId);
+        _notify();
       }
     } catch (_) {}
-    _notify();
+
+    final client = cloud;
+    if (client == null) return;
+
+    User? remote = client.auth.currentUser;
+    if (client.auth.currentSession != null) {
+      try {
+        final verified = await client.auth.getUser().timeout(
+          const Duration(seconds: 5),
+        );
+        remote = verified.user;
+        ConnectivityService.instance.markOnline();
+      } on AuthRetryableFetchException {
+        ConnectivityService.instance.markOffline();
+        return;
+      } on AuthException catch (error) {
+        if (_isExplicitRevocation(error)) {
+          try {
+            await client.auth.signOut(scope: SignOutScope.local);
+          } catch (_) {}
+          try {
+            await _db.clearSession();
+          } catch (_) {}
+          if (!_disposed) {
+            _isLoggedIn = false;
+            _isOfflineSession = false;
+            _userId = null;
+            _userName = '';
+            _userEmail = '';
+            _cloudUserId = null;
+            _memberSince = null;
+            _notify();
+          }
+        }
+        return;
+      } catch (error) {
+        if (ConnectivityService.isNetworkError(error)) {
+          ConnectivityService.instance.markOffline();
+        }
+        // Keep local SQLite session intact on any transient failure.
+        return;
+      }
+    }
+
+    if (remote != null) {
+      try {
+        await _openCloudProfile(remote);
+      } catch (_) {}
+    } else if (session != null && session['supabase_id'] != null) {
+      // Keep local cloud-linked session active offline rather than logging out.
+      if (!_disposed && !_isLoggedIn) {
+        _applyUser(session, id: session['user_id'] as int, offline: true);
+        _notify();
+      }
+    }
   }
 
   Future<String?> register(String name, String email, String password) async {
@@ -109,19 +177,26 @@ class AuthProvider extends ChangeNotifier {
     }
 
     _setBusy(true);
+    _needsEmailConfirmation = false;
+    _pendingConfirmationEmail = null;
     try {
       final client = cloud;
       if (client != null) {
         final response = await client.auth.signUp(
           email: email,
           password: password,
+          emailRedirectTo: authRedirectUrl,
           data: {'name': name},
         );
+        ConnectivityService.instance.markOnline();
         final user = response.user;
         if (user != null && response.session != null) {
           return await _openCloudProfile(user, localPassword: password);
         }
         if (user != null) {
+          _pendingConfirmationEmail = email;
+          _needsEmailConfirmation = true;
+          _notify();
           return null;
         }
         return 'No se pudo completar el registro. Inténtalo de nuevo.';
@@ -142,7 +217,10 @@ class AuthProvider extends ChangeNotifier {
         'invalid_credentials' => 'Correo o contraseña incorrectos.',
         _ => 'No se pudo crear la cuenta. Inténtalo de nuevo.',
       };
-    } catch (_) {
+    } catch (error) {
+      if (ConnectivityService.isNetworkError(error)) {
+        ConnectivityService.instance.markOffline();
+      }
       return 'No se pudo crear la cuenta. Comprueba la conexión e inténtalo de nuevo.';
     } finally {
       _setBusy(false);
@@ -155,22 +233,59 @@ class AuthProvider extends ChangeNotifier {
     bool localOnly = false,
   }) async {
     if (_isBusy) return 'Hay una operación en curso. Espera un momento.';
-    if (email.trim().isEmpty) return 'Ingresa tu correo electrónico';
+    final cleanEmail = email.trim().toLowerCase();
+    if (cleanEmail.isEmpty) return 'Ingresa tu correo electrónico';
     if (password.isEmpty) return 'Ingresa tu contraseña';
 
     _setBusy(true);
+    _needsEmailConfirmation = false;
     try {
       final client = cloud;
       if (client != null && !localOnly) {
-        final response = await client.auth.signInWithPassword(
-          email: email.trim().toLowerCase(),
-          password: password,
-        );
-        final user = response.user;
-        if (user == null) return 'No se pudo iniciar sesión.';
-        return await _openCloudProfile(user, localPassword: password);
+        try {
+          final response = await client.auth.signInWithPassword(
+            email: cleanEmail,
+            password: password,
+          );
+          ConnectivityService.instance.markOnline();
+          final user = response.user;
+          if (user == null) return 'No se pudo iniciar sesión.';
+          _pendingConfirmationEmail = null;
+          return await _openCloudProfile(user, localPassword: password);
+        } on AuthRetryableFetchException {
+          ConnectivityService.instance.markOffline();
+          final localUser = await _db.authenticateUser(cleanEmail, password);
+          if (localUser != null) {
+            await _db.createSession(localUser['id'] as int);
+            if (!_disposed) _applyUser(localUser, offline: true);
+            return null;
+          }
+          return 'Sin conexión a internet. Conéctate para iniciar sesión por primera vez en este dispositivo.';
+        } on AuthException catch (error) {
+          if (error.code == 'email_not_confirmed') {
+            _needsEmailConfirmation = true;
+            _pendingConfirmationEmail = cleanEmail;
+            _notify();
+            return 'Tu correo está registrado, pero aún no ha sido confirmado. Revisa tu bandeja o pulsa «Reenviar correo».';
+          }
+          return switch (error.code) {
+            'invalid_credentials' => 'Correo o contraseña incorrectos.',
+            _ => 'No se pudo iniciar sesión. Inténtalo de nuevo.',
+          };
+        } catch (error) {
+          if (ConnectivityService.isNetworkError(error)) {
+            ConnectivityService.instance.markOffline();
+            final localUser = await _db.authenticateUser(cleanEmail, password);
+            if (localUser != null) {
+              await _db.createSession(localUser['id'] as int);
+              if (!_disposed) _applyUser(localUser, offline: true);
+              return null;
+            }
+          }
+          return 'No se pudo iniciar sesión. Comprueba la conexión.';
+        }
       }
-      final user = await _db.authenticateUser(email, password);
+      final user = await _db.authenticateUser(cleanEmail, password);
       if (user == null) return 'Correo o contraseña incorrectos';
       if (cloud?.auth.currentSession != null) {
         await cloud!.auth.signOut(scope: SignOutScope.local);
@@ -178,15 +293,6 @@ class AuthProvider extends ChangeNotifier {
       await _db.createSession(user['id'] as int);
       if (!_disposed) _applyUser(user);
       return null;
-    } on AuthException catch (error) {
-      return switch (error.code) {
-        'invalid_credentials' => 'Correo o contraseña incorrectos.',
-        'email_not_confirmed' =>
-          'Confirma tu correo o vuelve a intentarlo en unos segundos.',
-        _ => 'No se pudo iniciar sesión. Inténtalo de nuevo.',
-      };
-    } catch (_) {
-      return 'No se pudo iniciar sesión. Comprueba la conexión.';
     } finally {
       _setBusy(false);
     }
@@ -213,9 +319,15 @@ class AuthProvider extends ChangeNotifier {
       await cloud?.auth.signOut(scope: SignOutScope.local);
       return 'Este dispositivo tiene un perfil local con ese correo. Usa la contraseña original para vincularlo.';
     }
-    await _db.createSession(profile['id'] as int);
+    final profileId = profile['id'] as int;
+    if (localPassword != null && localPassword.isNotEmpty) {
+      try {
+        await _db.updateLocalPasswordHash(profileId, localPassword);
+      } catch (_) {}
+    }
+    await _db.createSession(profileId);
     if (!_disposed) {
-      _applyUser(profile);
+      _applyUser(profile, offline: false);
       _notify();
     }
     return null;
@@ -229,14 +341,25 @@ class AuthProvider extends ChangeNotifier {
     }
     try {
       if (recovery) {
-        await client.auth.resetPasswordForEmail(email);
+        await client.auth.resetPasswordForEmail(
+          email,
+          redirectTo: authRedirectUrl,
+        );
       } else {
-        await client.auth.resend(type: OtpType.signup, email: email);
+        await client.auth.resend(
+          type: OtpType.signup,
+          email: email,
+          emailRedirectTo: authRedirectUrl,
+        );
       }
+      ConnectivityService.instance.markOnline();
       return null;
     } on AuthException catch (error) {
       if (recovery && error.code == 'user_not_found') return null;
-      return 'No se pudo enviar el código. Espera un momento e inténtalo de nuevo.';
+      if (error.code == 'over_email_send_rate_limit') {
+        return 'Espera un minuto antes de solicitar otro correo.';
+      }
+      return 'No se pudo enviar el correo. Espera un momento e inténtalo de nuevo.';
     } catch (_) {
       return 'Comprueba tu conexión e inténtalo de nuevo.';
     }
@@ -291,6 +414,9 @@ class AuthProvider extends ChangeNotifier {
       await _db.clearSession();
       if (_disposed) return;
       _isLoggedIn = false;
+      _isOfflineSession = false;
+      _needsEmailConfirmation = false;
+      _pendingConfirmationEmail = null;
       _userId = null;
       _userName = '';
       _userEmail = '';

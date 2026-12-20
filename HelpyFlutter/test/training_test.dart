@@ -44,7 +44,7 @@ void main() {
   test(
     'exercise library bundles three frames for each animated exercise',
     () async {
-      expect(exercises.length, 108);
+      expect(exercises.length, 166);
       expect(exerciseById['Captains_Chair_Knee_Raise']!.usesBodyweight, isTrue);
       expect(exerciseById['Assisted_Dips']!.usesAssistance, isTrue);
       expect(exerciseById['Arm_Circles']!.isHomeFriendly, isTrue);

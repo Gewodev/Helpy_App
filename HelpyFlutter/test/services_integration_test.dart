@@ -482,6 +482,17 @@ void main() {
       fakeHealth.steps = 0;
       fakeHealth.activeCalories = 0;
       expect((await ios.getStepsToday()).status, StepsStatus.noData);
+
+      // Partial grants (only WATER granted, steps null/denied) still return ok.
+      final partialHealth = _PartialWaterHealth();
+      final partialAndroid = HealthService.forTest(
+        health: partialHealth,
+        platform: TargetPlatform.android,
+      );
+      final partialReading = await partialAndroid.getStepsToday();
+      expect(partialReading.status, StepsStatus.ok);
+      expect(partialReading.steps, 0);
+      expect(partialReading.waterMl, 750);
     },
   );
 
@@ -742,6 +753,52 @@ class _FakeHealth extends Health {
         sourceDeviceId: 'watch-1',
         sourceId: 'com.huawei.health',
         sourceName: 'Reloj',
+      ),
+    ];
+  }
+}
+
+class _PartialWaterHealth extends Health {
+  @override
+  Future<void> configure() async {}
+
+  @override
+  Future<bool> isHealthConnectAvailable() async => true;
+
+  @override
+  Future<bool?> hasPermissions(
+    List<HealthDataType> types, {
+    List<HealthDataAccess>? permissions,
+  }) async => types.length == 1 && types.single == HealthDataType.WATER;
+
+  @override
+  Future<int?> getTotalStepsInInterval(
+    DateTime startTime,
+    DateTime endTime, {
+    bool includeManualEntry = true,
+  }) async => null;
+
+  @override
+  Future<List<HealthDataPoint>> getHealthDataFromTypes({
+    required List<HealthDataType> types,
+    Map<HealthDataType, HealthDataUnit>? preferredUnits,
+    required DateTime startTime,
+    required DateTime endTime,
+    List<RecordingMethod> recordingMethodsToFilter = const [],
+  }) async {
+    if (!types.contains(HealthDataType.WATER)) return const [];
+    return [
+      HealthDataPoint(
+        uuid: 'water-1',
+        value: NumericHealthValue(numericValue: 0.75),
+        type: HealthDataType.WATER,
+        unit: HealthDataUnit.LITER,
+        dateFrom: startTime,
+        dateTo: endTime,
+        sourcePlatform: HealthPlatformType.googleHealthConnect,
+        sourceDeviceId: 'phone-1',
+        sourceId: 'com.hihonor.health',
+        sourceName: 'Honor Health',
       ),
     ];
   }

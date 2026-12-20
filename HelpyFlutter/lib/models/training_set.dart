@@ -128,7 +128,69 @@ class Exercise {
 
   bool get usesAssistance => id == 'Assisted_Dips' || id == 'Assisted_Chinups';
 
+  static const _textOnlyExerciseIds = <String>{
+    'Clap_Pushups',
+    'Spiderman_Pushups',
+    'Pseudo_Planche_Pushups',
+    'Tempo_Pushups',
+    'Single_Arm_Elevated_Pushup',
+    'Deficit_Pushups',
+    'T_Pushups',
+    'Dive_Bomber_Pushups',
+    'Box_Pistol_Squat',
+    'Sissy_Squat',
+    'Cossack_Squat',
+    'Sumo_Bodyweight_Squat',
+    'Split_Squat_Pulse',
+    'Single_Leg_Glute_Bridge',
+    'Frog_Pumps',
+    'Donkey_Kicks',
+    'Fire_Hydrants',
+    'Broad_Jump',
+    'Lateral_Skater_Jump',
+    'Burpee_No_Pushup',
+    'Towel_Row',
+    'Doorway_Chest_Fly_Hold',
+    'Prone_YTW_Raise',
+    'Wall_Angels',
+    'Table_Tricep_Extension',
+    'KB_Swing',
+    'KB_Goblet_Squat',
+    'KB_Romanian_Deadlift',
+    'KB_Clean_Press',
+    'KB_Halos',
+    'DB_Floor_Press',
+    'DB_Renegade_Row',
+    'DB_Romanian_Deadlift',
+    'DB_Step_Up',
+    'DB_Thruster',
+    'DB_Pullover',
+    'DB_Zottman_Curl',
+    'DB_Arnold_Press',
+    'DB_Rear_Delt_Fly',
+    'DB_Calf_Raise',
+    'Band_Chest_Press',
+    'Band_Face_Pull',
+    'Band_Lateral_Walk',
+    'Band_Overhead_Tricep',
+    'Band_Deadlift',
+    'Band_Good_Morning',
+    'Neutral_Grip_Pullups',
+    'Commando_Pullups',
+    'Dead_Hang',
+    'Scapular_Pullups',
+    'Pigeon_Stretch',
+    'Thoracic_Rotation',
+    'Ankle_Mobility_Circles',
+    'Hip_90_90_Flow',
+    'Wrist_Warmup',
+    'Shoulder_Dislocates',
+    'Cobra_Stretch',
+    'Glute_Figure_Four_Stretch',
+  };
+
   bool get hasAnimatedPreview =>
+      !_textOnlyExerciseIds.contains(id) &&
       !usesAssistance &&
       id != 'Captains_Chair_Knee_Raise' &&
       id != 'Hanging_Knee_Raise' &&
@@ -139,6 +201,7 @@ class Exercise {
   bool get isHomeFriendly =>
       usesBodyweight ||
       equipment == 'Mancuernas' ||
+      equipment == 'Kettlebell' ||
       equipment == 'Ligas' ||
       equipment == 'Mochila' ||
       equipment == 'Calentamiento' ||
@@ -248,7 +311,8 @@ class Exercise {
       _biomechanicsById[id]?.breathing ??
       'Inhala en la bajada controlada y exhala al impulsar.';
   List<String> get commonMistakes =>
-      _biomechanicsById[id]?.commonMistakes ?? const [];
+      _biomechanicsById[id]?.commonMistakes ??
+      _defaultCommonMistakesFor(primary);
 
   List<ExerciseVariant> get variants =>
       _variantsById[id] ?? _defaultVariantsFor(primary);
@@ -265,6 +329,61 @@ class ExerciseVariant {
   final String emphasis;
   final String cue;
 }
+
+List<String> _defaultCommonMistakesFor(Muscle primary) => switch (primary) {
+  Muscle.chest => const [
+    'Abrir demasiado los codos sobrecargando el hombro.',
+    'Perder la retracción escapular o rebotar al bajar.',
+  ],
+  Muscle.shoulders => const [
+    'Compensar elevando el trapecio o arqueando la espalda baja.',
+    'Usar inercia en lugar de controlar el descenso.',
+  ],
+  Muscle.biceps => const [
+    'Balancear el torso para impulsar la carga.',
+    'Adelantar los codos reduciendo la tensión en el bíceps.',
+  ],
+  Muscle.triceps => const [
+    'Abrir los codos hacia afuera perdiendo alineación.',
+    'Acortar el recorrido en la extensión completa.',
+  ],
+  Muscle.forearms => const [
+    'Usar demasiado peso comprometiendo el control de muñeca.',
+    'Acelerar las repeticiones sin pausa en el punto de tensión.',
+  ],
+  Muscle.core || Muscle.obliques => const [
+    'Arquear la zona lumbar al perder activación abdominal.',
+    'Contener la respiración en vez de exhalar de forma constante.',
+  ],
+  Muscle.traps || Muscle.lats || Muscle.upperBack => const [
+    'Encoger los hombros hacia las orejas antes de iniciar el tirón.',
+    'Tirar con inercia de la espalda baja en lugar de las escápulas.',
+  ],
+  Muscle.lowerBack => const [
+    'Hiperextender la columna al subir en lugar de alinear cadera.',
+    'Redondear la espalda perdiendo control del tronco.',
+  ],
+  Muscle.glutes => const [
+    'Arquear la zona lumbar en lugar de extender desde la cadera.',
+    'Desactivar el glúteo al bajar demasiado rápido.',
+  ],
+  Muscle.quads => const [
+    'Dejar caer las rodillas hacia adentro en el empuje.',
+    'Despegar los talones perdiendo estabilidad del apoyo.',
+  ],
+  Muscle.adductors => const [
+    'Rebotar en el estiramiento interno sin control muscular.',
+    'Perder la alineación pélvica durante la fase concéntrica.',
+  ],
+  Muscle.hamstrings => const [
+    'Flexionar la espalda baja en lugar de llevar la cadera atrás.',
+    'Dejar caer el peso sin controlar la fase excéntrica.',
+  ],
+  Muscle.calves => const [
+    'Rebotar abajo aprovechando el tendón sin pausa controlada.',
+    'Recortar el rango sin llegar a la máxima extensión.',
+  ],
+};
 
 List<ExerciseVariant> _defaultVariantsFor(Muscle primary) => switch (primary) {
   Muscle.chest => const [
@@ -2999,6 +3118,703 @@ const exercises = [
       'Inicia tumbado completamente extendido con brazos por encima de la cabeza.',
       'Eleva simultáneamente piernas rectas y torso buscando tocar puntas.',
       'Desciende lento hasta casi rozar el suelo manteniendo control abdominal.',
+    ],
+  ),
+  // --- Catálogo ampliado (casa, calistenia, kettlebell, mancuernas, ligas, movilidad) ---
+  Exercise(
+    'Clap_Pushups',
+    'Flexiones con palmada',
+    Muscle.chest,
+    'Peso corporal',
+    [Muscle.triceps, Muscle.shoulders],
+    [
+      'Baja en flexión controlada con core firme.',
+      'Empuja explosivo para despegar manos del suelo y da una palmada.',
+      'Aterriza con codos flexionados amortiguando hacia la siguiente rep.',
+    ],
+  ),
+  Exercise(
+    'Spiderman_Pushups',
+    'Flexiones spiderman',
+    Muscle.chest,
+    'Peso corporal',
+    [Muscle.obliques, Muscle.triceps],
+    [
+      'Adopta plancha alta y baja el pecho hacia el suelo.',
+      'Al descender, acerca una rodilla hacia el codo del mismo lado.',
+      'Empuja de vuelta extendiendo la pierna y alterna lado.',
+    ],
+  ),
+  Exercise(
+    'Pseudo_Planche_Pushups',
+    'Flexiones pseudo planche',
+    Muscle.shoulders,
+    'Peso corporal',
+    [Muscle.chest, Muscle.core],
+    [
+      'Coloca manos a la altura de la cadera con dedos hacia fuera.',
+      'Inclina los hombros hacia delante y baja lento manteniendo la línea.',
+      'Empuja fuerte manteniendo protracción escapular arriba.',
+    ],
+  ),
+  Exercise(
+    'Tempo_Pushups',
+    'Flexiones tempo lento (3-1-1)',
+    Muscle.chest,
+    'Peso corporal',
+    [Muscle.triceps, Muscle.core],
+    [
+      'Baja en 3 segundos continuos manteniendo codos a 45°.',
+      'Pausa 1 segundo cerca del suelo sin apoyar el pecho.',
+      'Sube con firmeza manteniendo abdomen contraído.',
+    ],
+  ),
+  Exercise(
+    'Single_Arm_Elevated_Pushup',
+    'Flexiones asistidas a un brazo',
+    Muscle.chest,
+    'Peso corporal',
+    [Muscle.triceps, Muscle.obliques],
+    [
+      'Apoya una mano en una superficie elevada estable y abre los pies.',
+      'Baja manteniendo cadera cuadrada sin rotar el torso.',
+      'Empuja firme con el brazo principal y repite del otro lado.',
+    ],
+  ),
+  Exercise(
+    'Deficit_Pushups',
+    'Flexiones con déficit',
+    Muscle.chest,
+    'Peso corporal',
+    [Muscle.shoulders, Muscle.triceps],
+    [
+      'Apoya las manos sobre libros firmes o soportes paralelos.',
+      'Baja el pecho más allá del nivel de las manos para mayor estiramiento.',
+      'Empuja hasta bloquear suavemente arriba.',
+    ],
+  ),
+  Exercise(
+    'T_Pushups',
+    'Flexiones en T con rotación',
+    Muscle.chest,
+    'Peso corporal',
+    [Muscle.obliques, Muscle.shoulders],
+    [
+      'Ejecuta una flexión limpia desde plancha alta.',
+      'Al subir, gira el torso y extiende un brazo hacia el techo en T.',
+      'Regresa controlado y alterna el lado en cada repetición.',
+    ],
+  ),
+  Exercise(
+    'Dive_Bomber_Pushups',
+    'Flexiones hindú / dive bomber',
+    Muscle.shoulders,
+    'Peso corporal',
+    [Muscle.chest, Muscle.triceps],
+    [
+      'Inicia en V invertida con cadera alta y talones bajos.',
+      'Desliza el pecho cerca del suelo pasando hacia extensión de columna.',
+      'Vuelve por el mismo recorrido elevando la cadera.',
+    ],
+  ),
+  Exercise(
+    'Box_Pistol_Squat',
+    'Sentadilla pistol a silla',
+    Muscle.quads,
+    'Peso corporal',
+    [Muscle.glutes, Muscle.core],
+    [
+      'Párate frente a una silla con una pierna extendida al frente.',
+      'Baja controlado hasta sentarte suave en el borde con una pierna.',
+      'Empuja con el talón de apoyo para volver arriba sin impulso.',
+    ],
+  ),
+  Exercise(
+    'Sissy_Squat',
+    'Sentadilla sissy controlada',
+    Muscle.quads,
+    'Peso corporal',
+    [Muscle.core],
+    [
+      'Sujétate ligeramente de un soporte firme con los pies al ancho de cadera.',
+      'Inclina rodillas hacia delante y torso hacia atrás en bloque recto.',
+      'Empuja con los cuádriceps para volver a vertical.',
+    ],
+  ),
+  Exercise(
+    'Cossack_Squat',
+    'Sentadilla cosaca',
+    Muscle.adductors,
+    'Peso corporal',
+    [Muscle.quads, Muscle.glutes],
+    [
+      'Abre los pies mucho más que el ancho de hombros.',
+      'Desplaza el peso a una pierna bajando profundo mientras la otra queda extendida.',
+      'Sube por el centro y alterna hacia el otro lado.',
+    ],
+  ),
+  Exercise(
+    'Sumo_Bodyweight_Squat',
+    'Sentadilla sumo',
+    Muscle.adductors,
+    'Peso corporal',
+    [Muscle.glutes, Muscle.quads],
+    [
+      'Coloca pies anchos con puntas apuntando a 40°.',
+      'Desciende con pecho alto alineando rodillas con la punta de los pies.',
+      'Aprieta glúteos y aductores al subir.',
+    ],
+  ),
+  Exercise(
+    'Split_Squat_Pulse',
+    'Sentadilla dividida con pulso',
+    Muscle.quads,
+    'Peso corporal',
+    [Muscle.glutes, Muscle.hamstrings],
+    [
+      'Adopta zancada estática amplia con torso erguido.',
+      'Desciende casi hasta rozar la rodilla trasera y haz un pulso corto.',
+      'Empuja fuerte con la pierna delantera sin perder el equilibrio.',
+    ],
+  ),
+  Exercise(
+    'Single_Leg_Glute_Bridge',
+    'Puente de glúteo unilateral',
+    Muscle.glutes,
+    'Peso corporal',
+    [Muscle.hamstrings, Muscle.core],
+    [
+      'Tumbado boca arriba, apoya un talón firme y eleva la otra pierna.',
+      'Empuja cadera hacia arriba contrayendo el glúteo del lado de apoyo.',
+      'Baja despacio sin que caiga la pelvis de costado.',
+    ],
+  ),
+  Exercise(
+    'Frog_Pumps',
+    'Frog pumps de glúteo',
+    Muscle.glutes,
+    'Peso corporal',
+    [Muscle.adductors],
+    [
+      'Junta las plantas de los pies abriendo rodillas hacia los lados.',
+      'Apoya firmemente la parte alta de la espalda y eleva la pelvis.',
+      'Aprieta glúteos arriba un segundo antes de descender.',
+    ],
+  ),
+  Exercise(
+    'Donkey_Kicks',
+    'Patada de glúteo en cuadrupedia',
+    Muscle.glutes,
+    'Peso corporal',
+    [Muscle.hamstrings, Muscle.core],
+    [
+      'En cuatro apoyos, mantén la espalda neutra y el abdomen tenso.',
+      'Eleva una pierna flexionada a 90° empujando el talón al techo.',
+      'Baja sin arquear la zona lumbar y alterna.',
+    ],
+  ),
+  Exercise(
+    'Fire_Hydrants',
+    'Apertura lateral de cadera (hidrante)',
+    Muscle.glutes,
+    'Peso corporal',
+    [Muscle.core],
+    [
+      'En cuadrupedia con muñecas bajo hombros.',
+      'Abre una rodilla lateralmente hasta nivel de la cadera sin girar el torso.',
+      'Retorna con control y completa todas las repeticiones por lado.',
+    ],
+  ),
+  Exercise(
+    'Broad_Jump',
+    'Salto horizontal de potencia',
+    Muscle.quads,
+    'Peso corporal',
+    [Muscle.glutes, Muscle.calves],
+    [
+      'Carga cadera y brazos hacia atrás en media sentadilla.',
+      'Proyecta el cuerpo hacia delante con extensión explosiva.',
+      'Aterriza suave con pies completos absorbiendo con rodillas.',
+    ],
+  ),
+  Exercise(
+    'Lateral_Skater_Jump',
+    'Saltos laterales de patinador',
+    Muscle.glutes,
+    'Peso corporal',
+    [Muscle.quads, Muscle.calves],
+    [
+      'Salta lateralmente de un pie al otro manteniendo tronco inclinado.',
+      'Estabiliza un segundo sobre la pierna de aterrizaje sin colapsar rodilla.',
+      'Alterna de forma continua y rítmica.',
+    ],
+  ),
+  Exercise(
+    'Burpee_No_Pushup',
+    'Burpee rápido sin flexión',
+    Muscle.quads,
+    'Peso corporal',
+    [Muscle.core, Muscle.shoulders],
+    [
+      'Apoya manos en el suelo y lleva pies atrás a plancha alta firme.',
+      'Recoge los pies hacia las manos en un salto corto.',
+      'Incorpora el torso y haz un pequeño salto vertical.',
+    ],
+  ),
+  Exercise(
+    'Towel_Row',
+    'Remo isométrico con toalla',
+    Muscle.upperBack,
+    'Peso corporal',
+    [Muscle.biceps, Muscle.forearms],
+    [
+      'Envuelve una toalla firme alrededor de un poste o marco seguro.',
+      'Inclina el cuerpo hacia atrás con pies estables y espalda recta.',
+      'Tira acercando costillas al soporte apretando escápulas.',
+    ],
+  ),
+  Exercise(
+    'Doorway_Chest_Fly_Hold',
+    'Isometría de pecho en marco',
+    Muscle.chest,
+    'Peso corporal',
+    [Muscle.shoulders],
+    [
+      'Coloca antebrazos contra el marco de una puerta con un paso al frente.',
+      'Empuja hacia el centro activando pectorales de forma sostenida.',
+      'Mantén respiración constante sin encoger hombros.',
+    ],
+  ),
+  Exercise(
+    'Prone_YTW_Raise',
+    'Elevaciones Y-T-W boca abajo',
+    Muscle.upperBack,
+    'Peso corporal',
+    [Muscle.shoulders, Muscle.traps],
+    [
+      'Tumbado boca abajo, mantén mirada neutra al suelo.',
+      'Eleva brazos formando Y, luego T y finalmente W apretando escápulas.',
+      'Controla cada descenso sin despegar el pecho bruscamente.',
+    ],
+  ),
+  Exercise(
+    'Wall_Angels',
+    'Ángeles en pared',
+    Muscle.upperBack,
+    'Calentamiento',
+    [Muscle.shoulders, Muscle.traps],
+    [
+      'Apoya sacro, espalda alta y nuca contra una pared.',
+      'Desliza brazos en forma de W a Y manteniendo codos cerca de la pared.',
+      'Respira profundo al subir sin arquear zona lumbar.',
+    ],
+  ),
+  Exercise(
+    'Table_Tricep_Extension',
+    'Extensión de tríceps en borde',
+    Muscle.triceps,
+    'Peso corporal',
+    [Muscle.core],
+    [
+      'Apoya manos al borde de una mesa o banco alto con cuerpo recto.',
+      'Flexiona codos bajando la frente cerca del borde.',
+      'Extiende codos empujando con los tríceps manteniendo abdomen firme.',
+    ],
+  ),
+  Exercise(
+    'KB_Swing',
+    'Swing con kettlebell',
+    Muscle.glutes,
+    'Kettlebell',
+    [Muscle.hamstrings, Muscle.lowerBack, Muscle.core],
+    [
+      'Inicia con bisagra de cadera profunda y espalda completamente neutra.',
+      'Impulsa la pesa hacia delante con extensión explosiva de glúteos.',
+      'Deja flotar hasta el pecho y absorbe la caída de vuelta en bisagra.',
+    ],
+  ),
+  Exercise(
+    'KB_Goblet_Squat',
+    'Sentadilla goblet kettlebell',
+    Muscle.quads,
+    'Kettlebell',
+    [Muscle.glutes, Muscle.core],
+    [
+      'Sujeta la kettlebell pegada al pecho por las asas.',
+      'Desciende entre las rodillas manteniendo el torso erguido.',
+      'Empuja con todo el pie hasta extender completamente.',
+    ],
+  ),
+  Exercise(
+    'KB_Romanian_Deadlift',
+    'Peso muerto rumano kettlebell',
+    Muscle.hamstrings,
+    'Kettlebell',
+    [Muscle.glutes, Muscle.lowerBack],
+    [
+      'Sostén la pesa cerca del cuerpo con rodillas semiflexionadas.',
+      'Empuja la cadera hacia atrás sintiendo tensión en isquiotibiales.',
+      'Vuelve arriba apretando glúteos sin hiperextender la espalda.',
+    ],
+  ),
+  Exercise(
+    'KB_Clean_Press',
+    'Clean y press con kettlebell',
+    Muscle.shoulders,
+    'Kettlebell',
+    [Muscle.glutes, Muscle.core, Muscle.triceps],
+    [
+      'Realiza un impulso de cadera llevando la pesa a posición rack.',
+      'Activa abdomen y empuja verticalmente alineando bíceps con la oreja.',
+      'Baja controlado a rack antes de la siguiente repetición.',
+    ],
+  ),
+  Exercise(
+    'KB_Halos',
+    'Halos con kettlebell',
+    Muscle.shoulders,
+    'Kettlebell',
+    [Muscle.core, Muscle.traps],
+    [
+      'Sujeta la pesa al frente del rostro con codos cerrados.',
+      'Rodea la cabeza despacio manteniendo costillas bajas y torso quieto.',
+      'Alterna sentido en cada repetición o serie.',
+    ],
+  ),
+  Exercise(
+    'DB_Floor_Press',
+    'Press en suelo con mancuernas',
+    Muscle.chest,
+    'Mancuernas',
+    [Muscle.triceps, Muscle.shoulders],
+    [
+      'Tumbado en el suelo, rodillas flexionadas y escápulas retraídas.',
+      'Baja mancuernas hasta que los tríceps rocen suavemente el suelo.',
+      'Pausa un instante y empuja firme hacia arriba.',
+    ],
+  ),
+  Exercise(
+    'DB_Renegade_Row',
+    'Remo renegado con mancuernas',
+    Muscle.upperBack,
+    'Mancuernas',
+    [Muscle.core, Muscle.biceps],
+    [
+      'Desde plancha alta sobre mancuernas, abre los pies para estabilidad.',
+      'Tira una mancuerna hacia la cadera evitando rotar la pelvis.',
+      'Baja con control y alterna lado.',
+    ],
+  ),
+  Exercise(
+    'DB_Romanian_Deadlift',
+    'Peso muerto rumano mancuernas',
+    Muscle.hamstrings,
+    'Mancuernas',
+    [Muscle.glutes, Muscle.lowerBack],
+    [
+      'Mantén mancuernas rozando muslos y hombros firmes atrás.',
+      'Lleva cadera atrás manteniendo columna neutra.',
+      'Asciende contrayendo glúteos hasta bloquear erguido.',
+    ],
+  ),
+  Exercise(
+    'DB_Step_Up',
+    'Subida al cajón con mancuernas',
+    Muscle.quads,
+    'Mancuernas',
+    [Muscle.glutes, Muscle.calves],
+    [
+      'Apoya un pie completo sobre banco o escalón firme.',
+      'Empuja principalmente con la pierna elevada sin impulsarte desde abajo.',
+      'Desciende en 2 segundos controlando la rodilla.',
+    ],
+  ),
+  Exercise(
+    'DB_Thruster',
+    'Thruster con mancuernas',
+    Muscle.quads,
+    'Mancuernas',
+    [Muscle.shoulders, Muscle.glutes, Muscle.core],
+    [
+      'Sostén mancuernas sobre hombros y baja en sentadilla completa.',
+      'Sube con fuerza aprovechando el impulso para presionar verticalmente.',
+      'Amortigua bajando de nuevo hacia los hombros y repite fluido.',
+    ],
+  ),
+  Exercise(
+    'DB_Pullover',
+    'Pullover con mancuerna',
+    Muscle.lats,
+    'Mancuernas',
+    [Muscle.chest, Muscle.triceps],
+    [
+      'Apoya espalda en banco o suelo sujetando una mancuerna vertical.',
+      'Lleva brazos atrás con codos semiflexionados sintiendo estiramiento dorsal.',
+      'Regresa sobre el pecho contrayendo dorsales.',
+    ],
+  ),
+  Exercise(
+    'DB_Zottman_Curl',
+    'Curl Zottman con mancuernas',
+    Muscle.biceps,
+    'Mancuernas',
+    [Muscle.forearms],
+    [
+      'Sube en curl supino tradicional apretando bíceps arriba.',
+      'Gira muñecas a agarre prono en la cima.',
+      'Desciende lento en 3 segundos trabajando antebrazos y braquial.',
+    ],
+  ),
+  Exercise(
+    'DB_Arnold_Press',
+    'Press Arnold con mancuernas',
+    Muscle.shoulders,
+    'Mancuernas',
+    [Muscle.triceps],
+    [
+      'Inicia con palmas mirando hacia ti frente a la barbilla.',
+      'Rota las palmas al frente mientras empujas verticalmente.',
+      'Invierte la rotación controlando el descenso.',
+    ],
+  ),
+  Exercise(
+    'DB_Rear_Delt_Fly',
+    'Pájaros posteriores con mancuernas',
+    Muscle.shoulders,
+    'Mancuernas',
+    [Muscle.upperBack, Muscle.traps],
+    [
+      'Inclina el torso a 45° con espalda recta y rodillas suaves.',
+      'Abre los brazos hacia los lados liderando con los codos.',
+      'Pausa arriba sintiendo deltoides posteriores y baja lento.',
+    ],
+  ),
+  Exercise(
+    'DB_Calf_Raise',
+    'Elevación de gemelos con mancuernas',
+    Muscle.calves,
+    'Mancuernas',
+    [Muscle.forearms],
+    [
+      'De pie con mancuernas a los lados, apoya puntas sobre un borde.',
+      'Sube hasta extensión máxima sosteniendo un segundo arriba.',
+      'Baja lento sintiendo estiramiento completo en gemelos.',
+    ],
+  ),
+  Exercise(
+    'Band_Chest_Press',
+    'Press de pecho con liga',
+    Muscle.chest,
+    'Ligas',
+    [Muscle.triceps, Muscle.shoulders],
+    [
+      'Ancla la liga detrás de ti a altura media de la espalda.',
+      'Da un paso al frente para estabilidad y empuja al frente.',
+      'Regresa despacio manteniendo tensión continua.',
+    ],
+  ),
+  Exercise(
+    'Band_Face_Pull',
+    'Face pull con liga',
+    Muscle.shoulders,
+    'Ligas',
+    [Muscle.upperBack, Muscle.traps],
+    [
+      'Ancla la liga a altura del rostro y sujeta ambos extremos.',
+      'Tira hacia la frente separando las manos y rotando hombros fuera.',
+      'Aprieta espalda alta 1 segundo antes de volver.',
+    ],
+  ),
+  Exercise(
+    'Band_Lateral_Walk',
+    'Caminata lateral con minibanda',
+    Muscle.glutes,
+    'Ligas',
+    [Muscle.quads],
+    [
+      'Coloca minibanda sobre rodillas o tobillos en media sentadilla.',
+      'Da pasos laterales controlados manteniendo tensión constante.',
+      'Evita que las rodillas colapsen hacia adentro.',
+    ],
+  ),
+  Exercise(
+    'Band_Overhead_Tricep',
+    'Extensión de tríceps sobre cabeza con liga',
+    Muscle.triceps,
+    'Ligas',
+    [Muscle.core],
+    [
+      'Pisa la liga por detrás y sujeta el extremo tras la nuca.',
+      'Extiende codos verticalmente manteniendo brazos pegados a la cabeza.',
+      'Baja controlado sintiendo el estiramiento del tríceps.',
+    ],
+  ),
+  Exercise(
+    'Band_Deadlift',
+    'Peso muerto con liga',
+    Muscle.hamstrings,
+    'Ligas',
+    [Muscle.glutes, Muscle.lowerBack],
+    [
+      'Pisa el centro de la liga y toma ambos extremos.',
+      'Mantén columna neutra y empuja cadera atrás al descender.',
+      'Extiende cadera apretando glúteos contra la resistencia creciente.',
+    ],
+  ),
+  Exercise(
+    'Band_Good_Morning',
+    'Buenos días con liga',
+    Muscle.hamstrings,
+    'Ligas',
+    [Muscle.glutes, Muscle.lowerBack],
+    [
+      'Pisa la liga y pasa la banda sobre la parte alta de la espalda.',
+      'Flexiona cadera hacia atrás con rodillas suaves y torso recto.',
+      'Regresa contrayendo isquiotibiales y glúteos.',
+    ],
+  ),
+  Exercise(
+    'Neutral_Grip_Pullups',
+    'Dominadas agarre neutro',
+    Muscle.lats,
+    'Peso corporal',
+    [Muscle.biceps, Muscle.forearms, Muscle.upperBack],
+    [
+      'Sujeta las barras paralelas con palmas enfrentadas.',
+      'Tira llevando el pecho hacia la altura de tus manos.',
+      'Desciende controlado hasta estirar dorsales sin balanceo.',
+    ],
+  ),
+  Exercise(
+    'Commando_Pullups',
+    'Dominadas comando',
+    Muscle.lats,
+    'Peso corporal',
+    [Muscle.biceps, Muscle.obliques],
+    [
+      'Agarra la barra en línea recta con una mano delante de la otra.',
+      'Tira alternando llevar cada hombro hacia un lado de la barra.',
+      'Cambia la mano líder en la siguiente serie.',
+    ],
+  ),
+  Exercise(
+    'Dead_Hang',
+    'Colgado pasivo en barra',
+    Muscle.forearms,
+    'Peso corporal',
+    [Muscle.lats, Muscle.shoulders],
+    [
+      'Sujeta la barra con agarre completo y relaja ligeramente el torso.',
+      'Respira lento descomprimiendo columna y hombros.',
+      'Mantén el agarre firme todo el tiempo asignado.',
+    ],
+  ),
+  Exercise(
+    'Scapular_Pullups',
+    'Dominadas escapulares',
+    Muscle.upperBack,
+    'Peso corporal',
+    [Muscle.lats, Muscle.traps],
+    [
+      'Cuelga con brazos estirados completamente.',
+      'Sin doblar codos, deprime y retrae las escápulas subiendo unos cm.',
+      'Pausa un segundo y vuelve con control.',
+    ],
+  ),
+  Exercise(
+    'Pigeon_Stretch',
+    'Estiramiento paloma (glúteo)',
+    Muscle.glutes,
+    'Estiramiento',
+    [Muscle.hamstrings],
+    [
+      'Coloca una espinilla cruzada al frente y estira la otra pierna atrás.',
+      'Mantén cadera nivelada y respira profundo inclinando suave el torso.',
+      'Sostén 30–40 segundos por lado.',
+    ],
+  ),
+  Exercise(
+    'Thoracic_Rotation',
+    'Rotación torácica en cuadrupedia',
+    Muscle.upperBack,
+    'Calentamiento',
+    [Muscle.obliques, Muscle.shoulders],
+    [
+      'Apoya una mano tras la nuca en cuatro apoyos.',
+      'Gira el codo hacia el brazo contrario y luego abre hacia el techo.',
+      'Sigue el movimiento con la mirada manteniendo cadera fija.',
+    ],
+  ),
+  Exercise(
+    'Ankle_Mobility_Circles',
+    'Movilidad de tobillos',
+    Muscle.calves,
+    'Calentamiento',
+    [Muscle.quads],
+    [
+      'Sentado o en apoyo de rodilla, realiza círculos amplios de tobillo.',
+      'Inclina rodilla al frente sin despegar talón para ganar dorsiflexión.',
+      'Alterna ambos pies de forma suave.',
+    ],
+  ),
+  Exercise(
+    'Hip_90_90_Flow',
+    'Movilidad de cadera 90/90',
+    Muscle.glutes,
+    'Calentamiento',
+    [Muscle.adductors, Muscle.lowerBack],
+    [
+      'Siéntate con ambas rodillas flexionadas a 90° formando una Z.',
+      'Rota lentamente las rodillas hacia el lado contrario manteniendo pecho erguido.',
+      'Haz transiciones fluidas durante el tiempo indicado.',
+    ],
+  ),
+  Exercise(
+    'Wrist_Warmup',
+    'Movilidad y apoyo de muñecas',
+    Muscle.forearms,
+    'Calentamiento',
+    [],
+    [
+      'En cuadrupedia apoya palmas al frente y balancea suave hacia delante.',
+      'Rota dedos hacia los lados y atrás sin forzar dolor.',
+      'Realiza círculos lentos preparando muñecas para empuje.',
+    ],
+  ),
+  Exercise(
+    'Shoulder_Dislocates',
+    'Pases de hombro con palo o liga',
+    Muscle.shoulders,
+    'Calentamiento',
+    [Muscle.chest, Muscle.upperBack],
+    [
+      'Sujeta una liga o palo con agarre amplio frente al muslo.',
+      'Eleva brazos rectos por encima de la cabeza hacia la espalda.',
+      'Vuelve al frente controlando el arco sin encoger hombros.',
+    ],
+  ),
+  Exercise(
+    'Cobra_Stretch',
+    'Estiramiento cobra (abdomen)',
+    Muscle.core,
+    'Estiramiento',
+    [Muscle.lowerBack],
+    [
+      'Tumbado boca abajo, coloca manos bajo hombros.',
+      'Empuja suavemente extendiendo el torso y elevando el pecho.',
+      'Mantén hombros lejos de orejas y respira profundo.',
+    ],
+  ),
+  Exercise(
+    'Glute_Figure_Four_Stretch',
+    'Estiramiento figura cuatro',
+    Muscle.glutes,
+    'Estiramiento',
+    [Muscle.hamstrings],
+    [
+      'Tumbado boca arriba, cruza un tobillo sobre la rodilla opuesta.',
+      'Tira suavemente del muslo de apoyo hacia el pecho.',
+      'Mantén cuello relajado y cambia de pierna al completar el tiempo.',
     ],
   ),
 ];

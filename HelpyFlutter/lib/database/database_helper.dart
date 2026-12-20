@@ -22,7 +22,7 @@ class DatabaseHelper {
 
   static const int maxPhotoBytes = 512 * 1024;
   static const int maxAvatarBytes = 256 * 1024;
-  static const int schemaVersion = 10;
+  static const int schemaVersion = 11;
   static const int _dbVersion = schemaVersion;
   Future<Database>? _dbFuture;
 
@@ -108,6 +108,7 @@ class DatabaseHelper {
     _createV7Tables(b);
     _createV9Indexes(b);
     _createCloudIdentity(b);
+    _createV11ProfileColumns(b);
     await b.commit(noResult: true);
   }
 
@@ -256,6 +257,50 @@ class DatabaseHelper {
       final b = db.batch();
       _createCloudIdentity(b);
       await b.commit(noResult: true);
+    }
+    if (oldVersion < 11) {
+      await _migrateV11ProfileColumns(db);
+    }
+  }
+
+  void _createV11ProfileColumns(Batch batch) {
+    batch.execute('ALTER TABLE profiles ADD COLUMN birth_date INTEGER');
+    batch.execute('ALTER TABLE profiles ADD COLUMN body_fat_pct REAL');
+    batch.execute(
+      'ALTER TABLE profiles ADD COLUMN step_goal INTEGER NOT NULL DEFAULT 8000',
+    );
+    batch.execute(
+      'ALTER TABLE profiles ADD COLUMN meals_per_day INTEGER NOT NULL DEFAULT 3',
+    );
+    batch.execute(
+      'ALTER TABLE profiles ADD COLUMN sleep_hours INTEGER NOT NULL DEFAULT 7',
+    );
+    batch.execute('ALTER TABLE profiles ADD COLUMN allergies TEXT');
+    batch.execute(
+      'ALTER TABLE profiles ADD COLUMN include_burned_calories INTEGER NOT NULL DEFAULT 1',
+    );
+    batch.execute(
+      'ALTER TABLE profiles ADD COLUMN calorie_rollover INTEGER NOT NULL DEFAULT 0',
+    );
+  }
+
+  Future<void> _migrateV11ProfileColumns(Database db) async {
+    const cols = <String, String>{
+      'birth_date': 'INTEGER',
+      'body_fat_pct': 'REAL',
+      'step_goal': 'INTEGER NOT NULL DEFAULT 8000',
+      'meals_per_day': 'INTEGER NOT NULL DEFAULT 3',
+      'sleep_hours': 'INTEGER NOT NULL DEFAULT 7',
+      'allergies': 'TEXT',
+      'include_burned_calories': 'INTEGER NOT NULL DEFAULT 1',
+      'calorie_rollover': 'INTEGER NOT NULL DEFAULT 0',
+    };
+    for (final entry in cols.entries) {
+      if (!await _hasColumn(db, 'profiles', entry.key)) {
+        await db.execute(
+          'ALTER TABLE profiles ADD COLUMN ${entry.key} ${entry.value}',
+        );
+      }
     }
   }
 
@@ -706,6 +751,18 @@ class DatabaseHelper {
     await db.update(
       'users',
       {'name': name},
+      where: 'id = ?',
+      whereArgs: [userId],
+    );
+  }
+
+  Future<void> updateLocalPasswordHash(int userId, String password) async {
+    if (password.isEmpty) return;
+    final db = await database;
+    final hash = await _hashPassword(password);
+    await db.update(
+      'users',
+      {'password_hash': hash},
       where: 'id = ?',
       whereArgs: [userId],
     );

@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:health/health.dart';
 
 enum StepsStatus { unknown, unavailable, notGranted, noData, ok }
@@ -16,10 +19,31 @@ class StepsReading {
   ]);
 }
 
-/// Reads today's steps, active burned calories, and hydration from Health Connect
-/// (Android: Honor Health, Huawei Health, Samsung Health, Wear OS, Garmin, Xiaomi)
-/// or HealthKit (iOS: Apple Watch), and can write logged water back to Health Connect.
-/// Never prompts unless [requestPermission] is true.
+class HealthDiagnostics {
+  const HealthDiagnostics({
+    required this.supported,
+    required this.sdkAvailable,
+    required this.stepsGranted,
+    required this.caloriesGranted,
+    required this.waterGranted,
+    this.sources = const [],
+    this.lastSync,
+  });
+
+  final bool supported;
+  final bool sdkAvailable;
+  final bool stepsGranted;
+  final bool caloriesGranted;
+  final bool waterGranted;
+  final List<String> sources;
+  final DateTime? lastSync;
+}
+
+/// Reads today's steps, active/total burned calories, workout energy and hydration
+/// from Health Connect (Android: Honor Health, Huawei Health, Samsung Health,
+/// Wear OS, Garmin, Xiaomi) or HealthKit (iOS: Apple Watch), and writes logged water
+/// and workouts back when authorized.
+/// Evaluates permissions per metric so partial grants still sync available data.
 class HealthService {
   static final HealthService instance = HealthService._();
   HealthService._()
@@ -48,28 +72,42 @@ class HealthService {
     required this._timeout,
   });
 
+  static const _settingsChannel = MethodChannel('helpy/health_connect');
+
   final Health _health;
   final TargetPlatform? _platformOverride;
   final bool _webOverride;
   final Duration _timeout;
   Future<void>? _configured;
+  DateTime? _lastSync;
+  List<String> _lastSources = const [];
+
   static const _stepsTypes = [HealthDataType.STEPS];
   static const _stepsAccess = [HealthDataAccess.READ];
+  static const _energyTypes = [HealthDataType.ACTIVE_ENERGY_BURNED];
+  static const _energyAccess = [HealthDataAccess.READ];
+  static const _totalEnergyTypes = [HealthDataType.TOTAL_CALORIES_BURNED];
+  static const _totalEnergyAccess = [HealthDataAccess.READ];
+  static const _workoutTypes = [HealthDataType.WORKOUT];
+  static const _workoutAccess = [HealthDataAccess.READ];
+  static const _waterTypes = [HealthDataType.WATER];
+  static const _waterAccess = [HealthDataAccess.READ];
+  static const _waterWriteAccess = [HealthDataAccess.READ_WRITE];
+
   static const _allTypes = [
     HealthDataType.STEPS,
     HealthDataType.ACTIVE_ENERGY_BURNED,
+    HealthDataType.TOTAL_CALORIES_BURNED,
+    HealthDataType.WORKOUT,
     HealthDataType.WATER,
   ];
   static const _allAccess = [
     HealthDataAccess.READ,
     HealthDataAccess.READ,
+    HealthDataAccess.READ,
+    HealthDataAccess.READ,
     HealthDataAccess.READ_WRITE,
   ];
-  static const _energyTypes = [HealthDataType.ACTIVE_ENERGY_BURNED];
-  static const _energyAccess = [HealthDataAccess.READ];
-  static const _waterTypes = [HealthDataType.WATER];
-  static const _waterAccess = [HealthDataAccess.READ];
-  static const _waterWriteAccess = [HealthDataAccess.READ_WRITE];
 
   TargetPlatform get _platform => _platformOverride ?? defaultTargetPlatform;
 
@@ -77,90 +115,130 @@ class HealthService {
       !(kIsWeb || _webOverride) &&
       (_platform == TargetPlatform.android || _platform == TargetPlatform.iOS);
 
-  Future<int> _readActiveCaloriesToday(DateTime start, DateTime now) async {
+  /// Opens Health Connect settings directly on Android (or Play Store fallback).
+  Future<bool> openHealthConnectSettings() async {
+    if (kIsWeb || _webOverride || _platform != TargetPlatform.android) {
+      return false;
+    }
     try {
-      final granted = await _health
-          .hasPermissions(_energyTypes, permissions: _energyAccess)
+      final ok = await _settingsChannel.invokeMethod<bool>(
+        'openHealthConnectSettings',
+      );
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> _hasPerm(
+    List<HealthDataType> types,
+    List<HealthDataAccess> access,
+  ) async {
+    try {
+      final res = await _health
+          .hasPermissions(types, permissions: access)
           .timeout(_timeout);
-      if (granted == false) return 0;
+      // On iOS, HealthKit returns null for read permissions by design (privacy);
+      // treat non-false as eligible to query so real Apple Health reads succeed.
+      return _platform == TargetPlatform.iOS ? res != false : res == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void _recordSource(HealthDataPoint point) {
+    final name = point.sourceName.trim();
+    if (name.isEmpty) return;
+    if (!_lastSources.contains(name)) {
+      _lastSources = [..._lastSources, name];
+    }
+  }
+
+  Future<int> _readNumericTotal(
+    List<HealthDataType> types,
+    DateTime start,
+    DateTime now, {
+    required double maxTotal,
+    bool isWater = false,
+  }) async {
+    try {
       final rawPoints = await _health
-          .getHealthDataFromTypes(
-            types: _energyTypes,
-            startTime: start,
-            endTime: now,
-          )
+          .getHealthDataFromTypes(types: types, startTime: start, endTime: now)
           .timeout(_timeout);
       final points = _health.removeDuplicates(rawPoints);
       var total = 0.0;
       for (final point in points) {
-        final value = point.value;
-        if (value is NumericHealthValue) {
-          final kcal = value.numericValue.toDouble();
-          if (kcal.isFinite && kcal > 0 && kcal < 15000) {
-            total += kcal;
-          }
-        }
-      }
-      return total.round().clamp(0, 15000);
-    } catch (_) {
-      return 0;
-    }
-  }
-
-  Future<int> _readStepsFromRecords(DateTime start, DateTime now) async {
-    try {
-      final rawPoints = await _health
-          .getHealthDataFromTypes(
-            types: _stepsTypes,
-            startTime: start,
-            endTime: now,
-          )
-          .timeout(_timeout);
-      final points = _health.removeDuplicates(rawPoints);
-      var total = 0.0;
-      for (final point in points) {
-        final value = point.value;
-        if (value is NumericHealthValue) {
-          final count = value.numericValue.toDouble();
-          if (count.isFinite && count > 0 && count < 200000) {
-            total += count;
-          }
-        }
-      }
-      return total.round().clamp(0, 200000);
-    } catch (_) {
-      return 0;
-    }
-  }
-
-  Future<int> _readWaterMlToday(DateTime start, DateTime now) async {
-    try {
-      final granted = await _health
-          .hasPermissions(_waterTypes, permissions: _waterAccess)
-          .timeout(_timeout);
-      if (granted == false) return 0;
-      final rawPoints = await _health
-          .getHealthDataFromTypes(
-            types: _waterTypes,
-            startTime: start,
-            endTime: now,
-          )
-          .timeout(_timeout);
-      final points = _health.removeDuplicates(rawPoints);
-      var totalMl = 0.0;
-      for (final point in points) {
+        _recordSource(point);
         final value = point.value;
         if (value is NumericHealthValue) {
           final raw = value.numericValue.toDouble();
           if (!raw.isFinite || raw <= 0) continue;
-          // Health plugin reports WATER in liters (e.g. 0.25 L) or mL depending on unit.
-          final ml = point.unit == HealthDataUnit.LITER ? raw * 1000.0 : raw;
-          if (ml > 0 && ml <= 10000) totalMl += ml;
+          final scaled = isWater
+              ? (point.unit == HealthDataUnit.LITER ? raw * 1000.0 : raw)
+              : raw;
+          if (scaled > 0 && scaled <= maxTotal) {
+            total += scaled;
+          }
+        } else if (value is WorkoutHealthValue && !isWater) {
+          final burned = value.totalEnergyBurned?.toDouble() ?? 0.0;
+          if (burned.isFinite && burned > 0 && burned <= maxTotal) {
+            total += burned;
+          }
         }
       }
-      return totalMl.round().clamp(0, 10000);
+      return total.round().clamp(0, maxTotal.round());
     } catch (_) {
       return 0;
+    }
+  }
+
+  Future<HealthDiagnostics> getDiagnostics() async {
+    if (!_supported) {
+      return const HealthDiagnostics(
+        supported: false,
+        sdkAvailable: false,
+        stepsGranted: false,
+        caloriesGranted: false,
+        waterGranted: false,
+      );
+    }
+    try {
+      final isAndroid = _platform == TargetPlatform.android;
+      await (_configured ??= _health.configure().timeout(_timeout));
+      final available =
+          !isAndroid ||
+          await _health.isHealthConnectAvailable().timeout(_timeout);
+      if (!available) {
+        return const HealthDiagnostics(
+          supported: true,
+          sdkAvailable: false,
+          stepsGranted: false,
+          caloriesGranted: false,
+          waterGranted: false,
+        );
+      }
+      final steps = await _hasPerm(_stepsTypes, _stepsAccess);
+      final energy =
+          await _hasPerm(_energyTypes, _energyAccess) ||
+          await _hasPerm(_totalEnergyTypes, _totalEnergyAccess);
+      final water = await _hasPerm(_waterTypes, _waterAccess);
+      return HealthDiagnostics(
+        supported: true,
+        sdkAvailable: true,
+        stepsGranted: steps,
+        caloriesGranted: energy,
+        waterGranted: water,
+        sources: List<String>.unmodifiable(_lastSources),
+        lastSync: _lastSync,
+      );
+    } catch (_) {
+      return const HealthDiagnostics(
+        supported: true,
+        sdkAvailable: false,
+        stepsGranted: false,
+        caloriesGranted: false,
+        waterGranted: false,
+      );
     }
   }
 
@@ -174,46 +252,130 @@ class HealthService {
         if (requestPermission) await _health.installHealthConnect();
         return const StepsReading(StepsStatus.unavailable);
       }
-      var granted = await _health
-          .hasPermissions(_stepsTypes, permissions: _stepsAccess)
-          .timeout(_timeout);
-      if (granted != true && requestPermission) {
-        granted = await _health.requestAuthorization(
-          _allTypes,
-          permissions: _allAccess,
-        );
-      } else if (requestPermission && isAndroid) {
+
+      var stepsGranted = await _hasPerm(_stepsTypes, _stepsAccess);
+      var energyGranted = await _hasPerm(_energyTypes, _energyAccess);
+      var totalEnergyGranted = await _hasPerm(
+        _totalEnergyTypes,
+        _totalEnergyAccess,
+      );
+      var workoutGranted = await _hasPerm(_workoutTypes, _workoutAccess);
+      var waterGranted = await _hasPerm(_waterTypes, _waterAccess);
+
+      if (requestPermission &&
+          (!stepsGranted || !energyGranted || !waterGranted)) {
         try {
-          final allGranted = await _health
-              .hasPermissions(_allTypes, permissions: _allAccess)
-              .timeout(_timeout);
-          if (allGranted != true) {
+          await _health.requestAuthorization(
+            _allTypes,
+            permissions: _allAccess,
+          );
+        } catch (_) {
+          // Fallback to core 3 types if vendor ROM rejects TOTAL_CALORIES/WORKOUT.
+          try {
             await _health.requestAuthorization(
-              _allTypes,
-              permissions: _allAccess,
+              const [
+                HealthDataType.STEPS,
+                HealthDataType.ACTIVE_ENERGY_BURNED,
+                HealthDataType.WATER,
+              ],
+              permissions: const [
+                HealthDataAccess.READ,
+                HealthDataAccess.READ,
+                HealthDataAccess.READ_WRITE,
+              ],
             );
-          }
-        } catch (_) {}
+          } on TimeoutException {
+            rethrow;
+          } catch (_) {}
+        }
+        // Re-check every metric individually — never drop partial grants!
+        stepsGranted = await _hasPerm(_stepsTypes, _stepsAccess);
+        energyGranted = await _hasPerm(_energyTypes, _energyAccess);
+        totalEnergyGranted = await _hasPerm(
+          _totalEnergyTypes,
+          _totalEnergyAccess,
+        );
+        workoutGranted = await _hasPerm(_workoutTypes, _workoutAccess);
+        waterGranted = await _hasPerm(_waterTypes, _waterAccess);
       }
-      if (granted == false || (isAndroid && granted != true)) {
+
+      final anyGranted =
+          stepsGranted ||
+          energyGranted ||
+          totalEnergyGranted ||
+          workoutGranted ||
+          waterGranted;
+      if (!anyGranted) {
         return const StepsReading(StepsStatus.notGranted);
       }
 
       final now = DateTime.now();
       final start = DateTime(now.year, now.month, now.day);
-      final steps = await _health
-          .getTotalStepsInInterval(start, now)
-          .timeout(_timeout);
-      var safeSteps = steps ?? 0;
-      if (safeSteps <= 0) {
-        final fallbackSteps = await _readStepsFromRecords(start, now);
-        if (fallbackSteps > safeSteps) safeSteps = fallbackSteps;
+      _lastSources = const [];
+
+      var safeSteps = 0;
+      if (stepsGranted) {
+        try {
+          final agg = await _health
+              .getTotalStepsInInterval(start, now)
+              .timeout(_timeout);
+          if (agg != null && agg > 0) safeSteps = agg;
+        } on TimeoutException {
+          rethrow;
+        } catch (_) {}
+        if (safeSteps <= 0) {
+          final fallbackSteps = await _readNumericTotal(
+            _stepsTypes,
+            start,
+            now,
+            maxTotal: 200000,
+          );
+          if (fallbackSteps > safeSteps) safeSteps = fallbackSteps;
+        }
       }
-      if (isAndroid && steps == null && safeSteps <= 0) {
-        return const StepsReading(StepsStatus.unavailable);
+
+      var activeCalories = 0;
+      if (energyGranted) {
+        activeCalories = await _readNumericTotal(
+          _energyTypes,
+          start,
+          now,
+          maxTotal: 15000,
+        );
       }
-      final activeCalories = await _readActiveCaloriesToday(start, now);
-      final waterMl = await _readWaterMlToday(start, now);
+      if (activeCalories <= 0 && workoutGranted) {
+        activeCalories = await _readNumericTotal(
+          _workoutTypes,
+          start,
+          now,
+          maxTotal: 15000,
+        );
+      }
+      if (activeCalories <= 0 && totalEnergyGranted) {
+        final totalKcal = await _readNumericTotal(
+          _totalEnergyTypes,
+          start,
+          now,
+          maxTotal: 15000,
+        );
+        if (totalKcal > 0 && safeSteps >= 100) {
+          // Conservative active estimate when only total energy is reported by Honor Health.
+          activeCalories = (safeSteps * 0.04).round().clamp(0, totalKcal);
+        }
+      }
+
+      final waterMl = waterGranted
+          ? await _readNumericTotal(
+              _waterTypes,
+              start,
+              now,
+              maxTotal: 10000,
+              isWater: true,
+            )
+          : 0;
+
+      _lastSync = DateTime.now();
+
       if (safeSteps <= 0 && activeCalories <= 0 && waterMl <= 0) {
         return const StepsReading(StepsStatus.noData);
       }
@@ -243,10 +405,8 @@ class HealthService {
           !await _health.isHealthConnectAvailable().timeout(_timeout)) {
         return false;
       }
-      final granted = await _health
-          .hasPermissions(_waterTypes, permissions: _waterWriteAccess)
-          .timeout(_timeout);
-      if (granted != true) return false;
+      final granted = await _hasPerm(_waterTypes, _waterWriteAccess);
+      if (!granted) return false;
       final now = at ?? DateTime.now();
       return await _health
           .writeHealthData(
@@ -255,6 +415,41 @@ class HealthService {
             type: HealthDataType.WATER,
             startTime: now.subtract(const Duration(seconds: 1)),
             endTime: now,
+          )
+          .timeout(_timeout);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Writes a completed Helpy workout session to Health Connect when permitted.
+  Future<bool> writeWorkoutCalories({
+    required int kcal,
+    required DateTime start,
+    required DateTime end,
+  }) async {
+    if (!_supported || kcal <= 0 || kcal > 5000 || !end.isAfter(start)) {
+      return false;
+    }
+    try {
+      final isAndroid = _platform == TargetPlatform.android;
+      await (_configured ??= _health.configure().timeout(_timeout));
+      if (isAndroid &&
+          !await _health.isHealthConnectAvailable().timeout(_timeout)) {
+        return false;
+      }
+      final granted = await _hasPerm(
+        const [HealthDataType.WORKOUT],
+        const [HealthDataAccess.READ_WRITE],
+      );
+      if (!granted) return false;
+      return await _health
+          .writeWorkoutData(
+            activityType: HealthWorkoutActivityType.STRENGTH_TRAINING,
+            start: start,
+            end: end,
+            totalEnergyBurned: kcal,
+            totalEnergyBurnedUnit: HealthDataUnit.KILOCALORIE,
           )
           .timeout(_timeout);
     } catch (_) {

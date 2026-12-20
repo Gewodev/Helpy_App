@@ -210,12 +210,12 @@ class HabitLog {
 }
 
 const habitColorChoices = [
-  0xFF18181B, // Grafito
+  0xFF0A84FF, // Azul vivo
   0xFF5E5CE6, // Índigo
   0xFFE15B64, // Coral
-  0xFFE09132, // Ámbar
+  0xFFF59E0B, // Ámbar dorado
   0xFFAF52DE, // Amatista
-  0xFF34C759, // Esmeralda suave
+  0xFF10B981, // Esmeralda
   0xFF00A3A3, // Turquesa
 ];
 
@@ -257,7 +257,7 @@ const starterHabitTemplates = [
   (
     title: 'Beber 2 L de agua',
     iconKey: 'water',
-    colorValue: 0xFF18181B,
+    colorValue: 0xFF0A84FF,
     targetDays: 7,
   ),
   (

@@ -109,6 +109,30 @@ class MacroEditAssessment {
   final int suggestedFat;
 }
 
+class AdaptiveCheckIn {
+  const AdaptiveCheckIn({
+    required this.observedDays,
+    required this.weightSamples,
+    required this.averageIntakeKcal,
+    required this.weightDeltaKgPerWeek,
+    required this.estimatedTdeeKcal,
+    required this.currentGoalKcal,
+    required this.suggestedGoalKcal,
+    required this.adjustmentKcal,
+    required this.explanation,
+  });
+
+  final int observedDays;
+  final int weightSamples;
+  final int averageIntakeKcal;
+  final double weightDeltaKgPerWeek;
+  final int estimatedTdeeKcal;
+  final int currentGoalKcal;
+  final int suggestedGoalKcal;
+  final int adjustmentKcal;
+  final String explanation;
+}
+
 class UserProfile {
   final double age;
   final double weight;
@@ -118,6 +142,14 @@ class UserProfile {
   final String activityLevel;
   final double? targetWeight;
   final double weeklyRate; // kg/week (e.g. 0.25, 0.5, 0.75)
+  final DateTime? birthDate;
+  final double? bodyFatPct; // optional 4..60 -> enables Katch-McArdle BMR
+  final int stepGoal;
+  final int mealsPerDay;
+  final int sleepHours;
+  final List<String> allergies;
+  final bool includeBurnedCalories;
+  final bool calorieRollover;
 
   const UserProfile({
     required this.age,
@@ -128,6 +160,14 @@ class UserProfile {
     required this.activityLevel,
     this.targetWeight,
     this.weeklyRate = 0.5,
+    this.birthDate,
+    this.bodyFatPct,
+    this.stepGoal = 8000,
+    this.mealsPerDay = 3,
+    this.sleepHours = 7,
+    this.allergies = const [],
+    this.includeBurnedCalories = true,
+    this.calorieRollover = false,
   });
 
   static const defaults = UserProfile(
@@ -142,6 +182,8 @@ class UserProfile {
   );
 
   static const _keepTarget = Object();
+  static const _keepBirthDate = Object();
+  static const _keepBodyFat = Object();
 
   UserProfile copyWith({
     double? age,
@@ -152,6 +194,14 @@ class UserProfile {
     String? activityLevel,
     Object? targetWeight = _keepTarget,
     double? weeklyRate,
+    Object? birthDate = _keepBirthDate,
+    Object? bodyFatPct = _keepBodyFat,
+    int? stepGoal,
+    int? mealsPerDay,
+    int? sleepHours,
+    List<String>? allergies,
+    bool? includeBurnedCalories,
+    bool? calorieRollover,
   }) => UserProfile(
     age: age ?? this.age,
     weight: weight ?? this.weight,
@@ -163,11 +213,23 @@ class UserProfile {
         ? this.targetWeight
         : (targetWeight as num?)?.toDouble(),
     weeklyRate: weeklyRate ?? this.weeklyRate,
+    birthDate: identical(birthDate, _keepBirthDate)
+        ? this.birthDate
+        : birthDate as DateTime?,
+    bodyFatPct: identical(bodyFatPct, _keepBodyFat)
+        ? this.bodyFatPct
+        : (bodyFatPct as num?)?.toDouble(),
+    stepGoal: stepGoal ?? this.stepGoal,
+    mealsPerDay: mealsPerDay ?? this.mealsPerDay,
+    sleepHours: sleepHours ?? this.sleepHours,
+    allergies: allergies ?? this.allergies,
+    includeBurnedCalories: includeBurnedCalories ?? this.includeBurnedCalories,
+    calorieRollover: calorieRollover ?? this.calorieRollover,
   );
 
   Map<String, Object?> toMap(int userId) => {
     'user_id': userId,
-    'age': age,
+    'age': effectiveAge,
     'weight': weight,
     'height': height,
     'sex': sex,
@@ -175,24 +237,82 @@ class UserProfile {
     'activity_level': activityLevel,
     'target_weight': targetWeight,
     'weekly_rate': weeklyRate,
+    'birth_date': birthDate?.millisecondsSinceEpoch,
+    'body_fat_pct': bodyFatPct,
+    'step_goal': stepGoal.clamp(2000, 30000),
+    'meals_per_day': mealsPerDay.clamp(2, 6),
+    'sleep_hours': sleepHours.clamp(4, 12),
+    'allergies': allergies.isEmpty ? null : allergies.join(','),
+    'include_burned_calories': includeBurnedCalories ? 1 : 0,
+    'calorie_rollover': calorieRollover ? 1 : 0,
     'updated_at': DateTime.now().millisecondsSinceEpoch,
   };
 
-  factory UserProfile.fromMap(Map<String, Object?> m) => UserProfile(
-    age: (m['age'] as num).toDouble(),
-    weight: (m['weight'] as num).toDouble(),
-    height: (m['height'] as num).toDouble(),
-    sex: (m['sex'] as String?) ?? 'M',
-    mainGoal: m['main_goal'] as String,
-    activityLevel: m['activity_level'] as String,
-    targetWeight: (m['target_weight'] as num?)?.toDouble(),
-    weeklyRate: ((m['weekly_rate'] as num?)?.toDouble() ?? 0.5).clamp(0.0, 1.2),
-  );
+  factory UserProfile.fromMap(Map<String, Object?> m) {
+    final birthMs = m['birth_date'] as int?;
+    final rawAllergies = m['allergies'] as String?;
+    return UserProfile(
+      age: (m['age'] as num).toDouble(),
+      weight: (m['weight'] as num).toDouble(),
+      height: (m['height'] as num).toDouble(),
+      sex: (m['sex'] as String?) ?? 'M',
+      mainGoal: m['main_goal'] as String,
+      activityLevel: m['activity_level'] as String,
+      targetWeight: (m['target_weight'] as num?)?.toDouble(),
+      weeklyRate: ((m['weekly_rate'] as num?)?.toDouble() ?? 0.5).clamp(
+        0.0,
+        1.2,
+      ),
+      birthDate: birthMs == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(birthMs),
+      bodyFatPct: (m['body_fat_pct'] as num?)?.toDouble(),
+      stepGoal: ((m['step_goal'] as num?)?.toInt() ?? 8000).clamp(2000, 30000),
+      mealsPerDay: ((m['meals_per_day'] as num?)?.toInt() ?? 3).clamp(2, 6),
+      sleepHours: ((m['sleep_hours'] as num?)?.toInt() ?? 7).clamp(4, 12),
+      allergies: rawAllergies == null || rawAllergies.trim().isEmpty
+          ? const []
+          : rawAllergies
+                .split(',')
+                .map((s) => s.trim())
+                .where((s) => s.isNotEmpty)
+                .toList(growable: false),
+      includeBurnedCalories: (m['include_burned_calories'] as int? ?? 1) != 0,
+      calorieRollover: (m['calorie_rollover'] as int? ?? 0) != 0,
+    );
+  }
 
-  // ---- Derived metrics (Mifflin-St Jeor + age-aware floors) ----
+  /// Dynamically derives age from [birthDate] so plans automatically evolve each birthday.
+  double get effectiveAge {
+    final dob = birthDate;
+    if (dob == null) return age;
+    final now = DateTime.now();
+    var years = now.year - dob.year;
+    final birthdayThisYear = DateTime(now.year, dob.month, dob.day);
+    if (now.isBefore(birthdayThisYear)) years--;
+    return years.clamp(13, 95).toDouble();
+  }
+
+  // ---- Derived metrics (Mifflin-St Jeor or Katch-McArdle + life-stage guardrails) ----
   static const teenGoal = 'Rutina adolescente';
-  bool get isTeenPlan => age < 18 || (age <= 18 && mainGoal == teenGoal);
-  bool get isSeniorPlan => age >= 65;
+  bool get isTeenPlan =>
+      effectiveAge < 18 || (effectiveAge <= 18 && mainGoal == teenGoal);
+  bool get isSeniorPlan => effectiveAge >= 55;
+
+  String get lifeStageLabel {
+    final a = effectiveAge;
+    if (a < 18) return 'Crecimiento y desarrollo (13–17)';
+    if (a <= 35) return 'Etapa de máximo rendimiento (18–35)';
+    if (a <= 54) return 'Metabolismo adulto activo (36–54)';
+    return 'Preservación muscular y salud ósea (55+)';
+  }
+
+  bool get usesKatchMcArdle =>
+      bodyFatPct != null && bodyFatPct! >= 4.0 && bodyFatPct! <= 60.0;
+
+  double? get leanMassKg => usesKatchMcArdle
+      ? weight.clamp(30.0, 220.0) * (1 - bodyFatPct! / 100.0)
+      : null;
 
   double get bmi {
     final safeH = height.clamp(120.0, 230.0) / 100.0;
@@ -209,9 +329,13 @@ class UserProfile {
   }
 
   double get bmr {
+    final lbm = leanMassKg;
+    if (lbm != null) {
+      return 370.0 + (21.6 * lbm);
+    }
     final safeW = weight.clamp(30.0, 220.0);
     final safeH = height.clamp(120.0, 230.0);
-    final safeA = age.clamp(13.0, 95.0);
+    final safeA = effectiveAge.clamp(13.0, 95.0);
     return (10 * safeW) +
         (6.25 * safeH) -
         (5 * safeA) +
@@ -232,7 +356,6 @@ class UserProfile {
 
   double get caloricAdjustment {
     if (isTeenPlan) {
-      // Growth-safe bounds: never aggressive deficits for under-18 users.
       return switch (mainGoal) {
         'Bajar Grasa' => -150.0,
         'Aumentar Masa Muscular' => 200.0,
@@ -246,7 +369,7 @@ class UserProfile {
             : -(weeklyRate * 1000).clamp(200, 850).toDouble(),
       'Recomposición Corporal' => -150.0,
       'Aumentar Masa Muscular' =>
-        weeklyRate <= 0 ? 200.0 : (weeklyRate * 600).clamp(150, 500).toDouble(),
+        weeklyRate <= 0 ? 200.0 : (weeklyRate * 650).clamp(150, 500).toDouble(),
       _ => 0.0,
     };
   }
@@ -267,6 +390,79 @@ class UserProfile {
 
   int get targetCalories =>
       (tdee + caloricAdjustment).clamp(safeMinCalories, 6000).round();
+
+  /// Periodized calorie target for training vs rest days keeping weekly average constant.
+  ({int trainingKcal, int restKcal, int carbDeltaG}) periodizedDayTargets(
+    int weeklyTrainingDays, {
+    int? baseCalories,
+  }) {
+    final base = baseCalories ?? targetCalories;
+    final tDays = weeklyTrainingDays.clamp(0, 7);
+    if (tDays == 0 || tDays == 7) {
+      return (trainingKcal: base, restKcal: base, carbDeltaG: 0);
+    }
+    final rDays = 7 - tDays;
+    final rawBoost = (base * 0.07).round().clamp(80, 220);
+    final restDrop = (rawBoost * tDays / rDays).round();
+    final carbDeltaG = (rawBoost / 4).round();
+    return (
+      trainingKcal: base + rawBoost,
+      restKcal: (base - restDrop).clamp(safeMinCalories, base),
+      carbDeltaG: carbDeltaG,
+    );
+  }
+
+  static ({String title, String detail}) recommendedSplit(int weeklyDays) {
+    final d = weeklyDays.clamp(1, 7);
+    if (d <= 3) {
+      return (
+        title: 'Full Body ($d días)',
+        detail:
+            'Trabaja todo el cuerpo en cada sesión con óptima recuperación.',
+      );
+    }
+    if (d == 4) {
+      return (
+        title: 'Torso / Pierna (4 días)',
+        detail: 'Equilibra fuerza y volumen con frecuencia 2 por músculo.',
+      );
+    }
+    return (
+      title: 'Push / Pull / Legs ($d días)',
+      detail: 'Maximiza el volumen semanal repartiendo empuje, tirón y pierna.',
+    );
+  }
+
+  static List<String> dietMicronutrientAlerts(
+    DietType diet,
+    List<String> allergies,
+  ) {
+    final alerts = <String>[];
+    if (diet == DietType.vegana) {
+      alerts.add(
+        'Vigila vitamina B12, hierro no hemo (con vitamina C), zinc y omega-3 EPA/DHA.',
+      );
+    } else if (diet == DietType.vegetariana) {
+      alerts.add(
+        'Combina legumbres + cereales y controla hierro, vitamina B12 y zinc.',
+      );
+    } else if (diet == DietType.keto) {
+      alerts.add(
+        'Asegura electrolitos (sodio, potasio, magnesio) y fibra vegetal diaria.',
+      );
+    }
+    if (allergies.any((a) => a.toLowerCase().contains('lactosa'))) {
+      alerts.add(
+        'Sin lácteos: prioriza calcio y vitamina D (brócoli, ajonjolí, bebidas fortificadas).',
+      );
+    }
+    if (allergies.any((a) => a.toLowerCase().contains('gluten'))) {
+      alerts.add(
+        'Sin gluten: apoya tus carbohidratos en quinua, papa, camote, arroz y yuca.',
+      );
+    }
+    return alerts;
+  }
 
   int get proteinGoal => macrosForDiet(DietType.variada).protein;
   int get fatGoal => macrosForDiet(DietType.variada).fat;
@@ -332,30 +528,34 @@ class UserProfile {
     }
     final delta = caloricAdjustment.round();
     final rate = weeklyRate;
+    final pctPerWeek = weight > 0 ? (rate / weight) * 100.0 : 0.0;
     if (mainGoal == 'Bajar Grasa') {
-      if (rate <= 0.35) {
+      if (rate <= 0.35 || pctPerWeek <= 0.45) {
         return GoalIntensityAssessment(
           level: GoalIntensityLevel.gentle,
           label: 'Ritmo suave',
-          detail: 'Muy fácil de sostener y máxima protección muscular.',
+          detail:
+              '${pctPerWeek.toStringAsFixed(1)}% de tu peso/sem · máxima adherencia y protección muscular.',
           weeklyRateKg: rate,
           dailyDeltaKcal: delta,
         );
       }
-      if (rate <= 0.6) {
+      if (rate <= 0.65 && pctPerWeek <= 0.9) {
         return GoalIntensityAssessment(
           level: GoalIntensityLevel.optimal,
           label: 'Óptimo recomendado',
-          detail: 'Pérdida de grasa constante con buena energía diaria.',
+          detail:
+              '${pctPerWeek.toStringAsFixed(1)}% de tu peso/sem · pérdida constante con buena energía.',
           weeklyRateKg: rate,
           dailyDeltaKcal: delta,
         );
       }
-      if (rate <= 0.8) {
+      if (rate <= 0.85 && pctPerWeek <= 1.15) {
         return GoalIntensityAssessment(
           level: GoalIntensityLevel.demanding,
           label: 'Exigente',
-          detail: 'Requiere disciplina en proteína, sueño y pasos diarios.',
+          detail:
+              '${pctPerWeek.toStringAsFixed(1)}% de tu peso/sem · cuida proteína, sueño y pasos.',
           weeklyRateKg: rate,
           dailyDeltaKcal: delta,
         );
@@ -363,7 +563,8 @@ class UserProfile {
       return GoalIntensityAssessment(
         level: GoalIntensityLevel.aggressive,
         label: 'Muy agresivo · límite seguro',
-        detail: 'Topeado para proteger tu metabolismo y evitar fatiga.',
+        detail:
+            'Topeado para proteger tu metabolismo, rendimiento y masa magra.',
         weeklyRateKg: rate,
         dailyDeltaKcal: delta,
       );

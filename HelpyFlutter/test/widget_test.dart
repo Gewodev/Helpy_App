@@ -22,6 +22,7 @@ import 'package:helpy_flutter/screens/scan_screen.dart';
 import 'package:helpy_flutter/screens/search_screen.dart';
 import 'package:helpy_flutter/screens/welcome_screen.dart';
 import 'package:helpy_flutter/screens/workout_screen.dart';
+import 'package:helpy_flutter/services/connectivity_service.dart';
 import 'package:helpy_flutter/services/food_rag_engine.dart';
 import 'package:helpy_flutter/services/food_search_service.dart';
 import 'package:helpy_flutter/services/gemini_service.dart';
@@ -37,7 +38,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(FoodSearchService.loadCatalog);
 
-  testWidgets('Onboarding wizard navigates cleanly to teen goal option', (
+  testWidgets('Onboarding wizard hides teen goal for default adult age 24', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -49,17 +50,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Continuar'));
     await tester.pumpAndSettle();
-    // Step 1: Age -> Step 2: Metrics -> Step 3: Goal
+    // Step 1: Age (default 24) -> Step 2: Metrics -> Step 3: Goal
     await tester.tap(find.text('Continuar'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Continuar'));
     await tester.pumpAndSettle();
-    final teenGoal = find.text('Rutina adolescente');
-    await tester.ensureVisible(teenGoal);
+    expect(find.text('Bajar grasa'), findsOneWidget);
+    expect(find.text('Ganar músculo'), findsOneWidget);
+    expect(find.text('Mantener peso'), findsOneWidget);
+    expect(find.text('Rutina adolescente'), findsNothing);
+    await tester.tap(find.text('Bajar grasa'));
     await tester.pumpAndSettle();
-    await tester.tap(teenGoal);
-    await tester.pumpAndSettle();
-    expect(teenGoal, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -253,8 +254,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('IA activa'), findsOneWidget);
-      expect(find.textContaining('photo.helpy.test'), findsOneWidget);
+      expect(find.text('Helpy Visión'), findsOneWidget);
+      expect(find.textContaining('Helpy estime ingredientes'), findsOneWidget);
       expect(find.text('Tomar foto'), findsOneWidget);
 
       await tester.pumpWidget(
@@ -373,12 +374,7 @@ void main() {
       await tester.tap(find.text('Hábitos'));
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(
-        find.text('Agregar hábito'),
-        180,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.tap(find.text('Agregar hábito'));
+      await tester.tap(find.byTooltip('Agregar hábito'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'Beber 2 L de agua');
       await tester.tap(find.text('Crear hábito'));
@@ -476,17 +472,18 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Continuar'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Bajar Grasa'));
+      await tester.ensureVisible(find.text('Bajar grasa'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Bajar Grasa'));
+      await tester.tap(find.text('Bajar grasa'));
       await tester.tap(find.text('Continuar'));
       await tester.pumpAndSettle();
 
-      // Step 4: Target/Rate -> Step 5: Diet -> Step 6: Activity -> Step 7: Equipment -> Step 8: Routine
-      for (var i = 0; i < 4; i++) {
+      // Step 4: Diet -> Step 5: Activity -> Step 6: Equipment -> Step 7: Routine
+      for (var i = 0; i < 3; i++) {
         await tester.tap(find.text('Continuar'));
         await tester.pumpAndSettle();
       }
+      expect(find.text('Crear mi plan'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -547,6 +544,101 @@ void main() {
       await tester.pumpAndSettle();
       expect(HelpyThemeController.instance.mode, ThemeMode.dark);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'ProfileScreen shows weight summary and dynamic calorie modal without overflow at 320dp 145%',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 640);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final diary = _TestDiary();
+      await tester.pumpWidget(
+        _host(
+          diary,
+          home: const Scaffold(body: ProfileScreen()),
+          textScale: 1.45,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final profileScroll = find
+          .descendant(
+            of: find.byType(ProfileScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.text('Peso actual'),
+        150,
+        scrollable: profileScroll,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Peso actual'), findsOneWidget);
+      expect(find.text('Último registro'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Cambiar calorías'),
+        150,
+        scrollable: profileScroll,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Registrar peso'), findsOneWidget);
+      expect(find.text('Ver avances'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      final changeCalBtn = find.text('Cambiar calorías');
+      await tester.ensureVisible(changeCalBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(changeCalBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Cambiar calorías y macros'), findsOneWidget);
+      expect(find.text('Atajos científicos'), findsOneWidget);
+      final presetChip = find.text('Corte suave (−15%)');
+      await tester.ensureVisible(presetChip);
+      await tester.pumpAndSettle();
+      expect(presetChip, findsOneWidget);
+      await tester.tap(presetChip);
+      await tester.pumpAndSettle();
+      final saveBtn = find.text('Guardar desde hoy');
+      await tester.ensureVisible(saveBtn);
+      await tester.pumpAndSettle();
+      expect(saveBtn, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'ScanScreen gallery initialAction triggers picker gracefully without crash',
+    (tester) async {
+      final diary = _TestDiary();
+      final channel = const MethodChannel('plugins.flutter.io/image_picker');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            if (call.method == 'pickImage') return null;
+            return null;
+          });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null),
+      );
+
+      await tester.pumpWidget(
+        _host(
+          diary,
+          home: ScanScreen(
+            day: DateTime.now(),
+            initialAction: ScanEntryAction.gallery,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(ConnectivityService.isNetworkError(TimeoutException('t')), isTrue);
     },
   );
 
@@ -679,7 +771,7 @@ void main() {
       );
       expect(dish, isNotNull);
       expect(dish!.calories, greaterThan(300));
-      expect(dish.source, 'Estimación RAG local');
+      expect(dish.source, 'Estimación Helpy');
 
       final aji = await FoodRagEngine.instance.analyzePrompt('ají de gallina');
       expect(aji, isNotNull);
@@ -739,7 +831,7 @@ void main() {
         _host(diary, home: const Scaffold(body: HabitsScreen())),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Nuevo hábito'));
+      await tester.tap(find.byTooltip('Agregar hábito'));
       await tester.pumpAndSettle();
       expect(
         find.descendant(

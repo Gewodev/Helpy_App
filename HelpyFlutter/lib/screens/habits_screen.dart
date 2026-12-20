@@ -230,62 +230,104 @@ class _HabitsScreenState extends State<HabitsScreen> {
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
           children: [
             ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 40),
+              constraints: const BoxConstraints(minHeight: 44),
               child: Row(
                 children: [
                   const LogoMark(size: 30),
-                  const Spacer(),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: c.surface,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: c.border),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.local_fire_department_rounded,
-                            size: 16,
-                            color: c.warning,
+                  Expanded(
+                    child: Center(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: c.surface,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: c.border),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
                           ),
-                          const SizedBox(width: 4),
-                          Text(
-                            '$globalStreak',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              color: c.ink,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.local_fire_department_rounded,
+                                size: 16,
+                                color: globalStreak > 0
+                                    ? const Color(0xFFF59E0B)
+                                    : c.inkFaint,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                '$globalStreak',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: globalStreak > 0
+                                      ? const Color(0xFFD97706)
+                                      : c.ink,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              for (var i = 0; i < 7; i++) ...[
+                                Builder(
+                                  builder: (_) {
+                                    final day = DateTime(
+                                      now.year,
+                                      now.month,
+                                      now.day - 6 + i,
+                                    );
+                                    final done =
+                                        (completedByDay[habitDayKey(day)] ??
+                                            0) >
+                                        0;
+                                    return AnimatedContainer(
+                                      duration: const Duration(
+                                        milliseconds: 280,
+                                      ),
+                                      curve: Curves.easeOutCubic,
+                                      width: 8,
+                                      height: 8,
+                                      margin: EdgeInsets.only(
+                                        right: i < 6 ? 3 : 0,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: done
+                                            ? const Color(0xFFF59E0B)
+                                            : c.border,
+                                      ),
+                                    );
+                                  },
+                                ),
                               ],
-                            ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
                   Material(
-                    color: c.surface,
+                    color: c.accent,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
-                      side: BorderSide(color: c.border),
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: IconButton(
-                      tooltip: 'Nuevo hábito',
+                      tooltip: 'Agregar hábito',
                       constraints: const BoxConstraints.tightFor(
                         width: 38,
                         height: 38,
                       ),
                       padding: EdgeInsets.zero,
-                      icon: Icon(Icons.add_rounded, size: 20, color: c.ink),
+                      icon: const Icon(
+                        Icons.add_rounded,
+                        size: 21,
+                        color: Colors.white,
+                      ),
                       onPressed: () => _openCreateHabit(),
                     ),
                   ),
@@ -419,7 +461,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
                 AppCard(
                   padding: const EdgeInsets.all(18),
                   child: Text(
-                    'Aún no has creado hábitos. Toca «Agregar hábito» para añadir el primero.',
+                    'Aún no has creado hábitos. Pulsa el botón + arriba para añadir el primero.',
                     style: Theme.of(
                       context,
                     ).textTheme.bodyMedium?.copyWith(color: c.inkSoft),
@@ -446,12 +488,6 @@ class _HabitsScreenState extends State<HabitsScreen> {
                   ),
                 ],
               ],
-              const SizedBox(height: 16),
-              ActionPillButton(
-                label: 'Agregar hábito',
-                icon: Icons.add_rounded,
-                onPressed: _openCreateHabit,
-              ),
             ],
           ],
         ),
@@ -489,7 +525,7 @@ class _DailyIntensityBarsCard extends StatelessWidget {
     );
     return AppCard(
       borderRadius: 20,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -519,9 +555,8 @@ class _DailyIntensityBarsCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 92,
+          const SizedBox(height: 8),
+          Expanded(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -1027,11 +1062,21 @@ class _CreateHabitSheetState extends State<_CreateHabitSheet> {
     Color selectedColor,
   ) async {
     final c = HelpyTokens.of(context);
+    const categories = <({String name, List<String> keys})>[
+      (name: 'Salud', keys: ['water', 'leaf', 'sleep', 'heart']),
+      (name: 'Cuerpo', keys: ['fitness', 'run', 'walk', 'bolt']),
+      (name: 'Mente', keys: ['book', 'focus', 'self_care', 'write']),
+      (
+        name: 'Rutina',
+        keys: ['checklist', 'code', 'finance', 'language', 'music'],
+      ),
+    ];
     final picked = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
       builder: (sheet) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1043,46 +1088,57 @@ class _CreateHabitSheetState extends State<_CreateHabitSheet> {
                 ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 10),
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: habitIconChoices.length,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 5,
-                  mainAxisSpacing: 8,
-                  crossAxisSpacing: 8,
-                  childAspectRatio: 1.05,
+              for (final cat in categories) ...[
+                Text(
+                  cat.name,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: c.inkSoft,
+                  ),
                 ),
-                itemBuilder: (_, index) {
-                  final item = habitIconChoices[index];
-                  final active = item.key == _iconKey;
-                  return Tooltip(
-                    message: item.label,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: () => Navigator.pop(sheet, item.key),
-                      child: Container(
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: active
-                              ? selectedColor.withValues(alpha: 0.16)
-                              : c.tint,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: active ? selectedColor : c.border,
-                            width: active ? 1.8 : 1,
-                          ),
-                        ),
-                        child: Icon(
-                          item.icon,
-                          size: 24,
-                          color: active ? selectedColor : c.inkSoft,
-                        ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final key in cat.keys)
+                      Builder(
+                        builder: (_) {
+                          final active = key == _iconKey;
+                          return Tooltip(
+                            message: habitIconLabelForKey(key),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () => Navigator.pop(sheet, key),
+                              child: Container(
+                                width: 46,
+                                height: 46,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: active
+                                      ? selectedColor.withValues(alpha: 0.16)
+                                      : c.tint,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: active ? selectedColor : c.border,
+                                    width: active ? 1.8 : 1,
+                                  ),
+                                ),
+                                child: Icon(
+                                  habitIconForKey(key),
+                                  size: 22,
+                                  color: active ? selectedColor : c.inkSoft,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
                       ),
-                    ),
-                  );
-                },
-              ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+              ],
             ],
           ),
         ),

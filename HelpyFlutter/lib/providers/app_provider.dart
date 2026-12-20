@@ -56,10 +56,15 @@ class AppProvider extends ChangeNotifier {
   List<String> _sports = const ['Fuerza y fitness'];
   Set<String> _equipment = const {};
   static const _equipmentKeys = {
+    'bodyweight',
     'chair',
     'backpack',
     'bands',
     'dumbbells',
+    'barbell',
+    'kettlebell',
+    'jump_rope',
+    'mat',
     'pullupBar',
     'gym',
   };
@@ -69,6 +74,17 @@ class AppProvider extends ChangeNotifier {
   int? _customProtein;
   int? _customCarbs;
   int? _customFat;
+  List<
+    ({
+      int fromDay,
+      DietType diet,
+      int calories,
+      int protein,
+      int carbs,
+      int fat,
+    })
+  >
+  _planHistory = const [];
   Map<String, ({List<int> weekdays, String? time})> _builtInSchedules =
       const {};
   Future<void> _waterWrites = Future.value();
@@ -171,8 +187,156 @@ class AppProvider extends ChangeNotifier {
     return watchKcal > 0 ? watchKcal : math.max(workoutKcal, stepFallback);
   }
 
-  int effectiveCalorieGoalForDay(DateTime day) =>
-      targetCalories + burnedCaloriesForDay(day);
+  /// Returns the nutrition targets active on [day], preserving historical
+  /// targets for past days whenever goals are customized from today forward.
+  ({DietType diet, int calories, int protein, int carbs, int fat})
+  nutritionGoalsForDay(DateTime day) {
+    final k = dayKey(day);
+    ({
+      int fromDay,
+      DietType diet,
+      int calories,
+      int protein,
+      int carbs,
+      int fat,
+    })?
+    matched;
+    for (final entry in _planHistory) {
+      if (entry.fromDay <= k) {
+        matched = entry;
+      } else {
+        break;
+      }
+    }
+    if (matched != null) {
+      return (
+        diet: matched.diet,
+        calories: matched.calories,
+        protein: matched.protein,
+        carbs: matched.carbs,
+        fat: matched.fat,
+      );
+    }
+    if (_planHistory.isEmpty && _customCalories != null) {
+      final macros = profile.macrosForDiet(
+        _dietType,
+        caloriesOverride: _customCalories,
+      );
+      return (
+        diet: _dietType,
+        calories: _customCalories!,
+        protein: _customProtein ?? macros.protein,
+        carbs: _customCarbs ?? macros.carbs,
+        fat: _customFat ?? macros.fat,
+      );
+    }
+    final baseKcal = profile.targetCalories;
+    final macros = profile.macrosForDiet(_dietType, caloriesOverride: baseKcal);
+    return (
+      diet: _dietType,
+      calories: baseKcal,
+      protein: macros.protein,
+      carbs: macros.carbs,
+      fat: macros.fat,
+    );
+  }
+
+  int effectiveCalorieGoalForDay(DateTime day) {
+    var goal = nutritionGoalsForDay(day).calories;
+    if (profile.includeBurnedCalories) {
+      goal += burnedCaloriesForDay(day);
+    }
+    if (profile.calorieRollover) {
+      final yesterday = DateTime(day.year, day.month, day.day - 1);
+      if (logsForDay(yesterday).isNotEmpty) {
+        final yTarget =
+            nutritionGoalsForDay(yesterday).calories +
+            (profile.includeBurnedCalories
+                ? burnedCaloriesForDay(yesterday)
+                : 0);
+        final diff = yTarget - caloriesForDay(yesterday);
+        final rollover = diff.clamp(-250, 250);
+        goal = (goal + rollover).clamp(profile.safeMinCalories, 6500);
+      }
+    }
+    return goal;
+  }
+
+  /// Weekly adaptive TDEE recalibration (BWS+ / Fitia pattern):
+  /// TDEEreal = Avg(Intake 14–90d) - [ΔWeightTrend(kg/week) * 7700 / 7].
+  AdaptiveCheckIn? computeAdaptiveCheckIn({DateTime? now}) {
+    final ref = now ?? DateTime.now();
+    final todayStart = DateTime(ref.year, ref.month, ref.day);
+    final windowStart = DateTime(
+      todayStart.year,
+      todayStart.month,
+      todayStart.day - 21,
+    );
+    final dailyIntakes = <int>[];
+    for (var i = 0; i < 21; i++) {
+      final d = DateTime(
+        windowStart.year,
+        windowStart.month,
+        windowStart.day + i,
+      );
+      if (logsForDay(d).isNotEmpty) {
+        dailyIntakes.add(caloriesForDay(d));
+      }
+    }
+    final recentWeights =
+        _weights
+            .where(
+              (w) =>
+                  !w.date.isBefore(
+                    DateTime(
+                      todayStart.year,
+                      todayStart.month,
+                      todayStart.day - 90,
+                    ),
+                  ) &&
+                  !w.date.isAfter(ref),
+            )
+            .toList()
+          ..sort((a, b) => a.date.compareTo(b.date));
+    if (dailyIntakes.length < 7 || recentWeights.length < 2) return null;
+    final spanDays =
+        recentWeights.last.date.difference(recentWeights.first.date).inHours /
+        24.0;
+    if (spanDays < 5) return null;
+
+    final avgIntake =
+        dailyIntakes.reduce((a, b) => a + b) / dailyIntakes.length;
+    final deltaKg = recentWeights.last.weight - recentWeights.first.weight;
+    final kgPerWeek = (deltaKg / spanDays) * 7.0;
+    final estimatedTdee = (avgIntake - (kgPerWeek * 7700.0 / 7.0))
+        .clamp(1100.0, 5500.0)
+        .round();
+    final desiredGoal = (estimatedTdee + profile.caloricAdjustment)
+        .clamp(profile.safeMinCalories.toDouble(), 6000.0)
+        .round();
+    final rawDiff = desiredGoal - targetCalories;
+    final cappedStep = rawDiff.clamp(-150, 150);
+    final suggestedGoal = targetCalories + cappedStep;
+    final trendLabel = kgPerWeek.abs() < 0.05
+        ? 'estable'
+        : (kgPerWeek < 0
+              ? '${kgPerWeek.toStringAsFixed(2)} kg/sem'
+              : '+${kgPerWeek.toStringAsFixed(2)} kg/sem');
+    final explanation = cappedStep.abs() < 40
+        ? 'Tu tendencia ($trendLabel) coincide con tu meta actual. Mantén tus $targetCalories kcal.'
+        : 'Con ingesta media de ${avgIntake.round()} kcal y peso $trendLabel, tu gasto real ronda $estimatedTdee kcal.';
+    return AdaptiveCheckIn(
+      observedDays: dailyIntakes.length,
+      weightSamples: recentWeights.length,
+      averageIntakeKcal: avgIntake.round(),
+      weightDeltaKgPerWeek: kgPerWeek,
+      estimatedTdeeKcal: estimatedTdee,
+      currentGoalKcal: targetCalories,
+      suggestedGoalKcal: suggestedGoal,
+      adjustmentKcal: cappedStep,
+      explanation: explanation,
+    );
+  }
 
   int remainingCaloriesForDay(DateTime day) =>
       effectiveCalorieGoalForDay(day) - caloriesForDay(day);
@@ -330,6 +494,12 @@ class AppProvider extends ChangeNotifier {
     _sports = const ['Fuerza y fitness'];
     _equipment = const {};
     _weeklyTrainingDays = 3;
+    _dietType = DietType.variada;
+    _customCalories = null;
+    _customProtein = null;
+    _customCarbs = null;
+    _customFat = null;
+    _planHistory = const [];
     _builtInSchedules = const {};
     _photoCache.clear();
     _photoInFlight.clear();
@@ -443,6 +613,7 @@ class AppProvider extends ChangeNotifier {
       _customProtein = null;
       _customCarbs = null;
       _customFat = null;
+      _planHistory = const [];
       if (nutritionPlanRaw != null && nutritionPlanRaw.isNotEmpty) {
         final plan = jsonDecode(nutritionPlanRaw);
         if (plan is Map) {
@@ -451,6 +622,45 @@ class AppProvider extends ChangeNotifier {
           _customProtein = (plan['protein'] as num?)?.round();
           _customCarbs = (plan['carbs'] as num?)?.round();
           _customFat = (plan['fat'] as num?)?.round();
+          final rawHistory = plan['history'];
+          if (rawHistory is List) {
+            final parsed =
+                <
+                  ({
+                    int fromDay,
+                    DietType diet,
+                    int calories,
+                    int protein,
+                    int carbs,
+                    int fat,
+                  })
+                >[];
+            for (final item in rawHistory) {
+              if (item is! Map) continue;
+              final fromDay = (item['fromDay'] as num?)?.toInt();
+              final kcal = (item['calories'] as num?)?.round();
+              final p = (item['protein'] as num?)?.round();
+              final c = (item['carbs'] as num?)?.round();
+              final f = (item['fat'] as num?)?.round();
+              if (fromDay == null ||
+                  kcal == null ||
+                  p == null ||
+                  c == null ||
+                  f == null) {
+                continue;
+              }
+              parsed.add((
+                fromDay: fromDay,
+                diet: DietType.fromCode(item['diet'] as String?),
+                calories: kcal,
+                protein: p,
+                carbs: c,
+                fat: f,
+              ));
+            }
+            parsed.sort((a, b) => a.fromDay.compareTo(b.fromDay));
+            _planHistory = parsed;
+          }
         }
       }
       _focusTitle = title ?? '';
@@ -555,9 +765,69 @@ class AppProvider extends ChangeNotifier {
     int? customProtein,
     int? customCarbs,
     int? customFat,
+    DateTime? effectiveFrom,
   }) async {
     final userId = _userId;
     final session = _session;
+    final effectiveKey = dayKey(effectiveFrom ?? DateTime.now());
+    final resolvedKcal = customCalories ?? profile.targetCalories;
+    final baseMacros = profile.macrosForDiet(
+      dietType,
+      caloriesOverride: resolvedKcal,
+    );
+    final resolvedP = customProtein ?? baseMacros.protein;
+    final resolvedC = customCarbs ?? baseMacros.carbs;
+    final resolvedF = customFat ?? baseMacros.fat;
+
+    var nextHistory = [..._planHistory];
+    if (nextHistory.isEmpty) {
+      final prevDiet = _dietType;
+      final prevKcal = targetCalories;
+      final prevP = proteinGoal;
+      final prevC = carbsGoal;
+      final prevF = fatGoal;
+      var anchorKey = dayKey(
+        DateTime.fromMillisecondsSinceEpoch(
+          effectiveKey,
+        ).subtract(const Duration(days: 1)),
+      );
+      for (final log in _foodLogs) {
+        final lk = dayKey(DateTime.fromMillisecondsSinceEpoch(log.timestamp));
+        if (lk < anchorKey) anchorKey = lk;
+      }
+      if (anchorKey < effectiveKey &&
+          (prevKcal != resolvedKcal ||
+              prevP != resolvedP ||
+              prevC != resolvedC ||
+              prevF != resolvedF ||
+              prevDiet != dietType)) {
+        nextHistory.add((
+          fromDay: anchorKey,
+          diet: prevDiet,
+          calories: prevKcal,
+          protein: prevP,
+          carbs: prevC,
+          fat: prevF,
+        ));
+      }
+    }
+    nextHistory.removeWhere((e) => e.fromDay == effectiveKey);
+    nextHistory.add((
+      fromDay: effectiveKey,
+      diet: dietType,
+      calories: resolvedKcal,
+      protein: resolvedP,
+      carbs: resolvedC,
+      fat: resolvedF,
+    ));
+    nextHistory.sort((a, b) => a.fromDay.compareTo(b.fromDay));
+    if (nextHistory.length > 180) {
+      nextHistory = [
+        nextHistory.first,
+        ...nextHistory.sublist(nextHistory.length - 179),
+      ];
+    }
+
     if (userId != null) {
       await _db.setAppSetting(
         _userPrefKey(userId, 'nutrition_plan'),
@@ -567,6 +837,17 @@ class AppProvider extends ChangeNotifier {
           'protein': ?customProtein,
           'carbs': ?customCarbs,
           'fat': ?customFat,
+          'history': [
+            for (final entry in nextHistory)
+              {
+                'fromDay': entry.fromDay,
+                'diet': entry.diet.code,
+                'calories': entry.calories,
+                'protein': entry.protein,
+                'carbs': entry.carbs,
+                'fat': entry.fat,
+              },
+          ],
         }),
       );
     }
@@ -576,6 +857,7 @@ class AppProvider extends ChangeNotifier {
     _customProtein = customProtein;
     _customCarbs = customCarbs;
     _customFat = customFat;
+    _planHistory = nextHistory;
     _notify();
   }
 

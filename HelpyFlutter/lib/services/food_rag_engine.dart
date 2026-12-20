@@ -1098,6 +1098,346 @@ class FoodRagEngine {
         (foodId: 'sugar', grams: 8),
       ],
     ),
+    // --- Nuevos platos criollos, marinos, andinos y fitness (112 total) ---
+    (
+      id: 'carapulcra_sopa_seca',
+      name: 'Carapulcra con sopa seca chinchana',
+      aliases: [
+        'carapulcra',
+        'sopa seca',
+        'manchapecho',
+        'carapulcra con sopa seca',
+      ],
+      ingredients: [
+        (foodId: 'papa_seca', grams: 140),
+        (foodId: 'pork_loin', grams: 110),
+        (foodId: 'pasta', grams: 130),
+        (foodId: 'aji_panca', grams: 20),
+        (foodId: 'peanut', grams: 15),
+        (foodId: 'albahaca', grams: 15),
+        (foodId: 'olive_oil', grams: 8),
+      ],
+    ),
+    (
+      id: 'escabeche_pescado_plato',
+      name: 'Escabeche de pescado con camote y huevo',
+      aliases: ['escabeche de pescado', 'escabeche peruano'],
+      ingredients: [
+        (foodId: 'bonito_cocido', grams: 150),
+        (foodId: 'sweet_potato', grams: 120),
+        (foodId: 'onion', grams: 80),
+        (foodId: 'aji_amarillo', grams: 25),
+        (foodId: 'huevo_sancochado', grams: 50),
+        (foodId: 'aceituna', grams: 12),
+        (foodId: 'olive_oil', grams: 8),
+      ],
+    ),
+    (
+      id: 'sudado_pescado',
+      name: 'Sudado de pescado con yuca y arroz',
+      aliases: ['sudado de pescado', 'sudado'],
+      ingredients: [
+        (foodId: 'corvina_plancha', grams: 170),
+        (foodId: 'yuca_sancochada', grams: 120),
+        (foodId: 'rice', grams: 120),
+        (foodId: 'tomato', grams: 60),
+        (foodId: 'onion', grams: 50),
+        (foodId: 'culantro', grams: 15),
+      ],
+    ),
+    (
+      id: 'parihuela_marina',
+      name: 'Parihuela peruana de pescado y mariscos',
+      aliases: ['parihuela', 'sopa parihuela'],
+      ingredients: [
+        (foodId: 'white_fish', grams: 150),
+        (foodId: 'choros_cocidos', grams: 70),
+        (foodId: 'pota_cocida', grams: 60),
+        (foodId: 'camarones', grams: 50),
+        (foodId: 'yuca_sancochada', grams: 90),
+        (foodId: 'aji_panca', grams: 20),
+        (foodId: 'culantro', grams: 10),
+      ],
+    ),
+    (
+      id: 'aguadito_pollo_plato',
+      name: 'Aguadito de pollo con arroz y arvejas',
+      aliases: ['aguadito', 'aguadito de pollo'],
+      ingredients: [
+        (foodId: 'chicken_thigh', grams: 140),
+        (foodId: 'rice', grams: 150),
+        (foodId: 'culantro', grams: 25),
+        (foodId: 'arveja', grams: 40),
+        (foodId: 'carrot', grams: 40),
+        (foodId: 'corn', grams: 40),
+        (foodId: 'potato', grams: 90),
+      ],
+    ),
+    (
+      id: 'menestron_peruano',
+      name: 'Menestrón peruano con carne y queso',
+      aliases: ['menestron', 'sopa menestron'],
+      ingredients: [
+        (foodId: 'beef_lean', grams: 110),
+        (foodId: 'pasta', grams: 120),
+        (foodId: 'potato', grams: 90),
+        (foodId: 'corn', grams: 50),
+        (foodId: 'frejol_canario', grams: 60),
+        (foodId: 'spinach', grams: 35),
+        (foodId: 'albahaca', grams: 20),
+        (foodId: 'fresh_cheese', grams: 25),
+      ],
+    ),
+    (
+      id: 'sancochado_limeno',
+      name: 'Sancochado limeño',
+      aliases: ['sancochado', 'sancochado peruano'],
+      ingredients: [
+        (foodId: 'beef_lean', grams: 150),
+        (foodId: 'potato', grams: 110),
+        (foodId: 'sweet_potato', grams: 90),
+        (foodId: 'yuca_sancochada', grams: 80),
+        (foodId: 'corn', grams: 60),
+        (foodId: 'carrot', grams: 50),
+        (foodId: 'repollo_blanco', grams: 60),
+      ],
+    ),
+    (
+      id: 'chupe_camarones_plato',
+      name: 'Chupe de camarones arequipeño',
+      aliases: ['chupe de camarones', 'chupe'],
+      ingredients: [
+        (foodId: 'camarones', grams: 130),
+        (foodId: 'potato', grams: 120),
+        (foodId: 'rice', grams: 80),
+        (foodId: 'corn', grams: 60),
+        (foodId: 'huevo_sancochado', grams: 55),
+        (foodId: 'fresh_cheese', grams: 35),
+        (foodId: 'leche_evaporada', grams: 50),
+      ],
+    ),
+    (
+      id: 'locro_zapallo_plato',
+      name: 'Locro de zapallo con queso fresco y arroz',
+      aliases: ['locro de zapallo', 'locro'],
+      ingredients: [
+        (foodId: 'zapallo_macre', grams: 220),
+        (foodId: 'potato', grams: 100),
+        (foodId: 'corn', grams: 60),
+        (foodId: 'arveja', grams: 35),
+        (foodId: 'fresh_cheese', grams: 45),
+        (foodId: 'rice', grams: 140),
+        (foodId: 'leche_evaporada', grams: 30),
+      ],
+    ),
+    (
+      id: 'olluquito_carne',
+      name: 'Olluquito con carne y arroz blanco',
+      aliases: ['olluquito', 'olluquito con carne', 'olluquito con charqui'],
+      ingredients: [
+        (foodId: 'olluco', grams: 200),
+        (foodId: 'beef_lean', grams: 120),
+        (foodId: 'rice', grams: 150),
+        (foodId: 'aji_panca', grams: 20),
+        (foodId: 'onion', grams: 40),
+        (foodId: 'olive_oil', grams: 6),
+      ],
+    ),
+    (
+      id: 'cau_cau_plato',
+      name: 'Cau cau de mondongo con arroz',
+      aliases: ['cau cau', 'caucau', 'cau cau de pollo'],
+      ingredients: [
+        (foodId: 'mondongo', grams: 150),
+        (foodId: 'potato', grams: 150),
+        (foodId: 'rice', grams: 150),
+        (foodId: 'arveja', grams: 35),
+        (foodId: 'aji_amarillo', grams: 25),
+        (foodId: 'olive_oil', grams: 6),
+      ],
+    ),
+    (
+      id: 'arroz_tapado_plato',
+      name: 'Arroz tapado con huevo y plátano',
+      aliases: ['arroz tapado'],
+      ingredients: [
+        (foodId: 'rice', grams: 190),
+        (foodId: 'carne_molida_magra', grams: 120),
+        (foodId: 'egg_fried', grams: 50),
+        (foodId: 'plantain_cooked', grams: 60),
+        (foodId: 'aceituna', grams: 15),
+        (foodId: 'pasas_uva', grams: 10),
+        (foodId: 'olive_oil', grams: 6),
+      ],
+    ),
+    (
+      id: 'rocoto_relleno_plato',
+      name: 'Rocoto relleno con pastel de papa',
+      aliases: ['rocoto relleno'],
+      ingredients: [
+        (foodId: 'rocoto', grams: 90),
+        (foodId: 'carne_molida_magra', grams: 120),
+        (foodId: 'fresh_cheese', grams: 45),
+        (foodId: 'potato', grams: 160),
+        (foodId: 'leche_evaporada', grams: 40),
+        (foodId: 'peanut', grams: 15),
+        (foodId: 'olive_oil', grams: 8),
+      ],
+    ),
+    (
+      id: 'salchipapa_clasica',
+      name: 'Salchipapa clásica con cremas',
+      aliases: ['salchipapa', 'salchipapas'],
+      ingredients: [
+        (foodId: 'papa_frita', grams: 200),
+        (foodId: 'chorizo_amazonico', grams: 95),
+        (foodId: 'mayonesa_clasica', grams: 20),
+        (foodId: 'ketchup_clasico', grams: 20),
+      ],
+    ),
+    (
+      id: 'mostrito_peruano',
+      name: 'Mostrito peruano (pollo a la brasa + chaufa + papas)',
+      aliases: ['mostrito', 'combo mostrito'],
+      ingredients: [
+        (foodId: 'pollo_brasa', grams: 180),
+        (foodId: 'rice', grams: 180),
+        (foodId: 'papa_frita', grams: 110),
+        (foodId: 'egg_scrambled', grams: 45),
+        (foodId: 'salsa_soya', grams: 15),
+      ],
+    ),
+    (
+      id: 'poke_bowl_salmon',
+      name: 'Poke bowl de salmón, edamame y palta',
+      aliases: ['poke bowl', 'poke de salmon', 'bowl de salmon'],
+      ingredients: [
+        (foodId: 'salmon', grams: 130),
+        (foodId: 'rice', grams: 160),
+        (foodId: 'avocado', grams: 60),
+        (foodId: 'edamame_cocido', grams: 60),
+        (foodId: 'cucumber', grams: 50),
+        (foodId: 'salsa_soya', grams: 15),
+      ],
+    ),
+    (
+      id: 'burrito_bowl_pollo',
+      name: 'Burrito bowl de pollo, frijoles y palta',
+      aliases: ['burrito bowl', 'bowl mexicano'],
+      ingredients: [
+        (foodId: 'chicken', grams: 150),
+        (foodId: 'brown_rice', grams: 150),
+        (foodId: 'black_beans', grams: 90),
+        (foodId: 'corn', grams: 50),
+        (foodId: 'avocado', grams: 60),
+        (foodId: 'tomato', grams: 50),
+      ],
+    ),
+    (
+      id: 'bowl_mediterraneo_pollo',
+      name: 'Bowl mediterráneo de pollo, hummus y quinua',
+      aliases: ['bowl mediterraneo', 'ensalada mediterranea'],
+      ingredients: [
+        (foodId: 'chicken', grams: 145),
+        (foodId: 'quinoa', grams: 140),
+        (foodId: 'hummus', grams: 45),
+        (foodId: 'cucumber', grams: 60),
+        (foodId: 'tomato', grams: 60),
+        (foodId: 'olive_oil', grams: 8),
+      ],
+    ),
+    (
+      id: 'wrap_pavo_palta',
+      name: 'Wrap integral de pavo, palta y espinaca',
+      aliases: ['wrap de pavo', 'wrap saludable', 'wrap fitness'],
+      ingredients: [
+        (foodId: 'wheat_tortilla', grams: 65),
+        (foodId: 'jamon_pavo', grams: 80),
+        (foodId: 'avocado', grams: 50),
+        (foodId: 'spinach', grams: 30),
+        (foodId: 'tomato', grams: 40),
+      ],
+    ),
+    (
+      id: 'avena_proteica_mani',
+      name: 'Avena proteica con plátano y mantequilla de maní',
+      aliases: ['avena proteica', 'bowl de avena', 'porridge proteico'],
+      ingredients: [
+        (foodId: 'oats', grams: 60),
+        (foodId: 'whey_protein', grams: 30),
+        (foodId: 'milk_skim', grams: 200),
+        (foodId: 'banana', grams: 100),
+        (foodId: 'peanut_butter', grams: 15),
+      ],
+    ),
+    (
+      id: 'tostadas_palta_huevo',
+      name: 'Tostadas integrales con palta y 2 huevos',
+      aliases: ['tostadas con palta', 'avocado toast', 'pan con palta y huevo'],
+      ingredients: [
+        (foodId: 'whole_bread', grams: 70),
+        (foodId: 'avocado', grams: 70),
+        (foodId: 'egg', grams: 110),
+        (foodId: 'olive_oil', grams: 5),
+      ],
+    ),
+    (
+      id: 'tostadas_francesas_fit',
+      name: 'Tostadas francesas proteicas con frutos rojos',
+      aliases: ['tostadas francesas fit', 'tostadas francesas proteicas'],
+      ingredients: [
+        (foodId: 'whole_bread', grams: 70),
+        (foodId: 'clara_huevo', grams: 100),
+        (foodId: 'milk_skim', grams: 60),
+        (foodId: 'blueberries', grams: 50),
+        (foodId: 'honey', grams: 10),
+      ],
+    ),
+    (
+      id: 'batido_post_entreno',
+      name: 'Batido post-entreno de proteína, plátano y avena',
+      aliases: ['batido proteico', 'batido post entreno', 'shake de proteina'],
+      ingredients: [
+        (foodId: 'whey_protein', grams: 30),
+        (foodId: 'banana', grams: 110),
+        (foodId: 'oats', grams: 40),
+        (foodId: 'milk_skim', grams: 250),
+      ],
+    ),
+    (
+      id: 'parfait_skyr_granola',
+      name: 'Parfait de skyr con arándanos y granola',
+      aliases: ['parfait', 'skyr con granola', 'yogurt griego con granola'],
+      ingredients: [
+        (foodId: 'skyr_natural', grams: 180),
+        (foodId: 'granola_integral', grams: 35),
+        (foodId: 'blueberries', grams: 60),
+        (foodId: 'honey', grams: 10),
+      ],
+    ),
+    (
+      id: 'desayuno_andino_quinua',
+      name: 'Desayuno andino de quinua, huevo y queso fresco',
+      aliases: ['desayuno andino', 'desayuno peruano fit'],
+      ingredients: [
+        (foodId: 'quinoa', grams: 150),
+        (foodId: 'egg', grams: 110),
+        (foodId: 'fresh_cheese', grams: 40),
+        (foodId: 'avocado', grams: 50),
+      ],
+    ),
+    (
+      id: 'bistec_a_lo_pobre',
+      name: 'Bistec a lo pobre peruano',
+      aliases: ['bistec a lo pobre', 'lomo a lo pobre'],
+      ingredients: [
+        (foodId: 'bistec_res', grams: 160),
+        (foodId: 'rice', grams: 160),
+        (foodId: 'papa_frita', grams: 130),
+        (foodId: 'egg_fried', grams: 55),
+        (foodId: 'platano_maduro_frito', grams: 75),
+      ],
+    ),
   ];
 
   static const _condimentIds = <String>{
@@ -1229,7 +1569,7 @@ class FoodRagEngine {
       protein: protein.roundToDouble(),
       carbs: carbs.roundToDouble(),
       fat: fat.roundToDouble(),
-      source: 'Estimación RAG local',
+      source: 'Estimación Helpy',
       details: lines.join('\n'),
       description: _buildDishDescription(names),
       ingredients: List<FoodIngredient>.unmodifiable(structured),
@@ -1377,7 +1717,7 @@ class FoodRagEngine {
       protein: totalProtein.roundToDouble(),
       carbs: totalCarbs.roundToDouble(),
       fat: totalFat.roundToDouble(),
-      source: 'Estimación RAG local',
+      source: 'Estimación Helpy',
       details: detailLines.join('\n'),
       description: _buildDishDescription(matchedNames),
       ingredients: List<FoodIngredient>.unmodifiable(structured),
@@ -1391,7 +1731,7 @@ class FoodRagEngine {
     final norm = FoodSearchService.normalizeQuery(clause);
     double? quantity;
     final numMatch = RegExp(
-      r'(\d+(?:[.,]\d+)?)\s*(kg|g|gr|gramos?|ml|tazas?|vasos?|bowls?|filetes?|pechugas?|punados?|cdas?|cucharadas?|cditas?|unid(?:ad)?es?|piezas?|platos?|rebanadas?)?',
+      r'(\d+(?:[.,]\d+)?)\s*(kg|g|gr|gramos?|ml|tazas?|vasos?|bowls?|filetes?|pechugas?|punados?|cdas?|cucharadas?|cditas?|scoops?|tajadas?|rebanadas?|unid(?:ad)?es?|piezas?|platos?)?',
     ).firstMatch(norm);
     String unit = '';
     if (numMatch != null) {
@@ -1411,19 +1751,32 @@ class FoodRagEngine {
       }
       if (norm.contains('cucharada') || norm.contains('cda')) unit = 'cda';
       if (norm.contains('punado')) unit = 'punado';
+      if (norm.contains('scoop')) unit = 'scoop';
+      if (norm.contains('tajada') || norm.contains('rebanada')) {
+        unit = 'tajada';
+      }
       if (norm.contains('filete') || norm.contains('pechuga')) unit = 'filete';
+    }
+
+    var sizeScale = 1.0;
+    if (RegExp(r'\b(pequeno|pequena|chico|chica)\b').hasMatch(norm)) {
+      sizeScale = 0.75;
+    } else if (RegExp(r'\b(grande|jumbo)\b').hasMatch(norm)) {
+      sizeScale = 1.35;
+    } else if (RegExp(r'\bdoble\b').hasMatch(norm)) {
+      sizeScale = 2.0;
     }
 
     final foodQuery = norm
         .replaceAll(
           RegExp(
-            r'\b\d+(?:[.,]\d+)?\s*(kg|g|gr|gramos?|ml|tazas?|vasos?|bowls?|filetes?|pechugas?|punados?|cdas?|cucharadas?|cditas?|unid(?:ad)?es?|piezas?|platos?|rebanadas?)?\b',
+            r'\b\d+(?:[.,]\d+)?\s*(kg|g|gr|gramos?|ml|tazas?|vasos?|bowls?|filetes?|pechugas?|punados?|cdas?|cucharadas?|cditas?|scoops?|tajadas?|rebanadas?|unid(?:ad)?es?|piezas?|platos?)?\b',
           ),
           ' ',
         )
         .replaceAll(
           RegExp(
-            r'\b(un|una|uno|medio|media|mitad|dos|tres|cuatro|cinco|seis)\b',
+            r'\b(un|una|uno|medio|media|mitad|dos|tres|cuatro|cinco|seis|pequeno|pequena|chico|chica|grande|jumbo|doble)\b',
           ),
           ' ',
         )
@@ -1435,12 +1788,13 @@ class FoodRagEngine {
     final match = _bm25BestMatch(queryTokens, catalog);
     if (match == null) return null;
 
-    final grams = _resolveGrams(
+    final baseGrams = _resolveGrams(
       match.entry.food,
       quantity ?? 1.0,
       unit,
       quantity != null,
     );
+    final grams = (baseGrams * sizeScale).clamp(1.0, 1500.0);
     return (foodId: match.foodId, entry: match.entry, grams: grams);
   }
 
@@ -1470,6 +1824,10 @@ class FoodRagEngine {
       return (qty * 15).clamp(5, 300);
     }
     if (unit.startsWith('cdita')) return (qty * 5).clamp(2, 100);
+    if (unit.startsWith('scoop')) return (qty * 30).clamp(10, 180);
+    if (unit.startsWith('tajada') || unit.startsWith('rebanada')) {
+      return (qty * 35).clamp(10, 400);
+    }
     if (!hasQty) return 100;
 
     final lowerName = FoodSearchService.normalizeQuery(food.name);
@@ -1489,49 +1847,140 @@ class FoodRagEngine {
     return (qty * 120).clamp(15, 1000);
   }
 
+  static const _latamSynonyms = <String, List<String>>{
+    'palta': ['aguacate', 'avocado'],
+    'choclo': ['maiz', 'elote', 'mazorca'],
+    'frejol': ['frijol', 'poroto', 'habichuela'],
+    'camote': ['batata', 'boniato'],
+    'papa': ['patata'],
+    'quinua': ['quinoa'],
+    'culantro': ['cilantro'],
+    'kion': ['jengibre'],
+    'chancho': ['cerdo', 'puerco'],
+    'manjar': ['dulce de leche', 'arequipe'],
+    'chifa': ['chaufa'],
+    'durazno': ['melocoton'],
+    'fresa': ['frutilla'],
+    'mani': ['cacahuate', 'cacahuete'],
+    'platano': ['banana'],
+    'beterraga': ['remolacha'],
+    'arveja': ['guisante', 'alverja'],
+    'cebiche': ['ceviche'],
+  };
+
+  static Map<String, CatalogEntry>? _cachedCatalogRef;
+  static int _cachedCatalogLen = -1;
+  static List<
+    ({
+      String foodId,
+      CatalogEntry entry,
+      List<String> tokens,
+      Map<String, int> tf,
+      String entryNorm,
+      Set<String> trigrams,
+    })
+  >
+  _cachedDocs = const [];
+  static Map<String, int> _cachedDf = const {};
+  static double _cachedAvgdl = 1.0;
+
+  static Set<String> _trigramsOf(String value) {
+    final compact = value.replaceAll(' ', '');
+    if (compact.length < 3) return compact.isEmpty ? const {} : {compact};
+    final out = <String>{};
+    for (var i = 0; i <= compact.length - 3; i++) {
+      out.add(compact.substring(i, i + 3));
+    }
+    return out;
+  }
+
+  static List<String> _expandSynonyms(List<String> tokens) {
+    final out = <String>{...tokens};
+    for (final tok in tokens) {
+      for (final entry in _latamSynonyms.entries) {
+        if (tok == entry.key) {
+          out.addAll(entry.value);
+        } else if (entry.value.contains(tok)) {
+          out.add(entry.key);
+        }
+      }
+    }
+    return out.toList(growable: false);
+  }
+
+  static void _ensureIndex(Map<String, CatalogEntry> catalog) {
+    if (identical(catalog, _cachedCatalogRef) &&
+        catalog.length == _cachedCatalogLen) {
+      return;
+    }
+    final docs =
+        <
+          ({
+            String foodId,
+            CatalogEntry entry,
+            List<String> tokens,
+            Map<String, int> tf,
+            String entryNorm,
+            Set<String> trigrams,
+          })
+        >[];
+    final df = <String, int>{};
+    var totalLen = 0;
+    for (final kv in catalog.entries) {
+      if (kv.value.food.serving == 'porción') continue;
+      final baseNorm = FoodSearchService.normalizeQuery(
+        '${kv.value.food.name} ${kv.value.aliases.join(' ')}',
+      );
+      final tokens = _expandSynonyms(_tokenize(baseNorm));
+      final tf = <String, int>{};
+      for (final tok in tokens) {
+        tf[tok] = (tf[tok] ?? 0) + 1;
+      }
+      for (final unique in tf.keys) {
+        df[unique] = (df[unique] ?? 0) + 1;
+      }
+      totalLen += tokens.length;
+      docs.add((
+        foodId: kv.key,
+        entry: kv.value,
+        tokens: tokens,
+        tf: tf,
+        entryNorm: baseNorm,
+        trigrams: _trigramsOf(baseNorm),
+      ));
+    }
+    _cachedCatalogRef = catalog;
+    _cachedCatalogLen = catalog.length;
+    _cachedDocs = docs;
+    _cachedDf = df;
+    _cachedAvgdl = docs.isEmpty ? 1.0 : math.max(1.0, totalLen / docs.length);
+  }
+
   static ({String foodId, CatalogEntry entry})? _bm25BestMatch(
     List<String> queryTokens,
     Map<String, CatalogEntry> catalog,
   ) {
-    final docs = catalog.entries
-        .where((entry) => entry.value.food.serving != 'porción')
-        .toList();
+    _ensureIndex(catalog);
+    final docs = _cachedDocs;
     if (docs.isEmpty) return null;
 
-    final docTokensList = <List<String>>[];
-    final df = <String, int>{};
-    var totalLen = 0;
-
-    for (final kv in docs) {
-      final entry = kv.value;
-      final tokens = _tokenize('${entry.food.name} ${entry.aliases.join(' ')}');
-      docTokensList.add(tokens);
-      totalLen += tokens.length;
-      for (final unique in tokens.toSet()) {
-        df[unique] = (df[unique] ?? 0) + 1;
-      }
-    }
-
-    final avgdl = math.max(1.0, totalLen / docs.length);
+    final expandedQuery = _expandSynonyms(queryTokens);
+    final df = _cachedDf;
+    final avgdl = _cachedAvgdl;
     const k1 = 1.4;
     const b = 0.7;
 
     var bestScore = 0.0;
     ({String foodId, CatalogEntry entry})? bestEntry;
+    final qJoined = queryTokens.join(' ');
 
-    for (var i = 0; i < docs.length; i++) {
-      final docTokens = docTokensList[i];
-      if (docTokens.isEmpty) continue;
-      final tf = <String, int>{};
-      for (final tok in docTokens) {
-        tf[tok] = (tf[tok] ?? 0) + 1;
-      }
-
+    for (final doc in docs) {
+      if (doc.tokens.isEmpty) continue;
       var score = 0.0;
-      for (final qt in queryTokens) {
-        var freq = tf[qt] ?? 0;
+      for (final qt in expandedQuery) {
+        var freq = doc.tf[qt] ?? 0;
         if (freq == 0 && qt.length >= 4) {
-          for (final dt in docTokens) {
+          for (final dt in doc.tokens) {
             if (dt.startsWith(qt) || qt.startsWith(dt)) {
               freq = 1;
               break;
@@ -1543,24 +1992,37 @@ class FoodRagEngine {
         final idf = math.log(
           (docs.length - docFreq + 0.5) / (docFreq + 0.5) + 1.0,
         );
-        final denom = freq + k1 * (1 - b + b * (docTokens.length / avgdl));
+        final denom = freq + k1 * (1 - b + b * (doc.tokens.length / avgdl));
         score += idf * ((freq * (k1 + 1)) / denom);
       }
 
-      final entryNorm = FoodSearchService.normalizeQuery(
-        '${docs[i].value.food.name} ${docs[i].value.aliases.join(' ')}',
-      );
-      final qJoined = queryTokens.join(' ');
-      if (entryNorm.contains(qJoined)) {
+      if (doc.entryNorm.contains(qJoined)) {
         score += 3.5;
       }
 
       if (score > bestScore) {
         bestScore = score;
-        bestEntry = (foodId: docs[i].key, entry: docs[i].value);
+        bestEntry = (foodId: doc.foodId, entry: doc.entry);
       }
     }
 
-    return bestScore > 0 ? bestEntry : null;
+    if (bestScore > 0) return bestEntry;
+
+    // Trigram Jaccard fuzzy fallback for typos (e.g., "quinoa", "pachamanka", "lomo salteado").
+    final qGrams = _trigramsOf(qJoined);
+    if (qGrams.isEmpty) return null;
+    var bestSim = 0.0;
+    for (final doc in docs) {
+      if (doc.trigrams.isEmpty) continue;
+      final intersection = qGrams.intersection(doc.trigrams).length;
+      if (intersection == 0) continue;
+      final union = qGrams.length + doc.trigrams.length - intersection;
+      final sim = intersection / union;
+      if (sim > bestSim) {
+        bestSim = sim;
+        bestEntry = (foodId: doc.foodId, entry: doc.entry);
+      }
+    }
+    return bestSim >= 0.42 ? bestEntry : null;
   }
 }

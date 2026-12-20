@@ -95,13 +95,136 @@ void main() {
   test(
     'DatabaseHelper exposes schema v10 and rejects oversized avatars before DB access',
     () {
-      expect(DatabaseHelper.schemaVersion, 10);
+      expect(DatabaseHelper.schemaVersion, 11);
       final db = DatabaseHelper.forTest();
       final oversizedAvatar = Uint8List(DatabaseHelper.maxAvatarBytes + 1);
       expect(
         () => db.saveProfilePhoto(1, oversizedAvatar),
         throwsArgumentError,
       );
+    },
+  );
+
+  test(
+    'AppProvider computes effectiveCalorieGoalForDay rollover and adaptive check-in',
+    () async {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day, 12);
+      final db = _FakeDatabase()
+        ..profiles[1] = UserProfile.defaults.copyWith(
+          age: 26,
+          weight: 76,
+          height: 176,
+          sex: 'M',
+          mainGoal: 'Bajar Grasa',
+          activityLevel: 'Moderadamente Activo',
+          includeBurnedCalories: true,
+          calorieRollover: true,
+        );
+      // 14 days of intake logs (2100 kcal/day)
+      for (var d = 1; d <= 14; d++) {
+        final day = DateTime(today.year, today.month, today.day - d, 12);
+        db.foods[1]!.add((
+          log: FoodLog(
+            id: d,
+            name: 'Comida día $d',
+            calories: 2100,
+            protein: 140,
+            carbs: 220,
+            fat: 70,
+            timestamp: day.millisecondsSinceEpoch,
+          ),
+          photo: null,
+        ));
+      }
+      db.weights[1] = [
+        (
+          date: DateTime(today.year, today.month, today.day - 14, 8),
+          weight: 77.0,
+        ),
+        (date: today, weight: 76.0),
+      ];
+      final app = AppProvider(
+        db: db,
+        readSteps: ({bool requestPermission = false}) async =>
+            const StepsReading(StepsStatus.ok, 5000, 300),
+      )..bindUser(1);
+      await app.retryLoad();
+
+      // Burned calories (300) added + rollover capped in [-250, 250] from yesterday.
+      final goal = app.effectiveCalorieGoalForDay(today);
+      expect(goal, greaterThan(app.targetCalories));
+      final expectedRollover = (app.targetCalories - 2100).clamp(-250, 250);
+      expect(goal, app.targetCalories + 300 + expectedRollover);
+
+      final checkIn = app.computeAdaptiveCheckIn(now: today);
+      expect(checkIn, isNotNull);
+      expect(checkIn!.observedDays, 14);
+      expect(checkIn.adjustmentKcal, inInclusiveRange(-150, 150));
+      app.dispose();
+    },
+  );
+
+  test(
+    'saveNutritionPlan applies forward-only from effectiveFrom without rewriting past days',
+    () async {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day, 12);
+      final dayMinus3 = DateTime(today.year, today.month, today.day - 3, 12);
+      final dayMinus1 = DateTime(today.year, today.month, today.day - 1, 12);
+      final dayPlus2 = DateTime(today.year, today.month, today.day + 2, 12);
+      final dayPlus5 = DateTime(today.year, today.month, today.day + 5, 12);
+
+      final db = _FakeDatabase()..profiles[1] = UserProfile.defaults;
+      db.foods[1]!.add((
+        log: FoodLog(
+          id: 1,
+          name: 'Almuerzo pasado',
+          calories: 650,
+          protein: 35,
+          carbs: 70,
+          fat: 20,
+          timestamp: dayMinus3.millisecondsSinceEpoch,
+        ),
+        photo: null,
+      ));
+
+      final app = AppProvider(db: db)..bindUser(1);
+      await app.retryLoad();
+      final baseline = app.profile.targetCalories;
+      expect(app.nutritionGoalsForDay(dayMinus3).calories, baseline);
+      expect(app.nutritionGoalsForDay(dayMinus1).calories, baseline);
+
+      await app.saveNutritionPlan(
+        dietType: DietType.altaProteina,
+        customCalories: 1950,
+        customProtein: 155,
+        customCarbs: 185,
+        customFat: 65,
+        effectiveFrom: today,
+      );
+      expect(app.nutritionGoalsForDay(dayMinus3).calories, baseline);
+      expect(app.nutritionGoalsForDay(dayMinus1).calories, baseline);
+      expect(app.nutritionGoalsForDay(today).calories, 1950);
+      expect(app.nutritionGoalsForDay(dayPlus2).calories, 1950);
+
+      await app.saveNutritionPlan(
+        dietType: DietType.variada,
+        customCalories: 2050,
+        customProtein: 140,
+        customCarbs: 220,
+        customFat: 68,
+        effectiveFrom: dayPlus2,
+      );
+      app.dispose();
+
+      final reloaded = AppProvider(db: db)..bindUser(1);
+      await reloaded.retryLoad();
+      expect(reloaded.nutritionGoalsForDay(dayMinus3).calories, baseline);
+      expect(reloaded.nutritionGoalsForDay(today).calories, 1950);
+      expect(reloaded.nutritionGoalsForDay(dayPlus2).calories, 2050);
+      expect(reloaded.nutritionGoalsForDay(dayPlus5).calories, 2050);
+      reloaded.dispose();
     },
   );
 
