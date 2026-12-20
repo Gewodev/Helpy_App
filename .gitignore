@@ -28,3 +28,4 @@ debug.keystore
 supabase/.temp/
 graphify-out/
 /dist/
+HelpyFlutter/android/build/

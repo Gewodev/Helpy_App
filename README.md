@@ -68,7 +68,7 @@ La IA **nunca** devuelve el total de calorías: identifica ingredientes o campos
 
 ### Requisitos
 - **Flutter `3.50.3`** / Dart `3.14.3`
-- **Java 17** y Android SDK (para APK/AAB)
+- **Java 17+** (local; Java 21 en CI para lint completo AGP 9.3.1) y Android SDK (para APK/AAB)
 - **Node.js 24+** y **`pnpm`** (no usar `npm`/`yarn`/`npx`)
 
 ### 1. Ejecutar en local (Android / Web)
@@ -118,7 +118,7 @@ flutter test --no-pub
 
 ```powershell
 flutter precache --android
-.\scripts\build_helpy_apk.ps1 -BuildNumber 4007
+.\scripts\build_helpy_apk.ps1 -BuildNumber 4015
 adb install -r dist\Helpy-release-arm64.apk
 ```
 

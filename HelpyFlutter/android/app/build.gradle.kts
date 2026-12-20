@@ -54,6 +54,11 @@ android {
             signingConfigs.getByName("debug")
         }
     }
+
+    lint {
+        // AGP 9.3.1 lint-gradle calls JDK 21 List.removeLast(); keep release builds green on JDK 17 while running full lint on JDK 21+ (CI).
+        checkReleaseBuilds = JavaVersion.current().isCompatibleWith(JavaVersion.VERSION_21)
+    }
 }
 
 kotlin {

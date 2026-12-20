@@ -176,11 +176,11 @@ class _ScanScreenState extends State<ScanScreen> {
     return true;
   }
 
-  /// Prepares guaranteed upload-ready bytes (<= 1.2 MB JPEG or bounded PNG).
+  /// Prepares guaranteed upload-ready bytes (<= 1.45 MB JPEG or <= 1.2 MB PNG).
   Future<({Uint8List bytes, String mime})> _normalizeForAi(
     Uint8List raw,
   ) async {
-    if (_isJpegBytes(raw) && raw.length <= 1200000) {
+    if (_isJpegBytes(raw) && raw.length <= 1450000) {
       return (bytes: raw, mime: 'image/jpeg');
     }
     if (_isPngBytes(raw) && raw.length <= 1200000) {
@@ -916,6 +916,55 @@ class _ScanScreenState extends State<ScanScreen> {
       _busyMessage = null;
     });
     if (outcome == null) {
+      var online = await ConnectivityService.instance.checkOnline();
+      if (!online) {
+        online = await ConnectivityService.instance.checkOnline(force: true);
+      }
+      if (online && _gemini.isConfigured) {
+        if (mounted) {
+          setState(() {
+            _busy = true;
+            _busyMessage = 'Analizando etiqueta nutricional…';
+          });
+        }
+        try {
+          final bytes = await File(imagePath).readAsBytes();
+          final normalized = await _normalizeForAi(bytes);
+          final aiLabel = await _gemini.analyzeLabelImage(
+            normalized.bytes,
+            normalized.mime,
+            gtin13: _lastMissedBarcode,
+          );
+          if (!mounted) return;
+          if (aiLabel != null) {
+            if (_lastMissedBarcode != null) {
+              unawaited(
+                FoodSearchService.instance.saveScannedBarcodeProduct(
+                  _lastMissedBarcode!,
+                  aiLabel,
+                ),
+              );
+              _lastMissedBarcode = null;
+            }
+            setState(() {
+              _busy = false;
+              _busyMessage = null;
+            });
+            await _confirm(food: aiLabel, photo: photo);
+            return;
+          }
+        } catch (_) {
+          // Fall through to clear manual-entry guidance below.
+        } finally {
+          if (mounted && _busy) {
+            setState(() {
+              _busy = false;
+              _busyMessage = null;
+            });
+          }
+        }
+      }
+      if (!mounted) return;
       setState(
         () => _status =
             'No pudimos leer la tabla nutricional. Puedes ingresarla manualmente.',
