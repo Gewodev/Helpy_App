@@ -42,20 +42,29 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  Future<void> _emailCode({required bool recovery}) async {
+  Future<void> _emailCode({bool recovery = false, AuthCodeFlow? flow}) async {
+    final effectiveFlow =
+        flow ?? (recovery ? AuthCodeFlow.recovery : AuthCodeFlow.signup);
     var email = _emailCtrl.text.trim();
-    if (recovery && !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$').hasMatch(email)) {
-      final asked = await showForgotPasswordEmailDialog(
-        context,
-        initialEmail: email,
-      );
+    if (effectiveFlow != AuthCodeFlow.signup &&
+        !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$').hasMatch(email)) {
+      final asked = effectiveFlow == AuthCodeFlow.recovery
+          ? await showForgotPasswordEmailDialog(context, initialEmail: email)
+          : await showAuthEmailDialog(
+              context,
+              title: 'Entrar con código',
+              subtitle:
+                  'Te enviaremos un código mágico de 6 dígitos para entrar sin contraseña.',
+              ctaLabel: 'Enviar código',
+              initialEmail: email,
+            );
       if (!mounted || asked == null) return;
       email = asked;
       _emailCtrl.text = email;
     }
     final error = await context.read<AuthProvider>().sendEmailCode(
       email,
-      recovery: recovery,
+      flow: effectiveFlow,
     );
     if (!mounted) return;
     if (error != null) {
@@ -66,7 +75,7 @@ class _LoginScreenState extends State<LoginScreen> {
       MaterialPageRoute<void>(
         builder: (_) => EmailCodeScreen(
           email: email,
-          recovery: recovery,
+          flow: effectiveFlow,
           localPassword: _passCtrl.text,
         ),
       ),
@@ -158,22 +167,42 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     if (cloud) ...[
                       const SizedBox(height: 8),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: TextButton(
-                          onPressed: busy
-                              ? null
-                              : () => _emailCode(recovery: true),
-                          style: TextButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 4,
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          TextButton.icon(
+                            onPressed: busy
+                                ? null
+                                : () =>
+                                      _emailCode(flow: AuthCodeFlow.magicLink),
+                            icon: const Icon(Icons.pin_outlined, size: 15),
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 4,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             ),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            label: const Text('Entrar con código'),
                           ),
-                          child: const Text('¿Olvidaste tu contraseña?'),
-                        ),
+                          TextButton(
+                            onPressed: busy
+                                ? null
+                                : () => _emailCode(recovery: true),
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 4,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: const Text('¿Olvidaste tu contraseña?'),
+                          ),
+                        ],
                       ),
                     ],
                   ],

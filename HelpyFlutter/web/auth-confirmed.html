@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Correo verificado · Helpy</title>
+  <title>Verificación de cuenta · Helpy</title>
   <style>
     :root { color-scheme: light dark; }
     body {
@@ -11,8 +11,8 @@
       min-height: 100vh;
       display: grid;
       place-items: center;
-      background: #f4f4f2;
-      color: #18181b;
+      background: #F5F5F7;
+      color: #18181B;
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       padding: 20px;
       box-sizing: border-box;
@@ -20,47 +20,46 @@
     .card {
       width: 100%;
       max-width: 420px;
-      background: #ffffff;
-      border: 1px solid #e4e4e7;
+      background: #FFFFFF;
+      border: 1px solid #E4E4E7;
       border-radius: 26px;
-      padding: 36px 28px;
+      padding: 36px 28px 32px;
       text-align: center;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.06);
+      box-shadow: 0 12px 32px rgba(24, 24, 27, 0.06);
     }
-    .badge {
-      display: inline-block;
-      padding: 6px 14px;
-      border-radius: 999px;
-      background: #166b50;
-      color: #ffffff;
-      font-weight: 800;
-      font-size: 14px;
-      margin-bottom: 20px;
+    .logo {
+      display: block;
+      width: 132px;
+      height: auto;
+      margin: 0 auto 22px;
     }
     .icon {
-      width: 58px;
-      height: 58px;
+      width: 56px;
+      height: 56px;
       border-radius: 50%;
-      background: #e8f5ef;
-      color: #166b50;
+      background: #F0F0F3;
+      color: #18181B;
+      border: 1px solid #E4E4E7;
       display: grid;
       place-items: center;
-      font-size: 28px;
+      font-size: 26px;
       margin: 0 auto 18px;
       font-weight: 800;
     }
     .icon.error {
-      background: #fef2f2;
-      color: #dc2626;
+      background: #FEE2E2;
+      border-color: #FECACA;
+      color: #DC2626;
     }
     h1 {
       margin: 0 0 10px;
       font-size: 24px;
       letter-spacing: -0.4px;
+      color: #18181B;
     }
     p {
       margin: 0 0 24px;
-      color: #52525b;
+      color: #52525B;
       font-size: 15px;
       line-height: 1.5;
     }
@@ -70,35 +69,44 @@
       box-sizing: border-box;
       padding: 14px 20px;
       border-radius: 999px;
-      background: #166b50;
-      color: #ffffff;
+      background: #18181B;
+      color: #FFFFFF;
       text-decoration: none;
       font-weight: 700;
       font-size: 15px;
     }
+    .foot {
+      margin-top: 16px;
+      font-size: 12px;
+      color: #71717A;
+    }
     @media (prefers-color-scheme: dark) {
-      body { background: #101113; color: #f4f4f5; }
-      .card { background: #18191d; border-color: #2c2d34; }
-      p { color: #a1a1aa; }
-      .icon { background: #163329; color: #4ade80; }
-      .icon.error { background: #3b1717; color: #f87171; }
+      body { background: #101113; color: #F4F4F5; }
+      .card { background: #18191D; border-color: #2C2D34; box-shadow: none; }
+      h1 { color: #F4F4F5; }
+      p { color: #A1A1AA; }
+      .icon { background: #23242B; border-color: #32343E; color: #F4F4F5; }
+      .icon.error { background: #3B1717; border-color: #5C2222; color: #F87171; }
+      a.btn { background: #F4F4F5; color: #18181B; }
+      .logo { filter: invert(1) brightness(1.08); }
     }
   </style>
 </head>
 <body>
   <main class="card">
-    <div class="badge">Helpy</div>
+    <img class="logo" src="https://raw.githubusercontent.com/Gewodev/Helpy_App/main/HelpyFlutter/assets/helpy-logotipo.png" alt="Helpy">
     <div id="status-icon" class="icon">✓</div>
     <h1 id="title">Correo validado</h1>
-    <p id="message">Tu correo fue confirmado correctamente. Ya puedes volver a Helpy e iniciar sesión para completar tu plan.</p>
-    <a class="btn" href="helpy://auth-callback">Volver a Helpy</a>
+    <p id="message">Tu correo fue confirmado correctamente. Ya puedes volver a Helpy e iniciar sesión para continuar con tu plan.</p>
+    <a class="btn" href="helpy://auth-callback">Abrir Helpy</a>
+    <div class="foot">Helpy · Tu diario privado de nutrición, hábitos y entrenamiento</div>
   </main>
   <script>
     (function () {
       const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
       const query = new URLSearchParams(window.location.search);
       const err = hash.get('error_description') || query.get('error_description') || hash.get('error') || query.get('error');
-      const type = hash.get('type') || query.get('type');
+      const type = (hash.get('type') || query.get('type') || '').toLowerCase();
       const icon = document.getElementById('status-icon');
       const title = document.getElementById('title');
       const msg = document.getElementById('message');
@@ -106,10 +114,16 @@
         icon.textContent = '!';
         icon.classList.add('error');
         title.textContent = 'Enlace vencido o inválido';
-        msg.textContent = 'Solicita un nuevo correo de verificación o código de 6 dígitos desde Helpy.';
+        msg.textContent = 'Solicita un nuevo código de 6 dígitos desde la app de Helpy para continuar.';
       } else if (type === 'recovery') {
-        title.textContent = 'Acceso verificado';
-        msg.textContent = 'Regresa a Helpy y usa el código de 6 dígitos de tu correo para definir tu nueva contraseña.';
+        title.textContent = 'Identidad verificada';
+        msg.textContent = 'Vuelve a Helpy e introduce el código de 6 dígitos de tu correo para definir tu nueva contraseña.';
+      } else if (type === 'magiclink') {
+        title.textContent = 'Acceso listo';
+        msg.textContent = 'Regresa a Helpy y entra con el código de 6 dígitos que enviamos a tu correo.';
+      } else if (type === 'email_change') {
+        title.textContent = 'Correo actualizado';
+        msg.textContent = 'Tu nuevo correo electrónico quedó confirmado correctamente. Ya puedes volver a Helpy.';
       }
     })();
   </script>

@@ -3,28 +3,36 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Recupera tu acceso en Helpy</title>
+  <title>Restablece tu contraseña en Helpy</title>
 </head>
-<body style="margin:0;background-color:#f4f4f2;color:#18181b;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,Helvetica,sans-serif">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f2">
+<body style="margin:0;padding:0;background-color:#F5F5F7;color:#18181B;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#F5F5F7">
     <tr>
-      <td align="center" style="padding:36px 16px">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background-color:#ffffff;border:1px solid #e4e4e7;border-radius:24px">
+      <td align="center" style="padding:40px 16px">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;background-color:#FFFFFF;border:1px solid #E4E4E7;border-radius:24px;overflow:hidden">
           <tr>
-            <td align="center" style="padding:36px 28px">
-              <div style="display:inline-block;padding:8px 16px;border-radius:999px;background-color:#166b50;color:#ffffff;font-size:15px;font-weight:800;letter-spacing:-0.3px;margin-bottom:22px">Helpy</div>
-              <h1 style="margin:0 0 12px;font-size:25px;line-height:32px;letter-spacing:-0.5px">Recupera tu acceso</h1>
-              <p style="margin:0 0 22px;color:#52525b;font-size:15px;line-height:23px">Introduce este código de verificación en Helpy para elegir una nueva contraseña.</p>
-              <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto 22px;background-color:#18181b;border-radius:14px">
+            <td align="center" style="padding:36px 28px 32px">
+              <img src="https://raw.githubusercontent.com/Gewodev/Helpy_App/main/HelpyFlutter/assets/helpy-logotipo.png" width="132" alt="Helpy" style="display:block;border:0;outline:none;text-decoration:none;height:auto;margin:0 auto 24px">
+              <h1 style="margin:0 0 10px;font-size:24px;line-height:31px;font-weight:800;letter-spacing:-0.4px;color:#18181B">Restablece tu contraseña</h1>
+              <p style="margin:0 0 24px;font-size:15px;line-height:23px;color:#52525B">Recibimos una solicitud para cambiar tu contraseña. Escribe este código de un solo uso dentro de Helpy para crear una nueva clave.</p>
+              <p style="margin:0 0 10px;font-size:12px;line-height:18px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;color:#71717A">Código de recuperación</p>
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 24px;background-color:#18181B;border-radius:16px">
                 <tr>
-                  <td dir="ltr" align="center" style="padding:12px 22px;color:#ffffff;font-family:Consolas,'Courier New',monospace;font-size:28px;font-weight:bold;letter-spacing:5px;line-height:34px">{{ .Token }}</td>
+                  <td dir="ltr" align="center" style="padding:14px 26px;color:#FFFFFF;font-family:'SFMono-Regular',Consolas,'Courier New',monospace;font-size:32px;font-weight:800;letter-spacing:8px;line-height:38px">{{ .Token }}</td>
                 </tr>
               </table>
-              <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:12px 24px;border-radius:999px;border:1px solid #e4e4e7;background-color:#f4f4f2;color:#18181b;font-size:14px;font-weight:700;text-decoration:none">Abrir enlace de verificación</a>
-              <p style="margin:22px 0 0;color:#71717a;font-size:13px;line-height:20px">El código vence en 10 minutos y solo se puede usar una vez. Si no solicitaste el cambio, ignora este correo.</p>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 22px">
+                <tr>
+                  <td align="center">
+                    <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:13px 28px;border-radius:999px;border:1px solid #E4E4E7;background-color:#F5F5F7;color:#18181B;font-size:14px;font-weight:700;text-decoration:none">Abrir enlace alternativo</a>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:0;padding-top:18px;border-top:1px solid #E4E4E7;font-size:12.5px;line-height:19px;color:#71717A">El código vence en <strong>10 minutos</strong> y solo puede utilizarse una vez. Si no solicitaste restablecer tu contraseña, ignora este mensaje: tu cuenta sigue protegida.</p>
             </td>
           </tr>
         </table>
+        <p style="margin:18px 0 0;font-size:12px;line-height:18px;color:#71717A;text-align:center">Helpy · Seguridad de tu cuenta</p>
       </td>
     </tr>
   </table>

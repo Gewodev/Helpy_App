@@ -22,15 +22,30 @@ otp_length = 6
 otp_expiry = 600
 max_frequency = "1m"
 
-# Custom HTML email templates require a custom SMTP provider on Supabase Free Tier.
-# Templates remain preserved in supabase/templates/ for activation after setting up SMTP in Dashboard -> Auth -> SMTP.
-# [auth.email.template.confirmation]
-# subject = "Confirma tu correo en Helpy"
-# content_path = "./supabase/templates/confirmation.html"
-#
-# [auth.email.template.recovery]
-# subject = "Recupera tu cuenta Helpy"
-# content_path = "./supabase/templates/recovery.html"
+[auth.email.smtp]
+enabled = true
+host = "smtp.resend.com"
+port = 465
+user = "resend"
+pass = "env(RESEND_API_KEY)"
+admin_email = "onboarding@resend.dev"
+sender_name = "Helpy"
+
+[auth.email.template.confirmation]
+subject = "Confirma tu correo en Helpy"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.recovery]
+subject = "Restablece tu contraseña en Helpy"
+content_path = "./supabase/templates/recovery.html"
+
+[auth.email.template.magic_link]
+subject = "Tu código de acceso a Helpy"
+content_path = "./supabase/templates/magic_link.html"
+
+[auth.email.template.email_change]
+subject = "Confirma tu nuevo correo en Helpy"
+content_path = "./supabase/templates/email_change.html"
 
 [auth.external.google]
 enabled = false

@@ -5,6 +5,8 @@ import '../database/database_helper.dart';
 import '../services/cloud_backup.dart';
 import '../services/connectivity_service.dart';
 
+enum AuthCodeFlow { signup, recovery, magicLink }
+
 class AuthProvider extends ChangeNotifier {
   final DatabaseHelper _db;
   final SupabaseClient? cloud;
@@ -333,30 +335,50 @@ class AuthProvider extends ChangeNotifier {
     return null;
   }
 
-  Future<String?> sendEmailCode(String email, {required bool recovery}) async {
+  Future<String?> sendEmailCode(
+    String email, {
+    bool recovery = false,
+    AuthCodeFlow? flow,
+  }) async {
     final client = cloud;
-    email = email.trim().toLowerCase();
-    if (client == null || !_emailRe.hasMatch(email)) {
+    final cleanEmail = email.trim().toLowerCase();
+    final effectiveFlow =
+        flow ?? (recovery ? AuthCodeFlow.recovery : AuthCodeFlow.signup);
+    if (client == null || !_emailRe.hasMatch(cleanEmail)) {
       return 'Ingresa un correo válido.';
     }
     try {
-      if (recovery) {
-        await client.auth.resetPasswordForEmail(
-          email,
-          redirectTo: authRedirectUrl,
-        );
-      } else {
-        await client.auth.resend(
-          type: OtpType.signup,
-          email: email,
-          emailRedirectTo: authRedirectUrl,
-        );
+      switch (effectiveFlow) {
+        case AuthCodeFlow.recovery:
+          await client.auth.resetPasswordForEmail(
+            cleanEmail,
+            redirectTo: authRedirectUrl,
+          );
+        case AuthCodeFlow.magicLink:
+          await client.auth.signInWithOtp(
+            email: cleanEmail,
+            shouldCreateUser: false,
+            emailRedirectTo: authRedirectUrl,
+          );
+        case AuthCodeFlow.signup:
+          await client.auth.resend(
+            type: OtpType.signup,
+            email: cleanEmail,
+            emailRedirectTo: authRedirectUrl,
+          );
       }
       ConnectivityService.instance.markOnline();
       return null;
     } on AuthException catch (error) {
-      if (recovery && error.code == 'user_not_found') return null;
-      if (error.code == 'over_email_send_rate_limit') {
+      final code = (error.code ?? '').toLowerCase();
+      if (effectiveFlow == AuthCodeFlow.recovery && code == 'user_not_found') {
+        return null;
+      }
+      if (effectiveFlow == AuthCodeFlow.magicLink &&
+          (code == 'user_not_found' || code == 'otp_disabled')) {
+        return 'No encontramos una cuenta con ese correo. Crea una cuenta primero.';
+      }
+      if (code == 'over_email_send_rate_limit') {
         return 'Espera un minuto antes de solicitar otro correo.';
       }
       return 'No se pudo enviar el correo. Espera un momento e inténtalo de nuevo.';
@@ -368,37 +390,65 @@ class AuthProvider extends ChangeNotifier {
   Future<String?> verifyEmailCode({
     required String email,
     required String code,
-    required bool recovery,
+    bool recovery = false,
+    AuthCodeFlow? flow,
     String? password,
   }) async {
     final client = cloud;
-    if (client == null || !RegExp(r'^\d{6}$').hasMatch(code.trim())) {
-      return 'Ingresa el código de seis dígitos.';
+    final cleanEmail = email.trim().toLowerCase();
+    final cleanCode = code.trim();
+    final effectiveFlow =
+        flow ?? (recovery ? AuthCodeFlow.recovery : AuthCodeFlow.signup);
+    if (client == null || !RegExp(r'^\d{6}$').hasMatch(cleanCode)) {
+      return 'Ingresa el código de 6 dígitos.';
     }
-    if (recovery && (password == null || password.length < 6)) {
-      return 'Usa una contraseña de al menos seis caracteres.';
+    if (effectiveFlow == AuthCodeFlow.recovery &&
+        (password == null || password.length < 6)) {
+      return 'Usa una contraseña de al menos 6 caracteres.';
     }
+    final otpType = switch (effectiveFlow) {
+      AuthCodeFlow.recovery => OtpType.recovery,
+      AuthCodeFlow.magicLink => OtpType.email,
+      AuthCodeFlow.signup => OtpType.signup,
+    };
     try {
       final response = await client.auth.verifyOTP(
-        email: email.trim().toLowerCase(),
-        token: code.trim(),
-        type: recovery ? OtpType.recovery : OtpType.signup,
+        email: cleanEmail,
+        token: cleanCode,
+        type: otpType,
       );
-      if (recovery) {
+      if (effectiveFlow == AuthCodeFlow.recovery) {
         try {
           await client.auth.updateUser(UserAttributes(password: password));
+          final localUser = await _db.findUserByEmail(cleanEmail);
+          final localId = localUser?['id'] as int?;
+          if (localId != null && password != null && password.isNotEmpty) {
+            try {
+              await _db.updateLocalPasswordHash(localId, password);
+            } catch (_) {}
+          }
         } finally {
           await client.auth.signOut(scope: SignOutScope.local);
         }
         return null;
       }
       final user = response.user;
-      if (user == null) return 'No se pudo confirmar el correo.';
+      if (user == null) {
+        return effectiveFlow == AuthCodeFlow.magicLink
+            ? 'No se pudo iniciar sesión con ese código.'
+            : 'No se pudo confirmar el correo.';
+      }
       return await _openCloudProfile(user, localPassword: password);
     } on AuthException catch (error) {
-      return error.code == 'otp_expired'
-          ? 'El código venció o es incorrecto. Solicita otro.'
-          : 'No se pudo completar la verificación. Inténtalo de nuevo.';
+      final errCode = (error.code ?? '').toLowerCase();
+      return switch (errCode) {
+        'otp_expired' ||
+        'invalid_otp' => 'El código venció o es incorrecto. Solicita otro.',
+        'same_password' => 'Elige una contraseña diferente a la actual.',
+        'weak_password' =>
+          'Usa una contraseña más segura (mínimo 6 caracteres).',
+        _ => 'No se pudo completar la verificación. Inténtalo de nuevo.',
+      };
     } catch (_) {
       return 'Comprueba tu conexión e inténtalo de nuevo.';
     }

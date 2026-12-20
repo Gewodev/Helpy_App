@@ -8,8 +8,11 @@ import '../widgets/common_widgets.dart';
 import 'email_code_screen.dart';
 import 'register_screen.dart';
 
-Future<String?> showForgotPasswordEmailDialog(
+Future<String?> showAuthEmailDialog(
   BuildContext context, {
+  required String title,
+  required String subtitle,
+  required String ctaLabel,
   String initialEmail = '',
 }) async {
   final ctrl = TextEditingController(text: initialEmail.trim());
@@ -18,14 +21,12 @@ Future<String?> showForgotPasswordEmailDialog(
     context: context,
     builder: (dialog) => StatefulBuilder(
       builder: (ctx, setDialog) => AlertDialog(
-        title: const Text('Recuperar contraseña'),
+        title: Text(title),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'Ingresa el correo de tu cuenta Helpy y te enviaremos un código de 6 dígitos.',
-            ),
+            Text(subtitle),
             const SizedBox(height: 12),
             TextField(
               controller: ctrl,
@@ -62,7 +63,7 @@ Future<String?> showForgotPasswordEmailDialog(
               }
               Navigator.pop(dialog, v);
             },
-            child: const Text('Enviar código'),
+            child: Text(ctaLabel),
           ),
         ],
       ),
@@ -71,6 +72,18 @@ Future<String?> showForgotPasswordEmailDialog(
   ctrl.dispose();
   return result;
 }
+
+Future<String?> showForgotPasswordEmailDialog(
+  BuildContext context, {
+  String initialEmail = '',
+}) => showAuthEmailDialog(
+  context,
+  title: 'Recuperar contraseña',
+  subtitle:
+      'Ingresa el correo de tu cuenta Helpy y te enviaremos un código de 6 dígitos.',
+  ctaLabel: 'Enviar código',
+  initialEmail: initialEmail,
+);
 
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
@@ -144,9 +157,41 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       MaterialPageRoute<void>(
         builder: (_) => EmailCodeScreen(
           email: email,
-          recovery: true,
+          flow: AuthCodeFlow.recovery,
           localPassword: _passCtrl.text,
         ),
+      ),
+    );
+  }
+
+  Future<void> _magicCodeLogin() async {
+    var email = _emailCtrl.text.trim();
+    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$').hasMatch(email)) {
+      final asked = await showAuthEmailDialog(
+        context,
+        title: 'Entrar con código',
+        subtitle:
+            'Te enviaremos un código mágico de 6 dígitos para entrar sin contraseña.',
+        ctaLabel: 'Enviar código',
+        initialEmail: email,
+      );
+      if (!mounted || asked == null) return;
+      email = asked;
+      _emailCtrl.text = email;
+    }
+    final error = await context.read<AuthProvider>().sendEmailCode(
+      email,
+      flow: AuthCodeFlow.magicLink,
+    );
+    if (!mounted) return;
+    if (error != null) {
+      setState(() => _error = error);
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            EmailCodeScreen(email: email, flow: AuthCodeFlow.magicLink),
       ),
     );
   }
@@ -265,20 +310,39 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         ),
                         if (cloud) ...[
                           const SizedBox(height: 8),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: TextButton(
-                              onPressed: busy ? null : _recoverPassword,
-                              style: TextButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 4,
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              TextButton.icon(
+                                onPressed: busy ? null : _magicCodeLogin,
+                                icon: const Icon(Icons.pin_outlined, size: 15),
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 4,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
                                 ),
-                                minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                label: const Text('Entrar con código'),
                               ),
-                              child: const Text('¿Olvidaste tu contraseña?'),
-                            ),
+                              TextButton(
+                                onPressed: busy ? null : _recoverPassword,
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 4,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                child: const Text('¿Olvidaste tu contraseña?'),
+                              ),
+                            ],
                           ),
                         ],
                       ],

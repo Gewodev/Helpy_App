@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Confirma tu nuevo correo en Helpy</title>
+</head>
+<body style="margin:0;padding:0;background-color:#F5F5F7;color:#18181B;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#F5F5F7">
+    <tr>
+      <td align="center" style="padding:40px 16px">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;background-color:#FFFFFF;border:1px solid #E4E4E7;border-radius:24px;overflow:hidden">
+          <tr>
+            <td align="center" style="padding:36px 28px 32px">
+              <img src="https://raw.githubusercontent.com/Gewodev/Helpy_App/main/HelpyFlutter/assets/helpy-logotipo.png" width="132" alt="Helpy" style="display:block;border:0;outline:none;text-decoration:none;height:auto;margin:0 auto 24px">
+              <h1 style="margin:0 0 10px;font-size:24px;line-height:31px;font-weight:800;letter-spacing:-0.4px;color:#18181B">Confirma tu nuevo correo</h1>
+              <p style="margin:0 0 24px;font-size:15px;line-height:23px;color:#52525B">Para completar el cambio de correo electrónico en tu cuenta de Helpy, ingresa este código de 6 dígitos o confirma con el botón.</p>
+              <p style="margin:0 0 10px;font-size:12px;line-height:18px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;color:#71717A">Código de confirmación</p>
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 24px;background-color:#18181B;border-radius:16px">
+                <tr>
+                  <td dir="ltr" align="center" style="padding:14px 26px;color:#FFFFFF;font-family:'SFMono-Regular',Consolas,'Courier New',monospace;font-size:32px;font-weight:800;letter-spacing:8px;line-height:38px">{{ .Token }}</td>
+                </tr>
+              </table>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 22px">
+                <tr>
+                  <td align="center">
+                    <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:14px 30px;border-radius:999px;background-color:#18181B;color:#FFFFFF;font-size:15px;font-weight:700;text-decoration:none">Confirmar nuevo correo</a>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:0;padding-top:18px;border-top:1px solid #E4E4E7;font-size:12.5px;line-height:19px;color:#71717A">Este código vence en <strong>10 minutos</strong>. Si no solicitaste actualizar tu correo en Helpy, ignora este mensaje.</p>
+            </td>
+          </tr>
+        </table>
+        <p style="margin:18px 0 0;font-size:12px;line-height:18px;color:#71717A;text-align:center">Helpy · Seguridad de tu cuenta</p>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

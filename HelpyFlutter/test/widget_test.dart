@@ -12,6 +12,7 @@ import 'package:helpy_flutter/models/user_profile.dart';
 import 'package:helpy_flutter/models/workout_routine.dart';
 import 'package:helpy_flutter/providers/app_provider.dart';
 import 'package:helpy_flutter/providers/auth_provider.dart';
+import 'package:helpy_flutter/screens/email_code_screen.dart';
 import 'package:helpy_flutter/screens/food_editor.dart';
 import 'package:helpy_flutter/screens/habits_screen.dart';
 import 'package:helpy_flutter/screens/home_screen.dart';
@@ -639,6 +640,93 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(ConnectivityService.isNetworkError(TimeoutException('t')), isTrue);
+    },
+  );
+
+  testWidgets(
+    'EmailCodeScreen renders magic-link and recovery OTP flows cleanly at 320dp 145%',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 640);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final diary = _TestDiary();
+      await tester.pumpWidget(
+        _host(
+          diary,
+          home: const EmailCodeScreen(
+            email: 'usuario@helpy.app',
+            flow: AuthCodeFlow.magicLink,
+          ),
+          textScale: 1.45,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Código mágico'), findsOneWidget);
+      expect(find.text('Pegar código'), findsOneWidget);
+      final magicScroll = find
+          .descendant(
+            of: find.byType(EmailCodeScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.textContaining('Reenviar código en'),
+        120,
+        scrollable: magicScroll,
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Reenviar código en'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(
+        _host(
+          diary,
+          home: const EmailCodeScreen(
+            key: ValueKey('recovery'),
+            email: 'usuario@helpy.app',
+            flow: AuthCodeFlow.recovery,
+          ),
+          textScale: 1.45,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Recuperación segura'), findsOneWidget);
+
+      final otpField = find.byType(TextField).first;
+      await tester.enterText(otpField, '123456');
+      await tester.pumpAndSettle();
+
+      final recoveryScroll = find
+          .descendant(
+            of: find.byType(EmailCodeScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      final newPassField = find.widgetWithText(TextField, 'Nueva contraseña');
+      await tester.scrollUntilVisible(
+        newPassField,
+        120,
+        scrollable: recoveryScroll,
+      );
+      await tester.enterText(newPassField, 'Abc12345!');
+      await tester.pumpAndSettle();
+      expect(find.text('Segura'), findsOneWidget);
+
+      final confirmField = find.widgetWithText(
+        TextField,
+        'Confirmar contraseña',
+      );
+      await tester.scrollUntilVisible(
+        confirmField,
+        120,
+        scrollable: recoveryScroll,
+      );
+      await tester.enterText(confirmField, 'OtraClave!');
+      await tester.pumpAndSettle();
+      expect(find.text('Las contraseñas no coinciden'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 
