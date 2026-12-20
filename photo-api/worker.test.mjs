@@ -168,7 +168,7 @@ test('returns 503 when key or quota config is missing/invalid and 429 on CLIENT_
   );
   assert.equal(res.status, 503);
 
-  const badQuota = createEnv({ dailyLimit: '101' }).env;
+  const badQuota = createEnv({ dailyLimit: '1001' }).env;
   res = await worker.fetch(
     internalRequest('https://example.com/estimate', {
       method: 'POST',
@@ -424,4 +424,271 @@ test('exposes GET /health status without secrets and merges duplicate catalog in
   assert.equal(data.ingredients[0].id, 'rice');
   assert.equal(data.ingredients[0].grams, 150);
   assert.equal(data.ingredients[0].confidence, 0.8);
+});
+
+test('cascades Gemini model on 404/429 and serves barcode/search/label/routine routes', async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  // 1. Model cascade: first model returns 404, second returns valid food JSON.
+  const calledUrls = [];
+  globalThis.fetch = async (url) => {
+    calledUrls.push(String(url));
+    if (calledUrls.length === 1) return new Response('not found', { status: 404 });
+    return Response.json({
+      candidates: [{
+        content: {
+          parts: [{
+            text: JSON.stringify({
+              identified: true,
+              name: 'Ceviche',
+              ingredients: [{ id: 'white_fish', grams: 160, confidence: 0.9 }],
+            }),
+          }],
+        },
+      }],
+    });
+  };
+  const { env } = createEnv({ dailyLimit: '300' });
+  let res = await worker.fetch(
+    internalRequest('https://example.com/estimate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/jpeg' },
+      body: jpegBytes,
+    }),
+    env,
+  );
+  assert.equal(res.status, 200);
+  assert.ok(calledUrls.length >= 2);
+  assert.equal((await res.json()).name, 'Ceviche');
+
+  // 2. /foods/search resolves local catalog with LATAM synonyms.
+  res = await worker.fetch(
+    internalRequest('https://example.com/foods/search?q=aguacate', { method: 'GET' }),
+    env,
+  );
+  assert.equal(res.status, 200);
+  const searchBody = await res.json();
+  assert.ok(searchBody.results.length >= 1);
+
+  // 3. /barcode validates Mod-10 and rejects invalid check digit.
+  res = await worker.fetch(
+    internalRequest('https://example.com/barcode/7751271021970', { method: 'GET' }),
+    env,
+  );
+  assert.equal(res.status, 422);
+
+  // 4. /label normalizes per-serving values to 100 g.
+  globalThis.fetch = async () =>
+    Response.json({
+      candidates: [{
+        content: {
+          parts: [{
+            text: JSON.stringify({
+              identified: true,
+              name: 'Yogurt natural',
+              basis: 'serving',
+              servingSize: 200,
+              servingUnit: 'g',
+              energyKcal: 120,
+              proteinG: 10,
+              carbsG: 12,
+              fatG: 4,
+            }),
+          }],
+        },
+      }],
+    });
+  res = await worker.fetch(
+    internalRequest('https://example.com/label', {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/jpeg' },
+      body: jpegBytes,
+    }),
+    env,
+  );
+  assert.equal(res.status, 200);
+  const label = await res.json();
+  assert.equal(label.per100g.energyKcal, 60);
+  assert.equal(label.per100g.proteinG, 5);
+  assert.equal(label.atwaterOk, true);
+
+  // 5. /routine accepts text JSON and maps known exercise IDs.
+  globalThis.fetch = async () =>
+    Response.json({
+      candidates: [{
+        content: {
+          parts: [{
+            text: JSON.stringify({
+              identified: true,
+              name: 'Fuerza en casa',
+              location: 'En casa',
+              days: [1, 3, 5],
+              exercises: [{ id: 'Pushups', sets: 3, reps: 12, loadKg: 0 }],
+            }),
+          }],
+        },
+      }],
+    });
+  res = await worker.fetch(
+    internalRequest('https://example.com/routine', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'flexiones 3x12 lunes miercoles viernes' }),
+    }),
+    env,
+  );
+  assert.equal(res.status, 200);
+  const routine = await res.json();
+  assert.equal(routine.location, 'En casa');
+  assert.deepEqual(routine.days, [1, 3, 5]);
+  assert.equal(routine.exercises[0].id, 'Pushups');
+
+  // 6. Fuzzy catalog ID snapping resolves minor VLM typos deterministically.
+  globalThis.fetch = async () =>
+    Response.json({
+      candidates: [{
+        content: {
+          parts: [{
+            text: JSON.stringify({
+              identified: true,
+              name: 'Plato con pechuga y arroz',
+              ingredients: [
+                { id: 'pechuga_pollo', grams: 150, confidence: 0.9 },
+                { id: 'arroz_blanco_cocid', grams: 120, confidence: 0.85 },
+              ],
+            }),
+          }],
+        },
+      }],
+    });
+  res = await worker.fetch(
+    internalRequest('https://example.com/estimate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/jpeg' },
+      body: jpegBytes,
+    }),
+    env,
+  );
+  assert.equal(res.status, 200);
+  const snapped = await res.json();
+  assert.equal(snapped.ingredients.length, 2);
+  assert.ok(snapped.ingredients.some((i) => i.id === 'chicken' || i.id === 'turkey_breast'));
+
+  // 7. OPTIONS CORS preflight succeeds with Access-Control headers.
+  res = await worker.fetch(
+    new Request('https://example.com/estimate', { method: 'OPTIONS' }),
+    env,
+  );
+  assert.equal(res.status, 204);
+  assert.equal(res.headers.get('Access-Control-Allow-Origin'), '*');
+
+  // 8. Partial-ingredient resilience drops isolated unknown garnishes while keeping valid foods.
+  globalThis.fetch = async () =>
+    Response.json({
+      candidates: [{
+        content: {
+          parts: [{
+            text: JSON.stringify({
+              identified: true,
+              name: 'Pollo con guarnición',
+              ingredients: [
+                { id: 'chicken', grams: 160, confidence: 0.9 },
+                { id: 'zzz_unknown_garnish_xyz', grams: 10, confidence: 0.4 },
+              ],
+            }),
+          }],
+        },
+      }],
+    });
+  res = await worker.fetch(
+    internalRequest('https://example.com/estimate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/jpeg' },
+      body: jpegBytes,
+    }),
+    env,
+  );
+  assert.equal(res.status, 200);
+  const resilient = await res.json();
+  assert.deepEqual(resilient.ingredients, [
+    { id: 'chicken', grams: 160, confidence: 0.9 },
+  ]);
+
+  // 9. L2 Supabase verified_barcodes table lookup normalizes barcode response.
+  const l2Env = {
+    ...env,
+    SUPABASE_URL: 'https://supa.example.co',
+    SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test',
+  };
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes('/rest/v1/verified_barcodes?')) {
+      return Response.json([
+        {
+          gtin13: '7750243043182',
+          name: 'Leche entera Gloria',
+          brand: 'Gloria',
+          serving: '100 ml',
+          calories: 61,
+          protein: 3.1,
+          carbs: 4.8,
+          fat: 3.3,
+          source: 'Comunidad verificada',
+        },
+      ]);
+    }
+    return new Response('not found', { status: 404 });
+  };
+  res = await worker.fetch(
+    new Request('https://example.com/barcode/7750243043182', { method: 'GET' }),
+    l2Env,
+  );
+  assert.equal(res.status, 200);
+  const l2Body = await res.json();
+  assert.equal(l2Body.sourceLayer, 'L2_SUPABASE');
+  assert.equal(l2Body.productName, 'Leche entera Gloria');
+  assert.equal(l2Body.baseUnit, 'ml');
+  assert.equal(l2Body.atwaterOk, true);
+
+  // 10. L3.5 USDA FoodData Central Branded Foods lookup matches exact GTIN when API key is configured.
+  const usdaEnv = {
+    ...env,
+    USDA_FDC_API_KEY: 'test-usda-key',
+  };
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes('api.nal.usda.gov/fdc/v1/foods/search')) {
+      return Response.json({
+        foods: [
+          {
+            gtinUpc: '7750243043182',
+            description: 'Yogurt Griego Natural',
+            brandOwner: 'Helpy Dairy',
+            servingSize: 100,
+            servingSizeUnit: 'g',
+            foodNutrients: [
+              { nutrientId: 1008, value: 97 },
+              { nutrientId: 1003, value: 9 },
+              { nutrientId: 1005, value: 4 },
+              { nutrientId: 1004, value: 5 },
+            ],
+          },
+        ],
+      });
+    }
+    return Response.json({ status: 0 });
+  };
+  res = await worker.fetch(
+    new Request('https://example.com/barcode/7750243043182', { method: 'GET' }),
+    usdaEnv,
+  );
+  assert.equal(res.status, 200);
+  const usdaBody = await res.json();
+  assert.equal(usdaBody.sourceLayer, 'L35_USDA_BRANDED');
+  assert.equal(usdaBody.productName, 'Yogurt Griego Natural');
+  assert.equal(usdaBody.per100g.energyKcal, 97);
+  assert.equal(usdaBody.atwaterOk, true);
 });

@@ -2406,7 +2406,8 @@
       "perejil"
     ],
     "source": "USDA FoodData Central",
-    "sourceUrl": "https://fdc.nal.usda.gov/food-details/170416/nutrients"
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/170416/nutrients",
+    "fiber": 3.3
   },
   {
     "id": "hierbabuena",
@@ -2447,7 +2448,8 @@
       "pimienta molida"
     ],
     "source": "USDA FoodData Central",
-    "sourceUrl": "https://fdc.nal.usda.gov/food-details/170931/nutrients"
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/170931/nutrients",
+    "fiber": 25.3
   },
   {
     "id": "curcuma",
@@ -2475,7 +2477,8 @@
       "pimentón dulce"
     ],
     "source": "USDA FoodData Central",
-    "sourceUrl": "https://fdc.nal.usda.gov/food-details/171329/nutrients"
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/171329/nutrients",
+    "fiber": 34.9
   },
   {
     "id": "canela",
@@ -2489,7 +2492,8 @@
       "canela en polvo"
     ],
     "source": "USDA FoodData Central",
-    "sourceUrl": "https://fdc.nal.usda.gov/food-details/171320/nutrients"
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/171320/nutrients",
+    "fiber": 53.1
   },
   {
     "id": "clavo_olor",
@@ -2502,7 +2506,9 @@
       "clavo de olor"
     ],
     "source": "USDA FoodData Central",
-    "sourceUrl": "https://fdc.nal.usda.gov/food-details/171321/nutrients"
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/171321/nutrients",
+    "fiber": 33.9,
+    "description": "Energía calculada con factores específicos USDA por fibra insoluble y polifenoles."
   },
   {
     "id": "linaza",
@@ -2603,7 +2609,9 @@
       "chocolate en polvo sin azúcar"
     ],
     "source": "USDA FoodData Central",
-    "sourceUrl": "https://fdc.nal.usda.gov/food-details/169593/nutrients"
+    "sourceUrl": "https://fdc.nal.usda.gov/food-details/169593/nutrients",
+    "fiber": 37,
+    "description": "Energía calculada con factores específicos USDA por fibra insoluble y polifenoles."
   },
   {
     "id": "leche_condensada",
@@ -4030,5 +4038,1834 @@
       "trucha frita",
       "trucha a la plancha"
     ]
+  },
+  {
+    "id": "tuna_fruta",
+    "name": "Tuna (higo chumbo)",
+    "calories": 41,
+    "protein": 0.7,
+    "carbs": 9.6,
+    "fiber": 3.6,
+    "fat": 0.5,
+    "aliases": [
+      "tuna",
+      "tuna verde",
+      "higo chumbo"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "higo_fresco",
+    "name": "Higo fresco",
+    "calories": 74,
+    "protein": 0.8,
+    "carbs": 19.2,
+    "fiber": 2.9,
+    "fat": 0.3,
+    "aliases": [
+      "higo",
+      "higos"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "membrillo",
+    "name": "Membrillo crudo",
+    "calories": 57,
+    "protein": 0.4,
+    "carbs": 15.3,
+    "fiber": 1.9,
+    "fat": 0.1,
+    "aliases": [
+      "membrillo"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "yuca_sancochada",
+    "name": "Yuca sancochada",
+    "calories": 160,
+    "protein": 1.4,
+    "carbs": 38.1,
+    "fiber": 1.8,
+    "fat": 0.3,
+    "aliases": [
+      "yuca",
+      "yuca cocida",
+      "mandioca"
+    ],
+    "source": "USDA / TPCA Perú"
+  },
+  {
+    "id": "mashua_cocida",
+    "name": "Mashua sancochada",
+    "calories": 50,
+    "protein": 1.5,
+    "carbs": 9.8,
+    "fiber": 1.4,
+    "fat": 0.6,
+    "aliases": [
+      "mashua",
+      "isaño"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "caigua",
+    "name": "Caigua fresca",
+    "calories": 19,
+    "protein": 0.6,
+    "carbs": 4.1,
+    "fiber": 1.4,
+    "fat": 0.1,
+    "aliases": [
+      "caigua",
+      "achojcha"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "tarwi_chocho",
+    "name": "Tarwi / chocho sancochado",
+    "calories": 119,
+    "protein": 15.6,
+    "carbs": 9.9,
+    "fiber": 2.8,
+    "fat": 2.9,
+    "aliases": [
+      "tarwi",
+      "chocho",
+      "altramuz"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "choclo_cocido",
+    "name": "Choclo serrano sancochado",
+    "calories": 108,
+    "protein": 3.3,
+    "carbs": 23,
+    "fiber": 2.4,
+    "fat": 1.2,
+    "aliases": [
+      "choclo",
+      "choclo cocido",
+      "mazorca cocida"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "beterraga_cocida",
+    "name": "Beterraga sancochada",
+    "calories": 44,
+    "protein": 1.7,
+    "carbs": 10,
+    "fiber": 2,
+    "fat": 0.2,
+    "aliases": [
+      "beterraga",
+      "remolacha"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "nabo_cocido",
+    "name": "Nabo cocido",
+    "calories": 22,
+    "protein": 0.7,
+    "carbs": 5.1,
+    "fiber": 2,
+    "fat": 0.1,
+    "aliases": [
+      "nabo"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "berenjena_cocida",
+    "name": "Berenjena cocida",
+    "calories": 35,
+    "protein": 0.8,
+    "carbs": 8.7,
+    "fiber": 2.5,
+    "fat": 0.2,
+    "aliases": [
+      "berenjena"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "esparrago_cocido",
+    "name": "Espárragos cocidos",
+    "calories": 22,
+    "protein": 2.4,
+    "carbs": 4.1,
+    "fiber": 2,
+    "fat": 0.2,
+    "aliases": [
+      "esparragos",
+      "espárragos"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "trucha_plancha",
+    "name": "Trucha a la plancha",
+    "calories": 168,
+    "protein": 23.8,
+    "carbs": 0,
+    "fiber": 0,
+    "fat": 7.5,
+    "aliases": [
+      "trucha",
+      "trucha cocida"
+    ],
+    "source": "USDA / TPCA Perú"
+  },
+  {
+    "id": "caballa_cocida",
+    "name": "Caballa a la plancha",
+    "calories": 205,
+    "protein": 24,
+    "carbs": 0,
+    "fiber": 0,
+    "fat": 11.9,
+    "aliases": [
+      "caballa"
+    ],
+    "source": "USDA / TPCA Perú"
+  },
+  {
+    "id": "jurel_cocido",
+    "name": "Jurel cocido",
+    "calories": 158,
+    "protein": 22.8,
+    "carbs": 0,
+    "fiber": 0,
+    "fat": 6.8,
+    "aliases": [
+      "jurel",
+      "pescado jurel"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "bonito_cocido",
+    "name": "Bonito a la plancha",
+    "calories": 168,
+    "protein": 26.2,
+    "carbs": 0,
+    "fiber": 0,
+    "fat": 6.5,
+    "aliases": [
+      "bonito",
+      "pescado bonito"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "pota_cocida",
+    "name": "Pota / calamar sancochado",
+    "calories": 92,
+    "protein": 15.6,
+    "carbs": 3.1,
+    "fiber": 0,
+    "fat": 1.4,
+    "aliases": [
+      "pota",
+      "calamar"
+    ],
+    "source": "USDA / TPCA Perú"
+  },
+  {
+    "id": "cuy_cocido",
+    "name": "Cuy horneado / asado",
+    "calories": 156,
+    "protein": 20.3,
+    "carbs": 0,
+    "fiber": 0,
+    "fat": 7.8,
+    "aliases": [
+      "cuy",
+      "cuy chactado",
+      "cuy al horno"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "pavita_pechuga",
+    "name": "Pavita (pechuga a la plancha)",
+    "calories": 135,
+    "protein": 29,
+    "carbs": 0,
+    "fiber": 0,
+    "fat": 1.5,
+    "aliases": [
+      "pavita",
+      "pavo",
+      "pechuga de pavo"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "requeson",
+    "name": "Requesón / ricota descremada",
+    "calories": 138,
+    "protein": 11.4,
+    "carbs": 5.1,
+    "fiber": 0,
+    "fat": 7.9,
+    "aliases": [
+      "requeson",
+      "requesón",
+      "ricotta",
+      "ricota"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "yogur_natural_sin_azucar",
+    "name": "Yogurt natural sin azúcar",
+    "calories": 61,
+    "protein": 3.5,
+    "carbs": 4.7,
+    "fiber": 0,
+    "fat": 3.3,
+    "aliases": [
+      "yogurt natural",
+      "yogur natural"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "tofu_firme",
+    "name": "Tofu firme",
+    "calories": 144,
+    "protein": 15.8,
+    "carbs": 2.8,
+    "fiber": 2.3,
+    "fat": 8.7,
+    "aliases": [
+      "tofu",
+      "queso de soya"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "tempeh",
+    "name": "Tempeh cocido",
+    "calories": 193,
+    "protein": 19.9,
+    "carbs": 9.4,
+    "fiber": 3,
+    "fat": 10.8,
+    "aliases": [
+      "tempeh"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "kiwicha_cocida",
+    "name": "Kiwicha / amaranto cocido",
+    "calories": 102,
+    "protein": 3.8,
+    "carbs": 18.7,
+    "fiber": 2.1,
+    "fat": 1.6,
+    "aliases": [
+      "kiwicha",
+      "amaranto"
+    ],
+    "source": "USDA / TPCA Perú"
+  },
+  {
+    "id": "canihua",
+    "name": "Cañihua en grano (cocida)",
+    "calories": 115,
+    "protein": 4.5,
+    "carbs": 20.5,
+    "fiber": 2.8,
+    "fat": 1.8,
+    "aliases": [
+      "canihua",
+      "cañihua",
+      "kañiwa"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "chuno_negro",
+    "name": "Chuño / tunta cocida",
+    "calories": 120,
+    "protein": 1.9,
+    "carbs": 28,
+    "fiber": 1.8,
+    "fat": 0.1,
+    "aliases": [
+      "chuno",
+      "chuño",
+      "tunta",
+      "moraya"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "aceite_ajonjoli",
+    "name": "Aceite de ajonjolí",
+    "calories": 884,
+    "protein": 0,
+    "carbs": 0,
+    "fiber": 0,
+    "fat": 100,
+    "aliases": [
+      "aceite de ajonjoli",
+      "aceite de sésamo"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "palmito_cocido",
+    "name": "Palmito en conserva",
+    "calories": 28,
+    "protein": 2.5,
+    "carbs": 4.6,
+    "fiber": 2.4,
+    "fat": 0.6,
+    "aliases": [
+      "palmito",
+      "chonta"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "chicharron_prensa",
+    "name": "Chicharrón de cerdo",
+    "calories": 380,
+    "protein": 27,
+    "carbs": 0,
+    "fiber": 0,
+    "fat": 30,
+    "aliases": [
+      "chicharron",
+      "chicharrón de cerdo"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "seco_de_pollo",
+    "name": "Seco de pollo con arroz y papa",
+    "calories": 560,
+    "protein": 34,
+    "carbs": 64,
+    "fiber": 4,
+    "fat": 18,
+    "aliases": [
+      "seco de pollo"
+    ],
+    "source": "INS/CENAN TPCA Perú",
+    "serving": "porción"
+  },
+  {
+    "id": "aguadito_pollo",
+    "name": "Aguadito de pollo peruano",
+    "calories": 340,
+    "protein": 22,
+    "carbs": 42,
+    "fiber": 3.5,
+    "fat": 9,
+    "aliases": [
+      "aguadito",
+      "aguadito de pollo",
+      "sopa aguadito"
+    ],
+    "source": "INS/CENAN TPCA Perú",
+    "serving": "porción"
+  },
+  {
+    "id": "chilcano_pescado",
+    "name": "Chilcano de pescado",
+    "calories": 165,
+    "protein": 21,
+    "carbs": 11,
+    "fiber": 1.5,
+    "fat": 4,
+    "aliases": [
+      "chilcano",
+      "chilcano de pescado"
+    ],
+    "source": "INS/CENAN TPCA Perú",
+    "serving": "porción"
+  },
+  {
+    "id": "escabeche_pescado",
+    "name": "Escabeche de pescado con camote",
+    "calories": 470,
+    "protein": 30,
+    "carbs": 46,
+    "fiber": 4.5,
+    "fat": 18,
+    "aliases": [
+      "escabeche",
+      "escabeche de pescado"
+    ],
+    "source": "INS/CENAN TPCA Perú",
+    "serving": "porción"
+  },
+  {
+    "id": "cau_cau",
+    "name": "Cau cau de mondongo con arroz",
+    "calories": 520,
+    "protein": 28,
+    "carbs": 66,
+    "fiber": 4.5,
+    "fat": 16,
+    "aliases": [
+      "cau cau",
+      "caucau"
+    ],
+    "source": "INS/CENAN TPCA Perú",
+    "serving": "porción"
+  },
+  {
+    "id": "mondonguito_italiana",
+    "name": "Mondonguito a la italiana con arroz",
+    "calories": 540,
+    "protein": 29,
+    "carbs": 64,
+    "fiber": 4,
+    "fat": 18,
+    "aliases": [
+      "mondonguito",
+      "mondonguito a la italiana"
+    ],
+    "source": "INS/CENAN TPCA Perú",
+    "serving": "porción"
+  },
+  {
+    "id": "arroz_tapado",
+    "name": "Arroz tapado criollo",
+    "calories": 580,
+    "protein": 28,
+    "carbs": 72,
+    "fiber": 3.5,
+    "fat": 20,
+    "aliases": [
+      "arroz tapado"
+    ],
+    "source": "INS/CENAN TPCA Perú",
+    "serving": "porción"
+  },
+  {
+    "id": "locro_zapallo",
+    "name": "Locro de zapallo con arroz",
+    "calories": 430,
+    "protein": 14,
+    "carbs": 64,
+    "fiber": 5.5,
+    "fat": 13,
+    "aliases": [
+      "locro",
+      "locro de zapallo"
+    ],
+    "source": "INS/CENAN TPCA Perú",
+    "serving": "porción"
+  },
+  {
+    "id": "quinotto_pollo",
+    "name": "Quinotto de pollo con queso",
+    "calories": 480,
+    "protein": 31,
+    "carbs": 52,
+    "fiber": 4,
+    "fat": 16,
+    "aliases": [
+      "quinotto",
+      "risotto de quinua"
+    ],
+    "source": "INS/CENAN TPCA Perú",
+    "serving": "porción"
+  },
+  {
+    "id": "solterito_arequipeno",
+    "name": "Solterito arequipeño",
+    "calories": 290,
+    "protein": 12,
+    "carbs": 32,
+    "fiber": 5.5,
+    "fat": 13,
+    "aliases": [
+      "solterito",
+      "solterito arequipeño"
+    ],
+    "source": "INS/CENAN TPCA Perú",
+    "serving": "porción"
+  },
+  {
+    "id": "pan_con_chicharron",
+    "name": "Pan con chicharrón y camote",
+    "calories": 540,
+    "protein": 24,
+    "carbs": 52,
+    "fiber": 3,
+    "fat": 26,
+    "aliases": [
+      "pan con chicharron",
+      "pan con chicharrón"
+    ],
+    "source": "INS/CENAN TPCA Perú",
+    "serving": "porción"
+  },
+  {
+    "id": "humita_dulce",
+    "name": "Humita dulce / salada",
+    "calories": 245,
+    "protein": 5.5,
+    "carbs": 39,
+    "fiber": 2.8,
+    "fat": 7.5,
+    "aliases": [
+      "humita",
+      "humitas"
+    ],
+    "source": "INS/CENAN TPCA Perú",
+    "serving": "porción"
+  },
+  {
+    "id": "pera_fresca",
+    "name": "Pera fresca",
+    "calories": 57,
+    "protein": 0.4,
+    "carbs": 15.2,
+    "fiber": 3.1,
+    "fat": 0.1,
+    "aliases": [
+      "pera"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "melon_fresco",
+    "name": "Melón fresco",
+    "calories": 34,
+    "protein": 0.8,
+    "carbs": 8.2,
+    "fiber": 0.9,
+    "fat": 0.2,
+    "aliases": [
+      "melon",
+      "melón"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "ciruela_fresca",
+    "name": "Ciruela fresca",
+    "calories": 46,
+    "protein": 0.7,
+    "carbs": 11.4,
+    "fiber": 1.4,
+    "fat": 0.3,
+    "aliases": [
+      "ciruela"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "pepino_fruta",
+    "name": "Pepino dulce (fruta)",
+    "calories": 26,
+    "protein": 0.4,
+    "carbs": 6.2,
+    "fiber": 0.9,
+    "fat": 0.1,
+    "aliases": [
+      "pepino dulce"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "carambola",
+    "name": "Carambola fresca",
+    "calories": 31,
+    "protein": 1,
+    "carbs": 6.7,
+    "fiber": 2.8,
+    "fat": 0.3,
+    "aliases": [
+      "carambola"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "zapote",
+    "name": "Zapote fresco",
+    "calories": 83,
+    "protein": 0.4,
+    "carbs": 20,
+    "fiber": 5.3,
+    "fat": 1.1,
+    "aliases": [
+      "zapote"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "pepino_verde",
+    "name": "Pepino de ensalada",
+    "calories": 15,
+    "protein": 0.7,
+    "carbs": 3.6,
+    "fiber": 0.5,
+    "fat": 0.1,
+    "aliases": [
+      "pepino",
+      "pepinillo"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "alcachofa_cocida",
+    "name": "Alcachofa cocida",
+    "calories": 53,
+    "protein": 2.9,
+    "carbs": 12,
+    "fiber": 5.7,
+    "fat": 0.3,
+    "aliases": [
+      "alcachofa"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "coliflor_cocida",
+    "name": "Coliflor cocida",
+    "calories": 23,
+    "protein": 1.8,
+    "carbs": 4.1,
+    "fiber": 2.3,
+    "fat": 0.5,
+    "aliases": [
+      "coliflor"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "apio_fresco",
+    "name": "Apio fresco",
+    "calories": 14,
+    "protein": 0.7,
+    "carbs": 3,
+    "fiber": 1.6,
+    "fat": 0.2,
+    "aliases": [
+      "apio"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "poro_cocido",
+    "name": "Poro / puerro cocido",
+    "calories": 31,
+    "protein": 0.8,
+    "carbs": 7.6,
+    "fiber": 1,
+    "fat": 0.2,
+    "aliases": [
+      "poro",
+      "puerro"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "col_morada",
+    "name": "Col morada cruda",
+    "calories": 31,
+    "protein": 1.4,
+    "carbs": 7.4,
+    "fiber": 2.1,
+    "fat": 0.2,
+    "aliases": [
+      "col morada",
+      "repollo morado"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "leche_almendras",
+    "name": "Bebida de almendras sin azúcar",
+    "calories": 15,
+    "protein": 0.6,
+    "carbs": 0.6,
+    "fiber": 0.2,
+    "fat": 1.2,
+    "aliases": [
+      "leche de almendras",
+      "bebida de almendra"
+    ],
+    "source": "USDA FoodData Central",
+    "serving": "100 ml"
+  },
+  {
+    "id": "leche_soya",
+    "name": "Leche de soya sin azúcar",
+    "calories": 33,
+    "protein": 2.9,
+    "carbs": 1.8,
+    "fiber": 0.4,
+    "fat": 1.6,
+    "aliases": [
+      "leche de soya",
+      "bebida de soja"
+    ],
+    "source": "USDA FoodData Central",
+    "serving": "100 ml"
+  },
+  {
+    "id": "mantequilla_mani",
+    "name": "Mantequilla de maní natural",
+    "calories": 588,
+    "protein": 25.1,
+    "carbs": 20,
+    "fiber": 6,
+    "fat": 50.4,
+    "aliases": [
+      "mantequilla de mani",
+      "crema de cacahuate",
+      "peanut butter"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "semillas_chia",
+    "name": "Semillas de chía",
+    "calories": 486,
+    "protein": 16.5,
+    "carbs": 42.1,
+    "fiber": 34.4,
+    "fat": 30.7,
+    "aliases": [
+      "chia",
+      "chía"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "sacha_inchi",
+    "name": "Sacha inchi tostado",
+    "calories": 575,
+    "protein": 28,
+    "carbs": 15,
+    "fiber": 10,
+    "fat": 47,
+    "aliases": [
+      "sacha inchi",
+      "maní del inca"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "alga_nori",
+    "name": "Alga nori seca",
+    "calories": 35,
+    "protein": 5.8,
+    "carbs": 5.1,
+    "fiber": 0.3,
+    "fat": 0.3,
+    "aliases": [
+      "nori",
+      "alga"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "pan_pita",
+    "name": "Pan pita integral",
+    "calories": 266,
+    "protein": 9.8,
+    "carbs": 55,
+    "fiber": 7.4,
+    "fat": 1.7,
+    "aliases": [
+      "pan pita",
+      "pita integral"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "galleta_arroz",
+    "name": "Galleta de arroz inflado",
+    "calories": 387,
+    "protein": 7.1,
+    "carbs": 81.5,
+    "fiber": 2.8,
+    "fat": 2.8,
+    "aliases": [
+      "galleta de arroz",
+      "rice cake"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "lenteja_cocida",
+    "name": "Lentejas sancochadas",
+    "calories": 116,
+    "protein": 9,
+    "carbs": 20.1,
+    "fiber": 7.9,
+    "fat": 0.4,
+    "aliases": [
+      "lenteja",
+      "lentejas"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "garbanzo_cocido",
+    "name": "Garbanzos sancochados",
+    "calories": 164,
+    "protein": 8.9,
+    "carbs": 27.4,
+    "fiber": 7.6,
+    "fat": 2.6,
+    "aliases": [
+      "garbanzo",
+      "garbanzos"
+    ],
+    "source": "USDA FoodData Central"
+  },
+  {
+    "id": "pallares_cocidos",
+    "name": "Pallares sancochados",
+    "calories": 115,
+    "protein": 7.8,
+    "carbs": 20.9,
+    "fiber": 7,
+    "fat": 0.4,
+    "aliases": [
+      "pallar",
+      "pallares"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "alverja_partida",
+    "name": "Arveja partida sancochada",
+    "calories": 118,
+    "protein": 8.3,
+    "carbs": 21.1,
+    "fiber": 8.3,
+    "fat": 0.4,
+    "aliases": [
+      "arveja partida",
+      "alverjita partida"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "lomo_fino",
+    "name": "Lomo fino de res a la plancha",
+    "calories": 179,
+    "protein": 28.5,
+    "carbs": 0,
+    "fat": 6.5,
+    "aliases": [
+      "lomo fino",
+      "solomillo de res"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "bistec_res",
+    "name": "Bistec de res cocido",
+    "calories": 201,
+    "protein": 27.9,
+    "carbs": 0,
+    "fat": 9.2,
+    "aliases": [
+      "bistec",
+      "bisteck",
+      "filete de res"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "carne_molida_magra",
+    "name": "Carne molida magra 90/10 cocida",
+    "calories": 217,
+    "protein": 26.1,
+    "carbs": 0,
+    "fat": 11.8,
+    "aliases": [
+      "carne molida magra",
+      "res molida 90 10"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "pierna_pollo",
+    "name": "Pierna de pollo sin piel cocida",
+    "calories": 172,
+    "protein": 24.8,
+    "carbs": 0,
+    "fat": 7.4,
+    "aliases": [
+      "pierna de pollo",
+      "muslo pierna pollo"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "alitas_pollo",
+    "name": "Alitas de pollo al horno",
+    "calories": 254,
+    "protein": 24.3,
+    "carbs": 0,
+    "fat": 16.9,
+    "aliases": [
+      "alitas de pollo",
+      "alitas"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "jamon_pavo",
+    "name": "Jamón de pavo magro",
+    "calories": 104,
+    "protein": 17.5,
+    "carbs": 1.5,
+    "fat": 2.8,
+    "aliases": [
+      "jamon de pavo",
+      "pechuga de pavo laminada"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "jamon_ingles",
+    "name": "Jamón inglés",
+    "calories": 120,
+    "protein": 17,
+    "carbs": 2,
+    "fat": 4.5,
+    "aliases": [
+      "jamon ingles",
+      "jamon de cerdo magro"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "clara_huevo",
+    "name": "Clara de huevo cocida",
+    "calories": 52,
+    "protein": 10.9,
+    "carbs": 0.7,
+    "fat": 0.2,
+    "aliases": [
+      "clara de huevo",
+      "claras",
+      "huevo clara"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "huevo_sancochado",
+    "name": "Huevo sancochado entero",
+    "calories": 155,
+    "protein": 12.6,
+    "carbs": 1.1,
+    "fat": 10.6,
+    "aliases": [
+      "huevo duro",
+      "huevo sancochado",
+      "huevo cocido"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "atun_aceite",
+    "name": "Atún en aceite escurrido",
+    "calories": 198,
+    "protein": 29.1,
+    "carbs": 0,
+    "fat": 8.2,
+    "aliases": [
+      "atun en aceite",
+      "filete atun aceite"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "corvina_plancha",
+    "name": "Corvina a la plancha",
+    "calories": 118,
+    "protein": 22.8,
+    "carbs": 0,
+    "fat": 2.5,
+    "aliases": [
+      "corvina",
+      "pescado corvina"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "lenguado_plancha",
+    "name": "Lenguado a la plancha",
+    "calories": 103,
+    "protein": 21.6,
+    "carbs": 0,
+    "fat": 1.6,
+    "aliases": [
+      "lenguado",
+      "filete de lenguado"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "choros_cocidos",
+    "name": "Choros (mejillones) cocidos",
+    "calories": 172,
+    "protein": 23.8,
+    "carbs": 7.4,
+    "fat": 4.5,
+    "aliases": [
+      "choros",
+      "mejillones"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "conchas_abanico",
+    "name": "Conchas de abanico cocidas",
+    "calories": 111,
+    "protein": 20.5,
+    "carbs": 5.4,
+    "fat": 0.8,
+    "aliases": [
+      "conchas de abanico",
+      "vieiras"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "proteina_vegana",
+    "name": "Proteína vegetal en polvo",
+    "calories": 380,
+    "protein": 78,
+    "carbs": 6,
+    "fat": 4.5,
+    "aliases": [
+      "proteina vegana",
+      "proteina vegetal",
+      "proteina arveja"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "caseina_polvo",
+    "name": "Caseína micelar en polvo",
+    "calories": 365,
+    "protein": 80,
+    "carbs": 6,
+    "fat": 2,
+    "aliases": [
+      "caseina",
+      "proteina caseina"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "skyr_natural",
+    "name": "Skyr natural sin azúcar",
+    "calories": 63,
+    "protein": 11,
+    "carbs": 4,
+    "fat": 0.2,
+    "aliases": [
+      "skyr",
+      "yogurt islandes"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "kefir_natural",
+    "name": "Kéfir natural entero",
+    "calories": 64,
+    "protein": 3.3,
+    "carbs": 4.7,
+    "fat": 3.5,
+    "aliases": [
+      "kefir",
+      "yogurt kefir"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "queso_andino",
+    "name": "Queso andino",
+    "calories": 315,
+    "protein": 21,
+    "carbs": 2,
+    "fat": 25,
+    "aliases": [
+      "queso andino"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "queso_fresco_light",
+    "name": "Queso fresco bajo en grasa",
+    "calories": 168,
+    "protein": 19,
+    "carbs": 3.2,
+    "fat": 8.8,
+    "aliases": [
+      "queso fresco light",
+      "queso bajo en grasa"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "queso_crema",
+    "name": "Queso crema",
+    "calories": 342,
+    "protein": 5.9,
+    "carbs": 4.1,
+    "fat": 34.2,
+    "aliases": [
+      "queso crema",
+      "cream cheese"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "queso_ricotta",
+    "name": "Queso ricotta semidescremado",
+    "calories": 138,
+    "protein": 11.4,
+    "carbs": 5.1,
+    "fat": 7.9,
+    "aliases": [
+      "ricotta",
+      "queso ricotta"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "leche_coco_bebida",
+    "name": "Bebida de coco sin azúcar",
+    "calories": 18,
+    "protein": 0.2,
+    "carbs": 1,
+    "fat": 1.5,
+    "aliases": [
+      "leche de coco bebida",
+      "bebida vegetal coco"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "leche_deslactosada",
+    "name": "Leche evaporada light / deslactosada",
+    "calories": 95,
+    "protein": 6.2,
+    "carbs": 10,
+    "fat": 3.2,
+    "aliases": [
+      "leche deslactosada",
+      "leche evaporada light"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "yogur_griego_miel",
+    "name": "Yogurt griego natural bajo en grasa",
+    "calories": 73,
+    "protein": 10,
+    "carbs": 3.9,
+    "fat": 1.9,
+    "aliases": [
+      "yogurt griego light",
+      "yogur griego descremado"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "quinua_negra",
+    "name": "Quinua negra cocida",
+    "calories": 120,
+    "protein": 4.4,
+    "carbs": 21.3,
+    "fiber": 2.8,
+    "fat": 1.9,
+    "aliases": [
+      "quinua negra",
+      "quinoa negra"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "quinua_roja",
+    "name": "Quinua roja cocida",
+    "calories": 120,
+    "protein": 4.4,
+    "carbs": 21.3,
+    "fiber": 2.8,
+    "fat": 1.9,
+    "aliases": [
+      "quinua roja",
+      "quinoa roja"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "arroz_chaufa_base",
+    "name": "Arroz cocido graneado",
+    "calories": 130,
+    "protein": 2.7,
+    "carbs": 28.2,
+    "fat": 0.3,
+    "aliases": [
+      "arroz blanco graneado",
+      "arroz chaufa"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "fideos_integrales",
+    "name": "Fideos integrales cocidos",
+    "calories": 124,
+    "protein": 5.3,
+    "carbs": 26.5,
+    "fiber": 3.9,
+    "fat": 0.5,
+    "aliases": [
+      "pasta integral",
+      "tallarines integrales"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "couscous_cocido",
+    "name": "Cuscús cocido",
+    "calories": 112,
+    "protein": 3.8,
+    "carbs": 23.2,
+    "fat": 0.2,
+    "aliases": [
+      "cuscus",
+      "couscous"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "granola_integral",
+    "name": "Granola integral con frutos secos",
+    "calories": 471,
+    "protein": 10,
+    "carbs": 64,
+    "fiber": 7,
+    "fat": 20,
+    "aliases": [
+      "granola",
+      "granola integral"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "pan_yema",
+    "name": "Pan de yema peruano",
+    "calories": 310,
+    "protein": 8.5,
+    "carbs": 56,
+    "fat": 5.5,
+    "aliases": [
+      "pan de yema",
+      "pan yema"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "pan_baguette",
+    "name": "Pan baguette",
+    "calories": 274,
+    "protein": 9,
+    "carbs": 55,
+    "fat": 1.5,
+    "aliases": [
+      "baguette",
+      "pan frances largo"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "pan_masamadre",
+    "name": "Pan de masa madre",
+    "calories": 268,
+    "protein": 9.2,
+    "carbs": 51.5,
+    "fiber": 2.8,
+    "fat": 2.2,
+    "aliases": [
+      "masa madre",
+      "sourdough"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "tostada_integral",
+    "name": "Tostada integral",
+    "calories": 378,
+    "protein": 12,
+    "carbs": 68,
+    "fiber": 7,
+    "fat": 6.5,
+    "aliases": [
+      "tostadas integrales",
+      "tostada"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "yuca_frita",
+    "name": "Yuca frita",
+    "calories": 295,
+    "protein": 1.4,
+    "carbs": 39,
+    "fiber": 1.8,
+    "fat": 15,
+    "aliases": [
+      "yuca frita",
+      "yucas fritas"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "papa_coctel",
+    "name": "Papa cóctel sancochada",
+    "calories": 87,
+    "protein": 1.9,
+    "carbs": 20.1,
+    "fiber": 1.8,
+    "fat": 0.1,
+    "aliases": [
+      "papa coctel",
+      "papitas coctel"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "garbanzo_tostado",
+    "name": "Garbanzo tostado crocante",
+    "calories": 380,
+    "protein": 19,
+    "carbs": 58,
+    "fiber": 14,
+    "fat": 8,
+    "aliases": [
+      "garbanzo tostado",
+      "snack garbanzo"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "edamame_cocido",
+    "name": "Edamame cocido",
+    "calories": 121,
+    "protein": 11.9,
+    "carbs": 8.9,
+    "fiber": 5.2,
+    "fat": 5.2,
+    "aliases": [
+      "edamame",
+      "soya verde"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "hummus",
+    "name": "Hummus de garbanzo",
+    "calories": 166,
+    "protein": 7.9,
+    "carbs": 14.3,
+    "fiber": 6,
+    "fat": 9.6,
+    "aliases": [
+      "hummus",
+      "crema de garbanzo"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "champinones",
+    "name": "Champiñones salteados",
+    "calories": 38,
+    "protein": 3.1,
+    "carbs": 4.1,
+    "fiber": 1,
+    "fat": 1.2,
+    "aliases": [
+      "champinones",
+      "hongos",
+      "setas"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "repollo_blanco",
+    "name": "Col blanca (repollo) fresca",
+    "calories": 25,
+    "protein": 1.3,
+    "carbs": 5.8,
+    "fiber": 2.5,
+    "fat": 0.1,
+    "aliases": [
+      "col blanca",
+      "repollo"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "arugula",
+    "name": "Rúcula fresca",
+    "calories": 25,
+    "protein": 2.6,
+    "carbs": 3.7,
+    "fiber": 1.6,
+    "fat": 0.7,
+    "aliases": [
+      "arugula",
+      "rucula"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "kale_fresco",
+    "name": "Kale (col rizada) fresca",
+    "calories": 35,
+    "protein": 2.9,
+    "carbs": 4.4,
+    "fiber": 4.1,
+    "fat": 1.5,
+    "aliases": [
+      "kale",
+      "col rizada"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "brotes_soya",
+    "name": "Frejolito chino (brotes de soya)",
+    "calories": 30,
+    "protein": 3,
+    "carbs": 5.9,
+    "fiber": 1.8,
+    "fat": 0.2,
+    "aliases": [
+      "frejolito chino",
+      "brotes de soya",
+      "dientes de dragon"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "salsa_ostion",
+    "name": "Salsa de ostión",
+    "calories": 51,
+    "protein": 1.4,
+    "carbs": 11,
+    "fat": 0.2,
+    "aliases": [
+      "salsa de ostion",
+      "ostion"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "vinagre_balsamico",
+    "name": "Vinagre balsámico",
+    "calories": 88,
+    "protein": 0.5,
+    "carbs": 17,
+    "fat": 0,
+    "aliases": [
+      "vinagre balsamico",
+      "balsamico"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "mostaza_dijon",
+    "name": "Mostaza",
+    "calories": 66,
+    "protein": 4.4,
+    "carbs": 5.8,
+    "fat": 3.3,
+    "aliases": [
+      "mostaza",
+      "mostaza dijon"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "ketchup_clasico",
+    "name": "Kétchup",
+    "calories": 101,
+    "protein": 1,
+    "carbs": 26,
+    "fat": 0.2,
+    "aliases": [
+      "ketchup",
+      "salsa de tomate ketchup"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "mayonesa_clasica",
+    "name": "Mayonesa tradicional",
+    "calories": 680,
+    "protein": 1,
+    "carbs": 0.6,
+    "fat": 74.9,
+    "aliases": [
+      "mayonesa",
+      "mayonesa tradicional"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "crema_mani_crocante",
+    "name": "Crema de almendras",
+    "calories": 614,
+    "protein": 21,
+    "carbs": 18.8,
+    "fiber": 10.3,
+    "fat": 55.5,
+    "aliases": [
+      "mantequilla de almendras",
+      "crema de almendras"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "tahini",
+    "name": "Tahini (pasta de ajonjolí)",
+    "calories": 595,
+    "protein": 17,
+    "carbs": 21.2,
+    "fiber": 9.3,
+    "fat": 53.8,
+    "aliases": [
+      "tahini",
+      "pasta de sesamo"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "maca_polvo",
+    "name": "Maca en polvo",
+    "calories": 325,
+    "protein": 14,
+    "carbs": 71,
+    "fiber": 7,
+    "fat": 2,
+    "aliases": [
+      "maca",
+      "harina de maca"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "platano_isla",
+    "name": "Plátano de isla",
+    "calories": 95,
+    "protein": 1.2,
+    "carbs": 24,
+    "fiber": 2.3,
+    "fat": 0.3,
+    "aliases": [
+      "platano isla",
+      "platano de isla"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "platano_seda",
+    "name": "Plátano de seda",
+    "calories": 89,
+    "protein": 1.1,
+    "carbs": 22.8,
+    "fiber": 2.6,
+    "fat": 0.3,
+    "aliases": [
+      "platano de seda",
+      "banana"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "pacay_guaba",
+    "name": "Pacae (guaba)",
+    "calories": 53,
+    "protein": 1.1,
+    "carbs": 13.5,
+    "fiber": 1.6,
+    "fat": 0.2,
+    "aliases": [
+      "pacae",
+      "pacay",
+      "guaba"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "pomelo_toronja",
+    "name": "Toronja (pomelo)",
+    "calories": 42,
+    "protein": 0.8,
+    "carbs": 10.7,
+    "fiber": 1.6,
+    "fat": 0.1,
+    "aliases": [
+      "toronja",
+      "pomelo"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "nuez_brasil",
+    "name": "Castaña (nuez de Brasil)",
+    "calories": 659,
+    "protein": 14.3,
+    "carbs": 11.7,
+    "fiber": 7.5,
+    "fat": 67.1,
+    "aliases": [
+      "castana",
+      "nuez de brasil"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "manies_salados",
+    "name": "Maní tostado",
+    "calories": 585,
+    "protein": 24.4,
+    "carbs": 21.5,
+    "fiber": 8.4,
+    "fat": 49.7,
+    "aliases": [
+      "mani tostado",
+      "cacahuate tostado"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "pasas_uva",
+    "name": "Pasas de uva",
+    "calories": 299,
+    "protein": 3.1,
+    "carbs": 79.2,
+    "fiber": 3.7,
+    "fat": 0.5,
+    "aliases": [
+      "pasas",
+      "uvas pasas"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "datiles",
+    "name": "Dátiles secos",
+    "calories": 277,
+    "protein": 1.8,
+    "carbs": 75,
+    "fiber": 6.7,
+    "fat": 0.2,
+    "aliases": [
+      "datiles",
+      "datil"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "panela",
+    "name": "Panela / chancaca",
+    "calories": 383,
+    "protein": 0.6,
+    "carbs": 96,
+    "fat": 0,
+    "aliases": [
+      "panela",
+      "chancaca",
+      "azucar integral"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "algarrobina",
+    "name": "Algarrobina",
+    "calories": 290,
+    "protein": 2,
+    "carbs": 70,
+    "fat": 0.2,
+    "aliases": [
+      "algarrobina",
+      "miel de algarrobo"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "mermelada_fresa",
+    "name": "Mermelada de fresa",
+    "calories": 256,
+    "protein": 0.4,
+    "carbs": 63.5,
+    "fat": 0.1,
+    "aliases": [
+      "mermelada",
+      "mermelada de fresa"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "manjar_blanco",
+    "name": "Manjar blanco / dulce de leche",
+    "calories": 315,
+    "protein": 6.8,
+    "carbs": 55.4,
+    "fat": 7.4,
+    "aliases": [
+      "manjar blanco",
+      "dulce de leche"
+    ],
+    "source": "INS/CENAN TPCA Perú"
+  },
+  {
+    "id": "cafe_americano",
+    "name": "Café negro americano sin azúcar",
+    "calories": 2,
+    "protein": 0.1,
+    "carbs": 0,
+    "fat": 0,
+    "aliases": [
+      "cafe negro",
+      "cafe americano",
+      "espresso"
+    ],
+    "source": "USDA FDC"
+  },
+  {
+    "id": "te_verde",
+    "name": "Té verde sin azúcar",
+    "calories": 1,
+    "protein": 0,
+    "carbs": 0,
+    "fat": 0,
+    "aliases": [
+      "te verde",
+      "infusion",
+      "manzanilla"
+    ],
+    "source": "USDA FDC"
   }
 ]

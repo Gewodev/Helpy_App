@@ -17,7 +17,7 @@ CREATE POLICY "Users read own photo usage"
   FOR SELECT
   USING (auth.uid() = user_id);
 
-CREATE OR REPLACE FUNCTION public.consume_photo_quota(p_daily_limit INTEGER DEFAULT 25)
+CREATE OR REPLACE FUNCTION public.consume_photo_quota(p_daily_limit INTEGER DEFAULT 50)
 RETURNS TABLE (allowed BOOLEAN, used_today INTEGER, remaining INTEGER)
 LANGUAGE plpgsql
 SECURITY DEFINER

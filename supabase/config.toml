@@ -5,8 +5,8 @@ enabled = true
 
 [auth]
 enabled = true
-site_url = "http://localhost:3000"
-additional_redirect_urls = []
+site_url = "https://gewodev.github.io/Helpy_App/auth-confirmed.html"
+additional_redirect_urls = ["https://gewodev.github.io/Helpy_App/auth-confirmed.html", "helpy://auth-callback"]
 enable_signup = true
 enable_anonymous_sign_ins = false
 minimum_password_length = 6
@@ -17,18 +17,20 @@ verify_enabled = true
 
 [auth.email]
 enable_signup = true
-enable_confirmations = false
+enable_confirmations = true
 otp_length = 6
 otp_expiry = 600
 max_frequency = "1m"
 
-[auth.email.template.confirmation]
-subject = "Verifica tu correo en Helpy"
-content_path = "./supabase/templates/confirmation.html"
-
-[auth.email.template.recovery]
-subject = "Recupera tu cuenta Helpy"
-content_path = "./supabase/templates/recovery.html"
+# Custom HTML email templates require a custom SMTP provider on Supabase Free Tier.
+# Templates remain preserved in supabase/templates/ for activation after setting up SMTP in Dashboard -> Auth -> SMTP.
+# [auth.email.template.confirmation]
+# subject = "Confirma tu correo en Helpy"
+# content_path = "./supabase/templates/confirmation.html"
+#
+# [auth.email.template.recovery]
+# subject = "Recupera tu cuenta Helpy"
+# content_path = "./supabase/templates/recovery.html"
 
 [auth.external.google]
 enabled = false
