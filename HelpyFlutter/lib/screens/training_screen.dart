@@ -1,3 +1,4 @@
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -104,9 +105,9 @@ class _TrainingScreenState extends State<TrainingScreen> {
     try {
       final file = await ImagePicker().pickImage(
         source: source,
-        maxWidth: 1200,
-        maxHeight: 1200,
-        imageQuality: 80,
+        maxWidth: 1800,
+        maxHeight: 1800,
+        imageQuality: 90,
         requestFullMetadata: false,
       );
       if (file == null || !mounted) return;
@@ -1205,27 +1206,44 @@ class _TrainingScreenState extends State<TrainingScreen> {
       now: now,
       profile: app.profile,
     );
-    final weeklyScore =
-        (weeklyIntensities.values.fold<int>(0, (s, i) => s + i.level) /
-                (Muscle.values.length * 2.2))
-            .clamp(0.0, 1.0);
+    final streakDays = app.activityStreakDays(now);
+    final last7Active = [
+      for (var i = 6; i >= 0; i--)
+        sets.any(
+          (s) => isSameDay(s.date, DateTime(now.year, now.month, now.day - i)),
+        ),
+    ];
+    final dailyKcal = <double>[
+      for (var i = 6; i >= 0; i--)
+        sets
+            .where(
+              (s) =>
+                  isSameDay(s.date, DateTime(now.year, now.month, now.day - i)),
+            )
+            .fold<double>(
+              0,
+              (sum, s) =>
+                  sum +
+                  (s.exercise == null
+                      ? 12.0
+                      : estimatedExerciseKcal(
+                          exercise: s.exercise!,
+                          weightKg: app.profile.weight,
+                          sets: 1,
+                          reps: s.reps,
+                        )),
+            ),
+    ];
+    final dailyLabels = [
+      for (var i = 6; i >= 0; i--)
+        _shortWeekdays[DateTime(now.year, now.month, now.day - i).weekday - 1],
+    ];
+    final maxDailyKcal = dailyKcal.fold<double>(
+      100,
+      (best, v) => v > best ? v : best,
+    );
 
-    final weekKcal = sets
-        .where((s) => now.difference(s.date).inDays < 7)
-        .fold<double>(
-          0,
-          (sum, s) =>
-              sum +
-              (s.exercise == null
-                  ? 12.0
-                  : estimatedExerciseKcal(
-                      exercise: s.exercise!,
-                      weightKg: app.profile.weight,
-                      sets: 1,
-                      reps: s.reps,
-                    )),
-        )
-        .round();
+    final weekKcal = dailyKcal.fold<double>(0, (a, b) => a + b).round();
     final weekVolumeKg = sets
         .where((s) => now.difference(s.date).inDays < 7)
         .fold<double>(
@@ -1239,7 +1257,11 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final topMuscles = ([
       for (final m in Muscle.values)
         weeklyMuscleSummary(m, sets, now: now, profile: app.profile),
-    ]..sort((a, b) => b.weeklySets.compareTo(a.weeklySets))).take(3).toList();
+    ]..sort((a, b) => b.weeklySets.compareTo(a.weeklySets))).take(4).toList();
+    final maxMuscleSets = topMuscles.fold<int>(
+      10,
+      (best, s) => s.weeklySets > best ? s.weeklySets : best,
+    );
 
     return SafeArea(
       child: ResponsiveBody(
@@ -1250,20 +1272,23 @@ class _TrainingScreenState extends State<TrainingScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
                 children: [
                   ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 46),
+                    constraints: const BoxConstraints(minHeight: 44),
                     child: Row(
                       children: [
                         const LogoMark(size: 30),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: 8),
                         Expanded(
-                          child: RepaintBoundary(
-                            child: _WeeklyIntensityGauge(
-                              score: weeklyScore,
-                              c: c,
+                          child: Center(
+                            child: HelpyStreakHeaderPill(
+                              days: streakDays,
+                              activeDays: last7Active,
+                              tooltip: streakDays == 1
+                                  ? 'Racha: 1 día'
+                                  : 'Racha: $streakDays días',
                             ),
                           ),
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 8),
                         Material(
                           color: c.surface,
                           shape: RoundedRectangleBorder(
@@ -1297,56 +1322,152 @@ class _TrainingScreenState extends State<TrainingScreen> {
                     innerBorderColor: c.heroBorder,
                     padding: const EdgeInsets.fromLTRB(10, 14, 10, 14),
                     child: SizedBox(
-                      height: 392,
-                      child: FutureBuilder<AnatomyAtlas>(
-                        future: _atlas,
-                        builder: (context, snapshot) {
-                          final atlas = snapshot.data;
-                          if (atlas == null) {
-                            return Center(
-                              child: Icon(
-                                Icons.accessibility_new_rounded,
-                                color: c.accent,
-                                size: 44,
-                              ),
-                            );
-                          }
-                          return Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                            children: [
-                              for (final view in [atlas.front, atlas.back])
-                                Expanded(
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 4,
+                      height: 410,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: FutureBuilder<AnatomyAtlas>(
+                              future: _atlas,
+                              builder: (context, snapshot) {
+                                final atlas = snapshot.data;
+                                if (atlas == null) {
+                                  return Center(
+                                    child: Icon(
+                                      Icons.accessibility_new_rounded,
+                                      color: c.accent,
+                                      size: 44,
                                     ),
-                                    child: Center(
-                                      child: AspectRatio(
-                                        aspectRatio:
-                                            AnatomyView.width /
-                                            AnatomyView.height,
-                                        child: RepaintBoundary(
-                                          child: MuscleMap(
-                                            view: view,
-                                            loads: muscleLoads,
-                                            intensities: _showWeeklyIntensity
-                                                ? weeklyIntensities
-                                                : null,
-                                            onSelected: (muscle) =>
-                                                _openMuscleDetailSheet(
-                                                  app,
-                                                  muscle,
-                                                ),
+                                  );
+                                }
+                                return Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceEvenly,
+                                  children: [
+                                    for (final view in [
+                                      atlas.front,
+                                      atlas.back,
+                                    ])
+                                      Expanded(
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 4,
                                           ),
+                                          child: Center(
+                                            child: AspectRatio(
+                                              aspectRatio:
+                                                  AnatomyView.width /
+                                                  AnatomyView.height,
+                                              child: RepaintBoundary(
+                                                child: MuscleMap(
+                                                  view: view,
+                                                  loads: muscleLoads,
+                                                  intensities:
+                                                      _showWeeklyIntensity
+                                                      ? weeklyIntensities
+                                                      : null,
+                                                  onSelected: (muscle) =>
+                                                      _openMuscleDetailSheet(
+                                                        app,
+                                                        muscle,
+                                                      ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                );
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 28),
+                            child: Column(
+                              children: [
+                                Icon(
+                                  Icons.local_fire_department_rounded,
+                                  size: 13,
+                                  color: Color(MuscleIntensity.peak.colorValue),
+                                ),
+                                const SizedBox(height: 5),
+                                Expanded(
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(999),
+                                    child: Container(
+                                      width: 9,
+                                      decoration: const BoxDecoration(
+                                        gradient: LinearGradient(
+                                          begin: Alignment.topCenter,
+                                          end: Alignment.bottomCenter,
+                                          colors: [
+                                            Color(0xFFE03146),
+                                            Color(0xFFF59E0B),
+                                            Color(0xFF2563EB),
+                                            Color(0xFF60A5FA),
+                                            Color(0xFFCBD2DC),
+                                          ],
                                         ),
                                       ),
                                     ),
                                   ),
                                 ),
-                            ],
-                          );
-                        },
+                                const SizedBox(height: 5),
+                                Icon(
+                                  Icons.remove_rounded,
+                                  size: 13,
+                                  color: c.heroInk.withValues(alpha: 0.45),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  AppCard(
+                    borderRadius: 16,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    onTap: () => Navigator.push<void>(
+                      context,
+                      MaterialPageRoute(builder: (_) => const _AtlasScreen()),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: c.tint,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            Icons.accessibility_new_rounded,
+                            size: 19,
+                            color: c.ink,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'Mapa muscular y recuperación',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: c.ink,
+                            ),
+                          ),
+                        ),
+                        Icon(Icons.chevron_right_rounded, color: c.inkSoft),
+                      ],
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -1358,7 +1479,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                       children: [
                         Row(
                           children: [
-                            MacroFlameIcon(size: 18, color: c.carbs),
+                            MacroFlameIcon(size: 17, color: c.carbs),
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
@@ -1366,26 +1487,112 @@ class _TrainingScreenState extends State<TrainingScreen> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontFamily: 'Manrope',
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w800,
+                                  fontFamily: 'Inter',
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w600,
                                   color: c.ink,
                                 ),
                               ),
                             ),
+                            Text(
+                              '~$weekKcal kcal',
+                              style: TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: c.ink,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
                           ],
+                        ),
+                        const SizedBox(height: 14),
+                        SizedBox(
+                          height: 136,
+                          child: BarChart(
+                            BarChartData(
+                              alignment: BarChartAlignment.spaceAround,
+                              maxY: (maxDailyKcal * 1.2).ceilToDouble(),
+                              gridData: FlGridData(
+                                show: true,
+                                drawVerticalLine: false,
+                                getDrawingHorizontalLine: (_) => FlLine(
+                                  color: c.border.withValues(alpha: 0.6),
+                                  strokeWidth: 0.8,
+                                ),
+                              ),
+                              borderData: FlBorderData(show: false),
+                              titlesData: FlTitlesData(
+                                leftTitles: const AxisTitles(
+                                  sideTitles: SideTitles(showTitles: false),
+                                ),
+                                topTitles: const AxisTitles(
+                                  sideTitles: SideTitles(showTitles: false),
+                                ),
+                                rightTitles: const AxisTitles(
+                                  sideTitles: SideTitles(showTitles: false),
+                                ),
+                                bottomTitles: AxisTitles(
+                                  sideTitles: SideTitles(
+                                    showTitles: true,
+                                    reservedSize: 22,
+                                    getTitlesWidget: (val, _) {
+                                      final idx = val.toInt();
+                                      if (idx < 0 ||
+                                          idx >= dailyLabels.length) {
+                                        return const SizedBox.shrink();
+                                      }
+                                      return Padding(
+                                        padding: const EdgeInsets.only(top: 6),
+                                        child: Text(
+                                          dailyLabels[idx],
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: idx == 6
+                                                ? FontWeight.w700
+                                                : FontWeight.w500,
+                                            color: idx == 6 ? c.ink : c.inkSoft,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ),
+                              barTouchData: BarTouchData(enabled: false),
+                              barGroups: [
+                                for (var i = 0; i < dailyKcal.length; i++)
+                                  BarChartGroupData(
+                                    x: i,
+                                    barRods: [
+                                      BarChartRodData(
+                                        toY: dailyKcal[i] <= 0
+                                            ? maxDailyKcal * 0.04
+                                            : dailyKcal[i],
+                                        width: 14,
+                                        borderRadius:
+                                            const BorderRadius.vertical(
+                                              top: Radius.circular(6),
+                                            ),
+                                        color: dailyKcal[i] <= 0
+                                            ? c.tint
+                                            : (i == 6
+                                                  ? c.accent
+                                                  : c.carbs.withValues(
+                                                      alpha: 0.78,
+                                                    )),
+                                      ),
+                                    ],
+                                  ),
+                              ],
+                            ),
+                          ),
                         ),
                         const SizedBox(height: 12),
                         Row(
                           children: [
-                            Expanded(
-                              child: _MiniTrainingStat(
-                                label: 'Energía',
-                                value: '~$weekKcal kcal',
-                                c: c,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
                             Expanded(
                               child: _MiniTrainingStat(
                                 label: 'Sesiones',
@@ -1421,11 +1628,13 @@ class _TrainingScreenState extends State<TrainingScreen> {
                           children: [
                             Expanded(
                               child: Text(
-                                'Detalles por músculo',
+                                'Estímulo semanal por músculo',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontFamily: 'Manrope',
+                                  fontFamily: 'Inter',
                                   fontSize: 14.5,
-                                  fontWeight: FontWeight.w800,
+                                  fontWeight: FontWeight.w600,
                                   color: c.ink,
                                 ),
                               ),
@@ -1433,35 +1642,57 @@ class _TrainingScreenState extends State<TrainingScreen> {
                             Icon(Icons.chevron_right_rounded, color: c.inkSoft),
                           ],
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 12),
                         for (final summary in topMuscles) ...[
                           Padding(
-                            padding: const EdgeInsets.only(bottom: 7),
-                            child: Row(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Expanded(
-                                  child: Text(
-                                    summary.muscle.label,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                      color: c.ink,
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        summary.muscle.label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                          color: c.ink,
+                                        ),
+                                      ),
                                     ),
-                                  ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      summary.totalSets == 0
+                                          ? '0 series'
+                                          : '${summary.weeklySets} series',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w500,
+                                        color: c.inkSoft,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(width: 8),
-                                Flexible(
-                                  child: PillBadge(
-                                    label: summary.totalSets == 0
-                                        ? 'Sin registro'
-                                        : '${summary.weeklySets} ser · ${summary.intensity.label}',
-                                    background: c.tint,
-                                    foreground:
+                                const SizedBox(height: 5),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(999),
+                                  child: LinearProgressIndicator(
+                                    value: summary.weeklySets <= 0
+                                        ? 0.0
+                                        : (summary.weeklySets / maxMuscleSets)
+                                              .clamp(0.06, 1.0),
+                                    minHeight: 7,
+                                    backgroundColor: c.tint,
+                                    color:
                                         summary.intensity ==
                                             MuscleIntensity.none
-                                        ? c.inkSoft
+                                        ? c.border
                                         : Color(summary.intensity.colorValue),
                                   ),
                                 ),
@@ -1589,7 +1820,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                           Text(
                             muscle.label,
                             style: TextStyle(
-                              fontFamily: 'Manrope',
+                              fontFamily: 'Inter',
                               fontSize: 21,
                               fontWeight: FontWeight.w800,
                               color: sc.ink,
@@ -1910,7 +2141,7 @@ class _AtlasScreenState extends State<_AtlasScreen> {
                         return Column(
                           children: [
                             SizedBox(
-                              height: 320,
+                              height: 410,
                               child: Row(
                                 children: [
                                   for (final view in [atlas.front, atlas.back])
@@ -2079,71 +2310,6 @@ class _AtlasScreenState extends State<_AtlasScreen> {
                               ExerciseLibrary(muscles: selectedGroup),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-              AppCard(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Intensidad semanal por zona',
-                      style: text.titleMedium,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Suma las series efectivas de los últimos 7 días (músculo principal = 1, secundario = 0,5).',
-                      style: TextStyle(fontSize: 12, color: c.inkSoft),
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 8,
-                      children: [
-                        for (final level in allMuscleIntensitiesOrdered)
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: c.tint,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: c.border),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 8,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Container(
-                                    width: 10,
-                                    height: 10,
-                                    decoration: BoxDecoration(
-                                      color: Color(level.colorValue),
-                                      shape: BoxShape.circle,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Flexible(
-                                    child: Text(
-                                      '${level.label} · ${level.rangeHint}',
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        color: c.ink,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
                     ),
                   ],
                 ),
@@ -3142,7 +3308,7 @@ class _MiniTrainingStat extends StatelessWidget {
           child: Text(
             value,
             style: TextStyle(
-              fontFamily: 'Manrope',
+              fontFamily: 'Inter',
               fontSize: 15,
               fontWeight: FontWeight.w800,
               color: c.ink,
@@ -3153,66 +3319,4 @@ class _MiniTrainingStat extends StatelessWidget {
       ],
     ),
   );
-}
-
-class _WeeklyIntensityGauge extends StatelessWidget {
-  const _WeeklyIntensityGauge({required this.score, required this.c});
-  final double score;
-  final HelpyTokens c;
-
-  @override
-  Widget build(BuildContext context) {
-    final pct = (score * 100).round();
-    final levelColor = score >= 0.78
-        ? const Color(0xFFF59E0B)
-        : score >= 0.45
-        ? c.accent
-        : const Color(0xFF60A5FA);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: c.border),
-      ),
-      child: Row(
-        children: [
-          Flexible(
-            child: Text(
-              'Progreso',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: c.inkSoft,
-              ),
-            ),
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(999),
-              child: LinearProgressIndicator(
-                value: score.clamp(0.03, 1.0),
-                minHeight: 7,
-                backgroundColor: c.tint,
-                color: levelColor,
-              ),
-            ),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            '$pct%',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              color: c.ink,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }

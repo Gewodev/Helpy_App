@@ -1517,181 +1517,206 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
     );
   }
 
-  // Image #12 Symmetry-inspired PREPARADOS countdown with bottom-anchored controls
+  // Symmetry-style PREPARADOS countdown centered vertically with large figure
   Widget _buildCountdown(HelpyTokens c, TextTheme text) {
     final first = _warmups.isNotEmpty
         ? _warmups.first
         : (widget.exercises.isNotEmpty ? widget.exercises.first : null);
     final ratio = (_countdownValue / 10.0).clamp(0.0, 1.0);
-    const symmetryBlue = Color(0xFF2563EB);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: SingleChildScrollView(
-            child: Column(
+    const symmetryBlue = Color(0xFF1D63ED);
+
+    final figureArea = first == null
+        ? const SizedBox.shrink()
+        : Container(
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: c.border),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Stack(
               children: [
-                if (first != null)
-                  Stack(
+                Positioned.fill(
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: HelpyExerciseFigure(
+                      exercise: first,
+                      borderless: true,
+                      showLegend: false,
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      SizedBox(
-                        height: 230,
-                        width: double.infinity,
-                        child: HelpyExerciseFigure(
-                          exercise: first,
-                          borderless: true,
-                          showLegend: false,
+                      IconButton.filledTonal(
+                        tooltip: 'Ver técnica',
+                        onPressed: () => openExerciseDetail(context, first),
+                        style: IconButton.styleFrom(
+                          backgroundColor: c.tint,
+                          foregroundColor: c.ink,
+                          minimumSize: const Size.square(38),
                         ),
+                        icon: const Icon(Icons.videocam_outlined, size: 19),
                       ),
-                      Positioned(
-                        top: 6,
-                        right: 6,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton.filledTonal(
-                              tooltip: 'Ver técnica',
-                              onPressed: () =>
-                                  openExerciseDetail(context, first),
-                              style: IconButton.styleFrom(
-                                backgroundColor: c.tint,
-                                foregroundColor: c.ink,
-                              ),
-                              icon: const Icon(
-                                Icons.videocam_outlined,
-                                size: 20,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            IconButton.filledTonal(
-                              tooltip: _paused ? 'Reanudar' : 'Pausar',
-                              onPressed: () =>
-                                  setState(() => _paused = !_paused),
-                              style: IconButton.styleFrom(
-                                backgroundColor: c.tint,
-                                foregroundColor: c.ink,
-                              ),
-                              icon: Icon(
-                                _paused
-                                    ? Icons.volume_off_outlined
-                                    : Icons.volume_up_outlined,
-                                size: 20,
-                              ),
-                            ),
-                          ],
+                      const SizedBox(width: 6),
+                      IconButton.filledTonal(
+                        tooltip: _paused ? 'Reanudar' : 'Pausar',
+                        onPressed: () => setState(() => _paused = !_paused),
+                        style: IconButton.styleFrom(
+                          backgroundColor: c.tint,
+                          foregroundColor: c.ink,
+                          minimumSize: const Size.square(38),
+                        ),
+                        icon: Icon(
+                          _paused
+                              ? Icons.volume_off_outlined
+                              : Icons.volume_up_outlined,
+                          size: 19,
                         ),
                       ),
                     ],
                   ),
-                const SizedBox(height: 16),
-                Text(
-                  'PREPARADOS',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: 'Manrope',
-                    fontSize: 28,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 0.4,
-                    color: symmetryBlue,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                if (first != null)
-                  InkWell(
-                    borderRadius: BorderRadius.circular(10),
-                    onTap: () => openExerciseDetail(context, first),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              first.name,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontFamily: 'Manrope',
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                                color: c.ink,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Icon(
-                            Icons.help_outline_rounded,
-                            size: 18,
-                            color: c.inkSoft,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                const SizedBox(height: 22),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const SizedBox(width: 44),
-                    CircularProgressRing(
-                      progress: ratio,
-                      size: 108,
-                      strokeWidth: 7,
-                      color: symmetryBlue,
-                      trackColor: c.border,
-                      child: Text(
-                        '$_countdownValue',
-                        style: TextStyle(
-                          fontFamily: 'Manrope',
-                          fontSize: 38,
-                          fontWeight: FontWeight.w900,
-                          color: c.ink,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton(
-                      tooltip: 'Empezar ahora',
-                      onPressed: _enterInitialWorkoutStage,
-                      icon: Icon(
-                        Icons.chevron_right_rounded,
-                        size: 32,
-                        color: c.ink,
-                      ),
-                    ),
-                  ],
                 ),
               ],
             ),
+          );
+
+    final countdownCenter = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Text(
+          'PREPARADOS',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontFamily: 'Inter',
+            fontSize: 26,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.5,
+            color: symmetryBlue,
           ),
         ),
-        const SizedBox(height: 14),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: () => setState(() => _paused = !_paused),
-                icon: Icon(
-                  _paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
-                  size: 19,
-                ),
-                label: Text(_paused ? 'Reanudar' : 'Pausar'),
+        const SizedBox(height: 6),
+        if (first != null)
+          InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => openExerciseDetail(context, first),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      first.name,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: c.ink,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Icon(Icons.help_outline_rounded, size: 18, color: c.inkSoft),
+                ],
               ),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: ActionPillButton(
-                label: 'Empezar ya',
-                icon: Icons.play_arrow_rounded,
-                onPressed: _enterInitialWorkoutStage,
+          ),
+        const SizedBox(height: 22),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const SizedBox(width: 44),
+            CircularProgressRing(
+              progress: ratio,
+              size: 114,
+              strokeWidth: 7.5,
+              color: symmetryBlue,
+              trackColor: c.border,
+              child: Text(
+                '$_countdownValue',
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 38,
+                  fontWeight: FontWeight.w700,
+                  color: c.ink,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
+            ),
+            const SizedBox(width: 8),
+            IconButton(
+              tooltip: 'Empezar ahora',
+              onPressed: _enterInitialWorkoutStage,
+              icon: Icon(Icons.chevron_right_rounded, size: 32, color: c.ink),
             ),
           ],
         ),
       ],
+    );
+
+    final bottomControls = Row(
+      children: [
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: () => setState(() => _paused = !_paused),
+            icon: Icon(
+              _paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+              size: 19,
+            ),
+            label: Text(_paused ? 'Reanudar' : 'Pausar'),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: ActionPillButton(
+            label: 'Empezar ya',
+            icon: Icons.play_arrow_rounded,
+            onPressed: _enterInitialWorkoutStage,
+          ),
+        ),
+      ],
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxHeight < 460) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(
+                    children: [
+                      if (first != null)
+                        SizedBox(height: 210, child: figureArea),
+                      const SizedBox(height: 18),
+                      countdownCenter,
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              bottomControls,
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (first != null) Expanded(flex: 5, child: figureArea),
+            Expanded(flex: 5, child: Center(child: countdownCenter)),
+            const SizedBox(height: 12),
+            bottomControls,
+          ],
+        );
+      },
     );
   }
 

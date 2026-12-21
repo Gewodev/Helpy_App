@@ -147,6 +147,20 @@ class HealthService {
     }
   }
 
+  Future<bool> openVendorHealthApp() async {
+    if (kIsWeb || _webOverride || _platform != TargetPlatform.android) {
+      return false;
+    }
+    try {
+      final ok = await _settingsChannel.invokeMethod<bool>(
+        'openVendorHealthApp',
+      );
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<List<String>> _getInstalledVendorHealthApps() async {
     if (kIsWeb || _webOverride || _platform != TargetPlatform.android) {
       return const [];
@@ -297,15 +311,19 @@ class HealthService {
 
       if (requestPermission &&
           (!stepsGranted || !energyGranted || !waterGranted)) {
+        var authGranted = false;
         try {
-          await _health.requestAuthorization(
+          authGranted = await _health.requestAuthorization(
             _allTypes,
             permissions: _allAccess,
           );
         } catch (_) {
+          authGranted = false;
+        }
+        if (!authGranted) {
           // Fallback 1: read-only bundle (avoids write-permission blocks on Honor/Xiaomi ROMs).
           try {
-            await _health.requestAuthorization(
+            authGranted = await _health.requestAuthorization(
               const [
                 HealthDataType.STEPS,
                 HealthDataType.ACTIVE_ENERGY_BURNED,
@@ -320,22 +338,19 @@ class HealthService {
               ],
             );
           } catch (_) {
-            // Fallback 2: minimal core read pair.
-            try {
-              await _health.requestAuthorization(
-                const [
-                  HealthDataType.STEPS,
-                  HealthDataType.ACTIVE_ENERGY_BURNED,
-                ],
-                permissions: const [
-                  HealthDataAccess.READ,
-                  HealthDataAccess.READ,
-                ],
-              );
-            } on TimeoutException {
-              rethrow;
-            } catch (_) {}
+            authGranted = false;
           }
+        }
+        if (!authGranted) {
+          // Fallback 2: minimal core read pair.
+          try {
+            await _health.requestAuthorization(
+              const [HealthDataType.STEPS, HealthDataType.ACTIVE_ENERGY_BURNED],
+              permissions: const [HealthDataAccess.READ, HealthDataAccess.READ],
+            );
+          } on TimeoutException {
+            rethrow;
+          } catch (_) {}
         }
         // Re-check every metric individually — never drop partial grants!
         stepsGranted = await _hasPerm(_stepsTypes, _stepsAccess);

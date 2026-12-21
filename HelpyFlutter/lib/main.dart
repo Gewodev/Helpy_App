@@ -132,7 +132,7 @@ class AppEntry extends StatelessWidget {
               Text(
                 'Helpy',
                 style: TextStyle(
-                  fontFamily: 'Manrope',
+                  fontFamily: 'Inter',
                   fontSize: 30,
                   fontWeight: FontWeight.w800,
                   letterSpacing: -1.1,

@@ -176,19 +176,25 @@ class _ScanScreenState extends State<ScanScreen> {
     return true;
   }
 
-  /// Prepares guaranteed upload-ready bytes (<= 1.45 MB JPEG or <= 1.2 MB PNG).
+  /// Prepares guaranteed upload-ready bytes (<= 1.45 MB JPEG for food, up to 1.9 MB / 1600px for labels).
   Future<({Uint8List bytes, String mime})> _normalizeForAi(
-    Uint8List raw,
-  ) async {
-    if (_isJpegBytes(raw) && raw.length <= 1450000) {
+    Uint8List raw, {
+    bool highDetail = false,
+  }) async {
+    final maxJpegBytes = highDetail ? 1900000 : 1450000;
+    final maxPngBytes = highDetail ? 1800000 : 1200000;
+    if (_isJpegBytes(raw) && raw.length <= maxJpegBytes) {
       return (bytes: raw, mime: 'image/jpeg');
     }
-    if (_isPngBytes(raw) && raw.length <= 1200000) {
+    if (_isPngBytes(raw) && raw.length <= maxPngBytes) {
       return (bytes: raw, mime: 'image/png');
     }
-    for (final side in const [896, 720, 576]) {
+    final sides = highDetail
+        ? const [1600, 1280, 1024, 800]
+        : const [1280, 960, 768, 576];
+    for (final side in sides) {
       final png = await _boundedFoodPng(raw, side);
-      if (png.length <= 1150000) {
+      if (png.length <= maxPngBytes) {
         return (bytes: png, mime: 'image/png');
       }
     }
@@ -226,9 +232,6 @@ class _ScanScreenState extends State<ScanScreen> {
     try {
       file = await _picker.pickImage(
         source: ImageSource.gallery,
-        maxWidth: 1600,
-        maxHeight: 1600,
-        imageQuality: 92,
         requestFullMetadata: false,
       );
     } on PlatformException catch (e) {
@@ -404,9 +407,13 @@ class _ScanScreenState extends State<ScanScreen> {
         online = await ConnectivityService.instance.checkOnline(force: true);
       }
       if (looksLikeLabel && online && _gemini.isConfigured) {
+        final labelNormalized = await _normalizeForAi(
+          rawBytes,
+          highDetail: true,
+        );
         final aiLabel = await _gemini.analyzeLabelImage(
-          normalized.bytes,
-          normalized.mime,
+          labelNormalized.bytes,
+          labelNormalized.mime,
           gtin13: _lastMissedBarcode,
         );
         if (!mounted) return;
@@ -950,7 +957,7 @@ class _ScanScreenState extends State<ScanScreen> {
         }
         try {
           final bytes = await File(imagePath).readAsBytes();
-          final normalized = await _normalizeForAi(bytes);
+          final normalized = await _normalizeForAi(bytes, highDetail: true);
           final aiLabel = await _gemini.analyzeLabelImage(
             normalized.bytes,
             normalized.mime,

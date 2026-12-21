@@ -18,7 +18,7 @@ class AppTheme {
     final base = ThemeData(
       useMaterial3: true,
       brightness: brightness,
-      fontFamily: 'Manrope',
+      fontFamily: 'Inter',
     );
     final text = base.textTheme.apply(bodyColor: c.ink, displayColor: c.ink);
     final scheme = isDark
@@ -68,39 +68,43 @@ class AppTheme {
       textTheme: text
           .copyWith(
             headlineLarge: TextStyle(
-              fontSize: 26,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.9,
-              height: 1.1,
+              fontSize: 24,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.6,
+              height: 1.15,
               color: c.ink,
             ),
             headlineSmall: TextStyle(
               fontSize: 16.5,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.3,
-              color: c.ink,
-            ),
-            titleLarge: TextStyle(
-              fontSize: 17,
               fontWeight: FontWeight.w700,
               letterSpacing: -0.25,
               color: c.ink,
             ),
+            titleLarge: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w600,
+              letterSpacing: -0.2,
+              color: c.ink,
+            ),
             titleMedium: TextStyle(
               fontSize: 15,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
               color: c.ink,
             ),
             bodyLarge: TextStyle(fontSize: 15, color: c.ink),
-            bodyMedium: TextStyle(fontSize: 13, color: c.inkSoft, height: 1.4),
+            bodyMedium: TextStyle(
+              fontSize: 13.5,
+              color: c.inkSoft,
+              height: 1.42,
+            ),
             labelSmall: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.4,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.25,
               color: c.inkFaint,
             ),
           )
-          .apply(fontFamily: 'Manrope'),
+          .apply(fontFamily: 'Inter'),
       appBarTheme: AppBarTheme(
         backgroundColor: c.canvas,
         surfaceTintColor: Colors.transparent,
@@ -109,10 +113,10 @@ class AppTheme {
         foregroundColor: c.ink,
         centerTitle: false,
         titleTextStyle: TextStyle(
-          fontFamily: 'Manrope',
-          fontSize: 19,
-          fontWeight: FontWeight.w700,
-          letterSpacing: -0.4,
+          fontFamily: 'Inter',
+          fontSize: 18,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.3,
           color: c.ink,
         ),
         systemOverlayStyle: SystemUiOverlayStyle(
@@ -150,14 +154,16 @@ class AppTheme {
           foregroundColor: c.onAccent,
           disabledBackgroundColor: c.ink.withValues(alpha: 0.14),
           disabledForegroundColor: c.inkFaint,
-          minimumSize: const Size.fromHeight(54),
-          shape: const StadiumBorder(),
+          minimumSize: const Size.fromHeight(52),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
           elevation: 0,
           textStyle: const TextStyle(
-            fontFamily: 'Manrope',
-            fontSize: 15.5,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.2,
+            fontFamily: 'Inter',
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.1,
           ),
         ),
       ),
@@ -165,13 +171,15 @@ class AppTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: c.ink,
           backgroundColor: c.surface,
-          minimumSize: const Size.fromHeight(52),
-          side: BorderSide(color: c.border, width: 1.2),
-          shape: const StadiumBorder(),
+          minimumSize: const Size.fromHeight(50),
+          side: BorderSide(color: c.border, width: 1.1),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
           textStyle: const TextStyle(
-            fontFamily: 'Manrope',
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
+            fontFamily: 'Inter',
+            fontSize: 14.5,
+            fontWeight: FontWeight.w600,
             letterSpacing: -0.1,
           ),
         ),
@@ -180,9 +188,9 @@ class AppTheme {
         style: TextButton.styleFrom(
           foregroundColor: c.accent,
           textStyle: const TextStyle(
-            fontFamily: 'Manrope',
-            fontSize: 14.5,
-            fontWeight: FontWeight.w700,
+            fontFamily: 'Inter',
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
           ),
         ),
       ),
@@ -196,21 +204,21 @@ class AppTheme {
             color: states.contains(WidgetState.selected) ? c.accent : c.border,
           ),
         ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         labelStyle: TextStyle(
-          fontFamily: 'Manrope',
+          fontFamily: 'Inter',
           fontSize: 13,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w500,
           color: WidgetStateColor.resolveWith(
             (states) =>
                 states.contains(WidgetState.selected) ? c.onAccent : c.ink,
           ),
         ),
         secondaryLabelStyle: TextStyle(
-          fontFamily: 'Manrope',
+          fontFamily: 'Inter',
           fontSize: 13,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w600,
           color: WidgetStateColor.resolveWith(
             (states) =>
                 states.contains(WidgetState.selected) ? c.onAccent : c.ink,
@@ -225,12 +233,12 @@ class AppTheme {
           selectedForegroundColor: c.onAccent,
           side: BorderSide(color: c.border),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
           ),
           textStyle: const TextStyle(
-            fontFamily: 'Manrope',
+            fontFamily: 'Inter',
             fontSize: 13.5,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
           ),
         ),
       ),
@@ -238,10 +246,10 @@ class AppTheme {
         behavior: SnackBarBehavior.floating,
         backgroundColor: c.accent,
         contentTextStyle: TextStyle(
-          fontFamily: 'Manrope',
+          fontFamily: 'Inter',
           color: c.onAccent,
           fontSize: 14,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w500,
         ),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
@@ -258,13 +266,13 @@ class AppTheme {
         backgroundColor: c.surfaceElevated,
         surfaceTintColor: Colors.transparent,
         titleTextStyle: TextStyle(
-          fontFamily: 'Manrope',
+          fontFamily: 'Inter',
           fontSize: 19,
           fontWeight: FontWeight.w800,
           color: c.ink,
         ),
         contentTextStyle: TextStyle(
-          fontFamily: 'Manrope',
+          fontFamily: 'Inter',
           fontSize: 14,
           color: c.inkSoft,
         ),
@@ -281,7 +289,7 @@ class AppTheme {
           side: BorderSide(color: c.border),
         ),
         textStyle: TextStyle(
-          fontFamily: 'Manrope',
+          fontFamily: 'Inter',
           fontSize: 14,
           fontWeight: FontWeight.w600,
           color: c.ink,
@@ -291,7 +299,7 @@ class AppTheme {
         iconColor: c.inkSoft,
         textColor: c.ink,
         subtitleTextStyle: TextStyle(
-          fontFamily: 'Manrope',
+          fontFamily: 'Inter',
           fontSize: 13,
           color: c.inkSoft,
         ),

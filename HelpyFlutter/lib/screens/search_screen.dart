@@ -134,7 +134,7 @@ class _SearchScreenState extends State<SearchScreen> {
       context,
       widget.day,
       food: result,
-      initialName: _search.text.trim(),
+      initialName: result == null ? _search.text.trim() : null,
       initialMealType: widget.initialMealType,
     );
     if (saved && mounted) Navigator.pop(context, true);
@@ -305,6 +305,15 @@ class _SearchScreenState extends State<SearchScreen> {
     for (final log in recentLogs) {
       final key = FoodSearchService.normalizeQuery(log.name);
       if (key.isEmpty || !seenRecent.add(key)) continue;
+      var hydratedIngredients = log.ingredients;
+      if (hydratedIngredients.isEmpty) {
+        for (final dish in _dishes) {
+          if (FoodSearchService.normalizeQuery(dish.food.name) == key) {
+            hydratedIngredients = dish.food.ingredients;
+            break;
+          }
+        }
+      }
       recent.add(
         FoodResult(
           name: log.name,
@@ -313,6 +322,7 @@ class _SearchScreenState extends State<SearchScreen> {
           protein: log.protein.toDouble(),
           carbs: log.carbs.toDouble(),
           fat: log.fat.toDouble(),
+          ingredients: hydratedIngredients,
         ),
       );
     }
@@ -685,10 +695,10 @@ class _FoodSearchRow extends StatelessWidget {
               ? '${food.brand} · ${primaryUnit.label}'
               : '${food.serving ?? primaryUnit.label} · ${primaryUnit.label}');
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      padding: const EdgeInsets.only(bottom: 10),
       child: AppCard(
-        borderRadius: 18,
-        padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+        borderRadius: 16,
+        padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
         onTap: onTap,
         child: Row(
           children: [
@@ -809,8 +819,11 @@ class _FoodSearchRow extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Material(
-              color: c.accent,
-              shape: const CircleBorder(),
+              color: c.tint,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(11),
+                side: BorderSide(color: c.border),
+              ),
               clipBehavior: Clip.antiAlias,
               child: IconButton(
                 tooltip: 'Añadir ${food.name}',
@@ -820,7 +833,7 @@ class _FoodSearchRow extends StatelessWidget {
                   height: 38,
                 ),
                 padding: EdgeInsets.zero,
-                icon: Icon(Icons.add_rounded, size: 20, color: c.onAccent),
+                icon: Icon(Icons.add_rounded, size: 20, color: c.ink),
               ),
             ),
           ],

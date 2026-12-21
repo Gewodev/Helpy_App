@@ -130,7 +130,7 @@ void main() {
         }
 
         if (tab == 'Entreno') {
-          final details = find.text('Detalles por músculo');
+          final details = find.text('Mapa muscular y recuperación');
           await tester.scrollUntilVisible(
             details,
             180,
@@ -142,12 +142,12 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.byType(MuscleMap), findsNWidgets(2));
           expect(find.byTooltip('Vista posterior'), findsNothing);
+          expect(find.text('Intensidad semanal por zona'), findsNothing);
           await tester.scrollUntilVisible(
-            find.text('Intensidad semanal por zona'),
+            find.text('Ver ejercicios de Pecho'),
             140,
             scrollable: find.byType(Scrollable).last,
           );
-          expect(find.text('Intensidad semanal por zona'), findsOneWidget);
           expect(find.text('Ver ejercicios de Pecho'), findsOneWidget);
           await tester.pageBack();
           await tester.pumpAndSettle();
@@ -337,11 +337,12 @@ void main() {
       await tester.tap(find.text('Palta (aguacate)'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.text('Calidad nutricional'),
+        find.text('Valores de la porción'),
         180,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Calidad nutricional'), findsOneWidget);
+      expect(find.text('Valores de la porción'), findsOneWidget);
+      expect(find.text('Calidad nutricional'), findsNothing);
       expect(find.textContaining('160'), findsWidgets);
       expect(find.text('Ajustar valores'), findsNothing);
       expect(find.textContaining('USDA'), findsNothing);
@@ -369,7 +370,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('Open Food Facts'), findsNothing);
-    expect(find.text('Calidad nutricional'), findsOneWidget);
+    expect(find.text('Calidad nutricional'), findsNothing);
+    expect(find.text('Valores de la porción'), findsOneWidget);
+    expect(find.text('Unidad de medida'), findsOneWidget);
   });
 
   testWidgets(
@@ -553,7 +556,7 @@ void main() {
           .first;
       final darkChoice = find.text('Oscuro');
       await tester.scrollUntilVisible(
-        find.text('Conexiones'),
+        darkChoice,
         150,
         scrollable: profileScroll,
       );
@@ -600,13 +603,18 @@ void main() {
       expect(find.text('Peso actual'), findsOneWidget);
       expect(find.text('Último registro'), findsOneWidget);
       await tester.scrollUntilVisible(
+        find.text('Registrar peso'),
+        150,
+        scrollable: profileScroll,
+      );
+      expect(find.text('Registrar peso'), findsOneWidget);
+      expect(find.text('Ver avances'), findsOneWidget);
+      await tester.scrollUntilVisible(
         find.text('Cambiar calorías'),
         150,
         scrollable: profileScroll,
       );
       await tester.pumpAndSettle();
-      expect(find.text('Registrar peso'), findsOneWidget);
-      expect(find.text('Ver avances'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       final changeCalBtn = find.text('Cambiar calorías');
@@ -1064,7 +1072,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.textContaining('Plato compuesto'), findsNothing);
-      expect(find.text('453'), findsOneWidget);
+      expect(find.text('453 kcal'), findsOneWidget);
 
       await tester.scrollUntilVisible(
         find.text('Arroz blanco'),
@@ -1090,9 +1098,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Arroz blanco'), findsNothing);
 
-      await tester.ensureVisible(find.text('Calidad nutricional'));
+      await tester.ensureVisible(find.text('Valores de la porción'));
       await tester.pumpAndSettle();
-      expect(find.text('261'), findsOneWidget);
+      expect(find.text('261 kcal'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Momento del día'));
       await tester.pumpAndSettle();

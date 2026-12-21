@@ -15,6 +15,7 @@ class MainActivity : FlutterFragmentActivity() {
                     "openHealthConnectSettings" -> result.success(openHealthConnectSettings())
                     "openHealthConnectPermissions" -> result.success(openHealthConnectPermissions())
                     "getInstalledVendorHealthApps" -> result.success(getInstalledVendorHealthApps())
+                    "openVendorHealthApp" -> result.success(openVendorHealthApp())
                     else -> result.notImplemented()
                 }
             }
@@ -34,6 +35,26 @@ class MainActivity : FlutterFragmentActivity() {
                 null
             }
         }
+    }
+
+    private fun openVendorHealthApp(): Boolean {
+        val packages = listOf(
+            "com.hihonor.health",
+            "com.huawei.health",
+            "com.sec.android.app.shealth",
+        )
+        for (pkg in packages) {
+            try {
+                val launch = packageManager.getLaunchIntentForPackage(pkg)
+                if (launch != null) {
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(launch)
+                    return true
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return false
     }
 
     private fun openHealthConnectPermissions(): Boolean {

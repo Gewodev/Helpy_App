@@ -154,7 +154,7 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
                                 child: Text(
                                   '${profile.weight.toStringAsFixed(1)} kg',
                                   style: TextStyle(
-                                    fontFamily: 'Manrope',
+                                    fontFamily: 'Inter',
                                     fontSize: 22,
                                     fontWeight: FontWeight.w800,
                                     color: c.ink,
@@ -246,9 +246,9 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
                             child: Text(
                               '$streak',
                               style: const TextStyle(
-                                fontFamily: 'Manrope',
+                                fontFamily: 'Inter',
                                 fontSize: 16,
-                                fontWeight: FontWeight.w900,
+                                fontWeight: FontWeight.w700,
                                 color: Colors.white,
                                 fontFeatures: [FontFeature.tabularFigures()],
                               ),
@@ -460,7 +460,7 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
                   Text(
                     average == null ? '—' : '${average.round()}',
                     style: TextStyle(
-                      fontFamily: 'Manrope',
+                      fontFamily: 'Inter',
                       fontSize: 28,
                       fontWeight: FontWeight.w800,
                       color: c.ink,

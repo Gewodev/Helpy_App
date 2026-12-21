@@ -85,118 +85,127 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Widget _buildFormView(BuildContext context, HelpyTokens c, bool busy) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 6, 24, 24),
-      children: [
-        const Center(child: LogoMark(size: 56)),
-        const SizedBox(height: 10),
-        Text(
-          'Crea tu espacio personalizado en Helpy.',
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: c.inkSoft,
-            fontWeight: FontWeight.w600,
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: (constraints.maxHeight - 36).clamp(0.0, 2000.0),
           ),
-        ),
-        const SizedBox(height: 24),
-        Text(
-          'Crear cuenta',
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.5,
-            color: c.ink,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'Guarda tu plan, comidas y progreso en tu dispositivo y la nube.',
-          style: Theme.of(
-            context,
-          ).textTheme.bodyMedium?.copyWith(color: c.inkSoft),
-        ),
-        const SizedBox(height: 14),
-        BezelCard(
-          padding: const EdgeInsets.all(16),
           child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextField(
-                controller: _nameCtrl,
-                textCapitalization: TextCapitalization.words,
-                textInputAction: TextInputAction.next,
-                autofillHints: const [AutofillHints.name],
-                decoration: const InputDecoration(
-                  labelText: 'Nombre',
-                  prefixIcon: Icon(Icons.person_outline_rounded),
+              const Center(child: LogoMark(size: 52)),
+              const SizedBox(height: 10),
+              Text(
+                'Crea tu espacio personalizado en Helpy.',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: c.inkSoft,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _emailCtrl,
-                keyboardType: TextInputType.emailAddress,
-                autocorrect: false,
-                textInputAction: TextInputAction.next,
-                autofillHints: const [AutofillHints.email],
-                decoration: const InputDecoration(
-                  labelText: 'Correo electrónico',
-                  prefixIcon: Icon(Icons.alternate_email_rounded),
-                ),
+              const SizedBox(height: 24),
+              Text(
+                'Crear cuenta',
+                style: Theme.of(
+                  context,
+                ).textTheme.headlineLarge?.copyWith(color: c.ink),
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _passCtrl,
-                obscureText: _obscure,
-                textInputAction: TextInputAction.done,
-                autofillHints: const [AutofillHints.newPassword],
-                onSubmitted: (_) => busy ? null : _submit(),
-                decoration: InputDecoration(
-                  labelText: 'Contraseña',
-                  prefixIcon: const Icon(Icons.lock_outline_rounded),
-                  helperText: 'Mínimo 6 caracteres',
-                  suffixIcon: IconButton(
-                    tooltip: _obscure
-                        ? 'Mostrar contraseña'
-                        : 'Ocultar contraseña',
-                    icon: Icon(
-                      _obscure
-                          ? Icons.visibility_off_outlined
-                          : Icons.visibility_outlined,
-                      size: 20,
+              const SizedBox(height: 4),
+              Text(
+                'Guarda tu plan, comidas y progreso en tu dispositivo y la nube.',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyMedium?.copyWith(color: c.inkSoft),
+              ),
+              const SizedBox(height: 14),
+              BezelCard(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      controller: _nameCtrl,
+                      textCapitalization: TextCapitalization.words,
+                      textInputAction: TextInputAction.next,
+                      autofillHints: const [AutofillHints.name],
+                      decoration: const InputDecoration(
+                        labelText: 'Nombre',
+                        prefixIcon: Icon(Icons.person_outline_rounded),
+                      ),
                     ),
-                    onPressed: () => setState(() => _obscure = !_obscure),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _emailCtrl,
+                      keyboardType: TextInputType.emailAddress,
+                      autocorrect: false,
+                      textInputAction: TextInputAction.next,
+                      autofillHints: const [AutofillHints.email],
+                      decoration: const InputDecoration(
+                        labelText: 'Correo electrónico',
+                        prefixIcon: Icon(Icons.alternate_email_rounded),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _passCtrl,
+                      obscureText: _obscure,
+                      textInputAction: TextInputAction.done,
+                      autofillHints: const [AutofillHints.newPassword],
+                      onSubmitted: (_) => busy ? null : _submit(),
+                      decoration: InputDecoration(
+                        labelText: 'Contraseña',
+                        prefixIcon: const Icon(Icons.lock_outline_rounded),
+                        helperText: 'Mínimo 6 caracteres',
+                        suffixIcon: IconButton(
+                          tooltip: _obscure
+                              ? 'Mostrar contraseña'
+                              : 'Ocultar contraseña',
+                          icon: Icon(
+                            _obscure
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined,
+                            size: 20,
+                          ),
+                          onPressed: () => setState(() => _obscure = !_obscure),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (_error case final error?) ...[
+                const SizedBox(height: 12),
+                Semantics(
+                  liveRegion: true,
+                  child: AppCard(
+                    color: c.dangerFill,
+                    borderColor: c.danger.withValues(alpha: 0.4),
+                    padding: const EdgeInsets.all(12),
+                    child: Text(error, style: TextStyle(color: c.danger)),
                   ),
+                ),
+              ],
+              const SizedBox(height: 22),
+              ActionPillButton(
+                label: 'Registrarme',
+                icon: Icons.arrow_forward_rounded,
+                busy: busy,
+                onPressed: busy ? null : _submit,
+              ),
+              const SizedBox(height: 14),
+              Center(
+                child: TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('¿Ya tienes cuenta? Inicia sesión'),
                 ),
               ),
             ],
           ),
         ),
-        if (_error case final error?) ...[
-          const SizedBox(height: 12),
-          Semantics(
-            liveRegion: true,
-            child: AppCard(
-              color: c.dangerFill,
-              borderColor: c.danger.withValues(alpha: 0.4),
-              padding: const EdgeInsets.all(12),
-              child: Text(error, style: TextStyle(color: c.danger)),
-            ),
-          ),
-        ],
-        const SizedBox(height: 22),
-        ActionPillButton(
-          label: 'Registrarme',
-          icon: Icons.arrow_forward_rounded,
-          busy: busy,
-          onPressed: busy ? null : _submit,
-        ),
-        const SizedBox(height: 14),
-        Center(
-          child: TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('¿Ya tienes cuenta? Inicia sesión'),
-          ),
-        ),
-      ],
+      ),
     );
   }
 }

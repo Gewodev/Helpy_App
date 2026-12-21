@@ -514,7 +514,7 @@ class _ExerciseDetail extends StatelessWidget {
                     ),
                     const SizedBox(height: 10),
                     SizedBox(
-                      height: 150,
+                      height: 170,
                       child: FutureBuilder<AnatomyAtlas>(
                         future: AnatomyAtlas.load(),
                         builder: (_, snap) {
@@ -733,9 +733,9 @@ class _ExerciseDetail extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Icon(
-                                Icons.warning_amber_rounded,
+                                Icons.error_outline_rounded,
                                 size: 17,
-                                color: c.warning,
+                                color: c.inkSoft,
                               ),
                               const SizedBox(width: 8),
                               Expanded(

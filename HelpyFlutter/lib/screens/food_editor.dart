@@ -75,7 +75,7 @@ class _FoodEditorState extends State<FoodEditor> {
   final _form = GlobalKey<FormState>();
   late final _food = widget.food ?? _foodFromLog(widget.log);
   late final _name = TextEditingController(
-    text: widget.initialName ?? widget.food?.name ?? widget.log?.name ?? '',
+    text: widget.food?.name ?? widget.log?.name ?? widget.initialName ?? '',
   );
   late bool _useWeightUnit = _initialByWeight;
   late String _selectedUnitId = resolveCoherentUnits(_food)
@@ -774,7 +774,7 @@ class _FoodEditorState extends State<FoodEditor> {
                     ),
                   ],
                   const SizedBox(height: 16),
-                  _CalAiFoodStatsGrid(
+                  _PortionNutrition(
                     calories: totals.calories.round(),
                     protein: totals.protein.round(),
                     carbs: totals.carbs.round(),
@@ -784,44 +784,48 @@ class _FoodEditorState extends State<FoodEditor> {
                   Builder(
                     builder: (_) {
                       final units = resolveCoherentUnits(food);
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Unidad de medida',
-                            style: text.labelLarge?.copyWith(color: c.inkSoft),
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            children: [
-                              for (final unit in units)
-                                ChoiceChip(
-                                  label: Text(unit.label),
-                                  selected: _selectedUnitId == unit.id,
-                                  onSelected: (_) {
-                                    if (!_canSwitchUnit && !unit.isWeight) {
-                                      return;
-                                    }
-                                    setState(() => _selectedUnitId = unit.id);
-                                    if (unit.isWeight) {
-                                      _toggleUnit(true);
-                                    } else {
-                                      _toggleUnit(false);
-                                      if (_initialByWeight) {
-                                        final ratio = unit.grams / 100.0;
-                                        setState(() {
-                                          _amount = ratio;
-                                          _portion.text = _fmt(_amount);
-                                        });
-                                      }
-                                    }
-                                  },
-                                ),
-                            ],
-                          ),
+                      final effectiveValue =
+                          units.any((u) => u.id == _selectedUnitId)
+                          ? _selectedUnitId
+                          : units.first.id;
+                      return DropdownButtonFormField<String>(
+                        initialValue: effectiveValue,
+                        decoration: const InputDecoration(
+                          labelText: 'Unidad de medida',
+                          prefixIcon: Icon(Icons.straighten_rounded, size: 19),
+                        ),
+                        items: [
+                          for (final unit in units)
+                            DropdownMenuItem<String>(
+                              value: unit.id,
+                              child: Text(
+                                unit.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
                         ],
+                        onChanged: (nextId) {
+                          if (nextId == null) return;
+                          final unit = units.firstWhere(
+                            (u) => u.id == nextId,
+                            orElse: () => units.first,
+                          );
+                          if (!_canSwitchUnit && !unit.isWeight) return;
+                          setState(() => _selectedUnitId = unit.id);
+                          if (unit.isWeight) {
+                            _toggleUnit(true);
+                          } else {
+                            _toggleUnit(false);
+                            if (_initialByWeight) {
+                              final ratio = unit.grams / 100.0;
+                              setState(() {
+                                _amount = ratio;
+                                _portion.text = _fmt(_amount);
+                              });
+                            }
+                          }
+                        },
                       );
                     },
                   ),
@@ -1132,8 +1136,8 @@ class _MiniMacroBadge extends StatelessWidget {
   }
 }
 
-class _CalAiFoodStatsGrid extends StatelessWidget {
-  const _CalAiFoodStatsGrid({
+class _PortionNutrition extends StatelessWidget {
+  const _PortionNutrition({
     required this.calories,
     required this.protein,
     required this.carbs,
@@ -1145,194 +1149,161 @@ class _CalAiFoodStatsGrid extends StatelessWidget {
   final int carbs;
   final int fat;
 
-  int get _healthScore {
-    if (calories <= 0) return 7;
-    final pRatio = (protein * 4) / calories;
-    final fRatio = (fat * 9) / calories;
-    var score = 6;
-    if (pRatio >= 0.22) {
-      score += 2;
-    } else if (pRatio >= 0.14) {
-      score += 1;
-    }
-    if (fRatio <= 0.35) score += 1;
-    if (calories <= 650) score += 1;
-    return score.clamp(4, 10);
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
-    final score = _healthScore;
-    final scoreColor = score >= 7
-        ? c.success
-        : (score >= 5 ? c.carbs : c.danger);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: _StatGridTile(
-                icon: MacroFlameIcon(size: 18, color: c.ink),
-                label: 'Calorías',
-                value: '$calories',
-                c: c,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _StatGridTile(
-                icon: MacroWheatIcon(size: 18, color: c.carbs),
-                label: 'Carbos',
-                value: '${carbs}g',
-                c: c,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: _StatGridTile(
-                icon: MacroDrumstickIcon(size: 18, color: c.protein),
-                label: 'Proteína',
-                value: '${protein}g',
-                c: c,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _StatGridTile(
-                icon: MacroAvocadoIcon(size: 18, color: c.fat),
-                label: 'Grasas',
-                value: '${fat}g',
-                c: c,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        AppCard(
-          borderRadius: 16,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Column(
+    final text = Theme.of(context).textTheme;
+    final pKcal = protein * 4.0;
+    final cKcal = carbs * 4.0;
+    final fKcal = fat * 9.0;
+    final totalMacroKcal = pKcal + cKcal + fKcal;
+    final pShare = totalMacroKcal > 0 ? pKcal / totalMacroKcal : 0.34;
+    final cShare = totalMacroKcal > 0 ? cKcal / totalMacroKcal : 0.33;
+    final fShare = totalMacroKcal > 0 ? fKcal / totalMacroKcal : 0.33;
+
+    final macros = [
+      (
+        name: 'Proteínas',
+        grams: protein,
+        share: totalMacroKcal > 0 ? pShare : 0.0,
+        color: c.protein,
+        icon: MacroDrumstickIcon(size: 16, color: c.protein),
+      ),
+      (
+        name: 'Carbos',
+        grams: carbs,
+        share: totalMacroKcal > 0 ? cShare : 0.0,
+        color: c.carbs,
+        icon: MacroWheatIcon(size: 16, color: c.carbs),
+      ),
+      (
+        name: 'Grasas',
+        grams: fat,
+        share: totalMacroKcal > 0 ? fShare : 0.0,
+        color: c.fat,
+        icon: MacroAvocadoIcon(size: 16, color: c.fat),
+      ),
+    ];
+
+    return AppCard(
+      borderRadius: 20,
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Row(
+              Expanded(
+                child: Text(
+                  'Valores de la porción',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.labelLarge?.copyWith(
+                    color: c.inkSoft,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              MacroFlameIcon(size: 18, color: c.accent),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text.rich(
+            TextSpan(
+              text: '$calories ',
+              style: text.displaySmall?.copyWith(
+                fontFamily: 'Inter',
+                fontWeight: FontWeight.w700,
+                letterSpacing: -1.0,
+                color: c.ink,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+              children: [
+                TextSpan(
+                  text: 'kcal',
+                  style: text.titleMedium?.copyWith(
+                    color: c.inkSoft,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: SizedBox(
+              height: 6,
+              child: Row(
                 children: [
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: c.tint,
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    child: Icon(
-                      Icons.favorite_rounded,
-                      size: 15,
-                      color: c.protein,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
-                      'Calidad nutricional',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: c.ink,
-                      ),
-                    ),
+                    flex: (pShare * 100).round().clamp(1, 100),
+                    child: ColoredBox(color: c.protein),
                   ),
-                  Text(
-                    '$score/10',
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w800,
-                      color: c.ink,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+                  const SizedBox(width: 2),
+                  Expanded(
+                    flex: (cShare * 100).round().clamp(1, 100),
+                    child: ColoredBox(color: c.carbs),
+                  ),
+                  const SizedBox(width: 2),
+                  Expanded(
+                    flex: (fShare * 100).round().clamp(1, 100),
+                    child: ColoredBox(color: c.fat),
                   ),
                 ],
               ),
-              const SizedBox(height: 9),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(999),
-                child: LinearProgressIndicator(
-                  value: score / 10.0,
-                  minHeight: 7,
-                  backgroundColor: c.border,
-                  color: scoreColor,
+            ),
+          ),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              for (final macro in macros)
+                Expanded(
+                  child: Column(
+                    children: [
+                      CircularProgressRing(
+                        progress: macro.share.clamp(0.0, 1.0),
+                        size: 58,
+                        strokeWidth: 5,
+                        color: macro.color,
+                        trackColor: macro.color.withValues(alpha: 0.14),
+                        child: macro.icon,
+                      ),
+                      const SizedBox(height: 8),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '${macro.grams} g',
+                          style: TextStyle(
+                            fontFamily: 'Inter',
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: c.ink,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${macro.name} · ${(macro.share * 100).round()}%',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                          color: c.inkSoft,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
             ],
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
-}
-
-class _StatGridTile extends StatelessWidget {
-  const _StatGridTile({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.c,
-  });
-
-  final Widget icon;
-  final String label;
-  final String value;
-  final HelpyTokens c;
-
-  @override
-  Widget build(BuildContext context) => AppCard(
-    borderRadius: 16,
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-    child: Row(
-      children: [
-        Container(
-          width: 34,
-          height: 34,
-          decoration: BoxDecoration(
-            color: c.tint,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Center(child: icon),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                  color: c.inkSoft,
-                ),
-              ),
-              Text(
-                value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: 'Manrope',
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: c.ink,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
 }

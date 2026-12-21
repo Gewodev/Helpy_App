@@ -1124,7 +1124,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               const _LicenseRow(
                 'Tipografía',
-                'Manrope (SIL Open Font License 1.1)',
+                'Inter (SIL Open Font License 1.1)',
               ),
             ],
           ),
@@ -1274,6 +1274,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 icon: const Icon(Icons.admin_panel_settings_outlined, size: 18),
                 label: const Text('Abrir permisos de Helpy'),
               ),
+              const SizedBox(height: 8),
+              TextButton.icon(
+                onPressed: () async {
+                  final ok = await HealthService.instance.openVendorHealthApp();
+                  if (!ok && sheet.mounted) {
+                    showToast(
+                      sheet,
+                      'No detectamos Honor Salud, Huawei Salud ni Samsung Health instalados.',
+                      error: true,
+                    );
+                  }
+                },
+                icon: const Icon(Icons.watch_outlined, size: 18),
+                label: const Text('Abrir app de tu reloj'),
+              ),
             ],
           ),
         ),
@@ -1404,406 +1419,352 @@ class _ProfileScreenState extends State<ProfileScreen> {
             if (_section == 1)
               const ProgressScreen(embedded: true)
             else ...[
-              BezelCard(
-                outerColor: c.bezelOuter,
-                outerBorderColor: c.border,
-                color: c.surface,
-                innerBorderColor: c.border,
+              // 1. Identidad y peso actual (sintetizado)
+              AppCard(
+                borderRadius: 20,
                 padding: const EdgeInsets.all(16),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    GestureDetector(
-                      onTap: () => _pickAvatarPhoto(context, app),
-                      child: Semantics(
-                        button: true,
-                        label: 'Cambiar foto de perfil',
-                        child: Stack(
-                          clipBehavior: Clip.none,
+                    Row(
+                      children: [
+                        GestureDetector(
+                          onTap: () => _pickAvatarPhoto(context, app),
+                          child: Semantics(
+                            button: true,
+                            label: 'Cambiar foto de perfil',
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                ClipOval(
+                                  child: SizedBox.square(
+                                    dimension: 52,
+                                    child: app.profilePhoto != null
+                                        ? Image.memory(
+                                            app.profilePhoto!,
+                                            fit: BoxFit.cover,
+                                            gaplessPlayback: true,
+                                          )
+                                        : DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              color: c.tint,
+                                              shape: BoxShape.circle,
+                                            ),
+                                            child: const Center(
+                                              child: LogoMark(size: 34),
+                                            ),
+                                          ),
+                                  ),
+                                ),
+                                Positioned(
+                                  right: -2,
+                                  bottom: -2,
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: c.accent,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: c.surface,
+                                        width: 1.5,
+                                      ),
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(4),
+                                      child: Icon(
+                                        Icons.photo_camera_outlined,
+                                        size: 11,
+                                        color: c.onAccent,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                auth.userName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: text.titleMedium,
+                              ),
+                              Text(
+                                auth.userEmail,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: text.bodyMedium,
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Editar nombre',
+                          onPressed: auth.userId == null
+                              ? null
+                              : () => _rename(context, auth),
+                          icon: const Icon(Icons.edit_outlined, size: 19),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Divider(height: 1, color: c.border),
+                    const SizedBox(height: 12),
+                    Builder(
+                      builder: (_) {
+                        final latest = app.weightHistory.isNotEmpty
+                            ? app.weightHistory.last
+                            : null;
+                        final lastLabel = latest == null
+                            ? 'Sin registros'
+                            : _relativeDateLabel(latest.date);
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            ClipOval(
-                              child: SizedBox.square(
-                                dimension: 54,
-                                child: app.profilePhoto != null
-                                    ? Image.memory(
-                                        app.profilePhoto!,
-                                        fit: BoxFit.cover,
-                                        gaplessPlayback: true,
-                                      )
-                                    : DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          color: c.tint,
-                                          shape: BoxShape.circle,
-                                        ),
-                                        child: const Center(
-                                          child: LogoMark(size: 36),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Peso actual',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w500,
+                                          color: c.inkSoft,
                                         ),
                                       ),
-                              ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${profile.weight.toStringAsFixed(1)} kg',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontFamily: 'Inter',
+                                          fontSize: 19,
+                                          fontWeight: FontWeight.w700,
+                                          color: c.ink,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Text(
+                                        'Último registro',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w500,
+                                          color: c.inkSoft,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        lastLabel,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontFamily: 'Inter',
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w600,
+                                          color: c.ink,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
-                            Positioned(
-                              right: -2,
-                              bottom: -2,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: c.accent,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: c.surface,
-                                    width: 1.5,
+                            const SizedBox(height: 12),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                FilledButton.tonalIcon(
+                                  onPressed: () =>
+                                      _openBodyMetricsModal(context, app),
+                                  style: FilledButton.styleFrom(
+                                    minimumSize: const Size(0, 40),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
                                   ),
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(4),
-                                  child: Icon(
-                                    Icons.photo_camera_outlined,
-                                    size: 11,
-                                    color: c.onAccent,
+                                  icon: const Icon(
+                                    Icons.monitor_weight_outlined,
+                                    size: 16,
                                   ),
+                                  label: const Text('Registrar peso'),
                                 ),
-                              ),
+                                OutlinedButton.icon(
+                                  onPressed: () => setState(() => _section = 1),
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(0, 40),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.trending_up_rounded,
+                                    size: 16,
+                                  ),
+                                  label: const Text('Ver avances'),
+                                ),
+                              ],
                             ),
                           ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(auth.userName, style: text.titleMedium),
-                          Text(auth.userEmail, style: text.bodyMedium),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Editar nombre',
-                      onPressed: auth.userId == null
-                          ? null
-                          : () => _rename(context, auth),
-                      icon: const Icon(Icons.edit_outlined, size: 19),
+                        );
+                      },
                     ),
                   ],
                 ),
               ),
               const SizedBox(height: 16),
-              const SectionHeader('Constancia y racha'),
-              const SizedBox(height: 10),
-              _StreakSummaryCard(app: app),
-              const SizedBox(height: 18),
-              const SectionHeader('Objetivo y medidas'),
+              // 2. Plan nutricional sintetizado
+              const SectionHeader('Plan nutricional'),
               const SizedBox(height: 10),
               AppCard(
+                borderRadius: 20,
+                padding: const EdgeInsets.all(16),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            profile.mainGoal,
-                            style: text.titleMedium,
-                          ),
-                        ),
-                        if (!profile.isTeenPlan)
-                          PillBadge(
-                            label: '${app.targetCalories} kcal',
-                            background: c.tint,
-                            foreground: c.accent,
-                            borderColor: c.border,
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${app.sportDiscipline} · ${app.weeklyTrainingDays} días/sem · ${profile.age.round()} años',
-                      style: TextStyle(fontSize: 12.5, color: c.inkSoft),
-                    ),
-                    const SizedBox(height: 12),
-                    Builder(
-                      builder: (context) {
-                        final latest = app.weightHistory.isNotEmpty
-                            ? app.weightHistory.last
-                            : null;
-                        final prev = app.weightHistory.length >= 2
-                            ? app.weightHistory[app.weightHistory.length - 2]
-                            : null;
-                        final deltaKg = latest != null && prev != null
-                            ? latest.weight - prev.weight
-                            : null;
-                        final lastTitle = latest == null
-                            ? 'Sin registros'
-                            : _relativeDateLabel(latest.date);
-                        final lastSub = latest == null
-                            ? 'Registra tu primer pesaje'
-                            : (deltaKg == null
-                                  ? '${latest.weight.toStringAsFixed(1)} kg'
-                                  : '${deltaKg > 0 ? '+' : ''}${deltaKg.toStringAsFixed(1).replaceAll('.', ',')} kg vs anterior');
-                        final targetW = profile.targetWeight;
-                        final hasTarget =
-                            !profile.isTeenPlan && targetW != null;
-                        final thirdLabel = hasTarget ? 'Meta' : 'Avances';
-                        final thirdValue = hasTarget
-                            ? '${targetW.toStringAsFixed(1)} kg'
-                            : '${app.weightHistory.length}';
-                        final thirdSub = hasTarget
-                            ? (profile.estimatedWeeksToGoal != null
-                                  ? '~${profile.estimatedWeeksToGoal} sem estimadas'
-                                  : '${(targetW - profile.weight).abs().toStringAsFixed(1)} kg de brecha')
-                            : (app.weightHistory.length == 1
-                                  ? '1 pesaje'
-                                  : 'pesajes guardados');
-                        double? progressRatio;
-                        if (hasTarget) {
-                          final startW = app.weightHistory.isNotEmpty
-                              ? app.weightHistory.first.weight
-                              : profile.weight;
-                          final totalGap = (targetW - startW).abs();
-                          if (totalGap >= 0.25) {
-                            final remaining = (targetW - profile.weight).abs();
-                            progressRatio = (1 - remaining / totalGap).clamp(
-                              0.0,
-                              1.0,
-                            );
-                          }
-                        }
-
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            LayoutBuilder(
-                              builder: (context, box) {
-                                final cols = box.maxWidth >= 340
-                                    ? 3
-                                    : (box.maxWidth >= 210 ? 2 : 1);
-                                const gap = 8.0;
-                                final tileW =
-                                    (box.maxWidth - gap * (cols - 1)) / cols;
-                                return Wrap(
-                                  spacing: gap,
-                                  runSpacing: gap,
-                                  children: [
-                                    SizedBox(
-                                      width: tileW,
-                                      child: _BodyMetricTile(
-                                        label: 'Peso actual',
-                                        value:
-                                            '${profile.weight.toStringAsFixed(1)} kg',
-                                        subtitle: profile.isTeenPlan
-                                            ? '${profile.height.round()} cm'
-                                            : profile.bmiCategory,
-                                        c: c,
-                                      ),
-                                    ),
-                                    SizedBox(
-                                      width: tileW,
-                                      child: _BodyMetricTile(
-                                        label: 'Último registro',
-                                        value: lastTitle,
-                                        subtitle: lastSub,
-                                        c: c,
-                                      ),
-                                    ),
-                                    SizedBox(
-                                      width: cols == 2 ? box.maxWidth : tileW,
-                                      child: _BodyMetricTile(
-                                        label: thirdLabel,
-                                        value: thirdValue,
-                                        subtitle: thirdSub,
-                                        c: c,
-                                      ),
-                                    ),
-                                  ],
-                                );
-                              },
-                            ),
-                            if (progressRatio != null && targetW != null) ...[
-                              const SizedBox(height: 10),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(999),
-                                child: LinearProgressIndicator(
-                                  value: progressRatio,
-                                  minHeight: 6,
-                                  backgroundColor: c.tint,
-                                  color: c.accent,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Avance hacia tu meta: ${(progressRatio * 100).round()}% (${(targetW - profile.weight).abs().toStringAsFixed(1)} kg restantes)',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: c.inkSoft,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ],
-                        );
-                      },
-                    ),
-                    if (!profile.isTeenPlan) ...[
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          PillBadge(
-                            label: 'Dieta: ${app.dietType.label}',
-                            background: c.info.withValues(alpha: 0.12),
-                            foreground: c.info,
-                            borderColor: c.info.withValues(alpha: 0.3),
-                          ),
-                          PillBadge(label: 'Prot. ${app.proteinGoal} g'),
-                          PillBadge(label: 'Carb. ${app.carbsGoal} g'),
-                          PillBadge(label: 'Grasas ${app.fatGoal} g'),
-                        ],
-                      ),
-                    ],
-                    const SizedBox(height: 12),
                     Wrap(
                       spacing: 8,
-                      runSpacing: 8,
+                      runSpacing: 6,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        FilledButton.tonalIcon(
-                          onPressed: () => _openBodyMetricsModal(context, app),
-                          icon: const Icon(
-                            Icons.monitor_weight_outlined,
-                            size: 17,
+                        Text(
+                          profile.isTeenPlan
+                              ? 'Plan joven saludable'
+                              : '${app.targetCalories} kcal / día',
+                          style: TextStyle(
+                            fontFamily: 'Inter',
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: c.ink,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
-                          label: const Text('Registrar peso'),
                         ),
-                        OutlinedButton.icon(
-                          onPressed: () => setState(() => _section = 1),
-                          icon: const Icon(Icons.trending_up_rounded, size: 17),
-                          label: const Text('Ver avances'),
-                        ),
-                        if (!profile.isTeenPlan)
-                          OutlinedButton.icon(
-                            onPressed: () =>
-                                _openNutritionGoalsModal(context, app),
-                            icon: const Icon(Icons.tune_rounded, size: 17),
-                            label: const Text('Cambiar calorías'),
-                          ),
-                        TextButton.icon(
-                          onPressed: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  const OnboardingScreen(editing: true),
-                            ),
-                          ),
-                          icon: const Icon(Icons.edit_outlined, size: 17),
-                          label: const Text('Reconfigurar plan y metas'),
+                        PillBadge(
+                          label: app.dietType.label,
+                          background: c.tint,
+                          foreground: c.inkSoft,
+                          borderColor: c.border,
                         ),
                       ],
                     ),
-                    if (app.weightHistory.isNotEmpty ||
-                        app.heightHistory.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      ExpansionTile(
-                        tilePadding: EdgeInsets.zero,
-                        childrenPadding: const EdgeInsets.only(bottom: 4),
-                        title: Text(
-                          'Historial de peso y talla',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                            color: c.ink,
+                    if (!profile.isTeenPlan) ...[
+                      const SizedBox(height: 12),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: SizedBox(
+                          height: 6,
+                          child: Row(
+                            children: [
+                              Expanded(
+                                flex: (app.proteinGoal * 4).clamp(1, 5000),
+                                child: ColoredBox(color: c.protein),
+                              ),
+                              const SizedBox(width: 2),
+                              Expanded(
+                                flex: (app.carbsGoal * 4).clamp(1, 5000),
+                                child: ColoredBox(color: c.carbs),
+                              ),
+                              const SizedBox(width: 2),
+                              Expanded(
+                                flex: (app.fatGoal * 9).clamp(1, 5000),
+                                child: ColoredBox(color: c.fat),
+                              ),
+                            ],
                           ),
                         ),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 4,
                         children: [
-                          for (final entry in app.weightHistory.reversed.take(
-                            4,
-                          ))
-                            ListTile(
-                              dense: true,
-                              contentPadding: EdgeInsets.zero,
-                              leading: Icon(
-                                Icons.monitor_weight_outlined,
-                                size: 18,
-                                color: c.accent,
-                              ),
-                              title: Text(
-                                '${entry.weight.toStringAsFixed(1)} kg',
-                              ),
-                              trailing: Text(
-                                '${entry.date.day}/${entry.date.month}',
-                                style: TextStyle(
-                                  color: c.inkSoft,
-                                  fontSize: 12,
-                                ),
-                              ),
+                          Text(
+                            'Prot. ${app.proteinGoal}g',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: c.protein,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
-                          for (final entry in app.heightHistory.reversed.take(
-                            4,
-                          ))
-                            ListTile(
-                              dense: true,
-                              contentPadding: EdgeInsets.zero,
-                              leading: Icon(
-                                Icons.height_rounded,
-                                size: 18,
-                                color: c.lime,
-                              ),
-                              title: Text('${entry.height.round()} cm'),
-                              trailing: Text(
-                                '${entry.date.day}/${entry.date.month}',
-                                style: TextStyle(
-                                  color: c.inkSoft,
-                                  fontSize: 12,
-                                ),
-                              ),
+                          ),
+                          Text(
+                            'Carb. ${app.carbsGoal}g',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: c.carbs,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
+                          ),
+                          Text(
+                            'Grasas ${app.fatGoal}g',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: c.fat,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
                         ],
                       ),
                     ],
+                    const SizedBox(height: 14),
+                    if (!profile.isTeenPlan)
+                      ActionPillButton(
+                        label: 'Cambiar calorías',
+                        icon: Icons.tune_rounded,
+                        onPressed: () => _openNutritionGoalsModal(context, app),
+                      ),
+                    const SizedBox(height: 6),
+                    Center(
+                      child: TextButton.icon(
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                const OnboardingScreen(editing: true),
+                          ),
+                        ),
+                        icon: const Icon(Icons.edit_outlined, size: 16),
+                        label: const Text('Recalibrar perfil y metas'),
+                      ),
+                    ),
                   ],
                 ),
               ),
-              const SizedBox(height: 22),
-              const SectionHeader('Apariencia'),
-              const SizedBox(height: 10),
-              ListenableBuilder(
-                listenable: HelpyThemeController.instance,
-                builder: (context, _) => AppCard(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        'Elige tema claro, oscuro o automático del sistema.',
-                        style: text.bodyMedium,
-                      ),
-                      const SizedBox(height: 12),
-                      SegmentedButton<ThemeMode>(
-                        showSelectedIcon: false,
-                        segments: const [
-                          ButtonSegment(
-                            value: ThemeMode.system,
-                            label: Text('Sistema'),
-                          ),
-                          ButtonSegment(
-                            value: ThemeMode.light,
-                            label: Text('Claro'),
-                          ),
-                          ButtonSegment(
-                            value: ThemeMode.dark,
-                            label: Text('Oscuro'),
-                          ),
-                        ],
-                        selected: {HelpyThemeController.instance.mode},
-                        onSelectionChanged: (values) => HelpyThemeController
-                            .instance
-                            .setMode(values.single),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 22),
+              const SizedBox(height: 16),
+              // 3. Dispositivos y apariencia
               const SectionHeader('Conexiones'),
               const SizedBox(height: 10),
               GroupedSurface(
@@ -1813,13 +1774,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     title: Text('$healthName y relojes'),
                     subtitle: Text(switch (app.steps.status) {
                       StepsStatus.ok =>
-                        '${app.steps.steps} pasos · ${app.burnedCaloriesForDay(DateTime.now())} kcal activas · ${app.waterForDay(DateTime.now()) * 250} ml de agua',
+                        '${app.steps.steps} pasos hoy · ${app.burnedCaloriesForDay(DateTime.now())} kcal activas',
                       StepsStatus.noData =>
-                        'Sin mediciones hoy (Honor Health, Huawei, Samsung, Garmin, Apple Watch)',
+                        'Conectado · sin lecturas registradas hoy',
                       StepsStatus.unavailable =>
                         'Instala o activa $healthName para conectar tu reloj',
-                      _ =>
-                        'Conecta Honor Health, Huawei, Samsung, Garmin o Apple Watch vía $healthName',
+                      _ => 'Conecta Honor Salud, Huawei, Samsung o Garmin',
                     }),
                     onTap: () =>
                         _openHealthConnectSheet(context, app, healthName),
@@ -1839,16 +1799,58 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     title: const Text('Reconocimiento visual de platos'),
                     subtitle: Text(
                       photoHost != null
-                          ? 'Activo · las fotos no se almacenan en tu dispositivo'
-                          : 'Modo catálogo local activo',
+                          ? 'Activo · análisis privado sin guardar fotos'
+                          : 'Catálogo local activo',
                     ),
-                    trailing: const Icon(Icons.info_outline_rounded, size: 20),
+                    trailing: const Icon(Icons.info_outline_rounded, size: 19),
                     onTap: () => _openPhotoAiInfo(context, photoHost),
+                  ),
+                  ListenableBuilder(
+                    listenable: HelpyThemeController.instance,
+                    builder: (context, _) => Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'Apariencia',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: c.ink,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          SegmentedButton<ThemeMode>(
+                            showSelectedIcon: false,
+                            segments: const [
+                              ButtonSegment(
+                                value: ThemeMode.system,
+                                label: Text('Sistema'),
+                              ),
+                              ButtonSegment(
+                                value: ThemeMode.light,
+                                label: Text('Claro'),
+                              ),
+                              ButtonSegment(
+                                value: ThemeMode.dark,
+                                label: Text('Oscuro'),
+                              ),
+                            ],
+                            selected: {HelpyThemeController.instance.mode},
+                            onSelectionChanged: (values) => HelpyThemeController
+                                .instance
+                                .setMode(values.single),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ],
               ),
-              const SizedBox(height: 22),
-              const SectionHeader('Información'),
+              const SizedBox(height: 16),
+              // 4. Cuenta y respaldo
+              const SectionHeader('Cuenta y respaldo'),
               const SizedBox(height: 10),
               GroupedSurface(
                 children: [
@@ -1858,12 +1860,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       title: Text(
                         auth.cloudUserId == null
                             ? 'Conectar tu cuenta por correo'
-                            : 'Copia privada',
+                            : 'Copia privada en la nube',
                       ),
                       subtitle: Text(
                         auth.cloudUserId == null
                             ? 'Conserva el historial de este perfil'
-                            : 'Guarda tus registros para restaurarlos en otro dispositivo',
+                            : 'Toca para respaldar tus datos ahora',
                       ),
                       onTap: _savingBackup
                           ? null
@@ -1876,13 +1878,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           : _saveBackup,
                     ),
                   ListTile(
-                    leading: Icon(Icons.lock_outline_rounded, color: c.accent),
-                    title: const Text('Privacidad y almacenamiento'),
-                    subtitle: const Text(
-                      'Tus registros se guardan de forma privada en tu dispositivo',
-                    ),
-                  ),
-                  ListTile(
                     onTap: () => _openLicenses(context),
                     leading: Icon(Icons.info_outline_rounded, color: c.accent),
                     title: const Text('Acerca de Helpy'),
@@ -1893,7 +1888,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(height: 18),
               OutlinedButton.icon(
                 onPressed: () => _logout(context),
-                icon: const Icon(Icons.logout_rounded, size: 20),
+                icon: const Icon(Icons.logout_rounded, size: 19),
                 label: const Text('Cerrar sesión'),
               ),
             ],
@@ -1931,270 +1926,6 @@ class _LicenseRow extends StatelessWidget {
       ),
     );
   }
-}
-
-class _StreakSummaryCard extends StatelessWidget {
-  const _StreakSummaryCard({required this.app});
-
-  final AppProvider app;
-
-  static const _dayLetters = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
-
-  bool _isActiveDay(DateTime day) {
-    if (app.logsForDay(day).isNotEmpty ||
-        app.waterForDay(day) > 0 ||
-        app.focusMinutesForDay(day) > 0) {
-      return true;
-    }
-    if (app.training.any((s) => isSameDay(s.date, day))) return true;
-    for (final h in app.habits) {
-      if (h.id != null && app.isHabitDoneOn(h.id!, day)) return true;
-    }
-    return false;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = HelpyTokens.of(context);
-    final today = DateTime.now();
-    final streak = app.activityStreakDays(today);
-    final days = [
-      for (var i = 6; i >= 0; i--)
-        DateTime(today.year, today.month, today.day - i),
-    ];
-    final sessionsCount = app.training
-        .map((s) => s.sessionId ?? s.date.millisecondsSinceEpoch ~/ 60000)
-        .toSet()
-        .length;
-    final focusMin = app.focusSessions.fold<int>(
-      0,
-      (sum, s) => sum + s.durationMinutes,
-    );
-
-    final activeDaysCount = days.where(_isActiveDay).length;
-
-    return AppCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: c.warningFill,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(9),
-                  child: Icon(
-                    Icons.local_fire_department_rounded,
-                    size: 20,
-                    color: c.warning,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '$streak ${streak == 1 ? 'día de racha' : 'días de racha'}',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    Text(
-                      'Actividad semanal (últimos 7 días)',
-                      style: TextStyle(fontSize: 12, color: c.inkSoft),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              PillBadge(
-                label: '$activeDaysCount/7 días',
-                background: c.tint,
-                foreground: c.accent,
-                borderColor: c.border,
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              for (final d in days)
-                Builder(
-                  builder: (context) {
-                    final active = _isActiveDay(d);
-                    final isToday = isSameDay(d, today);
-                    return Column(
-                      children: [
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: active ? c.lime : c.tint,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: isToday
-                                  ? c.accent
-                                  : (active ? c.lime : c.border),
-                              width: isToday ? 1.8 : 1.0,
-                            ),
-                          ),
-                          child: SizedBox.square(
-                            dimension: 28,
-                            child: Center(
-                              child: active
-                                  ? Icon(
-                                      Icons.check_rounded,
-                                      size: 15,
-                                      color: c.onAccent,
-                                    )
-                                  : Text(
-                                      '${d.day}',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                        color: c.inkFaint,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                      ),
-                                    ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          _dayLetters[(d.weekday - 1) % 7],
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: isToday
-                                ? FontWeight.w800
-                                : FontWeight.w600,
-                            color: isToday ? c.ink : c.inkFaint,
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Divider(color: c.border, height: 1),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _StatMiniCol(
-                  label: 'Comidas',
-                  value: '${app.recentFoods.length}',
-                  c: c,
-                ),
-              ),
-              Expanded(
-                child: _StatMiniCol(
-                  label: 'Sesiones',
-                  value: '$sessionsCount',
-                  c: c,
-                ),
-              ),
-              Expanded(
-                child: _StatMiniCol(
-                  label: 'Enfoque',
-                  value: '$focusMin m',
-                  c: c,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BodyMetricTile extends StatelessWidget {
-  const _BodyMetricTile({
-    required this.label,
-    required this.value,
-    required this.subtitle,
-    required this.c,
-  });
-
-  final String label;
-  final String value;
-  final String subtitle;
-  final HelpyTokens c;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-    decoration: BoxDecoration(
-      color: c.tint,
-      borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: c.border),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 11, color: c.inkSoft),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w800,
-            color: c.ink,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-        const SizedBox(height: 1),
-        Text(
-          subtitle,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 11, color: c.inkFaint),
-        ),
-      ],
-    ),
-  );
-}
-
-class _StatMiniCol extends StatelessWidget {
-  const _StatMiniCol({
-    required this.label,
-    required this.value,
-    required this.c,
-  });
-
-  final String label;
-  final String value;
-  final HelpyTokens c;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Text(
-        value,
-        style: TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.w800,
-          color: c.ink,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
-      ),
-      Text(label, style: TextStyle(fontSize: 11.5, color: c.inkSoft)),
-    ],
-  );
 }
 
 class _MetricStepperTile extends StatelessWidget {

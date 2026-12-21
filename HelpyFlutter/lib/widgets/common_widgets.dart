@@ -207,19 +207,20 @@ class ActionPillButton extends StatelessWidget {
       enabled: !disabled,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: BorderRadius.circular(14),
           boxShadow: [
             if (!disabled && !isDark)
               BoxShadow(
-                color: bgColor.withValues(alpha: 0.16),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
+                color: bgColor.withValues(alpha: 0.12),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
               ),
           ],
         ),
         child: Material(
           color: bgColor,
-          shape: StadiumBorder(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
             side: isDark && !disabled
                 ? BorderSide(color: c.border.withValues(alpha: 0.45), width: 1)
                 : BorderSide.none,
@@ -228,9 +229,9 @@ class ActionPillButton extends StatelessWidget {
           child: InkWell(
             onTap: busy ? null : onPressed,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 54),
+              constraints: const BoxConstraints(minHeight: 52),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(22, 10, 10, 10),
+                padding: const EdgeInsets.fromLTRB(20, 10, 12, 10),
                 child: Row(
                   children: [
                     Expanded(
@@ -239,10 +240,10 @@ class ActionPillButton extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontFamily: 'Manrope',
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.2,
+                          fontFamily: 'Inter',
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: -0.1,
                           color: fgColor,
                         ),
                       ),
@@ -251,20 +252,20 @@ class ActionPillButton extends StatelessWidget {
                     DecoratedBox(
                       decoration: BoxDecoration(
                         color: fgColor.withValues(alpha: 0.14),
-                        shape: BoxShape.circle,
+                        borderRadius: BorderRadius.circular(10),
                       ),
                       child: SizedBox.square(
-                        dimension: 34,
+                        dimension: 32,
                         child: Center(
                           child: busy
                               ? SizedBox.square(
-                                  dimension: 16,
+                                  dimension: 15,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
                                     color: fgColor,
                                   ),
                                 )
-                              : Icon(icon, size: 18, color: fgColor),
+                              : Icon(icon, size: 17, color: fgColor),
                         ),
                       ),
                     ),
@@ -877,5 +878,81 @@ class MacroFlameIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final tint = color ?? HelpyTokens.of(context).ink;
     return Icon(Icons.local_fire_department_rounded, size: size, color: tint);
+  }
+}
+
+/// Shared centered streak + 7-day dot pill used in Diario, Hábitos & Entreno headers.
+class HelpyStreakHeaderPill extends StatelessWidget {
+  const HelpyStreakHeaderPill({
+    super.key,
+    required this.days,
+    required this.activeDays,
+    this.tooltip,
+  });
+
+  final int days;
+  final List<bool> activeDays;
+  final String? tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    final dots = List<bool>.generate(
+      7,
+      (i) => i < activeDays.length && activeDays[i],
+    );
+    final content = DecoratedBox(
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: c.border),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.local_fire_department_rounded,
+                size: 16,
+                color: days > 0 ? const Color(0xFFD97706) : c.inkFaint,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                '$days',
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: days > 0 ? const Color(0xFFD97706) : c.ink,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              const SizedBox(width: 8),
+              for (var i = 0; i < dots.length; i++)
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 240),
+                  curve: Curves.easeOutCubic,
+                  width: 7.5,
+                  height: 7.5,
+                  margin: EdgeInsets.only(right: i < 6 ? 3.5 : 0),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: dots[i] ? const Color(0xFFF59E0B) : c.border,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return Semantics(
+      label: tooltip ?? 'Racha actual: $days días',
+      child: tooltip == null
+          ? content
+          : Tooltip(message: tooltip, child: content),
+    );
   }
 }

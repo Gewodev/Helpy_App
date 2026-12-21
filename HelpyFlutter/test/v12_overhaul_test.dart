@@ -4,7 +4,9 @@ import 'package:helpy_flutter/models/food_log.dart';
 import 'package:helpy_flutter/models/food_result.dart';
 import 'package:helpy_flutter/models/user_profile.dart';
 import 'package:helpy_flutter/providers/app_provider.dart';
+import 'package:helpy_flutter/screens/food_editor.dart';
 import 'package:helpy_flutter/screens/home_screen.dart';
+import 'package:helpy_flutter/screens/search_screen.dart';
 import 'package:helpy_flutter/theme/app_theme.dart';
 import 'package:provider/provider.dart';
 
@@ -151,5 +153,95 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Ver menos'), findsOneWidget);
     expect(find.text('Comida 4'), findsOneWidget);
+  });
+
+  testWidgets(
+    'FoodEditor preserves real catalog name and ingredients over partial query',
+    (tester) async {
+      const dish = FoodResult(
+        name: 'Pachamanca con papa',
+        serving: 'porción',
+        calories: 520,
+        protein: 34,
+        carbs: 48,
+        fat: 20,
+        ingredients: [
+          FoodIngredient(
+            name: 'Papa sancochada',
+            grams: 180,
+            caloriesPer100g: 87,
+            proteinPer100g: 1.9,
+            carbsPer100g: 20.1,
+            fatPer100g: 0.1,
+          ),
+          FoodIngredient(
+            name: 'Pollo con hueso',
+            grams: 160,
+            caloriesPer100g: 170,
+            proteinPer100g: 22,
+            carbsPer100g: 0,
+            fatPer100g: 9,
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AppProvider>.value(
+          value: _FourMealDiary(const []),
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: FoodEditor(
+              day: DateTime.now(),
+              food: dish,
+              initialName: 'patas',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Pachamanca con papa'), findsOneWidget);
+      expect(find.text('patas'), findsNothing);
+      expect(find.text('Calidad nutricional'), findsNothing);
+      expect(find.text('Valores de la porción'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Ingredientes de la porción'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Ingredientes de la porción'), findsOneWidget);
+      expect(find.text('Papa sancochada'), findsOneWidget);
+    },
+  );
+
+  testWidgets('SearchScreen keeps catalog name when tapping partial match', (
+    tester,
+  ) async {
+    const matched = FoodResult(
+      name: 'Patitas de pollo guisadas',
+      serving: '100 g',
+      calories: 215,
+      protein: 19,
+      carbs: 2,
+      fat: 14,
+    );
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppProvider>.value(
+        value: _FourMealDiary(const []),
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: SearchScreen(
+            day: DateTime.now(),
+            findProducts: (_) async => const [matched],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'patas');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Patitas de pollo guisadas'));
+    await tester.pumpAndSettle();
+    expect(find.text('Patitas de pollo guisadas'), findsOneWidget);
+    expect(find.text('patas'), findsNothing);
   });
 }

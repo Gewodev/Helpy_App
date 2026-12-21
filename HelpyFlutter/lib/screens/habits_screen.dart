@@ -234,82 +234,30 @@ class _HabitsScreenState extends State<HabitsScreen> {
               child: Row(
                 children: [
                   const LogoMark(size: 30),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Center(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: c.surface,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: c.border),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.local_fire_department_rounded,
-                                size: 16,
-                                color: globalStreak > 0
-                                    ? const Color(0xFFF59E0B)
-                                    : c.inkFaint,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                '$globalStreak',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w800,
-                                  color: globalStreak > 0
-                                      ? const Color(0xFFD97706)
-                                      : c.ink,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              for (var i = 0; i < 7; i++) ...[
-                                Builder(
-                                  builder: (_) {
-                                    final day = DateTime(
-                                      now.year,
-                                      now.month,
-                                      now.day - 6 + i,
-                                    );
-                                    final done =
-                                        (completedByDay[habitDayKey(day)] ??
-                                            0) >
-                                        0;
-                                    return AnimatedContainer(
-                                      duration: const Duration(
-                                        milliseconds: 280,
+                      child: HelpyStreakHeaderPill(
+                        days: globalStreak,
+                        activeDays: [
+                          for (var i = 0; i < 7; i++)
+                            (completedByDay[habitDayKey(
+                                      DateTime(
+                                        now.year,
+                                        now.month,
+                                        now.day - 6 + i,
                                       ),
-                                      curve: Curves.easeOutCubic,
-                                      width: 8,
-                                      height: 8,
-                                      margin: EdgeInsets.only(
-                                        right: i < 6 ? 3 : 0,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: done
-                                            ? const Color(0xFFF59E0B)
-                                            : c.border,
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
+                                    )] ??
+                                    0) >
+                                0,
+                        ],
+                        tooltip: globalStreak == 1
+                            ? 'Racha: 1 día'
+                            : 'Racha: $globalStreak días',
                       ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Material(
                     color: c.accent,
                     shape: RoundedRectangleBorder(
@@ -334,121 +282,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 14),
-            AppCard(
-              borderRadius: 20,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.local_fire_department_rounded,
-                        size: 19,
-                        color: c.carbs,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          globalStreak == 1
-                              ? 'Racha: 1 día'
-                              : 'Racha: $globalStreak días',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w800,
-                            color: c.ink,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        '$doneToday/$total hoy',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: c.inkSoft,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      for (var i = 6; i >= 0; i--)
-                        Expanded(
-                          child: Builder(
-                            builder: (_) {
-                              const labels = [
-                                'L',
-                                'M',
-                                'X',
-                                'J',
-                                'V',
-                                'S',
-                                'D',
-                              ];
-                              final d = DateTime(
-                                now.year,
-                                now.month,
-                                now.day - i,
-                              );
-                              final doneCount =
-                                  completedByDay[habitDayKey(d)] ?? 0;
-                              final isToday = i == 0;
-                              final hit = doneCount > 0;
-                              return Column(
-                                children: [
-                                  AnimatedContainer(
-                                    duration: const Duration(milliseconds: 220),
-                                    curve: Curves.easeOutCubic,
-                                    width: 32,
-                                    height: 32,
-                                    alignment: Alignment.center,
-                                    decoration: BoxDecoration(
-                                      color: hit ? c.accent : c.tint,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: isToday
-                                            ? c.ink
-                                            : (hit ? c.accent : c.border),
-                                        width: isToday ? 1.8 : 1.0,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      labels[d.weekday - 1],
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w800,
-                                        color: hit ? c.onAccent : c.inkSoft,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '${d.day}',
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      fontWeight: isToday
-                                          ? FontWeight.w800
-                                          : FontWeight.w600,
-                                      color: isToday ? c.ink : c.inkFaint,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              );
-                            },
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
             ...[
               LayoutBuilder(
                 builder: (context, constraints) {
@@ -888,7 +722,7 @@ class _HabitTileCard extends StatelessWidget {
         (dateLabel != null ? '$clock · $dateLabel' : clock)
       else
         ?dateLabel,
-      if (streak > 0) '🔥 ${streak}d',
+      if (streak > 0) '$streak d racha',
     ];
 
     return AppCard(
@@ -918,7 +752,7 @@ class _HabitTileCard extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontFamily: 'Manrope',
+                    fontFamily: 'Inter',
                     fontSize: 15.5,
                     fontWeight: FontWeight.w800,
                     color: c.ink,

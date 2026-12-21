@@ -711,7 +711,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         Text(
           title,
           style: TextStyle(
-            fontFamily: 'Manrope',
+            fontFamily: 'Inter',
             fontSize: 28,
             height: 1.12,
             fontWeight: FontWeight.w800,
@@ -724,7 +724,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           Text(
             subtitle,
             style: TextStyle(
-              fontFamily: 'Manrope',
+              fontFamily: 'Inter',
               fontSize: 14.5,
               height: 1.4,
               color: c.inkSoft,
@@ -838,7 +838,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                 Text(
                                   b.title,
                                   style: TextStyle(
-                                    fontFamily: 'Manrope',
+                                    fontFamily: 'Inter',
                                     fontSize: 17,
                                     fontWeight: FontWeight.w800,
                                     color: fg,
@@ -848,7 +848,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                 Text(
                                   b.sub,
                                   style: TextStyle(
-                                    fontFamily: 'Manrope',
+                                    fontFamily: 'Inter',
                                     fontSize: 13,
                                     color: subColor,
                                   ),
@@ -893,7 +893,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontFamily: 'Manrope',
+                        fontFamily: 'Inter',
                         fontSize: 15,
                         fontWeight: FontWeight.w800,
                         color: c.ink,
@@ -909,7 +909,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       Text(
                         'Helpy',
                         style: TextStyle(
-                          fontFamily: 'Manrope',
+                          fontFamily: 'Inter',
                           fontSize: 12,
                           fontWeight: FontWeight.w800,
                           color: c.ink,
@@ -974,7 +974,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 'Un plan gradual evita el efecto rebote y se recalibra contigo cada semana.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontFamily: 'Manrope',
+                  fontFamily: 'Inter',
                   fontSize: 13,
                   height: 1.4,
                   color: c.inkSoft,
@@ -1084,7 +1084,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           child: Text(
                             '$cm cm',
                             style: TextStyle(
-                              fontFamily: 'Manrope',
+                              fontFamily: 'Inter',
                               fontSize: 18,
                               fontWeight: FontWeight.w700,
                               color: c.ink,
@@ -1112,7 +1112,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           child: Text(
                             '$f ft',
                             style: TextStyle(
-                              fontFamily: 'Manrope',
+                              fontFamily: 'Inter',
                               fontSize: 17,
                               fontWeight: FontWeight.w700,
                               color: c.ink,
@@ -1139,7 +1139,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           child: Text(
                             '$i in',
                             style: TextStyle(
-                              fontFamily: 'Manrope',
+                              fontFamily: 'Inter',
                               fontSize: 17,
                               fontWeight: FontWeight.w700,
                               color: c.ink,
@@ -1164,7 +1164,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           child: Text(
                             '$kg kg',
                             style: TextStyle(
-                              fontFamily: 'Manrope',
+                              fontFamily: 'Inter',
                               fontSize: 18,
                               fontWeight: FontWeight.w700,
                               color: c.ink,
@@ -1191,7 +1191,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           child: Text(
                             '$l lb',
                             style: TextStyle(
-                              fontFamily: 'Manrope',
+                              fontFamily: 'Inter',
                               fontSize: 18,
                               fontWeight: FontWeight.w700,
                               color: c.ink,
@@ -1269,7 +1269,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontFamily: 'Manrope',
+                            fontFamily: 'Inter',
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
                             color: c.ink,
@@ -1293,7 +1293,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         child: Text(
                           '$d',
                           style: TextStyle(
-                            fontFamily: 'Manrope',
+                            fontFamily: 'Inter',
                             fontSize: 17,
                             fontWeight: FontWeight.w700,
                             color: c.ink,
@@ -1321,7 +1321,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         child: Text(
                           '$y',
                           style: TextStyle(
-                            fontFamily: 'Manrope',
+                            fontFamily: 'Inter',
                             fontSize: 17,
                             fontWeight: FontWeight.w700,
                             color: c.ink,
@@ -1413,7 +1413,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       decimal: true,
                     ),
                     style: TextStyle(
-                      fontFamily: 'Manrope',
+                      fontFamily: 'Inter',
                       fontSize: 32,
                       fontWeight: FontWeight.w800,
                       color: c.ink,
@@ -1458,7 +1458,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           Text(
                             displayValue,
                             style: TextStyle(
-                              fontFamily: 'Manrope',
+                              fontFamily: 'Inter',
                               fontSize: 38,
                               fontWeight: FontWeight.w800,
                               letterSpacing: -1.2,
@@ -1588,7 +1588,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           child: Text(
             paceLabel,
             style: TextStyle(
-              fontFamily: 'Manrope',
+              fontFamily: 'Inter',
               fontSize: 38,
               fontWeight: FontWeight.w800,
               color: c.ink,
@@ -1720,7 +1720,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             child: Text(
                               item.label,
                               style: TextStyle(
-                                fontFamily: 'Manrope',
+                                fontFamily: 'Inter',
                                 fontSize: 15,
                                 fontWeight: FontWeight.w700,
                                 color: fg,
@@ -1815,7 +1815,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             child: Text(
                               opt.label,
                               style: TextStyle(
-                                fontFamily: 'Manrope',
+                                fontFamily: 'Inter',
                                 fontSize: 15,
                                 fontWeight: FontWeight.w700,
                                 color: fg,
@@ -1897,7 +1897,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           'Conecta con Health Connect',
           textAlign: TextAlign.center,
           style: TextStyle(
-            fontFamily: 'Manrope',
+            fontFamily: 'Inter',
             fontSize: 26,
             height: 1.15,
             fontWeight: FontWeight.w800,
@@ -2185,7 +2185,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               '$_processingPct%',
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontFamily: 'Manrope',
+                fontFamily: 'Inter',
                 fontSize: 48,
                 height: 1.05,
                 fontWeight: FontWeight.w800,
@@ -2199,7 +2199,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               'Personalizando tu plan Helpy',
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontFamily: 'Manrope',
+                fontFamily: 'Inter',
                 fontSize: 22,
                 fontWeight: FontWeight.w800,
                 letterSpacing: -0.5,
@@ -2309,7 +2309,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           '¡Tu plan personalizado\nestá listo!',
           textAlign: TextAlign.center,
           style: TextStyle(
-            fontFamily: 'Manrope',
+            fontFamily: 'Inter',
             fontSize: 25,
             height: 1.15,
             fontWeight: FontWeight.w800,
@@ -2544,7 +2544,7 @@ class _CenteredChoiceCard extends StatelessWidget {
               label,
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontFamily: 'Manrope',
+                fontFamily: 'Inter',
                 fontSize: 16,
                 fontWeight: FontWeight.w800,
                 color: selected ? c.onAccent : c.ink,
@@ -2584,7 +2584,7 @@ class _BinaryChoicePill extends StatelessWidget {
             label,
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontFamily: 'Manrope',
+              fontFamily: 'Inter',
               fontSize: 14,
               fontWeight: FontWeight.w800,
               color: selected ? c.onAccent : c.ink,
@@ -2750,7 +2750,7 @@ class _PlanRingTile extends StatelessWidget {
                             child: Text(
                               valueText,
                               style: TextStyle(
-                                fontFamily: 'Manrope',
+                                fontFamily: 'Inter',
                                 fontSize: 15,
                                 fontWeight: FontWeight.w800,
                                 color: c.ink,

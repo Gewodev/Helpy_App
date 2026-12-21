@@ -93,6 +93,8 @@ class _NutritionCameraState extends State<NutritionCamera>
   bool _pickingGallery = false;
   bool _torchOn = false;
   String? _cameraError;
+  String? _lastScannedCode;
+  DateTime? _lastScanAt;
 
   @override
   void initState() {
@@ -153,7 +155,8 @@ class _NutritionCameraState extends State<NutritionCamera>
           scanner = MobileScannerController(
             autoStart: false,
             formats: _formats,
-            detectionSpeed: DetectionSpeed.noDuplicates,
+            cameraResolution: const Size(1920, 1080),
+            detectionSpeed: DetectionSpeed.normal,
           );
           setState(() => _barcode = scanner);
           await WidgetsBinding.instance.endOfFrame;
@@ -169,10 +172,23 @@ class _NutritionCameraState extends State<NutritionCamera>
           );
           camera = native.CameraController(
             selected,
-            native.ResolutionPreset.medium,
+            native.ResolutionPreset.veryHigh,
             enableAudio: false,
           );
-          await camera.initialize();
+          try {
+            await camera.initialize();
+          } catch (_) {
+            await _release(camera, null);
+            camera = native.CameraController(
+              selected,
+              native.ResolutionPreset.high,
+              enableAudio: false,
+            );
+            await camera.initialize();
+          }
+          unawaited(
+            camera.setFocusMode(native.FocusMode.auto).catchError((_) {}),
+          );
           if (!mounted || _request != request) {
             await _release(camera, null);
             return;
@@ -274,9 +290,6 @@ class _NutritionCameraState extends State<NutritionCamera>
       try {
         file = await _picker.pickImage(
           source: ImageSource.gallery,
-          maxWidth: 1600,
-          maxHeight: 1600,
-          imageQuality: 92,
           requestFullMetadata: false,
         );
       } on PlatformException catch (e) {
@@ -364,12 +377,26 @@ class _NutritionCameraState extends State<NutritionCamera>
             children: [
               // Live full-bleed camera or barcode scanner
               if (camera != null && !scanning)
-                FittedBox(
-                  fit: BoxFit.cover,
-                  child: SizedBox(
-                    width: camera.value.previewSize?.height ?? bounds.maxWidth,
-                    height: camera.value.previewSize?.width ?? bounds.maxHeight,
-                    child: native.CameraPreview(camera),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: (details) {
+                    final nx = (details.localPosition.dx / bounds.maxWidth)
+                        .clamp(0.0, 1.0);
+                    final ny = (details.localPosition.dy / bounds.maxHeight)
+                        .clamp(0.0, 1.0);
+                    unawaited(
+                      camera.setFocusPoint(Offset(nx, ny)).catchError((_) {}),
+                    );
+                  },
+                  child: FittedBox(
+                    fit: BoxFit.cover,
+                    child: SizedBox(
+                      width:
+                          camera.value.previewSize?.height ?? bounds.maxWidth,
+                      height:
+                          camera.value.previewSize?.width ?? bounds.maxHeight,
+                      child: native.CameraPreview(camera),
+                    ),
                   ),
                 )
               else if (scanner != null && scanning)
@@ -380,9 +407,27 @@ class _NutritionCameraState extends State<NutritionCamera>
                   onDetect: (capture) {
                     if (busy) return;
                     final code = _readBarcode(capture);
+                    final now = DateTime.now();
                     if (code != null) {
+                      if (_lastScannedCode == code &&
+                          _lastScanAt != null &&
+                          now.difference(_lastScanAt!).inMilliseconds < 1500) {
+                        return;
+                      }
+                      _lastScannedCode = code;
+                      _lastScanAt = now;
                       HapticFeedback.mediumImpact();
                       unawaited(_act(() => widget.onBarcode(code)));
+                      return;
+                    }
+                    final hasNonFoodQr = capture.barcodes.any(
+                      (b) => (b.rawValue ?? '').trim().isNotEmpty,
+                    );
+                    if (hasNonFoodQr && mounted) {
+                      setState(
+                        () => _cameraError =
+                            'Código QR detectado (no es un código de barras de alimento).',
+                      );
                     }
                   },
                   errorBuilder: (_, _) => const SizedBox.expand(),
