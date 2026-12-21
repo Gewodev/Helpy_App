@@ -1,6 +1,6 @@
 ﻿# Helpy — Compilación de APK Release optimizado y copia a ruta conocida
 param(
-  [int]$BuildNumber = 4019,
+  [int]$BuildNumber = 4020,
   [string]$PhotoApi = "https://helpy-photo.maxcerronbarrial.workers.dev/estimate",
   [switch]$NonInteractive
 )

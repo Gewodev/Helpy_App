@@ -75,7 +75,7 @@ void main() {
       find.widgetWithText(TextField, 'Cantidad (g)'),
       '200',
     );
-    await tester.tap(find.text('Guardar cantidad'));
+    await tester.tap(find.text('Guardar'));
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.byTooltip('Opciones para Pollo'));
@@ -94,7 +94,7 @@ void main() {
       find.widgetWithText(TextField, 'Cantidad (g)'),
       '50',
     );
-    await tester.tap(find.text('Añadir a la porción'));
+    await tester.tap(find.text('Añadir'));
     await tester.pumpAndSettle();
 
     expect(find.text('0,5×'), findsNothing);

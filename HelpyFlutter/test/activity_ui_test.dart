@@ -165,9 +165,12 @@ void main() {
     );
     await tester.tap(find.byTooltip('Saltar calentamiento'));
     await tester.pump();
+    expect(find.text('Prepárate'), findsOneWidget);
+    await tester.tap(find.text('Empezar ahora'));
+    await tester.pump();
     // During guided execution target reps/load are read-only (adjusted in summary).
-    expect(find.text('Carga: 20 kg'), findsOneWidget);
-    expect(find.text('8 repeticiones'), findsOneWidget);
+    expect(find.text('20 kg'), findsOneWidget);
+    expect(find.text('8 reps'), findsOneWidget);
     await tester.tap(find.text('Completar serie'));
     await tester.pump();
     expect(find.text('Siguiente serie 2 · ${benchPress.name}'), findsOneWidget);
@@ -181,7 +184,7 @@ void main() {
     await tester.tap(find.text('Saltar descanso'));
     await tester.pump();
     expect(find.text('Serie 2 de 2'), findsOneWidget);
-    expect(find.text('Carga: 20 kg'), findsOneWidget);
+    expect(find.text('20 kg'), findsOneWidget);
 
     await tester.tap(find.text('Completar serie'));
     await tester.pumpAndSettle();

@@ -47,21 +47,31 @@ Future<String?> showAuthEmailDialog(
             ),
           ],
         ),
+        actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final v = ctrl.text.trim();
-              if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$').hasMatch(v)) {
-                setDialog(() => localError = 'Ingresa un correo válido.');
-                return;
-              }
-              Navigator.pop(dialog, v);
-            },
-            child: Text(ctaLabel),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => Navigator.pop(dialog),
+                  child: const Text('Cancelar'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton(
+                  onPressed: () {
+                    final v = ctrl.text.trim();
+                    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$').hasMatch(v)) {
+                      setDialog(() => localError = 'Ingresa un correo válido.');
+                      return;
+                    }
+                    Navigator.pop(dialog, v);
+                  },
+                  child: Text(ctaLabel),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -249,7 +259,7 @@ class _EditorialSummaryCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -259,9 +269,10 @@ class _EditorialSummaryCard extends StatelessWidget {
                         fontFamily: 'Inter',
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
+                        color: c.inkSoft,
                       ),
                     ),
-                    SizedBox(height: 4),
+                    const SizedBox(height: 4),
                     Text(
                       '1,840 kcal',
                       style: TextStyle(
@@ -269,7 +280,8 @@ class _EditorialSummaryCard extends StatelessWidget {
                         fontSize: 28,
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.8,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        color: c.ink,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],

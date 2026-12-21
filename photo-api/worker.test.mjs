@@ -295,6 +295,8 @@ test('sanitizes valid Gemini output and maps invalid/malformed/provider errors s
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), {
     name: 'Pollo con arroz',
+    servingCount: 1,
+    servingUnit: 'porcion',
     ingredients: [
       { id: 'chicken', grams: 160, confidence: 0.92 },
       { id: 'rice', grams: 140, confidence: 0.88 },

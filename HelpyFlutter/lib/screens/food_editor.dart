@@ -87,7 +87,9 @@ class _FoodEditorState extends State<FoodEditor> {
       )
       .id;
   late final _portion = TextEditingController(
-    text: _initialByWeight ? '100' : '1',
+    text: _initialByWeight
+        ? '100'
+        : _fmt((_food?.detectedCount ?? 1).toDouble()),
   );
   final _calories = TextEditingController();
   final _protein = TextEditingController();
@@ -107,7 +109,13 @@ class _FoodEditorState extends State<FoodEditor> {
   bool _shareCommunity = true;
   bool _editingTitle = false;
   bool _busy = false;
-  late double _amount = _initialByWeight ? 100 : 1;
+  late double _amount = _initialByWeight
+      ? 100
+      : (_food?.detectedCount ?? 1).toDouble();
+  double get _detectedBaseCount {
+    final count = _food?.detectedCount;
+    return (count != null && count > 0) ? count.toDouble() : 1.0;
+  }
 
   Uint8List? get _effectivePhoto => _pickedPhoto ?? widget.photo;
 
@@ -161,9 +169,10 @@ class _FoodEditorState extends State<FoodEditor> {
   ({double calories, double protein, double carbs, double fat}) get _totals {
     final food = _food;
     final hasBase = food != null && food.ingredients.isEmpty;
+    final baseCount = _detectedBaseCount;
     final scale = _initialByWeight
         ? (_useWeightUnit ? _amount / 100 : _amount)
-        : (_useWeightUnit ? _amount / _referenceGrams : _amount);
+        : (_useWeightUnit ? _amount / _referenceGrams : _amount / baseCount);
     var calories = hasBase ? food.calories * scale : 0.0;
     var protein = hasBase ? food.protein * scale : 0.0;
     var carbs = hasBase ? food.carbs * scale : 0.0;
@@ -180,6 +189,18 @@ class _FoodEditorState extends State<FoodEditor> {
   @override
   void initState() {
     super.initState();
+    final detectedUnit = _food?.detectedUnit;
+    if (detectedUnit != null && !_initialByWeight) {
+      final units = resolveCoherentUnits(_food);
+      final match = units
+          .where(
+            (u) =>
+                u.id == detectedUnit ||
+                u.label.toLowerCase().contains(detectedUnit),
+          )
+          .firstOrNull;
+      if (match != null) _selectedUnitId = match.id;
+    }
     if (_ingredients.isEmpty && _food != null) {
       _tryHydrateCompositeIngredients(_food);
     }
@@ -279,13 +300,41 @@ class _FoodEditorState extends State<FoodEditor> {
             ),
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: save,
-              child: Text(adding ? 'Añadir a la porción' : 'Guardar cantidad'),
+            SizedBox(
+              width: double.maxFinite,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(dialog),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 44),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: const Text('Cancelar'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: save,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 44),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: Text(
+                        adding ? 'Añadir' : 'Guardar',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         );
@@ -615,43 +664,69 @@ class _FoodEditorState extends State<FoodEditor> {
                         setState(() => _isCompoundManual = v.single),
                   ),
                   const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: () async {
-                          final file = await ImagePicker().pickImage(
-                            source: ImageSource.camera,
-                            maxWidth: 480,
-                            imageQuality: 78,
-                            requestFullMetadata: false,
-                          );
-                          if (file == null || !mounted) return;
-                          final bytes = await file.readAsBytes();
-                          if (mounted) {
-                            setState(
-                              () => _pickedPhoto = Uint8List.fromList(bytes),
-                            );
-                          }
-                        },
-                        icon: const Icon(Icons.photo_camera_outlined, size: 17),
-                        label: Text(
-                          _effectivePhoto == null
-                              ? 'Agregar foto'
-                              : 'Cambiar foto',
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final src = await showModalBottomSheet<ImageSource>(
+                        context: context,
+                        showDragHandle: true,
+                        builder: (sheet) => SafeArea(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(18, 4, 18, 20),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                ListTile(
+                                  leading: const Icon(
+                                    Icons.photo_camera_outlined,
+                                  ),
+                                  title: const Text('Tomar foto'),
+                                  onTap: () =>
+                                      Navigator.pop(sheet, ImageSource.camera),
+                                ),
+                                ListTile(
+                                  leading: const Icon(
+                                    Icons.photo_library_outlined,
+                                  ),
+                                  title: const Text('Elegir de la galería'),
+                                  onTap: () =>
+                                      Navigator.pop(sheet, ImageSource.gallery),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
-                      ),
-                      ChoiceChip(
-                        label: Text(
-                          _manualByGrams ? 'Por 100 g' : 'Por porción',
-                        ),
-                        selected: true,
-                        showCheckmark: false,
-                        onSelected: (_) =>
-                            setState(() => _manualByGrams = !_manualByGrams),
-                      ),
+                      );
+                      if (src == null || !mounted) return;
+                      final file = await ImagePicker().pickImage(
+                        source: src,
+                        maxWidth: 480,
+                        imageQuality: 78,
+                        requestFullMetadata: false,
+                      );
+                      if (file == null || !mounted) return;
+                      final bytes = await file.readAsBytes();
+                      if (mounted) {
+                        setState(
+                          () => _pickedPhoto = Uint8List.fromList(bytes),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.add_a_photo_outlined, size: 17),
+                    label: Text(
+                      _effectivePhoto == null ? 'Agregar foto' : 'Cambiar foto',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  SegmentedButton<bool>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('Por porción')),
+                      ButtonSegment(value: true, label: Text('Por 100 g')),
                     ],
+                    selected: {_manualByGrams},
+                    onSelectionChanged: (v) =>
+                        setState(() => _manualByGrams = v.single),
                   ),
                   if (_isCompoundManual) ...[
                     const SizedBox(height: 12),
@@ -705,42 +780,116 @@ class _FoodEditorState extends State<FoodEditor> {
                       label: const Text('Agregar ingrediente'),
                     ),
                     if (_ingredients.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
+                      const SizedBox(height: 10),
+                      GroupedSurface(
                         children: [
                           for (var i = 0; i < _ingredients.length; i++)
-                            InputChip(
-                              label: Text(
-                                '${_ingredients[i].food.name} (${_ingredients[i].grams.round()} g)',
+                            ListTile(
+                              dense: true,
+                              onTap: () async {
+                                final g = await _chooseGrams(
+                                  _ingredients[i].food.name,
+                                  _ingredients[i].grams,
+                                  adding: false,
+                                );
+                                if (!mounted || g == null) return;
+                                setState(() {
+                                  _ingredients[i] = (
+                                    food: _ingredients[i].food,
+                                    grams: g,
+                                  );
+                                  _calories.text = _ingredients
+                                      .fold<double>(
+                                        0,
+                                        (a, x) =>
+                                            a + x.food.caloriesFor(x.grams),
+                                      )
+                                      .round()
+                                      .toString();
+                                  _protein.text = _ingredients
+                                      .fold<double>(
+                                        0,
+                                        (a, x) =>
+                                            a + x.food.proteinFor(x.grams),
+                                      )
+                                      .round()
+                                      .toString();
+                                  _carbs.text = _ingredients
+                                      .fold<double>(
+                                        0,
+                                        (a, x) => a + x.food.carbsFor(x.grams),
+                                      )
+                                      .round()
+                                      .toString();
+                                  _fat.text = _ingredients
+                                      .fold<double>(
+                                        0,
+                                        (a, x) => a + x.food.fatFor(x.grams),
+                                      )
+                                      .round()
+                                      .toString();
+                                });
+                              },
+                              title: Text(
+                                _ingredients[i].food.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13.5,
+                                ),
                               ),
-                              onDeleted: () => setState(() {
-                                _ingredients.removeAt(i);
-                                final kcalSum = _ingredients.fold<double>(
-                                  0,
-                                  (a, item) =>
-                                      a + item.food.caloriesFor(item.grams),
-                                );
-                                final pSum = _ingredients.fold<double>(
-                                  0,
-                                  (a, item) =>
-                                      a + item.food.proteinFor(item.grams),
-                                );
-                                final cSum = _ingredients.fold<double>(
-                                  0,
-                                  (a, item) =>
-                                      a + item.food.carbsFor(item.grams),
-                                );
-                                final fSum = _ingredients.fold<double>(
-                                  0,
-                                  (a, item) => a + item.food.fatFor(item.grams),
-                                );
-                                _calories.text = kcalSum.round().toString();
-                                _protein.text = pSum.round().toString();
-                                _carbs.text = cSum.round().toString();
-                                _fat.text = fSum.round().toString();
-                              }),
+                              subtitle: Text(
+                                '${_ingredients[i].grams.round()} g · ${_ingredients[i].food.caloriesFor(_ingredients[i].grams).round()} kcal',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: c.inkSoft,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                              trailing: IconButton(
+                                tooltip: 'Quitar ingrediente',
+                                icon: Icon(
+                                  Icons.delete_outline_rounded,
+                                  size: 18,
+                                  color: c.danger,
+                                ),
+                                onPressed: () => setState(() {
+                                  _ingredients.removeAt(i);
+                                  _calories.text = _ingredients
+                                      .fold<double>(
+                                        0,
+                                        (a, x) =>
+                                            a + x.food.caloriesFor(x.grams),
+                                      )
+                                      .round()
+                                      .toString();
+                                  _protein.text = _ingredients
+                                      .fold<double>(
+                                        0,
+                                        (a, x) =>
+                                            a + x.food.proteinFor(x.grams),
+                                      )
+                                      .round()
+                                      .toString();
+                                  _carbs.text = _ingredients
+                                      .fold<double>(
+                                        0,
+                                        (a, x) => a + x.food.carbsFor(x.grams),
+                                      )
+                                      .round()
+                                      .toString();
+                                  _fat.text = _ingredients
+                                      .fold<double>(
+                                        0,
+                                        (a, x) => a + x.food.fatFor(x.grams),
+                                      )
+                                      .round()
+                                      .toString();
+                                }),
+                              ),
                             ),
                         ],
                       ),
@@ -1254,23 +1403,15 @@ class _ExpandableIngredientTile extends StatelessWidget {
                   child: Row(
                     children: [
                       _MiniMacroBadge(
-                        icon: ProteinMeatIcon(size: 14, color: c.protein),
+                        icon: MacroDrumstickIcon(size: 14, color: c.protein),
                         label: '${protein.toStringAsFixed(1)} g prot',
                       ),
                       _MiniMacroBadge(
-                        icon: Icon(
-                          Icons.grain_rounded,
-                          size: 14,
-                          color: c.carbs,
-                        ),
+                        icon: MacroWheatIcon(size: 14, color: c.carbs),
                         label: '${carbs.toStringAsFixed(1)} g carb',
                       ),
                       _MiniMacroBadge(
-                        icon: Icon(
-                          Icons.water_drop_outlined,
-                          size: 14,
-                          color: c.fat,
-                        ),
+                        icon: MacroAvocadoIcon(size: 14, color: c.fat),
                         label: '${fat.toStringAsFixed(1)} g gras',
                       ),
                     ],

@@ -11,11 +11,14 @@ class StepsReading {
   final int steps;
   final int activeCalories;
   final int waterMl;
+  final int distanceMeters;
+  double get distanceKm => distanceMeters / 1000.0;
   const StepsReading(
     this.status, [
     this.steps = 0,
     this.activeCalories = 0,
     this.waterMl = 0,
+    this.distanceMeters = 0,
   ]);
 }
 
@@ -95,13 +98,18 @@ class HealthService {
   static const _waterTypes = [HealthDataType.WATER];
   static const _waterAccess = [HealthDataAccess.READ];
   static const _waterWriteAccess = [HealthDataAccess.READ_WRITE];
-
-  static const _allTypes = [
+  List<HealthDataType> get _distanceTypes => [
+    _platform == TargetPlatform.iOS
+        ? HealthDataType.DISTANCE_WALKING_RUNNING
+        : HealthDataType.DISTANCE_DELTA,
+  ];
+  List<HealthDataType> get _allTypes => [
     HealthDataType.STEPS,
     HealthDataType.ACTIVE_ENERGY_BURNED,
     HealthDataType.TOTAL_CALORIES_BURNED,
     HealthDataType.WORKOUT,
     HealthDataType.WATER,
+    ..._distanceTypes,
   ];
 
   TargetPlatform get _platform => _platformOverride ?? defaultTargetPlatform;
@@ -315,6 +323,7 @@ class HealthService {
               HealthDataAccess.READ,
               HealthDataAccess.READ,
               HealthDataAccess.READ,
+              HealthDataAccess.READ,
             ],
           );
         } on TimeoutException {
@@ -444,14 +453,9 @@ class HealthService {
         }
       }
 
-      if (!anyReportedGranted &&
-          !readSucceededWithoutPermError &&
-          safeSteps == 0 &&
-          activeCalories == 0) {
-        return const StepsReading(StepsStatus.notGranted);
-      }
-
-      final waterMl = waterGranted
+      // Attempt guarded optimistic reads for water & distance too so
+      // Honor MagicOS / Android 14+ ROMs never drop granted metrics.
+      final waterMl = !hitPermissionError || waterGranted
           ? await _readNumericTotal(
               _waterTypes,
               start,
@@ -460,10 +464,30 @@ class HealthService {
               isWater: true,
             )
           : 0;
+      final distanceMeters = !hitPermissionError
+          ? await _readNumericTotal(
+              _distanceTypes,
+              start,
+              now,
+              maxTotal: 200000,
+            )
+          : 0;
+
+      if (!anyReportedGranted &&
+          !readSucceededWithoutPermError &&
+          safeSteps == 0 &&
+          activeCalories == 0 &&
+          waterMl == 0 &&
+          distanceMeters == 0) {
+        return const StepsReading(StepsStatus.notGranted);
+      }
 
       _lastSync = DateTime.now();
 
-      if (safeSteps <= 0 && activeCalories <= 0 && waterMl <= 0) {
+      if (safeSteps <= 0 &&
+          activeCalories <= 0 &&
+          waterMl <= 0 &&
+          distanceMeters <= 0) {
         return const StepsReading(StepsStatus.noData);
       }
       final effectiveCalories = activeCalories > 0
@@ -474,6 +498,7 @@ class HealthService {
         safeSteps,
         effectiveCalories,
         waterMl,
+        distanceMeters,
       );
     } catch (_) {
       _configured = null;
@@ -492,9 +517,9 @@ class HealthService {
           !await _health.isHealthConnectAvailable().timeout(_timeout)) {
         return false;
       }
-      final granted = await _hasPerm(_waterTypes, _waterWriteAccess);
-      if (!granted) return false;
       final now = at ?? DateTime.now();
+      // Optimistically attempt hydration write even if hasPermissions() falsely
+      // reports false on Honor MagicOS / Android 14+; SecurityException is caught.
       return await _health
           .writeHealthData(
             value: ml / 1000.0,

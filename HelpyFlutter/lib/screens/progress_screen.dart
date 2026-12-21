@@ -766,22 +766,35 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
               ),
             ],
           ),
+          actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final val = double.tryParse(
-                  ctrl.text.trim().replaceAll(',', '.'),
-                );
-                if (val == null || !val.isFinite || val < 30 || val > 250) {
-                  return;
-                }
-                Navigator.pop(dialog, (weight: val, date: pickedDate));
-              },
-              child: const Text('Guardar'),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(dialog),
+                    child: const Text('Cancelar'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: () {
+                      final val = double.tryParse(
+                        ctrl.text.trim().replaceAll(',', '.'),
+                      );
+                      if (val == null ||
+                          !val.isFinite ||
+                          val < 30 ||
+                          val > 250) {
+                        return;
+                      }
+                      Navigator.pop(dialog, (weight: val, date: pickedDate));
+                    },
+                    child: const Text('Guardar'),
+                  ),
+                ),
+              ],
             ),
           ],
         ),

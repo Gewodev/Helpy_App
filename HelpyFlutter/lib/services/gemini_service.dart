@@ -516,13 +516,39 @@ FoodResult? calculatePhotoNutrition(
     );
   }
   if (total > 1500) return null;
+  const allowedUnits = <String>{
+    'unidad',
+    'rebanada',
+    'porcion',
+    'plato',
+    'vaso',
+    'taza',
+  };
+  final rawCount = data['servingCount'];
+  final detectedCount = rawCount is num && rawCount.isFinite
+      ? rawCount.toInt().clamp(1, 12)
+      : 1;
+  final rawUnit = (data['servingUnit'] as String? ?? 'porcion')
+      .toLowerCase()
+      .replaceAll('ó', 'o')
+      .trim();
+  final detectedUnit = allowedUnits.contains(rawUnit) ? rawUnit : 'porcion';
+  final servingLabel = detectedCount > 1
+      ? '$detectedCount ${detectedUnit == 'porcion'
+            ? 'porciones'
+            : detectedUnit == 'unidad'
+            ? 'unidades'
+            : '${detectedUnit}s'}'
+      : (detectedUnit == 'porcion' ? 'porción estimada' : '1 $detectedUnit');
   return FoodResult(
     name: name.trim(),
-    serving: 'porción estimada',
+    serving: servingLabel,
     source: 'Estimación por foto',
     details: description.join('\n'),
     description:
-        'Plato compuesto estimado desde tu foto. Ajusta los gramos o excluye cualquier ingrediente y condimento antes de guardar.',
+        'Plato compuesto estimado desde tu foto (total visible). Ajusta los gramos o excluye cualquier ingrediente y condimento antes de guardar.',
+    detectedCount: detectedCount,
+    detectedUnit: detectedUnit,
     ingredients: List<FoodIngredient>.unmodifiable(structuredIngredients),
     calories: kcal,
     protein: proteins,
@@ -539,7 +565,31 @@ WorkoutRoutine? parseAiRoutine(
   final rawLocation = data['location'];
   final rawDays = data['days'];
   final rawExercises = data['exercises'];
+  final rawWarmup = data['warmupIds'];
+  final rawCooldown = data['cooldownIds'];
+  final rawRest = data['restSeconds'];
   if (rawExercises is! List || rawExercises.isEmpty) return null;
+
+  List<String> resolveStageIds(dynamic list) {
+    if (list is! List) return const [];
+    final stageSeen = <String>{};
+    final out = <String>[];
+    for (final rawId in list) {
+      if (rawId is String &&
+          exerciseById.containsKey(rawId) &&
+          stageSeen.add(rawId)) {
+        out.add(rawId);
+        if (out.length >= 6) break;
+      }
+    }
+    return out;
+  }
+
+  final warmupIds = resolveStageIds(rawWarmup);
+  final cooldownIds = resolveStageIds(rawCooldown);
+  final restSeconds = rawRest is num && rawRest.isFinite
+      ? ((rawRest.toInt() / 15).round() * 15).clamp(30, 180)
+      : 60;
 
   final seen = <String>{};
   final specs = <RoutineExerciseSpec>[];
@@ -556,6 +606,7 @@ WorkoutRoutine? parseAiRoutine(
         ((item['reps'] as num?)?.toInt() ??
                 (ex.isTimed ? ex.defaultHoldSeconds : 10))
             .clamp(1, 300);
+    final durRaw = (item['durationSeconds'] as num?)?.toInt();
     final loadRaw = (item['loadKg'] as num?)?.toDouble();
     final loadKg = loadRaw != null && loadRaw > 0
         ? (loadRaw * 2).round() / 2.0
@@ -567,10 +618,12 @@ WorkoutRoutine? parseAiRoutine(
         sets: sets,
         reps: reps,
         loadKg: ex.isTimed ? null : loadKg,
-        durationSeconds: ex.isTimed ? reps.clamp(10, 300) : null,
+        durationSeconds: ex.isTimed || (durRaw != null && durRaw >= 10)
+            ? (durRaw ?? reps).clamp(10, 300)
+            : null,
       ),
     );
-    if (ids.length >= 10) break;
+    if (ids.length >= 12) break;
   }
   if (ids.isEmpty) return null;
 
@@ -598,6 +651,9 @@ WorkoutRoutine? parseAiRoutine(
     location: cleanLoc,
     exerciseIds: List.unmodifiable(ids),
     exerciseSpecs: List.unmodifiable(specs),
+    warmupIds: List.unmodifiable(warmupIds),
+    cooldownIds: List.unmodifiable(cooldownIds),
+    restSeconds: restSeconds,
     scheduledWeekdays: List.unmodifiable(days),
     defaultSets: specs.first.sets,
     defaultReps: specs.first.reps,

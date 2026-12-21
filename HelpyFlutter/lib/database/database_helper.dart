@@ -771,12 +771,20 @@ class DatabaseHelper {
       ORDER BY s.logged_in_at DESC LIMIT 1''');
     if (rows.isEmpty) return null;
     final s = rows.first;
-    final age =
-        DateTime.now().millisecondsSinceEpoch - (s['logged_in_at'] as int);
-    if (age > const Duration(days: 30).inMilliseconds) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final age = now - (s['logged_in_at'] as int);
+    if (age > const Duration(days: 365).inMilliseconds) {
       await db.delete('sessions', where: 'id = ?', whereArgs: [s['id']]);
       return null;
     }
+    try {
+      await db.update(
+        'sessions',
+        {'logged_in_at': now},
+        where: 'id = ?',
+        whereArgs: [s['id']],
+      );
+    } catch (_) {}
     return s;
   }
 

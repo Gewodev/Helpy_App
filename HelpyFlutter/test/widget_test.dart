@@ -796,6 +796,9 @@ void main() {
       await tester.pump();
       await tester.tap(skipWarmup);
       await tester.pump();
+      expect(find.text('Prepárate'), findsOneWidget);
+      await tester.tap(find.text('Empezar ahora'));
+      await tester.pump();
       expect(find.byType(HelpyExerciseFigure), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('^Temporizador ')), findsOneWidget);
       await tester.ensureVisible(find.text('Completar serie'));
@@ -850,6 +853,9 @@ void main() {
       await tester.pump();
       expect(find.text('Calentamiento · 1 de 3'), findsOneWidget);
       await tester.tap(find.byTooltip('Saltar calentamiento'));
+      await tester.pump();
+      expect(find.text('Prepárate'), findsOneWidget);
+      await tester.tap(find.text('Empezar ahora'));
       await tester.pump();
       expect(find.text('Serie 1 de 3'), findsOneWidget);
     },
@@ -1069,7 +1075,7 @@ void main() {
         find.widgetWithText(TextFormField, 'Cantidad (g)'),
         '25',
       );
-      await tester.tap(find.text('Guardar cantidad'));
+      await tester.tap(find.text('Guardar'));
       await tester.pumpAndSettle();
       expect(find.textContaining('25 g ·'), findsOneWidget);
 
@@ -1120,6 +1126,9 @@ void main() {
       await tester.ensureVisible(skipWarmup);
       await tester.pump();
       await tester.tap(skipWarmup);
+      await tester.pump();
+      expect(find.text('Prepárate'), findsOneWidget);
+      await tester.tap(find.text('Empezar ahora'));
       await tester.pump();
       expect(find.textContaining('Por tiempo'), findsOneWidget);
       expect(find.text('45 s'), findsOneWidget);
@@ -1187,6 +1196,9 @@ void main() {
       final skipWarmup = find.byTooltip('Saltar calentamiento');
       await tester.ensureVisible(skipWarmup);
       await tester.tap(skipWarmup);
+      await tester.pump();
+      expect(find.text('Prepárate'), findsOneWidget);
+      await tester.tap(find.text('Empezar ahora'));
       await tester.pump();
 
       // Minimize button is gone

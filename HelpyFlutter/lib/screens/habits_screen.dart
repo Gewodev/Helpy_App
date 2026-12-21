@@ -164,22 +164,13 @@ class _HabitsScreenState extends State<HabitsScreen> {
   Future<void> _deleteHabit(Habit habit) async {
     final id = habit.id;
     if (id == null) return;
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Quitar hábito'),
-        content: Text('¿Deseas eliminar «${habit.title}» y su historial?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Cancelar'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Quitar'),
-          ),
-        ],
-      ),
+    final confirm = await showHelpyConfirmDialog(
+      context,
+      title: 'Quitar hábito',
+      message: '¿Deseas eliminar «${habit.title}» y su historial?',
+      confirmLabel: 'Quitar',
+      destructive: true,
+      icon: Icons.delete_outline_rounded,
     );
     if (confirm != true || !mounted) return;
     try {
@@ -1109,38 +1100,57 @@ class _CreateHabitSheetState extends State<_CreateHabitSheet> {
               secondChild: Padding(
                 padding: const EdgeInsets.only(top: 12),
                 child: Container(
-                  padding: const EdgeInsets.all(10),
+                  padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: c.tint,
+                    color: c.surface,
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(color: c.border),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.08),
+                        blurRadius: 14,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
                   ),
                   child: Wrap(
                     spacing: 8,
                     runSpacing: 8,
+                    alignment: WrapAlignment.start,
                     children: [
                       for (final key in _inlineIconKeys)
                         InkWell(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(11),
                           onTap: () => setState(() {
                             _iconKey = key;
                             _showIconPopover = false;
                           }),
-                          child: Container(
-                            width: 40,
-                            height: 40,
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 140),
+                            width: 42,
+                            height: 42,
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
                               color: key == _iconKey
-                                  ? selectedColor.withValues(alpha: 0.2)
-                                  : c.surface,
-                              borderRadius: BorderRadius.circular(10),
+                                  ? selectedColor.withValues(alpha: 0.18)
+                                  : c.tint,
+                              borderRadius: BorderRadius.circular(11),
                               border: Border.all(
                                 color: key == _iconKey
                                     ? selectedColor
                                     : c.border,
-                                width: key == _iconKey ? 1.6 : 1,
+                                width: key == _iconKey ? 1.8 : 1,
                               ),
+                              boxShadow: key == _iconKey
+                                  ? [
+                                      BoxShadow(
+                                        color: selectedColor.withValues(
+                                          alpha: 0.25,
+                                        ),
+                                        blurRadius: 8,
+                                      ),
+                                    ]
+                                  : null,
                             ),
                             child: Icon(
                               habitIconForKey(key),

@@ -82,6 +82,17 @@ class FoodServingUnit {
   final bool isWeight;
 }
 
+/// Returns the deterministic Open Food Facts front thumbnail URL for EAN-8/12/13 codes.
+String? openFoodFactsImageUrl(String? rawBarcode) {
+  final digits = (rawBarcode ?? '').replaceAll(RegExp(r'\D+'), '');
+  if (!RegExp(r'^\d{8,14}$').hasMatch(digits)) return null;
+  final padded = digits.length == 13 ? digits : digits.padLeft(13, '0');
+  if (padded.length != 13) return null;
+  return 'https://images.openfoodfacts.org/images/products/'
+      '${padded.substring(0, 3)}/${padded.substring(3, 6)}/'
+      '${padded.substring(6, 9)}/${padded.substring(9)}/front_es.400.jpg';
+}
+
 class FoodResult {
   final String name;
   final String? brand;
@@ -89,6 +100,10 @@ class FoodResult {
   final String? source;
   final String? details;
   final String? description;
+  final String? imageUrl;
+  final bool isCustom;
+  final int? detectedCount;
+  final String? detectedUnit;
   final List<FoodIngredient> ingredients;
   final double calories;
   final double protein;
@@ -102,6 +117,10 @@ class FoodResult {
     this.source,
     this.details,
     this.description,
+    this.imageUrl,
+    this.isCustom = false,
+    this.detectedCount,
+    this.detectedUnit,
     this.ingredients = const [],
     required this.calories,
     required this.protein,

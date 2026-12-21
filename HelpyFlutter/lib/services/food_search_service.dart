@@ -352,6 +352,7 @@ class FoodSearchService {
           name: name,
           brand: (brand == null || brand.isEmpty) ? null : brand,
           serving: '100 $unit',
+          imageUrl: openFoodFactsImageUrl(code),
           calories: (row['kcal'] as num).toDouble(),
           protein: (row['p'] as num).toDouble(),
           carbs: (row['c'] as num).toDouble(),
@@ -580,11 +581,16 @@ class FoodSearchService {
         if (name.isEmpty || per is! Map) continue;
         final unit = raw['baseUnit'] == 'ml' ? 'ml' : 'g';
         final brand = raw['brand']?.toString().trim();
+        final img = raw['imageUrl']?.toString().trim();
+        final idStr = raw['id']?.toString();
         out.add(
           FoodResult(
             name: name,
             brand: (brand == null || brand.isEmpty) ? null : brand,
             serving: '100 $unit',
+            imageUrl: (img != null && img.startsWith('https://'))
+                ? img
+                : openFoodFactsImageUrl(idStr),
             calories: (per['energyKcal'] as num?)?.toDouble() ?? 0,
             protein: (per['proteinG'] as num?)?.toDouble() ?? 0,
             carbs: (per['carbsG'] as num?)?.toDouble() ?? 0,

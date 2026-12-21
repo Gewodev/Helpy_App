@@ -109,6 +109,16 @@ class _TrainingScreenState extends State<TrainingScreen> {
               bytes[1] == 0xd8 &&
               bytes[2] == 0xff
           ? 'image/jpeg'
+          : (bytes.length >= 12 &&
+                bytes[0] == 0x52 &&
+                bytes[1] == 0x49 &&
+                bytes[2] == 0x46 &&
+                bytes[3] == 0x46 &&
+                bytes[8] == 0x57 &&
+                bytes[9] == 0x45 &&
+                bytes[10] == 0x42 &&
+                bytes[11] == 0x50)
+          ? 'image/webp'
           : 'image/png';
       final routine = await GeminiService.instance.analyzeRoutineFromImage(
         bytes,
@@ -537,9 +547,10 @@ class _TrainingScreenState extends State<TrainingScreen> {
                     for (final routine in routines) ...[
                       AppCard(
                         borderRadius: 16,
+                        borderColor: sc.border,
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 12,
+                          horizontal: 16,
+                          vertical: 14,
                         ),
                         onTap: () {
                           Navigator.pop(sheet);
@@ -555,11 +566,13 @@ class _TrainingScreenState extends State<TrainingScreen> {
                         child: Row(
                           children: [
                             Container(
-                              width: 40,
-                              height: 40,
+                              width: 44,
+                              height: 44,
+                              alignment: Alignment.center,
                               decoration: BoxDecoration(
                                 color: sc.tint,
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: BorderRadius.circular(13),
+                                border: Border.all(color: sc.border),
                               ),
                               child: Icon(
                                 _routineIcon(routine.iconKey),
@@ -567,26 +580,30 @@ class _TrainingScreenState extends State<TrainingScreen> {
                                   routine.accentColorValue ??
                                       sc.accent.toARGB32(),
                                 ),
-                                size: 20,
+                                size: 22,
                               ),
                             ),
-                            const SizedBox(width: 12),
+                            const SizedBox(width: 14),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
                                     routine.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontFamily: 'Inter',
                                       fontSize: 15,
-                                      fontWeight: FontWeight.w600,
+                                      fontWeight: FontWeight.w700,
                                       color: sc.ink,
                                     ),
                                   ),
-                                  const SizedBox(height: 2),
+                                  const SizedBox(height: 3),
                                   Text(
                                     '${routine.location} · ${routine.resolvedExercises.length} ej. · ${routine.defaultSets} rondas · ~${routine.estimatedMinutes} min',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontFamily: 'Inter',
                                       fontSize: 12,
@@ -596,6 +613,19 @@ class _TrainingScreenState extends State<TrainingScreen> {
                                 ],
                               ),
                             ),
+                            if (!templates)
+                              IconButton(
+                                tooltip: 'Vista previa',
+                                onPressed: () {
+                                  Navigator.pop(sheet);
+                                  _openRoutinePreview(routine);
+                                },
+                                icon: Icon(
+                                  Icons.visibility_outlined,
+                                  size: 19,
+                                  color: sc.inkSoft,
+                                ),
+                              ),
                             Icon(
                               templates
                                   ? Icons.chevron_right_rounded
@@ -609,26 +639,40 @@ class _TrainingScreenState extends State<TrainingScreen> {
                     ],
                   ],
                   if (!templates) ...[
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 8),
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        TextButton.icon(
-                          onPressed: () {
-                            Navigator.pop(sheet);
-                            _openSessionChooser(app, templates: true);
-                          },
-                          icon: const Icon(Icons.layers_outlined, size: 17),
-                          label: const Text('Plantillas'),
+                        Expanded(
+                          child: _ChooserActionTile(
+                            icon: Icons.layers_outlined,
+                            label: 'Plantillas',
+                            onTap: () {
+                              Navigator.pop(sheet);
+                              _openSessionChooser(app, templates: true);
+                            },
+                          ),
                         ),
-                        const SizedBox(width: 12),
-                        TextButton.icon(
-                          onPressed: () {
-                            Navigator.pop(sheet);
-                            _openCreateRoutine();
-                          },
-                          icon: const Icon(Icons.add_rounded, size: 17),
-                          label: const Text('Nueva rutina'),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _ChooserActionTile(
+                            icon: Icons.add_rounded,
+                            label: 'Nueva rutina',
+                            onTap: () {
+                              Navigator.pop(sheet);
+                              _openCreateRoutine();
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _ChooserActionTile(
+                            icon: Icons.photo_camera_outlined,
+                            label: 'Importar foto',
+                            onTap: () {
+                              Navigator.pop(sheet);
+                              _importRoutineFromPhoto();
+                            },
+                          ),
                         ),
                       ],
                     ),
@@ -1024,40 +1068,75 @@ class _TrainingScreenState extends State<TrainingScreen> {
                                       CrossAxisAlignment.stretch,
                                   children: [
                                     _PreviewMetricTile(
+                                      icon: Icons.repeat_rounded,
                                       label: 'Series',
                                       value: '$sets',
                                       c: c,
                                     ),
-                                    const SizedBox(height: 6),
+                                    const SizedBox(height: 7),
                                     _PreviewMetricTile(
+                                      icon: Icons.fitness_center_rounded,
                                       label: 'Reps',
                                       value: '$reps',
                                       c: c,
                                     ),
-                                    const SizedBox(height: 6),
+                                    const SizedBox(height: 7),
                                     _PreviewMetricTile(
+                                      icon: Icons.scale_outlined,
                                       label: 'Carga base',
                                       value: loadKg <= 0
                                           ? 'Corporal'
                                           : '${loadKg.round()} kg',
                                       c: c,
                                     ),
-                                    const SizedBox(height: 6),
+                                    const SizedBox(height: 7),
                                     _PreviewMetricTile(
+                                      icon: Icons.timer_outlined,
                                       label: 'Descanso',
                                       value: '$rest s',
                                       c: c,
                                     ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      '~$estMinutes min · ~$estKcal kcal',
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: c.accent,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
+                                    const SizedBox(height: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 8,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: c.accent.withValues(alpha: 0.1),
+                                        borderRadius: BorderRadius.circular(11),
+                                        border: Border.all(
+                                          color: c.accent.withValues(
+                                            alpha: 0.25,
+                                          ),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Icon(
+                                            Icons.local_fire_department_rounded,
+                                            size: 14,
+                                            color: c.accent,
+                                          ),
+                                          const SizedBox(width: 5),
+                                          Flexible(
+                                            child: FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              child: Text(
+                                                '~$estMinutes min · ~$estKcal kcal',
+                                                style: TextStyle(
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: c.accent,
+                                                  fontFeatures: const [
+                                                    FontFeature.tabularFigures(),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ),
                                         ],
                                       ),
                                     ),
@@ -1150,78 +1229,95 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: ActionPillButton(
-                              label: 'Comenzar rutina',
-                              icon: Icons.play_arrow_rounded,
-                              onPressed: () {
-                                Navigator.pop(sheet);
-                                Navigator.push<void>(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => GuidedWorkoutScreen(
-                                      routineName: routine.name,
-                                      exercises: items,
-                                      warmupExercises: warmup,
-                                      cooldownExercises: cooldown,
-                                      exerciseSpecs: [
-                                        for (final ex in items)
-                                          routine.specFor(ex.id),
-                                      ],
-                                      targetSets: sets,
-                                      targetReps: reps,
-                                      defaultLoadKg: loadKg,
-                                      restSeconds: rest,
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(0, 52),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              side: BorderSide(color: c.border),
-                            ),
-                            onPressed: () {
-                              Navigator.pop(sheet);
-                              _openCreateRoutine(
-                                initialRoutine: routine,
-                                saveAsNewCopy: routine.isBuiltIn,
-                              );
-                            },
-                            icon: const Icon(Icons.edit_outlined, size: 18),
-                            label: const Text('Editar'),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      TextButton.icon(
+                      ActionPillButton(
+                        label: 'Comenzar rutina',
+                        icon: Icons.play_arrow_rounded,
                         onPressed: () {
                           Navigator.pop(sheet);
                           Navigator.push<void>(
                             context,
                             MaterialPageRoute(
-                              builder: (_) => WorkoutScreen(
+                              builder: (_) => GuidedWorkoutScreen(
                                 routineName: routine.name,
-                                initialExercises: items,
-                                initialSpecs: routine.exerciseSpecs,
+                                exercises: items,
+                                warmupExercises: warmup,
+                                cooldownExercises: cooldown,
+                                exerciseSpecs: [
+                                  for (final ex in items)
+                                    routine.specFor(ex.id),
+                                ],
+                                targetSets: sets,
+                                targetReps: reps,
+                                defaultLoadKg: loadKg,
+                                restSeconds: rest,
                               ),
                             ),
                           );
                         },
-                        icon: const Icon(Icons.bolt_rounded, size: 16),
-                        label: const Text('Registro rápido'),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 46),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                side: BorderSide(color: c.border),
+                              ),
+                              onPressed: () {
+                                Navigator.pop(sheet);
+                                _openCreateRoutine(
+                                  initialRoutine: routine,
+                                  saveAsNewCopy: routine.isBuiltIn,
+                                );
+                              },
+                              icon: const Icon(Icons.edit_rounded, size: 17),
+                              label: const Text('Editar'),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                backgroundColor: c.tint,
+                                minimumSize: const Size(0, 46),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                side: BorderSide(color: c.border),
+                              ),
+                              onPressed: () {
+                                Navigator.pop(sheet);
+                                Navigator.push<void>(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => WorkoutScreen(
+                                      routineName: routine.name,
+                                      initialExercises: items,
+                                      initialSpecs: routine.exerciseSpecs,
+                                      defaultSets: sets,
+                                      defaultReps: reps,
+                                      defaultLoadKg: loadKg,
+                                    ),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.bolt_rounded, size: 18),
+                              label: const Text('Registro rápido'),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -2671,13 +2767,66 @@ class _MiniTrainingStat extends StatelessWidget {
   );
 }
 
+class _ChooserActionTile extends StatelessWidget {
+  const _ChooserActionTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    return Material(
+      color: c.tint,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: c.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 11),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 20, color: c.accent),
+              const SizedBox(height: 4),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: c.ink,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _PreviewMetricTile extends StatelessWidget {
   const _PreviewMetricTile({
+    required this.icon,
     required this.label,
     required this.value,
     required this.c,
   });
 
+  final IconData icon;
   final String label;
   final String value;
   final HelpyTokens c;
@@ -2685,30 +2834,53 @@ class _PreviewMetricTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: c.tint,
-        borderRadius: BorderRadius.circular(11),
+        color: c.surface,
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: c.border),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              color: c.inkSoft,
+          Container(
+            width: 24,
+            height: 24,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: c.tint,
+              borderRadius: BorderRadius.circular(7),
+            ),
+            child: Icon(icon, size: 13.5, color: c.accent),
+          ),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: c.inkSoft,
+              ),
             ),
           ),
+          const SizedBox(width: 4),
           Flexible(
             child: FittedBox(
               fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
               child: Text(
                 value,
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: 12.5,
                   fontWeight: FontWeight.w800,
                   color: c.ink,
                   fontFeatures: const [FontFeature.tabularFigures()],

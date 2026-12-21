@@ -28,6 +28,7 @@ class _MainShellState extends State<MainShell> {
   int _dateRequest = 0;
   late int _lastTodayKey;
   Timer? _midnightTimer;
+  Timer? _healthSyncTimer;
   int? _lastUserId;
   late final AppLifecycleListener _lifecycle;
 
@@ -37,7 +38,24 @@ class _MainShellState extends State<MainShell> {
     final now = widget.now();
     _lastTodayKey = AppProvider.dayKey(now);
     _scheduleMidnight(now);
-    _lifecycle = AppLifecycleListener(onResume: _updateCalendarDay);
+    _startHealthSyncTimer();
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        _startHealthSyncTimer();
+        _updateCalendarDay();
+        unawaited(context.read<AuthProvider>().refreshCloudSilently());
+      },
+      onPause: () => _healthSyncTimer?.cancel(),
+      onInactive: () => _healthSyncTimer?.cancel(),
+    );
+  }
+
+  void _startHealthSyncTimer() {
+    _healthSyncTimer?.cancel();
+    _healthSyncTimer = Timer.periodic(const Duration(minutes: 3), (_) {
+      if (!mounted) return;
+      unawaited(context.read<AppProvider>().syncStepsIfStale());
+    });
   }
 
   void _scheduleMidnight(DateTime now) {
@@ -74,6 +92,7 @@ class _MainShellState extends State<MainShell> {
   @override
   void dispose() {
     _midnightTimer?.cancel();
+    _healthSyncTimer?.cancel();
     _lifecycle.dispose();
     super.dispose();
   }

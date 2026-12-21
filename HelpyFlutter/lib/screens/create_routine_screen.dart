@@ -337,7 +337,7 @@ class _CreateRoutineScreenState extends State<CreateRoutineScreen> {
                       ),
                     ),
                     const SizedBox(height: 18),
-                    // Optional Stage Toggles (Calentamiento / Estiramiento)
+                    // Optional Stage Cards (Calentamiento / Estiramiento) — no FilterChips
                     Text(
                       'Estructura de la rutina',
                       style: TextStyle(
@@ -346,35 +346,16 @@ class _CreateRoutineScreenState extends State<CreateRoutineScreen> {
                         color: c.ink,
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        FilterChip(
-                          label: const Text('Calentamiento'),
-                          selected: _includeWarmup,
-                          onSelected: (v) => setState(() => _includeWarmup = v),
-                        ),
-                        const FilterChip(
-                          label: Text('Bloque principal'),
-                          selected: true,
-                          onSelected: null,
-                        ),
-                        FilterChip(
-                          label: const Text('Estiramiento'),
-                          selected: _includeCooldown,
-                          onSelected: (v) =>
-                              setState(() => _includeCooldown = v),
-                        ),
-                      ],
-                    ),
+                    const SizedBox(height: 10),
                     if (_includeWarmup) ...[
-                      const SizedBox(height: 18),
                       _StageSectionHeader(
                         title: 'Calentamiento',
                         subtitle: 'Activación articular y pulso',
                         onAdd: () => _pickExercise('warmup'),
+                        onRemoveStage: () => setState(() {
+                          _includeWarmup = false;
+                          _warmup.clear();
+                        }),
                       ),
                       const SizedBox(height: 8),
                       if (_warmup.isEmpty)
@@ -416,165 +397,239 @@ class _CreateRoutineScreenState extends State<CreateRoutineScreen> {
                               ),
                           ],
                         ),
-                    ],
-                    const SizedBox(height: 20),
-                    _StageSectionHeader(
-                      title: 'Bloque principal',
-                      subtitle: '${_main.length} ejercicios',
-                      onAdd: () => _pickExercise('main'),
-                    ),
-                    const SizedBox(height: 8),
-                    if (_main.isEmpty)
-                      _EmptyStageBox(
-                        label:
-                            'Toca para agregar ejercicios al bloque principal',
-                        onTap: () => _pickExercise('main'),
-                      )
-                    else
-                      for (final (i, spec) in _main.indexed) ...[
-                        AppCard(
-                          padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Row(
+                    ] else
+                      AppCard(
+                        color: c.tint,
+                        borderColor: c.border,
+                        onTap: () {
+                          setState(() => _includeWarmup = true);
+                          if (_warmup.isEmpty) _pickExercise('warmup');
+                        },
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 36,
+                              height: 36,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: c.surface,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: c.border),
+                              ),
+                              child: Icon(
+                                Icons.wb_sunny_outlined,
+                                size: 18,
+                                color: c.accent,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
+                                  Text(
+                                    'Añadir calentamiento',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                      color: c.ink,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Opcional · movilidad y activación previa',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: c.inkSoft,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Icon(Icons.add_rounded, color: c.accent),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: 18),
+                    AppCard(
+                      color: c.surface,
+                      borderColor: c.accent.withValues(alpha: 0.28),
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _StageSectionHeader(
+                            title: 'Bloque principal',
+                            subtitle: '${_main.length} ejercicios',
+                            onAdd: () => _pickExercise('main'),
+                          ),
+                          const SizedBox(height: 10),
+                          if (_main.isEmpty)
+                            _EmptyStageBox(
+                              label:
+                                  'Toca para agregar ejercicios al bloque principal',
+                              onTap: () => _pickExercise('main'),
+                            )
+                          else
+                            for (final (i, spec) in _main.indexed) ...[
+                              AppCard(
+                                padding: const EdgeInsets.fromLTRB(
+                                  14,
+                                  12,
+                                  10,
+                                  12,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Row(
                                       children: [
-                                        Text(
-                                          spec.exercise.name,
-                                          style: TextStyle(
-                                            fontSize: 14.5,
-                                            fontWeight: FontWeight.w800,
-                                            color: c.ink,
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                spec.exercise.name,
+                                                style: TextStyle(
+                                                  fontSize: 14.5,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: c.ink,
+                                                ),
+                                              ),
+                                              Text(
+                                                '${spec.exercise.primary.label} · ${spec.exercise.equipment}',
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  color: c.inkSoft,
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ),
-                                        Text(
-                                          '${spec.exercise.primary.label} · ${spec.exercise.equipment}',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            color: c.inkSoft,
+                                        if (i > 0)
+                                          IconButton(
+                                            tooltip: 'Subir',
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            icon: const Icon(
+                                              Icons.arrow_upward_rounded,
+                                              size: 18,
+                                            ),
+                                            onPressed: () => setState(() {
+                                              final item = _main.removeAt(i);
+                                              _main.insert(i - 1, item);
+                                            }),
                                           ),
+                                        IconButton(
+                                          tooltip: 'Quitar',
+                                          visualDensity: VisualDensity.compact,
+                                          icon: Icon(
+                                            Icons.delete_outline_rounded,
+                                            size: 19,
+                                            color: c.danger,
+                                          ),
+                                          onPressed: () =>
+                                              setState(() => _main.removeAt(i)),
                                         ),
                                       ],
                                     ),
-                                  ),
-                                  if (i > 0)
-                                    IconButton(
-                                      tooltip: 'Subir',
-                                      visualDensity: VisualDensity.compact,
-                                      icon: const Icon(
-                                        Icons.arrow_upward_rounded,
-                                        size: 18,
-                                      ),
-                                      onPressed: () => setState(() {
-                                        final item = _main.removeAt(i);
-                                        _main.insert(i - 1, item);
-                                      }),
-                                    ),
-                                  IconButton(
-                                    tooltip: 'Quitar',
-                                    visualDensity: VisualDensity.compact,
-                                    icon: Icon(
-                                      Icons.delete_outline_rounded,
-                                      size: 19,
-                                      color: c.danger,
-                                    ),
-                                    onPressed: () =>
-                                        setState(() => _main.removeAt(i)),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              Wrap(
-                                spacing: 10,
-                                runSpacing: 8,
-                                children: [
-                                  _LabeledCompactStepper(
-                                    label: 'Series',
-                                    value: '${spec.sets}',
-                                    onMinus: spec.sets <= 1
-                                        ? null
-                                        : () => setState(() => spec.sets--),
-                                    onPlus: spec.sets >= 10
-                                        ? null
-                                        : () => setState(() => spec.sets++),
-                                  ),
-                                  if (spec.exercise.isTimed)
-                                    _LabeledCompactStepper(
-                                      label: 'Tiempo',
-                                      value: '${spec.seconds} s',
-                                      onMinus: spec.seconds <= 10
-                                          ? null
-                                          : () => setState(
-                                              () => spec.seconds =
-                                                  (spec.seconds - 5).clamp(
-                                                    10,
-                                                    300,
+                                    const SizedBox(height: 10),
+                                    Wrap(
+                                      spacing: 10,
+                                      runSpacing: 8,
+                                      children: [
+                                        _LabeledCompactStepper(
+                                          label: 'Series',
+                                          value: '${spec.sets}',
+                                          onMinus: spec.sets <= 1
+                                              ? null
+                                              : () =>
+                                                    setState(() => spec.sets--),
+                                          onPlus: spec.sets >= 10
+                                              ? null
+                                              : () =>
+                                                    setState(() => spec.sets++),
+                                        ),
+                                        if (spec.exercise.isTimed)
+                                          _LabeledCompactStepper(
+                                            label: 'Tiempo',
+                                            value: '${spec.seconds} s',
+                                            onMinus: spec.seconds <= 10
+                                                ? null
+                                                : () => setState(
+                                                    () => spec.seconds =
+                                                        (spec.seconds - 5)
+                                                            .clamp(10, 300),
                                                   ),
-                                            ),
-                                      onPlus: spec.seconds >= 300
-                                          ? null
-                                          : () => setState(
-                                              () => spec.seconds =
-                                                  (spec.seconds + 5).clamp(
-                                                    10,
-                                                    300,
+                                            onPlus: spec.seconds >= 300
+                                                ? null
+                                                : () => setState(
+                                                    () => spec.seconds =
+                                                        (spec.seconds + 5)
+                                                            .clamp(10, 300),
                                                   ),
-                                            ),
-                                    )
-                                  else ...[
-                                    _LabeledCompactStepper(
-                                      label: 'Reps',
-                                      value: '${spec.reps}',
-                                      onMinus: spec.reps <= 1
-                                          ? null
-                                          : () => setState(() => spec.reps--),
-                                      onPlus: spec.reps >= 60
-                                          ? null
-                                          : () => setState(() => spec.reps++),
-                                    ),
-                                    _LabeledCompactStepper(
-                                      label: 'Carga',
-                                      value: spec.loadKg <= 0
-                                          ? 'Corporal'
-                                          : '${formatTrainingLoad(spec.loadKg)} kg',
-                                      onMinus: spec.loadKg <= 0
-                                          ? null
-                                          : () => setState(
-                                              () => spec.loadKg =
-                                                  (spec.loadKg - 2.5).clamp(
-                                                    0,
-                                                    300,
+                                          )
+                                        else ...[
+                                          _LabeledCompactStepper(
+                                            label: 'Reps',
+                                            value: '${spec.reps}',
+                                            onMinus: spec.reps <= 1
+                                                ? null
+                                                : () => setState(
+                                                    () => spec.reps--,
                                                   ),
-                                            ),
-                                      onPlus: spec.loadKg >= 300
-                                          ? null
-                                          : () => setState(
-                                              () => spec.loadKg =
-                                                  (spec.loadKg + 2.5).clamp(
-                                                    0,
-                                                    300,
+                                            onPlus: spec.reps >= 60
+                                                ? null
+                                                : () => setState(
+                                                    () => spec.reps++,
                                                   ),
-                                            ),
+                                          ),
+                                          _LabeledCompactStepper(
+                                            label: 'Carga',
+                                            value: spec.loadKg <= 0
+                                                ? 'Corporal'
+                                                : '${formatTrainingLoad(spec.loadKg)} kg',
+                                            onMinus: spec.loadKg <= 0
+                                                ? null
+                                                : () => setState(
+                                                    () => spec.loadKg =
+                                                        (spec.loadKg - 2.5)
+                                                            .clamp(0, 300),
+                                                  ),
+                                            onPlus: spec.loadKg >= 300
+                                                ? null
+                                                : () => setState(
+                                                    () => spec.loadKg =
+                                                        (spec.loadKg + 2.5)
+                                                            .clamp(0, 300),
+                                                  ),
+                                          ),
+                                        ],
+                                      ],
                                     ),
                                   ],
-                                ],
+                                ),
                               ),
+                              const SizedBox(height: 10),
                             ],
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                      ],
+                        ],
+                      ),
+                    ),
                     if (_includeCooldown) ...[
                       const SizedBox(height: 16),
                       _StageSectionHeader(
                         title: 'Estiramiento',
                         subtitle: 'Descarga muscular y postura',
                         onAdd: () => _pickExercise('cooldown'),
+                        onRemoveStage: () => setState(() {
+                          _includeCooldown = false;
+                          _cooldown.clear();
+                        }),
                       ),
                       const SizedBox(height: 8),
                       if (_cooldown.isEmpty)
@@ -614,6 +669,63 @@ class _CreateRoutineScreenState extends State<CreateRoutineScreen> {
                               ),
                           ],
                         ),
+                    ] else ...[
+                      const SizedBox(height: 14),
+                      AppCard(
+                        color: c.tint,
+                        borderColor: c.border,
+                        onTap: () {
+                          setState(() => _includeCooldown = true);
+                          if (_cooldown.isEmpty) _pickExercise('cooldown');
+                        },
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 36,
+                              height: 36,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: c.surface,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: c.border),
+                              ),
+                              child: Icon(
+                                Icons.self_improvement_rounded,
+                                size: 18,
+                                color: c.accent,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Añadir estiramiento',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                      color: c.ink,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Opcional · vuelta a la calma al finalizar',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: c.inkSoft,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Icon(Icons.add_rounded, color: c.accent),
+                          ],
+                        ),
+                      ),
                     ],
                   ],
                 ),
@@ -644,11 +756,13 @@ class _StageSectionHeader extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onAdd,
+    this.onRemoveStage,
   });
 
   final String title;
   final String subtitle;
   final VoidCallback onAdd;
+  final VoidCallback? onRemoveStage;
 
   @override
   Widget build(BuildContext context) {
@@ -671,6 +785,16 @@ class _StageSectionHeader extends StatelessWidget {
             ],
           ),
         ),
+        if (onRemoveStage != null)
+          TextButton(
+            onPressed: onRemoveStage,
+            style: TextButton.styleFrom(
+              foregroundColor: c.danger,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: const Size(0, 34),
+            ),
+            child: const Text('Quitar fase'),
+          ),
         TextButton.icon(
           onPressed: onAdd,
           icon: const Icon(Icons.add_rounded, size: 18),

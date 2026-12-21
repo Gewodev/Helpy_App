@@ -168,21 +168,15 @@ class AuthProvider extends ChangeNotifier {
     if (error is AuthRetryableFetchException) return false;
     final code = (error.code ?? '').toLowerCase();
     final status = error.statusCode ?? '';
-    final explicitRevokedCodes = {
-      'user_not_found',
-      'session_not_found',
-      'refresh_token_not_found',
-      'bad_jwt',
-      'invalid_jwt',
-      'user_banned',
-    };
+    const explicitRevokedCodes = {'user_not_found', 'user_banned'};
     return (status == '401' || status == '403') &&
         explicitRevokedCodes.contains(code);
   }
 
   /// Offline-first session restore: opens the persisted SQLite session
-  /// immediately without blocking on the network, then validates with Supabase
-  /// only when online. Never logs users out on network/timeout/retryable errors.
+  /// immediately without blocking on the network, then refreshes/validates
+  /// with Supabase only when online. Never logs users out on network, reboot,
+  /// offline-to-online transitions, or expired JWT errors.
   Future<void> checkSession() async {
     Map<String, Object?>? session;
     try {
@@ -200,6 +194,11 @@ class AuthProvider extends ChangeNotifier {
     User? remote = client.auth.currentUser;
     if (client.auth.currentSession != null) {
       try {
+        if (client.auth.currentSession?.isExpired == true) {
+          await client.auth.refreshSession().timeout(
+            const Duration(seconds: 5),
+          );
+        }
         final verified = await client.auth.getUser().timeout(
           const Duration(seconds: 5),
         );
@@ -247,6 +246,31 @@ class AuthProvider extends ChangeNotifier {
         _applyUser(session, id: session['user_id'] as int, offline: true);
         _notify();
       }
+    }
+  }
+
+  /// Silently re-validates/refreshes the cloud token on resume or reconnect
+  /// without ever disconnecting the active local session on failure.
+  Future<void> refreshCloudSilently() async {
+    final client = cloud;
+    if (!_isLoggedIn || !_isOfflineSession || client == null || _disposed) {
+      return;
+    }
+    try {
+      if (client.auth.currentSession == null) return;
+      if (client.auth.currentSession?.isExpired == true) {
+        await client.auth.refreshSession().timeout(const Duration(seconds: 5));
+      }
+      final verified = await client.auth.getUser().timeout(
+        const Duration(seconds: 5),
+      );
+      if (verified.user != null && !_disposed) {
+        _isOfflineSession = false;
+        ConnectivityService.instance.markOnline();
+        _notify();
+      }
+    } catch (_) {
+      // Stay seamlessly logged in locally.
     }
   }
 

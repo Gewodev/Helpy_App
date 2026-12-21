@@ -27,24 +27,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _saveBackup() async {
     final backup = context.read<AuthProvider>().backup;
     if (backup == null || _savingBackup) return;
-    final approved = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Guardar copia privada'),
-        content: const Text(
+    final approved = await showHelpyConfirmDialog(
+      context,
+      title: 'Guardar copia privada',
+      message:
           'Tu cuenta guardará una copia de tus registros y medidas, sin fotos. Esta copia reemplaza la anterior.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Guardar'),
-          ),
-        ],
-      ),
+      confirmLabel: 'Guardar',
+      icon: Icons.cloud_upload_outlined,
     );
     if (!mounted || approved != true || _savingBackup) return;
     setState(() => _savingBackup = true);
@@ -1096,14 +1085,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
           textCapitalization: TextCapitalization.words,
           decoration: const InputDecoration(labelText: 'Nombre'),
         ),
+        actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Cancelar'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Guardar'),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => Navigator.pop(dialog, false),
+                  child: const Text('Cancelar'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton(
+                  onPressed: () => Navigator.pop(dialog, true),
+                  child: const Text('Guardar'),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -1427,24 +1426,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final currentLabel = profile.sex == 'F' ? 'Femenino' : 'Masculino';
     final nextSex = profile.sex == 'F' ? 'M' : 'F';
     final nextLabel = nextSex == 'F' ? 'Femenino' : 'Masculino';
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Cambiar sexo biológico'),
-        content: Text(
+    final confirm = await showHelpyConfirmDialog(
+      context,
+      title: 'Cambiar sexo biológico',
+      message:
           'Pasar de $currentLabel a $nextLabel actualiza tus ecuaciones metabólicas y tu atlas anatómico. Luego deberás esperar 30 días para cambiarlo nuevamente.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: Text('Cambiar a $nextLabel'),
-          ),
-        ],
-      ),
+      confirmLabel: 'Cambiar a $nextLabel',
+      icon: Icons.tune_rounded,
     );
     if (confirm != true || !context.mounted) return;
     final updated = profile.copyWith(
@@ -1453,24 +1441,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
     await app.saveProfile(updated);
     if (!context.mounted) return;
-    final reformulate = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('¿Reformular tu plan nutricional?'),
-        content: const Text(
+    final reformulate = await showHelpyConfirmDialog(
+      context,
+      title: '¿Reformular tu plan nutricional?',
+      message:
           'Helpy puede recalcular tus calorías y macronutrientes desde hoy con el nuevo parámetro biológico.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Ahora no'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Reformular plan'),
-          ),
-        ],
-      ),
+      confirmLabel: 'Reformular plan',
+      cancelLabel: 'Ahora no',
+      icon: Icons.refresh_rounded,
     );
     if (reformulate == true && context.mounted) {
       final macros = updated.macrosForDiet(app.dietType);
@@ -1489,22 +1467,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _logout(BuildContext context) async {
     final auth = context.read<AuthProvider>();
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('¿Cerrar sesión?'),
-        content: const Text('Tu diario quedará guardado en este dispositivo.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Cancelar'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Cerrar sesión'),
-          ),
-        ],
-      ),
+    final confirm = await showHelpyConfirmDialog(
+      context,
+      title: '¿Cerrar sesión?',
+      message:
+          'Tu diario quedará guardado de forma segura en este dispositivo.',
+      confirmLabel: 'Cerrar sesión',
+      destructive: true,
+      icon: Icons.logout_rounded,
     );
     if (confirm != true) return;
     try {
@@ -1975,34 +1945,43 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 ),
                               ],
                             ),
-                            if (!profile.isTeenPlan) ...[
-                              const SizedBox(height: 14),
-                              if (compact) ...[
-                                Center(child: kcalRing),
-                                const SizedBox(height: 12),
-                                macroRingsRow,
-                              ] else
-                                Row(
-                                  children: [
-                                    kcalRing,
-                                    const SizedBox(width: 12),
-                                    Expanded(child: macroRingsRow),
-                                  ],
+                            if (profile.isTeenPlan) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                'Calibrado con pisos seguros para etapa de crecimiento',
+                                style: TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 12,
+                                  color: c.inkSoft,
                                 ),
-                              const SizedBox(height: 14),
-                              if (compact) ...[
-                                statusCard,
-                                const SizedBox(height: 8),
-                                editBtn,
-                              ] else
-                                Row(
-                                  children: [
-                                    editBtn,
-                                    const SizedBox(width: 10),
-                                    Expanded(child: statusCard),
-                                  ],
-                                ),
+                              ),
                             ],
+                            const SizedBox(height: 14),
+                            if (compact) ...[
+                              Center(child: kcalRing),
+                              const SizedBox(height: 12),
+                              macroRingsRow,
+                            ] else
+                              Row(
+                                children: [
+                                  kcalRing,
+                                  const SizedBox(width: 12),
+                                  Expanded(child: macroRingsRow),
+                                ],
+                              ),
+                            const SizedBox(height: 14),
+                            if (compact) ...[
+                              statusCard,
+                              const SizedBox(height: 8),
+                              editBtn,
+                            ] else
+                              Row(
+                                children: [
+                                  editBtn,
+                                  const SizedBox(width: 10),
+                                  Expanded(child: statusCard),
+                                ],
+                              ),
                           ],
                         );
                       },
@@ -2011,11 +1990,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              // Datos biológicos controlados
-              const SectionHeader('Datos biológicos'),
+              // Datos personales controlados
+              const SectionHeader('Datos personales'),
               const SizedBox(height: 10),
               GroupedSurface(
                 children: [
+                  ListTile(
+                    leading: Icon(
+                      Icons.person_outline_rounded,
+                      color: c.accent,
+                    ),
+                    title: const Text('Resumen personal'),
+                    subtitle: Text(
+                      '${profile.sex == 'F' ? 'Femenino' : 'Masculino'} · ${profile.age} años · ${profile.height.round()} cm · ${profile.mainGoal} · ${profile.activityLevel}',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => _openNutritionGoalsModal(context, app),
+                  ),
                   ListTile(
                     leading: Icon(
                       profile.sex == 'F'

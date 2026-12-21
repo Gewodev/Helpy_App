@@ -551,18 +551,28 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
           decoration: InputDecoration(labelText: 'Valor ($unit)'),
         ),
+        actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final parsed = int.tryParse(ctrl.text.trim());
-              if (parsed == null || parsed < min || parsed > max) return;
-              Navigator.pop(dialog, parsed);
-            },
-            child: const Text('Guardar'),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => Navigator.pop(dialog),
+                  child: const Text('Cancelar'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton(
+                  onPressed: () {
+                    final parsed = int.tryParse(ctrl.text.trim());
+                    if (parsed == null || parsed < min || parsed > max) return;
+                    Navigator.pop(dialog, parsed);
+                  },
+                  child: const Text('Guardar'),
+                ),
+              ),
+            ],
           ),
         ],
       ),

@@ -17,11 +17,17 @@ class WorkoutScreen extends StatefulWidget {
     this.initialExercises = const [],
     this.initialSpecs = const [],
     this.routineName,
+    this.defaultSets = 3,
+    this.defaultReps = 10,
+    this.defaultLoadKg = 0.0,
   });
 
   final List<Exercise> initialExercises;
   final List<RoutineExerciseSpec> initialSpecs;
   final String? routineName;
+  final int defaultSets;
+  final int defaultReps;
+  final double defaultLoadKg;
 
   @override
   State<WorkoutScreen> createState() => _WorkoutScreenState();
@@ -79,7 +85,15 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     final spec = widget.initialSpecs
         .where((s) => s.exerciseId == exercise.id)
         .firstOrNull;
-    return _ExerciseDraft(exercise, previous, best1Rm, spec: spec);
+    return _ExerciseDraft(
+      exercise,
+      previous,
+      best1Rm,
+      spec: spec,
+      defaultSets: widget.defaultSets,
+      defaultReps: widget.defaultReps,
+      defaultLoadKg: widget.defaultLoadKg,
+    );
   }
 
   @override
@@ -207,24 +221,14 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
   Future<void> _leave() async {
     if (_discarding || _saving) return;
     _discarding = true;
-    final discard = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('¿Descartar la sesión?'),
-        content: const Text(
-          'Las series de esta sesión aún no se han guardado.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Seguir entrenando'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Descartar'),
-          ),
-        ],
-      ),
+    final discard = await showHelpyConfirmDialog(
+      context,
+      title: '¿Descartar la sesión?',
+      message: 'Las series de esta sesión aún no se han guardado.',
+      confirmLabel: 'Descartar',
+      cancelLabel: 'Seguir entrenando',
+      destructive: true,
+      icon: Icons.warning_amber_rounded,
     );
     if (!mounted) return;
     _discarding = false;
@@ -232,22 +236,52 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
   }
 
   Future<void> _save() async {
-    if (_saving || _entries.isEmpty || !_form.currentState!.validate()) return;
-    FocusScope.of(context).unfocus();
+    if (_saving || _entries.isEmpty) return;
+    final setsToSave = <TrainingSet>[];
     final finished = DateTime.now();
+    for (var entryIdx = 0; entryIdx < _entries.length; entryIdx++) {
+      final entry = _entries[entryIdx];
+      final maxCount = entry.exercise.isTimed ? 600 : 100;
+      for (var rowIdx = 0; rowIdx < entry.rows.length; rowIdx++) {
+        final row = entry.rows[rowIdx];
+        final kg = row.kg;
+        final count = row.count;
+        if (kg == null ||
+            !kg.isFinite ||
+            kg < 0 ||
+            kg > 300 ||
+            count == null ||
+            count < 1 ||
+            count > maxCount) {
+          if (_entries.length > 1 && _currentPage != entryIdx) {
+            _goToPage(entryIdx);
+          }
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _form.currentState?.validate();
+          });
+          showToast(
+            context,
+            'Revisa ${entry.exercise.name} · Serie ${rowIdx + 1}',
+            error: true,
+          );
+          return;
+        }
+        setsToSave.add(
+          TrainingSet(
+            exerciseId: entry.exercise.id,
+            load: kg,
+            reps: count,
+            date: finished,
+            sessionId: _started.microsecondsSinceEpoch,
+          ),
+        );
+      }
+    }
+    if (setsToSave.isEmpty) return;
+    FocusScope.of(context).unfocus();
     setState(() => _saving = true);
     try {
-      await context.read<AppProvider>().addTrainingSession([
-        for (final entry in _entries)
-          for (final row in entry.rows)
-            TrainingSet(
-              exerciseId: entry.exercise.id,
-              load: row.kg!,
-              reps: row.count!,
-              date: finished,
-              sessionId: _started.microsecondsSinceEpoch,
-            ),
-      ]);
+      await context.read<AppProvider>().addTrainingSession(setsToSave);
       if (mounted) Navigator.pop(context);
     } catch (_) {
       if (!mounted) return;
@@ -785,47 +819,7 @@ class _ExerciseBlock extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           const Divider(),
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 24,
-                  child: Text(
-                    '#',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: c.inkFaint,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: Text(
-                    entry.exercise.usesAssistance ? 'Asistencia' : 'Carga',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: c.inkFaint,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'Repeticiones',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: c.inkFaint,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 76),
-              ],
-            ),
-          ),
+          const SizedBox(height: 10),
           for (final (index, row) in entry.rows.indexed) ...[
             Builder(
               builder: (context) {
@@ -839,64 +833,112 @@ class _ExerciseBlock extends StatelessWidget {
                     est1Rm != null &&
                     entry.previousBest1Rm > 0 &&
                     est1Rm > entry.previousBest1Rm;
+                final maxCount = entry.exercise.isTimed ? 600 : 100;
                 return Container(
                   key: ObjectKey(row),
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.all(8),
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.fromLTRB(12, 10, 10, 12),
                   decoration: BoxDecoration(
                     color: row.done ? c.tint : c.canvas.withValues(alpha: 0.7),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: row.done ? c.success : c.border),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (index < entry.previous.length || isPr)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          child: Row(
-                            children: [
-                              if (index < entry.previous.length)
-                                Expanded(
-                                  child: Text(
-                                    'Previa · ${formatTrainingLoad(entry.previous[index].load)} kg × ${entry.previous[index].reps}',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: c.inkSoft,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                  ),
-                                )
-                              else
-                                const Spacer(),
-                              if (isPr)
-                                PillBadge(
-                                  label: 'PR',
-                                  background: c.accent,
-                                  foreground: c.onAccent,
-                                  borderColor: c.border,
-                                ),
-                            ],
-                          ),
-                        ),
                       Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Padding(
-                            padding: const EdgeInsets.only(top: 13, right: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: row.done
+                                  ? c.success.withValues(alpha: 0.14)
+                                  : c.tint,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: row.done
+                                    ? c.success.withValues(alpha: 0.45)
+                                    : c.border,
+                              ),
+                            ),
                             child: Text(
-                              '${index + 1}',
+                              'Serie ${index + 1}',
                               style: TextStyle(
-                                fontWeight: FontWeight.w800,
-                                color: c.accent,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: row.done ? c.success : c.accent,
                                 fontFeatures: const [
                                   FontFeature.tabularFigures(),
                                 ],
                               ),
                             ),
                           ),
+                          const SizedBox(width: 8),
+                          if (index < entry.previous.length)
+                            Expanded(
+                              child: Text(
+                                'Previa · ${formatTrainingLoad(entry.previous[index].load)} kg × ${entry.previous[index].reps}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: c.inkSoft,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            )
+                          else
+                            const Spacer(),
+                          if (isPr) ...[
+                            PillBadge(
+                              label: 'PR',
+                              background: c.accent,
+                              foreground: c.onAccent,
+                              borderColor: c.border,
+                            ),
+                            const SizedBox(width: 4),
+                          ],
+                          IconButton(
+                            tooltip: 'Completar serie ${index + 1}',
+                            onPressed: saving ? null : () => onToggleDone(row),
+                            style: IconButton.styleFrom(
+                              backgroundColor: row.done ? c.success : c.surface,
+                              foregroundColor: row.done
+                                  ? contrastOnColor(c.success)
+                                  : c.accent,
+                              minimumSize: const Size.square(34),
+                              padding: EdgeInsets.zero,
+                              side: BorderSide(
+                                color: row.done ? c.success : c.border,
+                              ),
+                            ),
+                            icon: const Icon(Icons.check_rounded, size: 17),
+                          ),
+                          const SizedBox(width: 2),
+                          IconButton(
+                            tooltip: 'Quitar serie ${index + 1}',
+                            onPressed: saving ? null : () => onRemove(row),
+                            style: IconButton.styleFrom(
+                              minimumSize: const Size.square(32),
+                              padding: EdgeInsets.zero,
+                            ),
+                            icon: Icon(
+                              Icons.close_rounded,
+                              size: 17,
+                              color: c.inkFaint,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Expanded(
                             child: TextFormField(
                               enabled: !saving,
@@ -906,11 +948,14 @@ class _ExerciseBlock extends StatelessWidget {
                                   const TextInputType.numberWithOptions(
                                     decimal: true,
                                   ),
-                              decoration: const InputDecoration(
-                                labelText: 'kg',
-                                contentPadding: EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 11,
+                              decoration: InputDecoration(
+                                labelText: entry.exercise.usesAssistance
+                                    ? 'Asistencia (kg)'
+                                    : 'Carga (kg)',
+                                isDense: true,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 12,
                                 ),
                                 errorMaxLines: 2,
                               ),
@@ -923,57 +968,32 @@ class _ExerciseBlock extends StatelessWidget {
                                   : null,
                             ),
                           ),
-                          const SizedBox(width: 6),
+                          const SizedBox(width: 10),
                           Expanded(
                             child: TextFormField(
                               enabled: !saving,
                               controller: row.reps,
                               onChanged: (_) => onValueChanged(),
                               keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(
-                                labelText: 'Rep.',
-                                contentPadding: EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 11,
+                              decoration: InputDecoration(
+                                labelText: entry.exercise.isTimed
+                                    ? 'Seg.'
+                                    : 'Reps',
+                                isDense: true,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 12,
                                 ),
                                 errorMaxLines: 2,
                               ),
                               validator: (_) =>
                                   row.count == null ||
                                       row.count! < 1 ||
-                                      row.count! > 50
-                                  ? '1–50 rep.'
+                                      row.count! > maxCount
+                                  ? (entry.exercise.isTimed
+                                        ? '1–600 s'
+                                        : '1–100 rep.')
                                   : null,
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          IconButton(
-                            tooltip: 'Completar serie ${index + 1}',
-                            onPressed: saving ? null : () => onToggleDone(row),
-                            style: IconButton.styleFrom(
-                              backgroundColor: row.done ? c.success : c.surface,
-                              foregroundColor: row.done
-                                  ? contrastOnColor(c.success)
-                                  : c.accent,
-                              minimumSize: const Size.square(38),
-                              padding: EdgeInsets.zero,
-                              side: BorderSide(
-                                color: row.done ? c.success : c.border,
-                              ),
-                            ),
-                            icon: const Icon(Icons.check_rounded, size: 18),
-                          ),
-                          IconButton(
-                            tooltip: 'Quitar serie ${index + 1}',
-                            onPressed: saving ? null : () => onRemove(row),
-                            style: IconButton.styleFrom(
-                              minimumSize: const Size.square(34),
-                              padding: EdgeInsets.zero,
-                            ),
-                            icon: Icon(
-                              Icons.close_rounded,
-                              size: 18,
-                              color: c.inkFaint,
                             ),
                           ),
                         ],
@@ -1004,8 +1024,11 @@ class _ExerciseDraft {
     this.previous,
     this.previousBest1Rm, {
     this.spec,
+    this.defaultSets = 3,
+    this.defaultReps = 10,
+    this.defaultLoadKg = 0.0,
   }) {
-    final targetSets = (spec?.sets ?? 1).clamp(1, 8);
+    final targetSets = (spec?.sets ?? defaultSets).clamp(1, 8);
     for (var i = 0; i < targetSets; i++) {
       addRow();
     }
@@ -1015,25 +1038,28 @@ class _ExerciseDraft {
   final List<TrainingSet> previous;
   final double previousBest1Rm;
   final RoutineExerciseSpec? spec;
+  final int defaultSets;
+  final int defaultReps;
+  final double defaultLoadKg;
   final rows = <_SetDraft>[];
 
   void addRow() {
     final index = rows.length;
     final last = rows.lastOrNull;
     final prior = index < previous.length ? previous[index] : null;
-    final specLoad = spec?.loadKg;
+    final fallbackLoad = exercise.usesBodyweight ? 0.0 : defaultLoadKg;
+    final specLoad = spec?.loadKg ?? fallbackLoad;
     final specReps = spec == null
-        ? null
+        ? (exercise.isTimed ? exercise.defaultHoldSeconds : defaultReps)
         : (exercise.isTimed ? spec!.effectiveSeconds(exercise) : spec!.reps);
     rows.add(
       _SetDraft(
         weight: prior != null
             ? formatTrainingLoad(prior.load)
-            : (last?.weight.text ??
-                  (specLoad != null ? formatTrainingLoad(specLoad) : '0')),
+            : (last?.weight.text ?? formatTrainingLoad(specLoad)),
         reps: prior != null
             ? '${prior.reps}'
-            : (last?.reps.text ?? (specReps != null ? '$specReps' : '')),
+            : (last?.reps.text ?? '$specReps'),
       ),
     );
   }
@@ -1212,6 +1238,9 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
   int _phaseIndex = 0;
   int _exerciseIndex = 0;
   int _pendingExerciseIndex = 0;
+  int _pendingPhaseIndex = 0;
+  GuidedStage _prepTargetStage = GuidedStage.exercise;
+  bool _restLeadsToCooldown = false;
   int _setIndex = 1;
   int _secondsLeft = 40;
   int _totalStageSeconds = 40;
@@ -1468,20 +1497,26 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
     if (_stage == GuidedStage.warmup) {
       if (_phaseIndex + 1 < _warmups.length) {
         setState(() {
-          _phaseIndex++;
-          _secondsLeft = 40;
-          _totalStageSeconds = 40;
+          _prepTargetStage = GuidedStage.warmup;
+          _pendingPhaseIndex = _phaseIndex + 1;
+          _stage = GuidedStage.prep;
+          _secondsLeft = 10;
+          _totalStageSeconds = 10;
         });
+        _startTicker();
       } else {
         _skipTimedPhase();
       }
     } else if (_stage == GuidedStage.cooldown) {
       if (_phaseIndex + 1 < _cooldowns.length) {
         setState(() {
-          _phaseIndex++;
-          _secondsLeft = 35;
-          _totalStageSeconds = 35;
+          _prepTargetStage = GuidedStage.cooldown;
+          _pendingPhaseIndex = _phaseIndex + 1;
+          _stage = GuidedStage.prep;
+          _secondsLeft = 10;
+          _totalStageSeconds = 10;
         });
+        _startTicker();
       } else {
         _skipTimedPhase();
       }
@@ -1495,12 +1530,13 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
         _enterCooldownOrSummary();
         return;
       }
-      final firstEx = widget.exercises.first;
       setState(() {
-        _stage = GuidedStage.exercise;
-        _exerciseIndex = 0;
+        _prepTargetStage = GuidedStage.exercise;
+        _pendingExerciseIndex = 0;
         _setIndex = 1;
-        _prepareExerciseState(firstEx);
+        _stage = GuidedStage.prep;
+        _secondsLeft = 10;
+        _totalStageSeconds = 10;
       });
       _startTicker();
     } else {
@@ -1523,6 +1559,7 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
     final nextInRound = _nextExerciseInRound(_exerciseIndex, _setIndex);
     if (nextInRound != null) {
       setState(() {
+        _prepTargetStage = GuidedStage.exercise;
         _pendingExerciseIndex = nextInRound;
         _stage = GuidedStage.prep;
         _secondsLeft = 10;
@@ -1533,10 +1570,11 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
     }
     final firstNextRound = _firstExerciseForRound(_setIndex + 1);
     if (firstNextRound == null) {
-      _enterCooldownOrSummary();
+      _enterCooldownOrSummary(withTransitionRest: true);
       return;
     }
     setState(() {
+      _restLeadsToCooldown = false;
       _pendingExerciseIndex = firstNextRound;
       _stage = GuidedStage.rest;
       _secondsLeft = widget.restSeconds;
@@ -1547,20 +1585,54 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
 
   void _advanceAfterPrep() {
     setState(() {
-      _exerciseIndex = _pendingExerciseIndex;
-      _stage = GuidedStage.exercise;
-      _prepareExerciseState(
-        widget.exercises[_exerciseIndex],
-        repeat: _setIndex > 1,
-      );
+      if (_prepTargetStage == GuidedStage.warmup && _warmups.isNotEmpty) {
+        _phaseIndex = _pendingPhaseIndex.clamp(0, _warmups.length - 1);
+        _stage = GuidedStage.warmup;
+        _secondsLeft = 40;
+        _totalStageSeconds = 40;
+      } else if (_prepTargetStage == GuidedStage.cooldown &&
+          _cooldowns.isNotEmpty) {
+        _phaseIndex = _pendingPhaseIndex.clamp(0, _cooldowns.length - 1);
+        _stage = GuidedStage.cooldown;
+        _secondsLeft = 35;
+        _totalStageSeconds = 35;
+      } else if (widget.exercises.isNotEmpty) {
+        _exerciseIndex = _pendingExerciseIndex.clamp(
+          0,
+          widget.exercises.length - 1,
+        );
+        _stage = GuidedStage.exercise;
+        _prepareExerciseState(
+          widget.exercises[_exerciseIndex],
+          repeat: _setIndex > 1,
+        );
+      } else {
+        _enterSummary();
+        return;
+      }
     });
     _startTicker();
   }
 
   void _advanceAfterRest() {
+    if (_restLeadsToCooldown) {
+      _restLeadsToCooldown = false;
+      if (_cooldowns.isNotEmpty) {
+        setState(() {
+          _stage = GuidedStage.cooldown;
+          _phaseIndex = 0;
+          _secondsLeft = 35;
+          _totalStageSeconds = 35;
+        });
+        _startTicker();
+      } else {
+        _enterSummary();
+      }
+      return;
+    }
     final targetIdx = _firstExerciseForRound(_setIndex + 1);
     if (targetIdx == null) {
-      _enterCooldownOrSummary();
+      _enterCooldownOrSummary(withTransitionRest: true);
       return;
     }
     setState(() {
@@ -1572,9 +1644,21 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
     _startTicker();
   }
 
-  void _enterCooldownOrSummary() {
+  void _enterCooldownOrSummary({bool withTransitionRest = false}) {
     if (_cooldowns.isNotEmpty) {
+      if (withTransitionRest) {
+        final transitionSec = (widget.restSeconds / 2).round().clamp(30, 60);
+        setState(() {
+          _restLeadsToCooldown = true;
+          _stage = GuidedStage.rest;
+          _secondsLeft = transitionSec;
+          _totalStageSeconds = transitionSec;
+        });
+        _startTicker();
+        return;
+      }
       setState(() {
+        _restLeadsToCooldown = false;
         _stage = GuidedStage.cooldown;
         _phaseIndex = 0;
         _secondsLeft = 35;
@@ -1608,22 +1692,12 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
   Future<void> _confirmFinishEarly() async {
     if (_saving || _loggedSets.isEmpty) return;
     _setPaused(true);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Finalizar rutina'),
-        content: const Text('¿Finalizar hasta donde has avanzado?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Finalizar'),
-          ),
-        ],
-      ),
+    final ok = await showHelpyConfirmDialog(
+      context,
+      title: 'Finalizar rutina',
+      message: '¿Finalizar hasta donde has avanzado?',
+      confirmLabel: 'Finalizar',
+      icon: Icons.flag_outlined,
     );
     if (!mounted) return;
     if (ok == true) {
@@ -1635,24 +1709,13 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
 
   Future<void> _confirmDiscardFromSummary() async {
     if (_saving) return;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('¿Descartar la sesión?'),
-        content: const Text(
-          'Los ejercicios registrados en esta sesión no se guardarán.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Descartar'),
-          ),
-        ],
-      ),
+    final ok = await showHelpyConfirmDialog(
+      context,
+      title: '¿Descartar la sesión?',
+      message: 'Los ejercicios registrados en esta sesión no se guardarán.',
+      confirmLabel: 'Descartar',
+      destructive: true,
+      icon: Icons.delete_outline_rounded,
     );
     if (!mounted || ok != true) return;
     activeGuidedWorkoutNotifier.value = null;
@@ -1849,7 +1912,7 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
         ? _warmups.first
         : (widget.exercises.isNotEmpty ? widget.exercises.first : null);
     final ratio = (_countdownValue / 10.0).clamp(0.0, 1.0);
-    const symmetryBlue = Color(0xFF1D63ED);
+    final phaseAccent = c.accent;
 
     final figureArea = first == null
         ? const SizedBox.shrink()
@@ -1915,7 +1978,7 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
     final countdownCenter = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Text(
+        Text(
           'PREPARADOS',
           textAlign: TextAlign.center,
           style: TextStyle(
@@ -1923,7 +1986,7 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
             fontSize: 26,
             fontWeight: FontWeight.w700,
             letterSpacing: 0.5,
-            color: symmetryBlue,
+            color: phaseAccent,
           ),
         ),
         const SizedBox(height: 6),
@@ -1963,7 +2026,7 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
               progress: ratio,
               size: 114,
               strokeWidth: 7.5,
-              color: symmetryBlue,
+              color: phaseAccent,
               trackColor: c.border,
               child: Text(
                 '$_countdownValue',
@@ -2277,42 +2340,61 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
             ),
             const SizedBox(height: 10),
           ] else ...[
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-              decoration: BoxDecoration(
-                color: c.tint,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: c.border),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    '$_reps repeticiones',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 24,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.6,
-                      color: c.ink,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  if (!exercise.usesBodyweight && _loadKg > 0) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      exercise.usesAssistance
-                          ? 'Asistencia: ${formatTrainingLoad(_loadKg)} kg'
-                          : 'Carga: ${formatTrainingLoad(_loadKg)} kg',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: c.accent,
+            Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: c.tint,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: c.border),
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '$_reps reps',
+                        style: TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 16.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.2,
+                          color: c.ink,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
-                    ),
-                  ],
-                ],
+                      if (!exercise.usesBodyweight && _loadKg > 0) ...[
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: Text(
+                            '·',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: c.inkFaint,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          exercise.usesAssistance
+                              ? 'Asist. ${formatTrainingLoad(_loadKg)} kg'
+                              : '${formatTrainingLoad(_loadKg)} kg',
+                          style: TextStyle(
+                            fontFamily: 'Inter',
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: c.accent,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
               ),
             ),
             const SizedBox(height: 12),
@@ -2329,18 +2411,43 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
   }
 
   Widget _buildPrep(HelpyTokens c, TextTheme text) {
-    final nextIdx = _pendingExerciseIndex.clamp(0, widget.exercises.length - 1);
-    final upcoming = widget.exercises[nextIdx];
     final ratio = _totalStageSeconds <= 0
         ? 0.0
         : (_secondsLeft / _totalStageSeconds).clamp(0.0, 1.0);
-    final load = _initialLoadFor(upcoming);
-    final reps = _initialRepsFor(upcoming);
-    final meta = upcoming.isTimed
-        ? '$reps s'
-        : (load > 0
-              ? '$reps reps · ${formatTrainingLoad(load)} kg'
-              : '$reps reps');
+    final Exercise upcoming;
+    final String badge;
+    final String meta;
+    final Color ringColor;
+    if (_prepTargetStage == GuidedStage.warmup && _warmups.isNotEmpty) {
+      final nextIdx = _pendingPhaseIndex.clamp(0, _warmups.length - 1);
+      upcoming = _warmups[nextIdx];
+      badge = 'Calentamiento · ${nextIdx + 1}/${_warmups.length}';
+      meta = '40 s';
+      ringColor = c.lime;
+    } else if (_prepTargetStage == GuidedStage.cooldown &&
+        _cooldowns.isNotEmpty) {
+      final nextIdx = _pendingPhaseIndex.clamp(0, _cooldowns.length - 1);
+      upcoming = _cooldowns[nextIdx];
+      badge = 'Estiramiento · ${nextIdx + 1}/${_cooldowns.length}';
+      meta = '35 s';
+      ringColor = c.water;
+    } else {
+      final nextIdx = _pendingExerciseIndex.clamp(
+        0,
+        widget.exercises.length - 1,
+      );
+      upcoming = widget.exercises[nextIdx];
+      final load = _initialLoadFor(upcoming);
+      final reps = _initialRepsFor(upcoming);
+      badge =
+          'Serie $_setIndex/$_maxRounds · Siguiente ${nextIdx + 1}/${widget.exercises.length}';
+      meta = upcoming.isTimed
+          ? '$reps s'
+          : (load > 0
+                ? '$reps reps · ${formatTrainingLoad(load)} kg'
+                : '$reps reps');
+      ringColor = c.accent;
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2352,10 +2459,9 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   PillBadge(
-                    label:
-                        'Serie $_setIndex/$_maxRounds · Siguiente ${nextIdx + 1}/${widget.exercises.length}',
+                    label: badge,
                     background: c.tint,
-                    foreground: c.accent,
+                    foreground: ringColor,
                     borderColor: c.border,
                   ),
                   const SizedBox(height: 14),
@@ -2373,7 +2479,7 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
                     progress: ratio,
                     size: 164,
                     strokeWidth: 9,
-                    color: c.accent,
+                    color: ringColor,
                     trackColor: c.tint,
                     child: Text(
                       '$_secondsLeft',
@@ -2428,10 +2534,12 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
     final ratio = _totalStageSeconds <= 0
         ? 0.0
         : (_secondsLeft / _totalStageSeconds).clamp(0.0, 1.0);
+    final toCooldown = _restLeadsToCooldown && _cooldowns.isNotEmpty;
     final nextIdx = _firstExerciseForRound(_setIndex + 1) ?? 0;
-    final upcoming = widget.exercises.isNotEmpty
-        ? widget.exercises[nextIdx]
-        : current;
+    final upcoming = toCooldown
+        ? _cooldowns.first
+        : (widget.exercises.isNotEmpty ? widget.exercises[nextIdx] : current);
+    final ringColor = toCooldown ? c.water : c.accent;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -2442,14 +2550,18 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   PillBadge(
-                    label: 'Serie $_setIndex de $_maxRounds completada',
+                    label: toCooldown
+                        ? 'Bloque principal completado'
+                        : 'Serie $_setIndex de $_maxRounds completada',
                     background: c.tint,
-                    foreground: c.accent,
+                    foreground: ringColor,
                     borderColor: c.border,
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    'Descanso entre series',
+                    toCooldown
+                        ? 'Transición a estiramiento'
+                        : 'Descanso entre series',
                     style: TextStyle(
                       fontFamily: 'Inter',
                       fontSize: 22,
@@ -2464,7 +2576,7 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
                       progress: ratio,
                       size: 184,
                       strokeWidth: 10,
-                      color: const Color(0xFF2563EB),
+                      color: ringColor,
                       trackColor: c.tint,
                       child: Text(
                         _formatClock(_secondsLeft),
@@ -2480,7 +2592,9 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
                   ),
                   const SizedBox(height: 28),
                   Text(
-                    'Siguiente serie ${_setIndex + 1} · ${upcoming.name}',
+                    toCooldown
+                        ? 'Siguiente · ${upcoming.name}'
+                        : 'Siguiente serie ${_setIndex + 1} · ${upcoming.name}',
                     style: TextStyle(
                       fontFamily: 'Inter',
                       fontSize: 16,
@@ -2514,7 +2628,7 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
         ),
         const SizedBox(height: 12),
         ActionPillButton(
-          label: 'Saltar descanso',
+          label: toCooldown ? 'Empezar estiramiento' : 'Saltar descanso',
           icon: Icons.skip_next_rounded,
           onPressed: _advanceAfterRest,
         ),
@@ -2698,12 +2812,14 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
                   Row(
                     children: [
                       _SummaryStat(
+                        icon: Icons.schedule_rounded,
                         label: 'Tiempo real',
                         value: durationLabel,
                         c: c,
                       ),
                       const SizedBox(width: 8),
                       _SummaryStat(
+                        icon: Icons.layers_rounded,
                         label: 'Series',
                         value: '${_loggedSets.length}',
                         c: c,
@@ -2714,12 +2830,14 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
                   Row(
                     children: [
                       _SummaryStat(
+                        icon: Icons.fitness_center_rounded,
                         label: 'Volumen',
                         value: '${totalVolume.round()} kg',
                         c: c,
                       ),
                       const SizedBox(width: 8),
                       _SummaryStat(
+                        icon: Icons.repeat_rounded,
                         label: 'Rondas',
                         value: '${rounds.length}/$_maxRounds',
                         c: c,
@@ -2850,7 +2968,20 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
           icon: Icons.check_rounded,
           onPressed: _saving ? null : _saveSummary,
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: _saving ? null : () => _openEditSessionSheet(weightKg),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(48),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            side: BorderSide(color: c.border),
+          ),
+          icon: const Icon(Icons.edit_outlined, size: 18),
+          label: const Text('Editar sesión'),
+        ),
+        const SizedBox(height: 4),
         TextButton(
           onPressed: _saving ? null : _confirmDiscardFromSummary,
           style: TextButton.styleFrom(foregroundColor: c.danger),
@@ -2859,15 +2990,400 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
       ],
     );
   }
+
+  Future<void> _openEditSessionSheet(double weightKg) async {
+    final draft = [
+      for (final s in _loggedSets)
+        LoggedSetDraft(
+          exercise: s.exercise,
+          loadKg: s.loadKg,
+          reps: s.reps,
+          date: s.date,
+          sessionId: s.sessionId,
+        ),
+    ];
+    final availableExercises = <String, Exercise>{
+      for (final ex in widget.exercises) ex.id: ex,
+      for (final s in _loggedSets) s.exercise.id: s.exercise,
+    }.values.toList();
+    var dirty = false;
+
+    final saved = await showModalBottomSheet<List<LoggedSetDraft>>(
+      context: context,
+      isScrollControlled: true,
+      enableDrag: false,
+      isDismissible: false,
+      builder: (sheet) => StatefulBuilder(
+        builder: (sheetCtx, setModal) {
+          final c = HelpyTokens.of(sheetCtx);
+          final liveVol = draft.fold<double>(
+            0,
+            (sum, s) =>
+                sum + (s.exercise.usesAssistance ? 0 : s.loadKg * s.reps),
+          );
+          final liveKcal = draft
+              .fold<double>(
+                0,
+                (sum, s) =>
+                    sum +
+                    estimatedExerciseKcal(
+                      exercise: s.exercise,
+                      weightKg: weightKg,
+                      sets: 1,
+                      reps: s.reps,
+                    ),
+              )
+              .round();
+          Future<void> handleDiscard() async {
+            if (dirty) {
+              final ok = await showHelpyConfirmDialog(
+                sheetCtx,
+                title: '¿Descartar ediciones?',
+                message: 'Se perderán los cambios hechos en esta sesión.',
+                confirmLabel: 'Descartar',
+                destructive: true,
+                icon: Icons.warning_amber_rounded,
+              );
+              if (ok != true || !sheet.mounted) return;
+            }
+            if (sheet.mounted) Navigator.pop(sheet);
+          }
+
+          return PopScope(
+            canPop: false,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop) handleDiscard();
+            },
+            child: SafeArea(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.86,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Editar sesión',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 19,
+                                    fontWeight: FontWeight.w800,
+                                    color: c.ink,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '~$liveKcal kcal · ${liveVol.round()} kg · ${draft.length} series',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: c.accent,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (availableExercises.isNotEmpty)
+                            PopupMenuButton<Exercise>(
+                              tooltip: 'Añadir serie',
+                              onSelected: (ex) {
+                                setModal(() {
+                                  dirty = true;
+                                  draft.add(
+                                    LoggedSetDraft(
+                                      exercise: ex,
+                                      loadKg: _initialLoadFor(ex),
+                                      reps: _initialRepsFor(ex),
+                                      date: DateTime.now(),
+                                      sessionId:
+                                          _started.microsecondsSinceEpoch,
+                                    ),
+                                  );
+                                });
+                              },
+                              itemBuilder: (_) => [
+                                for (final ex in availableExercises)
+                                  PopupMenuItem(
+                                    value: ex,
+                                    child: Text(ex.name),
+                                  ),
+                              ],
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 7,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: c.tint,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: c.border),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.add_rounded,
+                                      size: 16,
+                                      color: c.accent,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      'Añadir serie',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: c.accent,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Divider(height: 1, color: c.border),
+                    Flexible(
+                      child: ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                        itemCount: draft.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 8),
+                        itemBuilder: (_, idx) {
+                          final item = draft[idx];
+                          final timed = item.exercise.isTimed;
+                          final showLoad =
+                              !timed && !item.exercise.usesBodyweight;
+                          return AppCard(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        item.exercise.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: c.ink,
+                                        ),
+                                      ),
+                                    ),
+                                    if (draft.length > 1)
+                                      IconButton(
+                                        tooltip: 'Quitar serie',
+                                        visualDensity: VisualDensity.compact,
+                                        onPressed: () => setModal(() {
+                                          dirty = true;
+                                          draft.removeAt(idx);
+                                        }),
+                                        icon: Icon(
+                                          Icons.delete_outline_rounded,
+                                          size: 18,
+                                          color: c.danger,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 10,
+                                  runSpacing: 8,
+                                  children: [
+                                    if (showLoad)
+                                      _EditValueStepper(
+                                        label: 'Carga',
+                                        value:
+                                            '${formatTrainingLoad(item.loadKg)} kg',
+                                        onMinus: item.loadKg <= 0
+                                            ? null
+                                            : () => setModal(() {
+                                                dirty = true;
+                                                item.loadKg =
+                                                    (item.loadKg - 2.5).clamp(
+                                                      0,
+                                                      300,
+                                                    );
+                                              }),
+                                        onPlus: item.loadKg >= 300
+                                            ? null
+                                            : () => setModal(() {
+                                                dirty = true;
+                                                item.loadKg =
+                                                    (item.loadKg + 2.5).clamp(
+                                                      0,
+                                                      300,
+                                                    );
+                                              }),
+                                      ),
+                                    _EditValueStepper(
+                                      label: timed ? 'Tiempo' : 'Reps',
+                                      value: timed
+                                          ? '${item.reps} s'
+                                          : '${item.reps}',
+                                      onMinus: item.reps <= (timed ? 5 : 1)
+                                          ? null
+                                          : () => setModal(() {
+                                              dirty = true;
+                                              item.reps =
+                                                  (item.reps - (timed ? 5 : 1))
+                                                      .clamp(
+                                                        1,
+                                                        timed ? 600 : 100,
+                                                      );
+                                            }),
+                                      onPlus: item.reps >= (timed ? 600 : 100)
+                                          ? null
+                                          : () => setModal(() {
+                                              dirty = true;
+                                              item.reps =
+                                                  (item.reps + (timed ? 5 : 1))
+                                                      .clamp(
+                                                        1,
+                                                        timed ? 600 : 100,
+                                                      );
+                                            }),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                      decoration: BoxDecoration(
+                        color: c.surface,
+                        border: Border(top: BorderSide(color: c.border)),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: handleDiscard,
+                              child: const Text('Descartar ediciones'),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: () => Navigator.pop(sheet, draft),
+                              child: const Text('Guardar cambios'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    if (!mounted || saved == null) return;
+    setState(() {
+      _loggedSets
+        ..clear()
+        ..addAll(saved);
+    });
+  }
+}
+
+class _EditValueStepper extends StatelessWidget {
+  const _EditValueStepper({
+    required this.label,
+    required this.value,
+    required this.onMinus,
+    required this.onPlus,
+  });
+
+  final String label;
+  final String value;
+  final VoidCallback? onMinus;
+  final VoidCallback? onPlus;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: c.tint,
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: c.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: c.inkSoft,
+            ),
+          ),
+          const SizedBox(width: 6),
+          IconButton(
+            onPressed: onMinus,
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+            padding: EdgeInsets.zero,
+            icon: const Icon(Icons.remove_rounded, size: 16),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+                color: c.ink,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          IconButton(
+            onPressed: onPlus,
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+            padding: EdgeInsets.zero,
+            icon: const Icon(Icons.add_rounded, size: 16),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _SummaryStat extends StatelessWidget {
   const _SummaryStat({
+    required this.icon,
     required this.label,
     required this.value,
     required this.c,
   });
 
+  final IconData icon;
   final String label;
   final String value;
   final HelpyTokens c;
@@ -2882,9 +3398,11 @@ class _SummaryStat extends StatelessWidget {
           border: Border.all(color: c.border),
         ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
           child: Column(
             children: [
+              Icon(icon, size: 16, color: c.accent),
+              const SizedBox(height: 4),
               FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(

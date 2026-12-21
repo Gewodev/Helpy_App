@@ -119,7 +119,6 @@ class _ExerciseLibraryState extends State<ExerciseLibrary> {
       : _EnvironmentFilter.all;
   int _muscleGroup = 0;
   late Set<Muscle> _selectedMuscles = Set<Muscle>.from(widget.muscles);
-  bool _includeSecondary = false;
 
   @override
   void initState() {
@@ -153,7 +152,7 @@ class _ExerciseLibraryState extends State<ExerciseLibrary> {
     final activeMuscles = _selectedMuscles.isNotEmpty
         ? _selectedMuscles
         : _muscleChips[_muscleGroup].muscles;
-    final results = exercises.where((exercise) {
+    bool matchesBase(Exercise exercise) {
       if (widget.excluded.contains(exercise.id)) return false;
       if (_environment == _EnvironmentFilter.recommended &&
           !recommendations.contains(exercise.id)) {
@@ -174,13 +173,6 @@ class _ExerciseLibraryState extends State<ExerciseLibrary> {
         return false;
       }
       if (_equipment != null && exercise.equipment != _equipment) return false;
-      if (activeMuscles.isNotEmpty) {
-        final primaryHit = activeMuscles.contains(exercise.primary);
-        final secHit = exercise.secondary.any(activeMuscles.contains);
-        if (_includeSecondary ? (!primaryHit && !secHit) : !primaryHit) {
-          return false;
-        }
-      }
       if (terms.isNotEmpty) {
         final searchable = FoodSearchService.normalizeQuery(
           '${exercise.name} ${exercise.equipment} ${exercise.primary.label}',
@@ -188,14 +180,34 @@ class _ExerciseLibraryState extends State<ExerciseLibrary> {
         if (!terms.every(searchable.contains)) return false;
       }
       return true;
-    }).toList();
+    }
+
+    final primaryResults = <Exercise>[];
+    final secondaryResults = <Exercise>[];
+    for (final exercise in exercises) {
+      if (!matchesBase(exercise)) continue;
+      if (activeMuscles.isEmpty) {
+        primaryResults.add(exercise);
+      } else if (activeMuscles.contains(exercise.primary)) {
+        primaryResults.add(exercise);
+      } else if (exercise.secondary.any(activeMuscles.contains)) {
+        secondaryResults.add(exercise);
+      }
+    }
     if (recommendations.isNotEmpty) {
-      results.sort(
+      primaryResults.sort(
+        (a, b) => recommendations
+            .indexOf(a.id)
+            .compareTo(recommendations.indexOf(b.id)),
+      );
+      secondaryResults.sort(
         (a, b) => recommendations
             .indexOf(a.id)
             .compareTo(recommendations.indexOf(b.id)),
       );
     }
+    final hasAnyResult =
+        primaryResults.isNotEmpty || secondaryResults.isNotEmpty;
 
     final muscleLabel = _selectedMuscles.isNotEmpty
         ? (_selectedMuscles.length == 1
@@ -212,7 +224,7 @@ class _ExerciseLibraryState extends State<ExerciseLibrary> {
               ? 'Añadir ejercicio'
               : _selectedMuscles.length == 1
               ? _selectedMuscles.first.label
-              : 'Biblioteca (${results.length})',
+              : 'Biblioteca de ejercicios',
         ),
       ),
       body: SafeArea(
@@ -396,37 +408,6 @@ class _ExerciseLibraryState extends State<ExerciseLibrary> {
                   ],
                 ),
               ),
-              if (activeMuscles.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
-                  child: Row(
-                    children: [
-                      FilterChip(
-                        label: const Text(
-                          'Incl. secundarios',
-                          style: TextStyle(fontSize: 12),
-                        ),
-                        selected: _includeSecondary,
-                        visualDensity: VisualDensity.compact,
-                        onSelected: (v) =>
-                            setState(() => _includeSecondary = v),
-                      ),
-                      const SizedBox(width: 8),
-                      if (_selectedMuscles.isNotEmpty)
-                        ActionChip(
-                          label: const Text(
-                            'Ver todos',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () => setState(() {
-                            _selectedMuscles = <Muscle>{};
-                            _muscleGroup = 0;
-                          }),
-                        ),
-                    ],
-                  ),
-                ),
               SizedBox(
                 height: 46,
                 child: ListView(
@@ -472,7 +453,7 @@ class _ExerciseLibraryState extends State<ExerciseLibrary> {
               ),
               const SizedBox(height: 8),
               Expanded(
-                child: results.isEmpty
+                child: !hasAnyResult
                     ? const Padding(
                         padding: EdgeInsets.all(20),
                         child: Align(
@@ -480,129 +461,182 @@ class _ExerciseLibraryState extends State<ExerciseLibrary> {
                           child: Text('No hay ejercicios para esta búsqueda.'),
                         ),
                       )
-                    : ListView.separated(
+                    : ListView(
                         padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
                         keyboardDismissBehavior:
                             ScrollViewKeyboardDismissBehavior.onDrag,
-                        itemCount: results.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 8),
-                        itemBuilder: (context, index) {
-                          final exercise = results[index];
-                          final isDark =
-                              Theme.of(context).brightness == Brightness.dark;
-                          return AppCard(
-                            onTap: () {
-                              if (widget.picking) {
-                                Navigator.pop(context, exercise);
-                              } else {
-                                openExerciseDetail(context, exercise);
-                              }
-                            },
-                            padding: const EdgeInsets.all(10),
-                            child: Row(
-                              children: [
-                                DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    color: isDark
-                                        ? const Color(0xFF252A35)
-                                        : const Color(0xFFF2F4F8),
-                                    borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(color: c.border),
-                                  ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(4),
-                                    child: SizedBox(
-                                      width: 80,
-                                      height: 68,
-                                      child: helpyExerciseArtwork(
-                                        context,
-                                        exercise,
-                                        1,
-                                        cacheWidth: 240,
-                                      ),
-                                    ),
+                        children: [
+                          if (activeMuscles.isEmpty) ...[
+                            for (final (idx, exercise)
+                                in primaryResults.indexed) ...[
+                              if (idx > 0) const SizedBox(height: 8),
+                              _buildExerciseTile(
+                                context,
+                                c,
+                                exercise,
+                                isSecondary: false,
+                              ),
+                            ],
+                          ] else ...[
+                            SectionHeader('Principales · $muscleLabel'),
+                            const SizedBox(height: 8),
+                            if (primaryResults.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: Text(
+                                  'No hay ejercicios principales con estos filtros.',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: c.inkSoft,
                                   ),
                                 ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        exercise.name,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: Theme.of(
-                                          context,
-                                        ).textTheme.titleMedium,
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Wrap(
-                                        spacing: 8,
-                                        runSpacing: 2,
-                                        crossAxisAlignment:
-                                            WrapCrossAlignment.center,
-                                        children: [
-                                          Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Container(
-                                                width: 7,
-                                                height: 7,
-                                                decoration: const BoxDecoration(
-                                                  color:
-                                                      kMusclePrimaryHighlight,
-                                                  shape: BoxShape.circle,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 5),
-                                              Flexible(
-                                                child: Text(
-                                                  exercise.primary.label,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                    fontSize: 12,
-                                                    fontWeight: FontWeight.w700,
-                                                    color: c.ink,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                          Text(
-                                            switch (exercise.id) {
-                                              'Chair_Dips' => 'Silla estable',
-                                              'Pullups' => 'Barra de dominadas',
-                                              _ => exercise.equipment,
-                                            },
-                                            style: Theme.of(
-                                              context,
-                                            ).textTheme.bodyMedium,
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                Icon(
-                                  widget.picking
-                                      ? Icons.add_rounded
-                                      : Icons.chevron_right_rounded,
-                                  color: c.accent,
+                              )
+                            else
+                              for (final (idx, exercise)
+                                  in primaryResults.indexed) ...[
+                                if (idx > 0) const SizedBox(height: 8),
+                                _buildExerciseTile(
+                                  context,
+                                  c,
+                                  exercise,
+                                  isSecondary: false,
                                 ),
                               ],
-                            ),
-                          );
-                        },
+                            if (secondaryResults.isNotEmpty) ...[
+                              const SizedBox(height: 14),
+                              SectionHeader(
+                                'Trabajo secundario · $muscleLabel',
+                              ),
+                              const SizedBox(height: 8),
+                              for (final (idx, exercise)
+                                  in secondaryResults.indexed) ...[
+                                if (idx > 0) const SizedBox(height: 8),
+                                _buildExerciseTile(
+                                  context,
+                                  c,
+                                  exercise,
+                                  isSecondary: true,
+                                ),
+                              ],
+                            ],
+                          ],
+                        ],
                       ),
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildExerciseTile(
+    BuildContext context,
+    HelpyTokens c,
+    Exercise exercise, {
+    required bool isSecondary,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return AppCard(
+      onTap: () {
+        if (widget.picking) {
+          Navigator.pop(context, exercise);
+        } else {
+          openExerciseDetail(context, exercise);
+        }
+      },
+      padding: const EdgeInsets.all(10),
+      child: Row(
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF252A35) : const Color(0xFFF2F4F8),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: c.border),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: SizedBox(
+                width: 80,
+                height: 68,
+                child: helpyExerciseArtwork(
+                  context,
+                  exercise,
+                  1,
+                  cacheWidth: 240,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  exercise.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: isSecondary
+                                ? const Color(0xFFF59E0B)
+                                : kMusclePrimaryHighlight,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(
+                            exercise.primary.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: c.ink,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    Text(switch (exercise.id) {
+                      'Chair_Dips' => 'Silla estable',
+                      'Pullups' => 'Barra de dominadas',
+                      _ => exercise.equipment,
+                    }, style: Theme.of(context).textTheme.bodyMedium),
+                    if (isSecondary)
+                      PillBadge(
+                        label: 'Secundario',
+                        background: const Color(
+                          0xFFF59E0B,
+                        ).withValues(alpha: 0.14),
+                        foreground: const Color(0xFFD97706),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 4),
+          Icon(
+            widget.picking ? Icons.add_rounded : Icons.chevron_right_rounded,
+            color: c.accent,
+          ),
+        ],
       ),
     );
   }
@@ -709,230 +743,357 @@ class _ExerciseDetail extends StatelessWidget {
                 const SizedBox(height: 14),
               ],
               AppCard(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+                padding: const EdgeInsets.all(14),
+                child: LayoutBuilder(
+                  builder: (_, box) {
+                    final sideBySide = box.maxWidth >= 310;
+                    final atlasPanel = Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Expanded(
-                          child: Text(
-                            'Músculo objetivo',
-                            style: text.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
+                        SizedBox(
+                          height: sideBySide ? 186 : 196,
+                          child: FutureBuilder<AnatomyAtlas>(
+                            future: AnatomyAtlas.load(
+                              sex: context.read<AppProvider>().profile.sex,
                             ),
-                          ),
-                        ),
-                        PillBadge(
-                          label: exercise.primary.label,
-                          background: kMusclePrimaryHighlight.withValues(
-                            alpha: 0.14,
-                          ),
-                          foreground: kMusclePrimaryHighlight,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      height: 196,
-                      child: FutureBuilder<AnatomyAtlas>(
-                        future: AnatomyAtlas.load(
-                          sex: context.read<AppProvider>().profile.sex,
-                        ),
-                        builder: (_, snap) {
-                          final atlas = snap.data;
-                          if (atlas == null) {
-                            return const Center(
-                              child: CircularProgressIndicator(),
-                            );
-                          }
-                          final colors = <Muscle, Color>{
-                            exercise.primary: kMusclePrimaryHighlight,
-                            for (final sec in exercise.secondary)
-                              sec: const Color(0xFFF59E0B),
-                          };
-                          return Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                            children: [
-                              for (final view in [atlas.front, atlas.back])
-                                Expanded(
-                                  child: Center(
-                                    child: AspectRatio(
-                                      aspectRatio:
-                                          AnatomyView.width /
-                                          AnatomyView.height,
-                                      child: MuscleMap(
-                                        view: view,
-                                        loads: const {},
-                                        customColors: colors,
+                            builder: (_, snap) {
+                              final atlas = snap.data;
+                              if (atlas == null) {
+                                return const Center(
+                                  child: CircularProgressIndicator(),
+                                );
+                              }
+                              final colors = <Muscle, Color>{
+                                exercise.primary: kMusclePrimaryHighlight,
+                                for (final sec in exercise.secondary)
+                                  sec: const Color(0xFFF59E0B),
+                              };
+                              return Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceEvenly,
+                                children: [
+                                  for (final view in [atlas.front, atlas.back])
+                                    Expanded(
+                                      child: Center(
+                                        child: AspectRatio(
+                                          aspectRatio:
+                                              AnatomyView.width /
+                                              AnatomyView.height,
+                                          child: MuscleMap(
+                                            view: view,
+                                            loads: const {},
+                                            customColors: colors,
+                                          ),
+                                        ),
                                       ),
                                     ),
+                                ],
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 4,
+                          alignment: WrapAlignment.center,
+                          children: [
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: const BoxDecoration(
+                                    color: kMusclePrimaryHighlight,
+                                    shape: BoxShape.circle,
                                   ),
                                 ),
-                            ],
-                          );
-                        },
-                      ),
-                    ),
-                  ],
+                                const SizedBox(width: 4),
+                                Text(
+                                  'Primario',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: c.inkSoft,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (exercise.secondary.isNotEmpty)
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 8,
+                                    height: 8,
+                                    decoration: const BoxDecoration(
+                                      color: Color(0xFFF59E0B),
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    'Secundario',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: c.inkSoft,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                          ],
+                        ),
+                      ],
+                    );
+                    final progressPanel = Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Músculos y progreso',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: text.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            PillBadge(
+                              label: exercise.primary.label,
+                              background: kMusclePrimaryHighlight.withValues(
+                                alpha: 0.14,
+                              ),
+                              foreground: kMusclePrimaryHighlight,
+                            ),
+                            PillBadge(
+                              label: summary.intensity.label,
+                              background: c.tint,
+                              foreground: c.accent,
+                              borderColor: c.border,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        _ExerciseMetricBox(
+                          label: 'Series (7 d)',
+                          value: '${summary.weeklySets}',
+                          c: c,
+                        ),
+                        const SizedBox(height: 6),
+                        _ExerciseMetricBox(
+                          label: 'Mejor marca',
+                          value: summary.bestLoadKg == null
+                              ? '—'
+                              : '${formatTrainingLoad(summary.bestLoadKg!)}×${summary.bestReps}',
+                          c: c,
+                        ),
+                        const SizedBox(height: 6),
+                        _ExerciseMetricBox(
+                          label: '1RM est.',
+                          value: summary.bestOneRepMax == null
+                              ? '—'
+                              : '${formatTrainingLoad(summary.bestOneRepMax!)} kg',
+                          c: c,
+                        ),
+                      ],
+                    );
+                    if (!sideBySide) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          atlasPanel,
+                          const SizedBox(height: 14),
+                          Divider(height: 1, color: c.border),
+                          const SizedBox(height: 14),
+                          progressPanel,
+                        ],
+                      );
+                    }
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(flex: 6, child: atlasPanel),
+                        const SizedBox(width: 12),
+                        Expanded(flex: 5, child: progressPanel),
+                      ],
+                    );
+                  },
                 ),
               ),
               const SizedBox(height: 12),
-              AppCard(
-                padding: const EdgeInsets.all(14),
-                child: Column(
+              IntrinsicHeight(
+                child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Músculos y progreso (7 d)',
-                            style: text.titleMedium,
-                          ),
+                    Expanded(
+                      child: AppCard(
+                        color: c.tint,
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  width: 28,
+                                  height: 28,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: c.carbs.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(9),
+                                  ),
+                                  child: Icon(
+                                    Icons.local_fire_department_rounded,
+                                    size: 16,
+                                    color: c.carbs,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Gasto aprox.',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: text.labelLarge,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                '~$estKcal kcal',
+                                style: text.titleLarge?.copyWith(
+                                  color: c.ink,
+                                  fontWeight: FontWeight.w800,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              exercise.isTimed
+                                  ? '${exercise.defaultHoldSeconds} s · MET ${exercise.met.toStringAsFixed(1)}'
+                                  : '3×10 · MET ${exercise.met.toStringAsFixed(1)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: text.bodySmall?.copyWith(color: c.inkSoft),
+                            ),
+                            const Spacer(),
+                            const SizedBox(height: 10),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(999),
+                              child: LinearProgressIndicator(
+                                value: (exercise.met / 10.5).clamp(0.15, 1.0),
+                                minHeight: 6,
+                                backgroundColor: c.border,
+                                color: exercise.met >= 7.5
+                                    ? kMusclePrimaryHighlight
+                                    : exercise.met >= 5.0
+                                    ? const Color(0xFFF59E0B)
+                                    : c.accent,
+                              ),
+                            ),
+                          ],
                         ),
-                        PillBadge(
-                          label: summary.intensity.label,
-                          background: c.tint,
-                          foreground: c.accent,
-                          borderColor: c.border,
-                        ),
-                      ],
+                      ),
                     ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _ExerciseMetricBox(
-                            label: 'Series 7 d',
-                            value: '${summary.weeklySets}',
-                            c: c,
-                          ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: AppCard(
+                        color: c.surface,
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  width: 28,
+                                  height: 28,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: c.accent.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(9),
+                                  ),
+                                  child: Icon(
+                                    Icons.speed_rounded,
+                                    size: 16,
+                                    color: c.accent,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Tempo y equipo',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: text.labelLarge,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                exercise.tempo,
+                                style: text.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: c.ink,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              exercise.equipment,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: text.bodySmall?.copyWith(color: c.inkSoft),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _ExerciseMetricBox(
-                            label: 'Mejor marca',
-                            value: summary.bestLoadKg == null
-                                ? '—'
-                                : '${formatTrainingLoad(summary.bestLoadKg!)}×${summary.bestReps}',
-                            c: c,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _ExerciseMetricBox(
-                            label: '1RM est.',
-                            value: summary.bestOneRepMax == null
-                                ? '—'
-                                : '${formatTrainingLoad(summary.bestOneRepMax!)} kg',
-                            c: c,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: AppCard(
-                      color: c.tint,
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Gasto aprox.', style: text.labelLarge),
-                          const SizedBox(height: 2),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              '~$estKcal kcal',
-                              style: text.titleLarge?.copyWith(
-                                color: c.accent,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            exercise.isTimed
-                                ? '${exercise.defaultHoldSeconds} s · MET ${exercise.met.toStringAsFixed(1)}'
-                                : '3×10 · MET ${exercise.met.toStringAsFixed(1)}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: text.bodyMedium?.copyWith(color: c.inkSoft),
-                          ),
-                          const SizedBox(height: 8),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(999),
-                            child: LinearProgressIndicator(
-                              value: (exercise.met / 10.5).clamp(0.15, 1.0),
-                              minHeight: 5,
-                              backgroundColor: c.border,
-                              color: exercise.met >= 7.5
-                                  ? kMusclePrimaryHighlight
-                                  : exercise.met >= 5.0
-                                  ? const Color(0xFFF59E0B)
-                                  : c.accent,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: AppCard(
-                      color: c.surface,
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Tempo y equipo', style: text.labelLarge),
-                          const SizedBox(height: 2),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              exercise.tempo,
-                              style: text.titleLarge?.copyWith(
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            exercise.equipment,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: text.bodyMedium?.copyWith(color: c.inkSoft),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
               ),
               const SizedBox(height: 10),
               AppCard(
-                color: c.tint,
+                color: c.surface,
                 padding: const EdgeInsets.all(14),
                 child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Container(
-                      width: 34,
-                      height: 34,
+                      width: 38,
+                      height: 38,
+                      alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: c.surface,
-                        borderRadius: BorderRadius.circular(10),
+                        color: c.water.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(11),
                       ),
-                      child: Icon(Icons.air_rounded, size: 18, color: c.water),
+                      child: Icon(Icons.air_rounded, size: 20, color: c.water),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -956,6 +1117,8 @@ class _ExerciseDetail extends StatelessWidget {
               if (exercise.commonMistakes.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 AppCard(
+                  color: c.warning.withValues(alpha: 0.08),
+                  borderColor: c.warning.withValues(alpha: 0.28),
                   padding: const EdgeInsets.all(14),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -966,19 +1129,33 @@ class _ExerciseDetail extends StatelessWidget {
                           fontWeight: FontWeight.w800,
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      for (final mistake in exercise.commonMistakes)
+                      const SizedBox(height: 10),
+                      for (final (idx, mistake)
+                          in exercise.commonMistakes.indexed)
                         Padding(
-                          padding: const EdgeInsets.only(bottom: 7),
+                          padding: EdgeInsets.only(
+                            bottom: idx == exercise.commonMistakes.length - 1
+                                ? 0
+                                : 8,
+                          ),
                           child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
-                              Icon(
-                                Icons.error_outline_rounded,
-                                size: 17,
-                                color: c.inkSoft,
+                              Container(
+                                width: 26,
+                                height: 26,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: c.warning.withValues(alpha: 0.16),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Icon(
+                                  Icons.warning_amber_rounded,
+                                  size: 16,
+                                  color: c.warning,
+                                ),
                               ),
-                              const SizedBox(width: 8),
+                              const SizedBox(width: 10),
                               Expanded(
                                 child: Text(mistake, style: text.bodyMedium),
                               ),
@@ -1037,37 +1214,49 @@ class _ExerciseDetail extends StatelessWidget {
                 const SizedBox(height: 18),
                 Text('Qué debes hacer', style: text.headlineSmall),
                 const SizedBox(height: 10),
-                for (final (idx, step) in exercise.steps.indexed) ...[
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: c.tint,
-                            shape: BoxShape.circle,
-                          ),
-                          child: SizedBox.square(
-                            dimension: 26,
-                            child: Center(
+                AppCard(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (idx, step) in exercise.steps.indexed) ...[
+                        if (idx > 0) ...[
+                          const SizedBox(height: 10),
+                          Divider(height: 1, color: c.border),
+                          const SizedBox(height: 10),
+                        ],
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Container(
+                              width: 28,
+                              height: 28,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: c.tint,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: c.border),
+                              ),
                               child: Text(
                                 '${idx + 1}',
                                 style: TextStyle(
                                   fontWeight: FontWeight.w800,
                                   color: c.accent,
                                   fontSize: 12.5,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
                                 ),
                               ),
                             ),
-                          ),
+                            const SizedBox(width: 12),
+                            Expanded(child: Text(step, style: text.bodyLarge)),
+                          ],
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(child: Text(step, style: text.bodyLarge)),
                       ],
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ],
               if (history.isNotEmpty) ...[
                 const SizedBox(height: 14),

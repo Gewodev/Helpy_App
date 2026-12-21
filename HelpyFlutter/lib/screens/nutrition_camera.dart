@@ -95,9 +95,35 @@ class _NutritionCameraState extends State<NutritionCamera>
   bool _loading = false;
   bool _pickingGallery = false;
   bool _torchOn = false;
+  double _zoomScale = 1.0;
   String? _cameraError;
   String? _lastScannedCode;
   DateTime? _lastScanAt;
+  String? _pendingCode;
+  int _pendingHits = 0;
+  DateTime? _pendingAt;
+
+  static bool _isGs1Mod10Valid(String digits) {
+    if (!RegExp(r'^(?:\d{8}|\d{12}|\d{13}|\d{14})$').hasMatch(digits)) {
+      return false;
+    }
+    var total = 0;
+    final bodyLen = digits.length - 1;
+    for (var i = bodyLen - 1, pos = 0; i >= 0; i--, pos++) {
+      final d = digits.codeUnitAt(i) - 48;
+      total += d * (pos.isEven ? 3 : 1);
+    }
+    final check = (10 - (total % 10)) % 10;
+    return check == (digits.codeUnitAt(bodyLen) - 48);
+  }
+
+  Future<void> _cycleZoom() async {
+    final next = _zoomScale < 1.3 ? 1.5 : (_zoomScale < 1.8 ? 2.0 : 1.0);
+    setState(() => _zoomScale = next);
+    try {
+      await _barcode?.setZoomScale(((next - 1.0) / 2.0).clamp(0.0, 1.0));
+    } catch (_) {}
+  }
 
   @override
   void initState() {
@@ -158,8 +184,11 @@ class _NutritionCameraState extends State<NutritionCamera>
           scanner = MobileScannerController(
             autoStart: true,
             formats: _formats,
-            detectionSpeed: DetectionSpeed.normal,
+            detectionSpeed: DetectionSpeed.unrestricted,
           );
+          _pendingCode = null;
+          _pendingHits = 0;
+          _zoomScale = 1.0;
           setState(() => _barcode = scanner);
         } else {
           final cameras = await native.availableCameras();
@@ -402,11 +431,25 @@ class _NutritionCameraState extends State<NutritionCamera>
                     final code = _readBarcode(capture);
                     final now = DateTime.now();
                     if (code != null) {
+                      if (!_isGs1Mod10Valid(code)) return;
                       if (_lastScannedCode == code &&
                           _lastScanAt != null &&
-                          now.difference(_lastScanAt!).inMilliseconds < 1500) {
+                          now.difference(_lastScanAt!).inMilliseconds < 1800) {
                         return;
                       }
+                      // Require 2 consistent reads within 800 ms to suppress blurry false triggers.
+                      if (_pendingCode == code &&
+                          _pendingAt != null &&
+                          now.difference(_pendingAt!).inMilliseconds <= 800) {
+                        _pendingHits++;
+                      } else {
+                        _pendingCode = code;
+                        _pendingHits = 1;
+                      }
+                      _pendingAt = now;
+                      if (_pendingHits < 2) return;
+                      _pendingCode = null;
+                      _pendingHits = 0;
                       _lastScannedCode = code;
                       _lastScanAt = now;
                       HapticFeedback.mediumImpact();
@@ -506,6 +549,41 @@ class _NutritionCameraState extends State<NutritionCamera>
                                 : () => Navigator.of(context).maybePop(),
                           ),
                           const Spacer(),
+                          if (scanning) ...[
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: Material(
+                                color: Colors.black.withValues(alpha: 0.45),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(999),
+                                  side: BorderSide(
+                                    color: Colors.white.withValues(alpha: 0.25),
+                                  ),
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: InkWell(
+                                  onTap: busy ? null : _cycleZoom,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 11,
+                                      vertical: 7,
+                                    ),
+                                    child: Text(
+                                      '${_zoomScale == _zoomScale.roundToDouble() ? _zoomScale.round() : _zoomScale}×',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                           _GlassIconButton(
                             tooltip: _torchOn
                                 ? 'Apagar flash'

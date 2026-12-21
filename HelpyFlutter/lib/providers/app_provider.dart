@@ -24,8 +24,11 @@ class AppProvider extends ChangeNotifier {
 
   static const historyDays = 35;
   static const habitHistoryDays = 84;
-  static const waterGoal = 8;
+  static const waterStepMl = 200;
+  static const waterGoalMl = 2000;
+  static const waterGoal = 10;
   static const _maxCachedPhotos = 48;
+  DateTime? _lastStepsSyncAt;
 
   int? _userId;
   int _session = 0;
@@ -397,7 +400,7 @@ class AppProvider extends ChangeNotifier {
     if (key == dayKey(DateTime.now()) &&
         steps.status == StepsStatus.ok &&
         steps.waterMl > 0) {
-      final healthGlasses = (steps.waterMl / 250).round();
+      final healthGlasses = (steps.waterMl / waterStepMl).round();
       if (healthGlasses > local) return healthGlasses;
     }
     return local;
@@ -1071,6 +1074,14 @@ class AppProvider extends ChangeNotifier {
     _notify();
   }
 
+  Future<void> syncStepsIfStale({
+    Duration maxAge = const Duration(minutes: 3),
+  }) async {
+    final last = _lastStepsSyncAt;
+    if (last != null && DateTime.now().difference(last) < maxAge) return;
+    await syncSteps();
+  }
+
   Future<void> syncSteps({bool requestPermission = false}) async {
     if (_stepsLoading) {
       if (requestPermission) _pendingStepsPermission = true;
@@ -1085,6 +1096,7 @@ class AppProvider extends ChangeNotifier {
       final result = await _readSteps(requestPermission: requestPermission);
       if (!_active(session)) return;
       _steps = result;
+      _lastStepsSyncAt = DateTime.now();
     } catch (_) {
       if (!_active(session)) return;
       _steps = const StepsReading(StepsStatus.unavailable);
@@ -1226,7 +1238,7 @@ class AppProvider extends ChangeNotifier {
         final at = isToday ? now : DateTime(day.year, day.month, day.day, 12);
         await _db.addWater(userId, 1, at);
         if (isToday) {
-          unawaited(HealthService.instance.writeWaterMl(250, at: at));
+          unawaited(HealthService.instance.writeWaterMl(waterStepMl, at: at));
         }
       } else {
         await _db.removeLastWater(userId, day);

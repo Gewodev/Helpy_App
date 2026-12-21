@@ -61,6 +61,88 @@ Future<Uint8List> _boundedFoodPng(Uint8List bytes, int maximumSide) async {
   }
 }
 
+/// Rotates decoded image bytes 90 degrees clockwise to help ML Kit decode
+/// vertical barcodes on gallery photos shot sideways.
+Future<Uint8List?> _rotate90Png(Uint8List bytes) async {
+  final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+  try {
+    final descriptor = await ui.ImageDescriptor.encoded(buffer);
+    try {
+      final w = descriptor.width;
+      final h = descriptor.height;
+      if (w < 60 || h < 60) return null;
+      final longest = w > h ? w : h;
+      const maxDim = 1600;
+      final codec = await descriptor.instantiateCodec(
+        targetWidth: longest > maxDim ? (w * maxDim / longest).round() : w,
+        targetHeight: longest > maxDim ? (h * maxDim / longest).round() : h,
+      );
+      try {
+        final image = (await codec.getNextFrame()).image;
+        try {
+          final cw = image.width.toDouble();
+          final ch = image.height.toDouble();
+          final recorder = ui.PictureRecorder();
+          final canvas = ui.Canvas(recorder, Rect.fromLTWH(0, 0, ch, cw));
+          canvas.translate(ch, 0);
+          canvas.rotate(1.5707963267948966); // pi / 2
+          canvas.drawImage(image, ui.Offset.zero, ui.Paint());
+          final picture = recorder.endRecording();
+          final rotated = await picture.toImage(ch.round(), cw.round());
+          picture.dispose();
+          try {
+            final png = await rotated.toByteData(
+              format: ui.ImageByteFormat.png,
+            );
+            return png?.buffer.asUint8List();
+          } finally {
+            rotated.dispose();
+          }
+        } finally {
+          image.dispose();
+        }
+      } finally {
+        codec.dispose();
+      }
+    } finally {
+      descriptor.dispose();
+    }
+  } catch (_) {
+    return null;
+  } finally {
+    buffer.dispose();
+  }
+}
+
+bool _isGs1Mod10Valid(String digits) {
+  if (!RegExp(r'^(?:\d{8}|\d{12}|\d{13}|\d{14})$').hasMatch(digits)) {
+    return false;
+  }
+  var total = 0;
+  final bodyLen = digits.length - 1;
+  for (var i = bodyLen - 1, pos = 0; i >= 0; i--, pos++) {
+    total += (digits.codeUnitAt(i) - 48) * (pos.isEven ? 3 : 1);
+  }
+  return ((10 - (total % 10)) % 10) == (digits.codeUnitAt(bodyLen) - 48);
+}
+
+String? _extractPrintedBarcodeFromOcr(String rawText) {
+  final compact = rawText.replaceAll(RegExp(r'[\u00A0\s-]+'), ' ');
+  final patterns = [
+    RegExp(r'(?<!\d)(\d{13})(?!\d)'),
+    RegExp(r'(?<!\d)(\d{12})(?!\d)'),
+    RegExp(r'(?<!\d)(\d{1}\s?\d{6}\s?\d{6})(?!\d)'),
+    RegExp(r'(?<!\d)(\d{8})(?!\d)'),
+  ];
+  for (final re in patterns) {
+    for (final m in re.allMatches(compact)) {
+      final candidate = (m.group(1) ?? '').replaceAll(RegExp(r'\D+'), '');
+      if (_isGs1Mod10Valid(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
 /// Crops the central square/rectangle (e.g. 72%) and re-encodes to PNG so small
 /// barcodes photographed from farther away become readable for MLKit.
 Future<Uint8List?> _centerCropPng(
@@ -363,20 +445,23 @@ class _ScanScreenState extends State<ScanScreen> {
         }
       }
 
-      // Step A: 3-pass barcode / QR detection before OCR or food vision:
-      // 1) Original full-res path, 2) normalized PNG/JPEG bytes, 3) 75% center crop
-      // (fixes distant/small barcodes on high-MP phone photos and EXIF orientation quirks).
+      // Step A: 4-pass barcode / QR detection before OCR or food vision using
+      // a dedicated temporary controller: 1) original full-res path, 2) 1800px PNG,
+      // 3) 72% center crop, 4) 90°-rotated PNG.
       String? detectedCode;
       bool sawNonFoodQr = false;
+      MobileScannerController? tempScanner;
       Future<bool> probePath(
         String path, {
         List<BarcodeFormat> formats = const [],
       }) async {
         try {
-          final capture = await MobileScannerPlatform.instance.analyzeImage(
-            path,
-            formats: formats,
-          );
+          final capture = tempScanner != null
+              ? await tempScanner.analyzeImage(path, formats: formats)
+              : await MobileScannerPlatform.instance.analyzeImage(
+                  path,
+                  formats: formats,
+                );
           final code = _extractBarcode(capture);
           if (code != null) {
             detectedCode = code;
@@ -392,17 +477,23 @@ class _ScanScreenState extends State<ScanScreen> {
       }
 
       if (!kIsWeb) {
+        try {
+          tempScanner = MobileScannerController(
+            autoStart: false,
+            formats: _autoBarcodeFormats,
+          );
+        } catch (_) {}
         final candidatePaths = <String>{
           if (file.path.isNotEmpty) file.path,
           if (scanPath.isNotEmpty) scanPath,
         };
-        for (final path in candidatePaths) {
-          if (await probePath(path, formats: _autoBarcodeFormats)) break;
-        }
-        // Pass 2: re-encode orientation-baked high-res PNG (up to 1800px) if needed.
         File? highResFile;
         File? cropFile;
+        File? rotFile;
         try {
+          for (final path in candidatePaths) {
+            if (await probePath(path, formats: _autoBarcodeFormats)) break;
+          }
           if (detectedCode == null && !sawNonFoodQr) {
             final hiPng = await _boundedFoodPng(rawBytes, 1800);
             highResFile = await _writeTempImage(hiPng, 'png');
@@ -413,7 +504,6 @@ class _ScanScreenState extends State<ScanScreen> {
               }
             }
           }
-          // Pass 3: center-cropped 75% frame for distant barcodes in gallery photos.
           if (detectedCode == null && !sawNonFoodQr) {
             final cropped = await _centerCropPng(rawBytes, ratio: 0.72);
             if (cropped != null) {
@@ -426,18 +516,25 @@ class _ScanScreenState extends State<ScanScreen> {
               }
             }
           }
+          if (detectedCode == null && !sawNonFoodQr) {
+            final rotated = await _rotate90Png(rawBytes);
+            if (rotated != null) {
+              rotFile = await _writeTempImage(rotated, 'png');
+              if (rotFile != null) {
+                await probePath(rotFile.path, formats: _autoBarcodeFormats);
+              }
+            }
+          }
         } catch (_) {
           // Non-fatal: continue gracefully to label / dish detection.
         } finally {
+          for (final f in [highResFile, cropFile, rotFile]) {
+            try {
+              if (f != null && f.existsSync()) f.deleteSync();
+            } catch (_) {}
+          }
           try {
-            if (highResFile != null && highResFile.existsSync()) {
-              highResFile.deleteSync();
-            }
-          } catch (_) {}
-          try {
-            if (cropFile != null && cropFile.existsSync()) {
-              cropFile.deleteSync();
-            }
+            await tempScanner?.dispose();
           } catch (_) {}
         }
       }
@@ -474,6 +571,18 @@ class _ScanScreenState extends State<ScanScreen> {
             final recognized = await recognizer.processImage(
               InputImage.fromFilePath(scanPath),
             );
+            final ocrCode = _extractPrintedBarcodeFromOcr(recognized.text);
+            if (ocrCode != null) {
+              if (mounted) {
+                setState(() {
+                  _busy = false;
+                  _busyMessage = null;
+                });
+                _code.text = ocrCode;
+                await _findCode(ocrCode);
+                return;
+              }
+            }
             final rawText = recognized.text.toLowerCase();
             outcome = parseFoodLabelDetailed(recognized.text);
             looksLikeLabel = RegExp(
@@ -792,27 +901,107 @@ class _ScanScreenState extends State<ScanScreen> {
   Future<void> _askForCode() async {
     final submitted = await showDialog<bool>(
       context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Escribir código de barras'),
-        content: TextField(
-          controller: _code,
-          autofocus: true,
-          maxLength: 14,
-          keyboardType: TextInputType.number,
-          textInputAction: TextInputAction.search,
-          decoration: const InputDecoration(labelText: 'EAN o UPC'),
-          onSubmitted: (_) => Navigator.pop(dialog, true),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Buscar código'),
-          ),
-        ],
+      builder: (dialog) => StatefulBuilder(
+        builder: (ctx, setDialog) {
+          final c = HelpyTokens.of(ctx);
+          final digits = _code.text.replaceAll(RegExp(r'\D+'), '');
+          final len = digits.length;
+          String helperText;
+          Color helperColor = c.inkSoft;
+          var valid = false;
+          if (len == 0) {
+            helperText = 'Ingresa 8, 12 o 13 dígitos (EAN-8, UPC-A o EAN-13).';
+          } else if (len < 8) {
+            helperText =
+                'Te faltan ${8 - len} dígitos para EAN-8 o ${13 - len} para EAN-13.';
+          } else if (len == 8 || len == 12 || len == 13 || len == 14) {
+            final std = len == 8
+                ? 'EAN-8'
+                : len == 12
+                ? 'UPC-A'
+                : len == 13
+                ? 'EAN-13'
+                : 'GTIN-14';
+            if (_isGs1Mod10Valid(digits)) {
+              helperText = 'Código válido ($std).';
+              helperColor = c.success;
+              valid = true;
+            } else {
+              helperText =
+                  'Dígito verificador inválido para $std. Revisa los números.';
+              helperColor = c.danger;
+            }
+          } else if (len < 12) {
+            helperText =
+                'Te faltan ${12 - len} dígitos para UPC-A o ${13 - len} para EAN-13.';
+          } else {
+            helperText = '$len dígitos ingresados.';
+          }
+          return AlertDialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(22),
+            ),
+            title: const Text('Escribir código de barras'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: _code,
+                  autofocus: true,
+                  maxLength: 14,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    labelText: 'Código EAN / UPC',
+                    counterText: '$len/13',
+                    helperText: helperText,
+                    helperMaxLines: 2,
+                    helperStyle: TextStyle(
+                      color: helperColor,
+                      fontWeight: valid ? FontWeight.w600 : FontWeight.w400,
+                    ),
+                  ),
+                  onChanged: (_) => setDialog(() {}),
+                  onSubmitted: (_) => Navigator.pop(dialog, true),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(dialog),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 46),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: const Text('Cancelar'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: len >= 8
+                            ? () => Navigator.pop(dialog, true)
+                            : null,
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 46),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: const Text('Buscar código'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
     if (mounted && submitted == true) await _findCode();
@@ -972,26 +1161,15 @@ class _ScanScreenState extends State<ScanScreen> {
     if (useAi) {
       final quality = await _assessPhotoQuality(photo);
       if (mounted && (quality.tooDark || quality.lowContrast)) {
-        final proceed = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('Foto con poca luz o contraste'),
-            content: Text(
-              quality.tooDark
-                  ? 'La imagen se ve muy oscura. Para mayor precisión espacial te recomendamos repetirla con flash o mejor iluminación.'
-                  : 'La imagen tiene muy poco contraste o está cubierta. ¿Deseas analizarla de todas formas?',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Repetir foto'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Analizar igual'),
-              ),
-            ],
-          ),
+        final proceed = await showHelpyConfirmDialog(
+          context,
+          title: 'Foto con poca luz o contraste',
+          message: quality.tooDark
+              ? 'La imagen se ve muy oscura. Para mayor precisión espacial te recomendamos repetirla con flash o mejor iluminación.'
+              : 'La imagen tiene muy poco contraste o está cubierta. ¿Deseas analizarla de todas formas?',
+          confirmLabel: 'Analizar igual',
+          cancelLabel: 'Repetir foto',
+          icon: Icons.light_mode_outlined,
         );
         if (!mounted || proceed != true) return;
       }

@@ -215,11 +215,21 @@ function formatLocalCatalogItem(item) {
 
 // --- Gemini JSON Schemas ---
 
+function openFoodFactsImageUrl(code) {
+  const digits = String(code ?? '').replace(/\D+/g, '');
+  if (!/^\d{8,14}$/.test(digits)) return null;
+  const padded = digits.length === 13 ? digits : digits.padStart(13, '0');
+  if (padded.length !== 13) return null;
+  return `https://images.openfoodfacts.org/images/products/${padded.slice(0, 3)}/${padded.slice(3, 6)}/${padded.slice(6, 9)}/${padded.slice(9)}/front_es.400.jpg`;
+}
+
 const foodSchema = {
   type: 'OBJECT',
   properties: {
     identified: { type: 'BOOLEAN' },
     name: { type: 'STRING' },
+    servingCount: { type: 'INTEGER' },
+    servingUnit: { type: 'STRING' }, // 'unidad' | 'rebanada' | 'porcion' | 'plato' | 'vaso' | 'taza'
     ingredients: {
       type: 'ARRAY',
       maxItems: 8,
@@ -234,7 +244,7 @@ const foodSchema = {
       },
     },
   },
-  required: ['identified', 'name', 'ingredients'],
+  required: ['identified', 'name', 'servingCount', 'servingUnit', 'ingredients'],
 };
 
 const labelSchema = {
@@ -274,14 +284,25 @@ const routineSchema = {
     identified: { type: 'BOOLEAN' },
     name: { type: 'STRING' },
     location: { type: 'STRING' },
+    restSeconds: { type: 'INTEGER' },
     days: {
       type: 'ARRAY',
       maxItems: 7,
       items: { type: 'INTEGER' },
     },
+    warmupIds: {
+      type: 'ARRAY',
+      maxItems: 6,
+      items: { type: 'STRING' },
+    },
+    cooldownIds: {
+      type: 'ARRAY',
+      maxItems: 6,
+      items: { type: 'STRING' },
+    },
     exercises: {
       type: 'ARRAY',
-      maxItems: 10,
+      maxItems: 12,
       items: {
         type: 'OBJECT',
         properties: {
@@ -289,6 +310,7 @@ const routineSchema = {
           sets: { type: 'INTEGER' },
           reps: { type: 'INTEGER' },
           loadKg: { type: 'NUMBER' },
+          durationSeconds: { type: 'INTEGER' },
         },
         required: ['id', 'sets', 'reps', 'loadKg'],
       },
@@ -1008,6 +1030,10 @@ async function handleFoodSearch(request, env) {
               baseUnit: r.base_unit === 'ml' ? 'ml' : 'g',
               source: r.source_system ?? 'Helpy Cloud',
               trustTier: r.trust_tier ?? 'COMMUNITY_VERIFIED',
+              imageUrl:
+                typeof r.image_url === 'string' && r.image_url.startsWith('https://')
+                  ? r.image_url
+                  : openFoodFactsImageUrl(r.barcode ?? r.gtin13 ?? r.food_id),
               per100g: {
                 energyKcal: Number(r.energy_kcal ?? 0),
                 proteinG: Number(r.protein_g ?? 0),
@@ -1188,6 +1214,7 @@ async function handleEstimate(request, env, modelName, quota) {
     'REGLA DE ORO: NUNCA calcules ni inventes calorías o macros; devuelve únicamente el nombre natural del plato en español y la descomposición de sus ingredientes en gramos comestibles.',
     'CALIBRACIÓN VOLUMÉTRICA 3D: Estima volumen real en 3D usando referencias físicas visibles (diámetro de plato estándar 24–27 cm, plato pequeño 18–20 cm, bol 400 ml, cubiertos 18–20 cm, vaso 250 ml, palma ~130 g carne, puño ~150 g arroz, cuchara ~15 g aceite). Evalúa la altura del montículo, perspectiva oblicua, densidad aparente por cocción, poca luz o reflejos de flash, y descuenta siempre huesos, cáscaras y envases.',
     'Considera ingredientes calóricos ocultos propios de la preparación visible (aceite de salteado/fritura, leche evaporada, galleta/ají amarillo, mayonesa, mantequilla).',
+    'REGLA DE CONTEO Y UNIDADES: Cuenta TODOS los elementos contables visibles (ej. 2 panes con palta -> servingCount=2, servingUnit="unidad"; 3 huevos fritos -> servingCount=3, servingUnit="unidad"; 2 rebanadas de pizza -> servingCount=2, servingUnit="rebanada"; 1 vaso de jugo -> servingCount=1, servingUnit="vaso"). NUNCA uses "unidad" para arroz, sopas, guisos o platos mezclados (usa "plato" o "porcion" con servingCount=1). Los gramos de ingredients[] deben sumar la TOTALIDAD de la comida visible en la foto.',
     'REGLAS VISUALES ANTI-CONFUSIÓN: ' +
       '1) PACHAMANCA vs SECO DE POLLO/RES/CABRITO: La PACHAMANCA son carnes asadas u horneadas SECAS marinadas en hierbas oscuras (chincho/huacatay) SIN salsa líquida verde de culantro y normalmente SIN arroz blanco, servidas con tubérculos enteros con cáscara (papa huayro/amarilla, camote, oca), choclo en mazorca, habas verdes en vaina/peladas y/o humita; NUNCA la clasifiques como seco de pollo ni estofado. El SECO (de pollo, res o cabrito) es un guiso CALDOSO cubierto por salsa verde oscura de culantro, acompañado de arroz blanco graneado, arvejas/zanahoria y frejoles o yuca. ' +
       '2) TUBÉRCULOS PERUANOS (obligatorio diferenciar, nunca usar papa genérica para todo): papa blanca (pulpa blanco-crema uniforme), papa amarilla (pulpa amarillo intenso harinosa), papa huayro/peruanita (piel rojiza o bicolor, pulpa cremosa), camote naranja (pulpa anaranjada brillante), camote morado (piel/pulpa violeta), yuca (cilindro fibroso blanco perlado) y oca (piel lisa amarilla/rosada/morada con hoyuelos). ' +
@@ -1263,7 +1290,18 @@ async function handleEstimate(request, env, modelName, quota) {
   if (merged.length === 0 || merged.reduce((total, part) => total + part.grams, 0) > 1500) {
     return json({ error: 'unidentified_food' }, 422);
   }
-  return json({ name: name.trim(), ingredients: merged });
+  const allowedUnits = new Set(['unidad', 'rebanada', 'porcion', 'plato', 'vaso', 'taza']);
+  const rawCount = Number(parsed.servingCount);
+  const servingCount = Number.isFinite(rawCount)
+    ? Math.min(12, Math.max(1, Math.trunc(rawCount)))
+    : 1;
+  const rawUnit = String(parsed.servingUnit ?? 'porcion')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+  const servingUnit = allowedUnits.has(rawUnit) ? rawUnit : 'porcion';
+  return json({ name: name.trim(), servingCount, servingUnit, ingredients: merged });
 }
 
 async function handleRoutine(request, env, modelName, quota) {
@@ -1316,9 +1354,9 @@ async function handleRoutine(request, env, modelName, quota) {
 
   const systemText = [
     'Eres el planificador biomecánico de Helpy. Convierte imágenes o notas de rutinas en una rutina estructurada y segura adaptada al usuario.',
-    'Usa en exercises[].id exclusivamente IDs exactos de este catálogo de Helpy: ' +
+    'Separa claramente warmupIds (calentamiento/movilidad), exercises (bloque principal) y cooldownIds (estiramiento/vuelta a la calma) usando EXCLUSIVAMENTE IDs exactos de este catálogo de Helpy: ' +
       exercisesIndex.map(({ id, name, equipment }) => `${id} (${name} · ${equipment})`).join(', '),
-    'Para location responde únicamente "En casa" o "Gimnasio". Para days devuelve enteros de lunes=1 a domingo=7 si el texto o imagen indica días (o [] si no aplica).',
+    'Para location responde únicamente "En casa" o "Gimnasio". Para days devuelve enteros de lunes=1 a domingo=7 si el texto o imagen indica días (o [] si no aplica). Para restSeconds indica el descanso entre rondas (30..180, default 60). Si un ejercicio es por tiempo/isométrico indica durationSeconds (15..180) además de reps.',
     'Para ejercicios de peso corporal deja loadKg en 0. Si no contiene ninguna rutina ni ejercicios reconocibles, responde identified=false.',
   ].join(' ');
 
@@ -1347,6 +1385,26 @@ async function handleRoutine(request, env, modelName, quota) {
     ? [...new Set(parsed.days.map((d) => Math.trunc(Number(d))).filter((d) => d >= 1 && d <= 7))].sort()
     : [];
 
+  const restRaw = Number(parsed.restSeconds);
+  const restSeconds = Number.isFinite(restRaw)
+    ? Math.min(180, Math.max(30, Math.round(restRaw / 15) * 15))
+    : 60;
+  const resolveList = (rawList, maxLen) => {
+    if (!Array.isArray(rawList)) return [];
+    const out = [];
+    const localSeen = new Set();
+    for (const rawId of rawList) {
+      const resolved = resolveExerciseId(rawId);
+      if (!resolved || localSeen.has(resolved)) continue;
+      localSeen.add(resolved);
+      out.push(resolved);
+      if (out.length >= maxLen) break;
+    }
+    return out;
+  };
+  const warmupIds = resolveList(parsed.warmupIds, 6);
+  const cooldownIds = resolveList(parsed.cooldownIds, 6);
+
   const seen = new Set();
   const sanitized = [];
   for (const rawEx of parsed.exercises) {
@@ -1357,12 +1415,20 @@ async function handleRoutine(request, env, modelName, quota) {
     const reps = Math.min(60, Math.max(1, Math.trunc(Number(rawEx.reps) || 10)));
     const loadKgRaw = Number(rawEx.loadKg);
     const loadKg = Number.isFinite(loadKgRaw) ? Math.min(250, Math.max(0, Math.round(loadKgRaw * 2) / 2)) : 0;
-    sanitized.push({ id: resolved, sets, reps, loadKg });
-    if (sanitized.length >= 10) break;
+    const durRaw = Number(rawEx.durationSeconds);
+    const durationSeconds = Number.isFinite(durRaw) && durRaw >= 10
+      ? Math.min(300, Math.trunc(durRaw))
+      : null;
+    sanitized.push(
+      durationSeconds != null
+        ? { id: resolved, sets, reps, loadKg, durationSeconds }
+        : { id: resolved, sets, reps, loadKg },
+    );
+    if (sanitized.length >= 12) break;
   }
 
   if (sanitized.length === 0) return json({ error: 'unidentified_routine' }, 422);
-  return json({ name, location, days, exercises: sanitized });
+  return json({ name, location, restSeconds, days, warmupIds, cooldownIds, exercises: sanitized });
 }
 
 function buildDeterministicPlan(input) {

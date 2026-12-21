@@ -894,8 +894,6 @@ class HelpyStreakHeaderPill extends StatelessWidget {
   final List<bool> activeDays;
   final String? tooltip;
 
-  static const _dayLetters = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
-
   static ({Color primary, Color fill, Color glow}) _flamePalette(
     int days,
     HelpyTokens c,
@@ -960,7 +958,7 @@ class HelpyStreakHeaderPill extends StatelessWidget {
             : null,
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6.5),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7.5),
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Row(
@@ -971,43 +969,31 @@ class HelpyStreakHeaderPill extends StatelessWidget {
                 size: 16,
                 color: palette.primary,
               ),
-              const SizedBox(width: 4),
+              const SizedBox(width: 5),
               Text(
                 '$days',
                 style: TextStyle(
                   fontFamily: 'Inter',
-                  fontSize: 13,
+                  fontSize: 13.5,
                   fontWeight: FontWeight.w800,
                   color: days > 0 ? palette.primary : c.ink,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
-              const SizedBox(width: 9),
+              const SizedBox(width: 11),
               for (var i = 0; i < dots.length; i++)
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 240),
                   curve: Curves.easeOutCubic,
-                  width: 15.5,
-                  height: 15.5,
-                  margin: EdgeInsets.only(right: i < 6 ? 3.5 : 0),
+                  width: 14,
+                  height: 8,
+                  margin: EdgeInsets.only(right: i < 6 ? 4 : 0),
                   decoration: BoxDecoration(
-                    shape: BoxShape.circle,
+                    borderRadius: BorderRadius.circular(999),
                     color: dots[i] ? palette.fill : c.tint,
                     border: Border.all(
                       color: dots[i] ? palette.fill : c.border,
-                      width: 0.8,
-                    ),
-                  ),
-                  child: Center(
-                    child: Text(
-                      _dayLetters[i],
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 8.5,
-                        height: 1.0,
-                        fontWeight: FontWeight.w800,
-                        color: dots[i] ? Colors.white : c.inkFaint,
-                      ),
+                      width: 0.9,
                     ),
                   ),
                 ),
@@ -1042,51 +1028,162 @@ class HealthConnectMark extends StatelessWidget {
 class _HealthConnectMarkPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-    final sw = w * 0.24;
-    Paint stroke(Color color) => Paint()
+    final s = size.width;
+    final sw = s * 0.21;
+    Paint ribbon(Color color) => Paint()
       ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = sw
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
-    // Lower-left to top-center (blue) and lower-right to top-center (green/yellow).
+    // Faithful Google Health Connect 4-color intertwined rounded heart ribbons.
+    final redArm = Path()
+      ..moveTo(s * 0.50, s * 0.42)
+      ..lineTo(s * 0.65, s * 0.27)
+      ..arcToPoint(
+        Offset(s * 0.78, s * 0.50),
+        radius: Radius.circular(s * 0.16),
+      );
+    final greenArm = Path()
+      ..moveTo(s * 0.50, s * 0.78)
+      ..lineTo(s * 0.22, s * 0.50);
+    final yellowArm = Path()
+      ..moveTo(s * 0.22, s * 0.50)
+      ..arcToPoint(
+        Offset(s * 0.35, s * 0.27),
+        radius: Radius.circular(s * 0.16),
+      )
+      ..lineTo(s * 0.50, s * 0.42);
+    final blueArm = Path()
+      ..moveTo(s * 0.78, s * 0.50)
+      ..lineTo(s * 0.50, s * 0.78);
+
+    // Draw back-to-front for crisp interlaced overlap matching official icon.
+    canvas.drawPath(greenArm, ribbon(const Color(0xFF34A853)));
+    canvas.drawPath(blueArm, ribbon(const Color(0xFF4285F4)));
+    canvas.drawPath(yellowArm, ribbon(const Color(0xFFFBBC04)));
+    canvas.drawPath(redArm, ribbon(const Color(0xFFEA4335)));
+    // Short over-pass of blue tipping over green at bottom point for weave depth.
     canvas.drawLine(
-      Offset(w * 0.24, h * 0.48),
-      Offset(w * 0.50, h * 0.74),
-      stroke(const Color(0xFF34A853)),
-    );
-    canvas.drawLine(
-      Offset(w * 0.50, h * 0.74),
-      Offset(w * 0.76, h * 0.48),
-      stroke(const Color(0xFF4285F4)),
-    );
-    canvas.drawLine(
-      Offset(w * 0.24, h * 0.48),
-      Offset(w * 0.36, h * 0.28),
-      stroke(const Color(0xFFFBBC04)),
-    );
-    canvas.drawLine(
-      Offset(w * 0.76, h * 0.48),
-      Offset(w * 0.64, h * 0.28),
-      stroke(const Color(0xFFEA4335)),
-    );
-    canvas.drawLine(
-      Offset(w * 0.36, h * 0.28),
-      Offset(w * 0.50, h * 0.42),
-      stroke(const Color(0xFFFBBC04)),
-    );
-    canvas.drawLine(
-      Offset(w * 0.64, h * 0.28),
-      Offset(w * 0.50, h * 0.42),
-      stroke(const Color(0xFFEA4335)),
+      Offset(s * 0.60, s * 0.68),
+      Offset(s * 0.50, s * 0.78),
+      ribbon(const Color(0xFF4285F4)),
     );
   }
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Shared clean confirmation dialog with balanced Cancel / Confirm buttons.
+Future<bool?> showHelpyConfirmDialog(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String confirmLabel,
+  String cancelLabel = 'Cancelar',
+  bool destructive = false,
+  IconData? icon,
+}) {
+  return showDialog<bool>(
+    context: context,
+    builder: (dialog) {
+      final c = HelpyTokens.of(dialog);
+      final tone = destructive ? c.danger : c.accent;
+      return AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        contentPadding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (icon != null) ...[
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: tone.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: Icon(icon, size: 22, color: tone),
+                ),
+              ),
+              const SizedBox(height: 14),
+            ],
+            Text(
+              title,
+              style: TextStyle(
+                fontFamily: 'Inter',
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.3,
+                color: c.ink,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              message,
+              style: TextStyle(
+                fontFamily: 'Inter',
+                fontSize: 13.5,
+                height: 1.42,
+                color: c.inkSoft,
+              ),
+            ),
+            const SizedBox(height: 20),
+            LayoutBuilder(
+              builder: (_, box) {
+                final cancelBtn = OutlinedButton(
+                  onPressed: () => Navigator.pop(dialog, false),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 46),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    side: BorderSide(color: c.border),
+                    foregroundColor: c.ink,
+                  ),
+                  child: Text(cancelLabel, textAlign: TextAlign.center),
+                );
+                final confirmBtn = FilledButton(
+                  onPressed: () => Navigator.pop(dialog, true),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 46),
+                    backgroundColor: destructive ? c.danger : c.accent,
+                    foregroundColor: destructive ? Colors.white : c.onAccent,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: Text(confirmLabel, textAlign: TextAlign.center),
+                );
+                if (box.maxWidth < 220) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      confirmBtn,
+                      const SizedBox(height: 8),
+                      cancelBtn,
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: cancelBtn),
+                    const SizedBox(width: 10),
+                    Expanded(child: confirmBtn),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      );
+    },
+  );
 }
 
 /// Shared subtle editorial backdrop rings + progression bars (~5% opacity).

@@ -2933,5 +2933,215 @@
     "id": "Band_Donkey_Kick",
     "name": "Patada de glúteo con banda",
     "equipment": "Ligas"
+  },
+  {
+    "id": "Machine_Incline_Chest_Press",
+    "name": "Press inclinado en máquina",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Smith_Machine_Incline_Press",
+    "name": "Press inclinado en Smith",
+    "equipment": "Máquina Smith"
+  },
+  {
+    "id": "Smith_Machine_Flat_Press",
+    "name": "Press plano en Smith",
+    "equipment": "Máquina Smith"
+  },
+  {
+    "id": "Svend_Press_Standing",
+    "name": "Press Svend de pie",
+    "equipment": "Discos"
+  },
+  {
+    "id": "Deficit_Pushup_Plates",
+    "name": "Flexiones en déficit con discos",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Chest_Supported_TBar_Row",
+    "name": "Remo en T con apoyo de pecho",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Single_Arm_Cable_Row",
+    "name": "Remo unilateral en polea",
+    "equipment": "Polea"
+  },
+  {
+    "id": "Straight_Arm_Cable_Pulldown",
+    "name": "Pull-over en polea con brazos rectos",
+    "equipment": "Polea"
+  },
+  {
+    "id": "Underhand_Lat_Pulldown",
+    "name": "Jalón supino en polea",
+    "equipment": "Polea"
+  },
+  {
+    "id": "Wide_Grip_Seated_Row",
+    "name": "Remo sentado agarre abierto",
+    "equipment": "Polea"
+  },
+  {
+    "id": "Smith_Machine_Row",
+    "name": "Remo inclinado en Smith",
+    "equipment": "Máquina Smith"
+  },
+  {
+    "id": "Scapular_Pullup_Hang",
+    "name": "Activación escapular colgado",
+    "equipment": "Barra fija"
+  },
+  {
+    "id": "Inverted_Row_Feet_Elevated",
+    "name": "Remo invertido pies elevados",
+    "equipment": "Barra fija"
+  },
+  {
+    "id": "Cable_Face_Pull_Rope",
+    "name": "Face Pull con cuerda",
+    "equipment": "Polea"
+  },
+  {
+    "id": "Arnold_Press_Seated",
+    "name": "Press Arnold sentado",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Upright_Row_EZ_Bar",
+    "name": "Remo al mentón barra Z",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Reverse_Pec_Deck",
+    "name": "Pájaros en Pec Deck inverso",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Barbell_Shrugs_Pause",
+    "name": "Encogimientos con barra y pausa",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Smith_Machine_Shrug",
+    "name": "Encogimientos en Smith",
+    "equipment": "Máquina Smith"
+  },
+  {
+    "id": "Overhead_Cable_Triceps_Rope",
+    "name": "Extensión de tríceps sobre cabeza",
+    "equipment": "Polea"
+  },
+  {
+    "id": "Straight_Bar_Pushdown",
+    "name": "Jalón de tríceps barra recta",
+    "equipment": "Polea"
+  },
+  {
+    "id": "Skull_Crusher_EZ",
+    "name": "Press francés con barra Z",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Wrist_Curl_Forearm",
+    "name": "Curl de muñeca en banco",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Reverse_Wrist_Curl",
+    "name": "Extensión de muñeca inversa",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Sissy_Squat_Support",
+    "name": "Sentadilla sissy asistida",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Romanian_Deadlift_Smith",
+    "name": "Peso muerto rumano en Smith",
+    "equipment": "Máquina Smith"
+  },
+  {
+    "id": "Nordic_Hamstring_Negative",
+    "name": "Curl nórdico excéntrico",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Bulgarian_Split_Squat_DB",
+    "name": "Sentadilla búlgara con mancuernas",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Kettlebell_Goblet_Squat",
+    "name": "Sentadilla goblet kettlebell",
+    "equipment": "Kettlebell"
+  },
+  {
+    "id": "Kettlebell_Swing_Russian",
+    "name": "Swing ruso con kettlebell",
+    "equipment": "Kettlebell"
+  },
+  {
+    "id": "Cable_Woodchopper_High_Low",
+    "name": "Leñador en polea alta a baja",
+    "equipment": "Polea"
+  },
+  {
+    "id": "Cable_Pallof_Press_Hold",
+    "name": "Press Pallof isométrico en polea",
+    "equipment": "Polea"
+  },
+  {
+    "id": "Ab_Wheel_Kneeling_Hold",
+    "name": "Rueda abdominal de rodillas",
+    "equipment": "Rueda abdominal"
+  },
+  {
+    "id": "Hollow_Body_Hold_Time",
+    "name": "Plancha hueca (Hollow Hold)",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Copenhagen_Plank_Hold",
+    "name": "Plancha Copenhague",
+    "equipment": "Banco"
+  },
+  {
+    "id": "Cable_Crunch_Kneeling",
+    "name": "Crunch en polea arrodillado",
+    "equipment": "Polea"
+  },
+  {
+    "id": "Battle_Ropes_Alternating",
+    "name": "Cuerdas de batalla alternas",
+    "equipment": "Cuerdas"
+  },
+  {
+    "id": "Assault_Bike_Interval",
+    "name": "Bicicleta de aire (intervalos)",
+    "equipment": "Cardio"
+  },
+  {
+    "id": "Rowing_Ergometer_Interval",
+    "name": "Remo ergómetro (intervalos)",
+    "equipment": "Cardio"
+  },
+  {
+    "id": "Stair_Climber_Steady",
+    "name": "Escaladora continua",
+    "equipment": "Cardio"
+  },
+  {
+    "id": "Incline_Treadmill_Walk",
+    "name": "Caminata en pendiente",
+    "equipment": "Cardio"
+  },
+  {
+    "id": "Thoracic_Open_Book_Stretch",
+    "name": "Apertura torácica (Open Book)",
+    "equipment": "Estiramiento"
   }
 ]

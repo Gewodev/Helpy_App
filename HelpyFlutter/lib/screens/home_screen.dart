@@ -35,22 +35,13 @@ class HomeScreen extends StatelessWidget {
 
   Future<void> _delete(BuildContext context, FoodLog food) async {
     final provider = context.read<AppProvider>();
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Quitar alimento'),
-        content: Text(food.name),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Cancelar'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Quitar'),
-          ),
-        ],
-      ),
+    final confirm = await showHelpyConfirmDialog(
+      context,
+      title: 'Quitar alimento',
+      message: '¿Deseas quitar «${food.name}» de tu diario?',
+      confirmLabel: 'Quitar',
+      destructive: true,
+      icon: Icons.delete_outline_rounded,
     );
     if (confirm != true) return;
     try {
@@ -582,88 +573,89 @@ class _CalorieHeroCard extends StatelessWidget {
     final over = difference < 0;
     final ringColor = over ? c.danger : c.heroInk;
 
-    return BezelCard(
-      outerColor: c.bezelOuter,
-      outerBorderColor: c.border,
-      color: c.heroBg,
-      innerBorderColor: c.heroBorder,
-      padding: const EdgeInsets.all(20),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Calorías registradas',
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: c.heroInk.withValues(alpha: 0.78),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        BezelCard(
+          outerColor: c.bezelOuter,
+          outerBorderColor: c.border,
+          color: c.heroBg,
+          innerBorderColor: c.heroBorder,
+          padding: const EdgeInsets.all(20),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Flexible(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          '$calories',
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            color: c.heroInk,
-                            fontSize: 44,
-                            height: 1.0,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -1.6,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
                     Text(
-                      'kcal',
+                      'Calorías registradas',
                       style: TextStyle(
                         fontFamily: 'Inter',
-                        color: c.heroInk.withValues(alpha: 0.72),
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: c.heroInk.withValues(alpha: 0.78),
                       ),
                     ),
+                    const SizedBox(height: 6),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              '$calories',
+                              style: TextStyle(
+                                fontFamily: 'Inter',
+                                color: c.heroInk,
+                                fontSize: 44,
+                                height: 1.0,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -1.6,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          'kcal',
+                          style: TextStyle(
+                            fontFamily: 'Inter',
+                            color: c.heroInk.withValues(alpha: 0.72),
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (goal != null && goal > 0) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        over
+                            ? 'Exceso: ${difference.abs()} kcal'
+                            : 'Te quedan $difference kcal',
+                        style: TextStyle(
+                          fontFamily: 'Inter',
+                          color: over
+                              ? c.danger
+                              : c.heroInk.withValues(alpha: 0.74),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
                   ],
                 ),
-                if (goal != null && goal > 0) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    over
-                        ? 'Exceso: ${difference.abs()} kcal'
-                        : 'Te quedan $difference kcal',
-                    style: TextStyle(
-                      fontFamily: 'Inter',
-                      color: over
-                          ? c.danger
-                          : c.heroInk.withValues(alpha: 0.74),
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          if (goal != null) ...[
-            const SizedBox(width: 10),
-            Stack(
-              clipBehavior: Clip.none,
-              alignment: Alignment.topCenter,
-              children: [
+              ),
+              if (goal != null) ...[
+                const SizedBox(width: 10),
                 CircularProgressRing(
                   progress: ratio,
                   size: 96,
@@ -701,46 +693,58 @@ class _CalorieHeroCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (burned > 0)
-                  Positioned(
-                    top: -12,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: c.heroInk,
-                        borderRadius: BorderRadius.circular(999),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.18),
-                            blurRadius: 6,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2.5,
-                        ),
-                        child: Text(
-                          '+$burned kcal',
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            color: c.heroBg,
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.1,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
+                const SizedBox(width: 6),
+              ],
+            ],
+          ),
+        ),
+        if (burned > 0)
+          Positioned(
+            top: -11,
+            right: 22,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: c.heroInk,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: c.heroBg.withValues(alpha: 0.25),
+                  width: 1,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.16),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 3.5,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.bolt_rounded, size: 12.5, color: c.heroBg),
+                    const SizedBox(width: 2),
+                    Text(
+                      '+$burned kcal',
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        color: c.heroBg,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.1,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
-                  ),
-              ],
+                  ],
+                ),
+              ),
             ),
-            const SizedBox(width: 6),
-          ],
-        ],
-      ),
+          ),
+      ],
     );
   }
 }
@@ -853,7 +857,9 @@ class _StepsBentoCard extends StatelessWidget {
     final count = reading.status == StepsStatus.ok ? reading.steps : 0;
     final progress = (count / 10000).clamp(0.0, 1.0);
     final pct = (progress * 100).round();
-    final kmApprox = (count * 0.00075).toStringAsFixed(1);
+    final kmApprox =
+        (reading.distanceMeters > 0 ? reading.distanceKm : count * 0.00075)
+            .toStringAsFixed(1);
     final canRefresh =
         reading.status == StepsStatus.ok ||
         (reading.status == StepsStatus.noData && !isIos);
@@ -868,16 +874,13 @@ class _StepsBentoCard extends StatelessWidget {
             children: [
               DecoratedBox(
                 decoration: BoxDecoration(
-                  color: c.steps.withValues(alpha: 0.14),
+                  color: c.tint,
                   borderRadius: BorderRadius.circular(11),
+                  border: Border.all(color: c.border.withValues(alpha: 0.7)),
                 ),
-                child: SizedBox.square(
+                child: const SizedBox.square(
                   dimension: 34,
-                  child: Icon(
-                    Icons.directions_walk_rounded,
-                    size: 19,
-                    color: c.steps,
-                  ),
+                  child: Center(child: HealthConnectMark(size: 20)),
                 ),
               ),
               const SizedBox(width: 8),
@@ -1080,7 +1083,7 @@ class _WaterBentoCard extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    '${water * 250} ml',
+                    '${water * AppProvider.waterStepMl} ml',
                     style: TextStyle(
                       fontSize: 21,
                       height: 1.05,
@@ -1092,7 +1095,7 @@ class _WaterBentoCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '$water de $goal vasos · ${goal * 250} ml',
+                  'Meta ${AppProvider.waterGoalMl} ml · +200 ml',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(

@@ -13,7 +13,20 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Selecciona fotos de etiquetas o alimentos para registrarlos.</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Muestra los pasos de hoy en tu diario.</string>
+	<string>Lee tus pasos, distancia, energía activa e hidratación desde Apple Salud para tu diario.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Guarda tu consumo de agua y entrenamientos registrados en Helpy dentro de Apple Salud.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.helpy.auth</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>helpy</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

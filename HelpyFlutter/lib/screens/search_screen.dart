@@ -741,14 +741,50 @@ class _FoodSearchRow extends StatelessWidget {
         : (food.brand != null && food.brand!.isNotEmpty
               ? '${food.brand} · ${primaryUnit.label}'
               : '${food.serving ?? primaryUnit.label} · ${primaryUnit.label}');
+    final isCustom = food.isCustom;
+    final imgUrl = food.imageUrl;
+    final goldBorder = const Color(0xFFD97706).withValues(alpha: 0.45);
+    final goldFill = const Color(0xFFF59E0B).withValues(alpha: 0.06);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: AppCard(
         borderRadius: 16,
-        padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+        color: isCustom ? Color.alphaBlend(goldFill, c.surface) : c.surface,
+        borderColor: isCustom ? goldBorder : null,
+        padding: const EdgeInsets.fromLTRB(12, 12, 16, 12),
         onTap: onTap,
         child: Row(
           children: [
+            if (imgUrl != null && imgUrl.startsWith('https://')) ...[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(11),
+                child: SizedBox.square(
+                  dimension: 48,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: c.tint,
+                      border: Border.all(
+                        color: c.border.withValues(alpha: 0.7),
+                      ),
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    child: Image.network(
+                      imgUrl,
+                      width: 48,
+                      height: 48,
+                      cacheWidth: 120,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => Icon(
+                        Icons.inventory_2_outlined,
+                        size: 20,
+                        color: c.inkFaint,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 11),
+            ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -864,12 +900,14 @@ class _FoodSearchRow extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 10),
             Material(
-              color: c.tint,
+              color: isCustom
+                  ? const Color(0xFFF59E0B).withValues(alpha: 0.14)
+                  : c.tint,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(11),
-                side: BorderSide(color: c.border),
+                side: BorderSide(color: isCustom ? goldBorder : c.border),
               ),
               clipBehavior: Clip.antiAlias,
               child: IconButton(

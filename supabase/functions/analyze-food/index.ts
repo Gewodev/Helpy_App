@@ -174,6 +174,8 @@ const RESPONSE_SCHEMA = {
   properties: {
     identified: { type: 'boolean' },
     name: { type: 'string' },
+    servingCount: { type: 'integer' },
+    servingUnit: { type: 'string' },
     ingredients: {
       type: 'array',
       maxItems: 8,
@@ -188,7 +190,7 @@ const RESPONSE_SCHEMA = {
       },
     },
   },
-  required: ['identified', 'name', 'ingredients'],
+  required: ['identified', 'name', 'servingCount', 'servingUnit', 'ingredients'],
 };
 
 const SYSTEM_PROMPT = [
@@ -197,6 +199,7 @@ const SYSTEM_PROMPT = [
   'CALIBRACIÓN ESPACIAL Y VOLUMÉTRICA 3D: Estima el volumen real en 3D usando referencias físicas visibles en la escena: plato estándar 24–27 cm, plato pequeño 18–20 cm, bol 400 ml, palma 130 g carne, puño 150 g arroz, cuchara 15 g aceite, tenedor/cuchara 18–20 cm, vaso 250 ml o mano/dedos. Evalúa altura del montículo, ángulo oblicuo, densidad aparente por cocción y descuenta huesos, cáscaras o envases.',
   'MANEJO DE PERCANCES FOTOGRÁFICOS: Compensa automáticamente iluminación cálida de restaurante, poca luz, sombras duras, reflejos de flash, desenfoque leve, platos parcialmente comidos o ingredientes apilados/mezclados. Si un componente está parcialmente oculto o borroso, estímelo con prudencia y asigna confidence < 0.75 para que el usuario lo confirme.',
   'INGREDIENTES OCLUIDOS PERÚ/LATAM: Incluye ingredientes calóricos ocultos cuando sean propios de la preparación visible (ej. aceite de salteado/fritura en lomo saltado, arroz chaufa o papas fritas; leche evaporada, galleta y ají amarillo en ají de gallina; mayonesa en causa o ensalada rusa; mantequilla o brillo de aceite en carnes/guisos).',
+  'REGLA DE CONTEO Y UNIDADES: Cuenta TODOS los elementos contables visibles (ej. 2 panes con palta -> servingCount=2, servingUnit="unidad"; 3 huevos fritos -> servingCount=3, servingUnit="unidad"; 2 rebanadas de pizza -> servingCount=2, servingUnit="rebanada"; 1 vaso de jugo -> servingCount=1, servingUnit="vaso"). NUNCA uses "unidad" para arroz, sopas, guisos o platos mezclados (usa "plato" o "porcion" con servingCount=1). Los gramos de ingredients[] deben sumar la TOTALIDAD de la comida visible en la foto.',
   'REGLAS VISUALES ANTI-CONFUSIÓN: ' +
     '1) PACHAMANCA vs SECO DE POLLO/RES/CABRITO: La PACHAMANCA son carnes asadas u horneadas SECAS marinadas en hierbas oscuras (chincho/huacatay) SIN salsa líquida verde y normalmente SIN arroz blanco, acompañadas de tubérculos enteros con cáscara (papa huayro/amarilla, camote, oca), choclo en mazorca, habas verdes y/o humita; NUNCA la confundas con seco de pollo ni estofado. El SECO (de pollo, res o cabrito) es un guiso CALDOSO cubierto por salsa verde oscura de culantro, servido con arroz blanco graneado, arvejas/zanahoria y frejoles o yuca. ' +
     '2) TUBÉRCULOS PERUANOS (obligatorio diferenciar, nunca usar papa genérica): papa blanca (pulpa blanco-crema uniforme), papa amarilla (pulpa amarillo intenso harinosa), papa huayro/peruanita (piel rojiza/bicolor), camote naranja (pulpa anaranjada brillante), camote morado (piel/pulpa violeta), yuca (cilindro fibroso blanco perlado) y oca. ' +
@@ -234,10 +237,13 @@ const ROUTINE_SCHEMA = {
     identified: { type: 'boolean' },
     name: { type: 'string' },
     location: { type: 'string' },
+    restSeconds: { type: 'integer' },
     days: { type: 'array', maxItems: 7, items: { type: 'integer' } },
+    warmupIds: { type: 'array', maxItems: 6, items: { type: 'string' } },
+    cooldownIds: { type: 'array', maxItems: 6, items: { type: 'string' } },
     exercises: {
       type: 'array',
-      maxItems: 10,
+      maxItems: 12,
       items: {
         type: 'object',
         properties: {
@@ -245,6 +251,7 @@ const ROUTINE_SCHEMA = {
           sets: { type: 'integer' },
           reps: { type: 'integer' },
           loadKg: { type: 'number' },
+          durationSeconds: { type: 'integer' },
         },
         required: ['id', 'sets', 'reps', 'loadKg'],
       },
@@ -260,8 +267,9 @@ const LABEL_SYSTEM_PROMPT = [
 ].join(' ');
 
 const ROUTINE_SYSTEM_PROMPT = [
-  'Eres el planificador biomecánico de Helpy. Extrae una rutina de entrenamiento estructurada desde la imagen.',
-  'Para location responde "En casa" o "Gimnasio"; para days usa 1..7 (lunes..domingo). Si no contiene ejercicios reconocibles, devuelve identified=false.',
+  'Eres el planificador biomecánico de Helpy. Extrae una rutina de entrenamiento estructurada desde la imagen o texto.',
+  'Separa claramente warmupIds (calentamiento/movilidad), exercises (bloque principal) y cooldownIds (estiramiento/vuelta a la calma).',
+  'Para location responde "En casa" o "Gimnasio"; para days usa 1..7 (lunes..domingo); para restSeconds usa 30..180 (default 60). Si un ejercicio es por tiempo indica durationSeconds (15..180). Si no contiene ejercicios reconocibles, devuelve identified=false.',
 ].join(' ');
 
 async function callGemini({
@@ -497,11 +505,22 @@ Deno.serve(async (request: Request) => {
       if (r.identified !== true || !Array.isArray(r.exercises) || r.exercises.length === 0) {
         return jsonResponse({ error: 'unidentified_routine' }, 422);
       }
+      const restRaw = Number(r.restSeconds);
+      const restSeconds = Number.isFinite(restRaw)
+        ? Math.min(180, Math.max(30, Math.round(restRaw / 15) * 15))
+        : 60;
+      const cleanIds = (v: unknown) =>
+        Array.isArray(v)
+          ? [...new Set(v.map((x) => String(x ?? '').trim()).filter(Boolean))].slice(0, 6)
+          : [];
       return jsonResponse({
         name: typeof r.name === 'string' && r.name.trim() ? r.name.trim().slice(0, 60) : 'Rutina importada',
         location: r.location === 'En casa' ? 'En casa' : 'Gimnasio',
+        restSeconds,
         days: Array.isArray(r.days) ? [...new Set(r.days.map((d) => Math.trunc(Number(d))).filter((d) => d >= 1 && d <= 7))].sort() : [],
-        exercises: r.exercises.slice(0, 10),
+        warmupIds: cleanIds(r.warmupIds),
+        cooldownIds: cleanIds(r.cooldownIds),
+        exercises: r.exercises.slice(0, 12),
       });
     }
 
@@ -561,8 +580,22 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ error: 'unidentified_food' }, 422);
     }
 
+    const allowedUnits = new Set(['unidad', 'rebanada', 'porcion', 'plato', 'vaso', 'taza']);
+    const rawCount = Number((parsed as Record<string, unknown>).servingCount);
+    const servingCount = Number.isFinite(rawCount)
+      ? Math.min(12, Math.max(1, Math.trunc(rawCount)))
+      : 1;
+    const rawUnit = String((parsed as Record<string, unknown>).servingUnit ?? 'porcion')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+    const servingUnit = allowedUnits.has(rawUnit) ? rawUnit : 'porcion';
+
     return jsonResponse({
       name: name.trim(),
+      servingCount,
+      servingUnit,
       ingredients: merged,
     });
   } catch {
