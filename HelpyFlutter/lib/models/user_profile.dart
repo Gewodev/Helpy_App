@@ -150,6 +150,11 @@ class UserProfile {
   final List<String> allergies;
   final bool includeBurnedCalories;
   final bool calorieRollover;
+  final bool showHeightTracking;
+  final String? lastGenderChangeIso;
+  final List<String> obstacles;
+  final List<String> secondaryGoals;
+  final String? aiPlanSummary;
 
   const UserProfile({
     required this.age,
@@ -168,6 +173,11 @@ class UserProfile {
     this.allergies = const [],
     this.includeBurnedCalories = true,
     this.calorieRollover = false,
+    this.showHeightTracking = false,
+    this.lastGenderChangeIso,
+    this.obstacles = const [],
+    this.secondaryGoals = const [],
+    this.aiPlanSummary,
   });
 
   static const defaults = UserProfile(
@@ -184,6 +194,8 @@ class UserProfile {
   static const _keepTarget = Object();
   static const _keepBirthDate = Object();
   static const _keepBodyFat = Object();
+  static const _keepGenderChange = Object();
+  static const _keepAiSummary = Object();
 
   UserProfile copyWith({
     double? age,
@@ -202,6 +214,11 @@ class UserProfile {
     List<String>? allergies,
     bool? includeBurnedCalories,
     bool? calorieRollover,
+    bool? showHeightTracking,
+    Object? lastGenderChangeIso = _keepGenderChange,
+    List<String>? obstacles,
+    List<String>? secondaryGoals,
+    Object? aiPlanSummary = _keepAiSummary,
   }) => UserProfile(
     age: age ?? this.age,
     weight: weight ?? this.weight,
@@ -225,6 +242,15 @@ class UserProfile {
     allergies: allergies ?? this.allergies,
     includeBurnedCalories: includeBurnedCalories ?? this.includeBurnedCalories,
     calorieRollover: calorieRollover ?? this.calorieRollover,
+    showHeightTracking: showHeightTracking ?? this.showHeightTracking,
+    lastGenderChangeIso: identical(lastGenderChangeIso, _keepGenderChange)
+        ? this.lastGenderChangeIso
+        : lastGenderChangeIso as String?,
+    obstacles: obstacles ?? this.obstacles,
+    secondaryGoals: secondaryGoals ?? this.secondaryGoals,
+    aiPlanSummary: identical(aiPlanSummary, _keepAiSummary)
+        ? this.aiPlanSummary
+        : aiPlanSummary as String?,
   );
 
   Map<String, Object?> toMap(int userId) => {
@@ -245,12 +271,26 @@ class UserProfile {
     'allergies': allergies.isEmpty ? null : allergies.join(','),
     'include_burned_calories': includeBurnedCalories ? 1 : 0,
     'calorie_rollover': calorieRollover ? 1 : 0,
+    'show_height_tracking': showHeightTracking ? 1 : 0,
+    'last_gender_change': lastGenderChangeIso,
+    'obstacles': obstacles.isEmpty ? null : obstacles.join('|'),
+    'secondary_goals': secondaryGoals.isEmpty ? null : secondaryGoals.join('|'),
+    'ai_plan_summary': aiPlanSummary,
     'updated_at': DateTime.now().millisecondsSinceEpoch,
   };
 
   factory UserProfile.fromMap(Map<String, Object?> m) {
     final birthMs = m['birth_date'] as int?;
     final rawAllergies = m['allergies'] as String?;
+    final rawObs = m['obstacles'] as String?;
+    final rawSec = m['secondary_goals'] as String?;
+    List<String> splitPipe(String? raw) => (raw == null || raw.trim().isEmpty)
+        ? const []
+        : raw
+              .split('|')
+              .map((s) => s.trim())
+              .where((s) => s.isNotEmpty)
+              .toList(growable: false);
     return UserProfile(
       age: (m['age'] as num).toDouble(),
       weight: (m['weight'] as num).toDouble(),
@@ -279,7 +319,53 @@ class UserProfile {
                 .toList(growable: false),
       includeBurnedCalories: (m['include_burned_calories'] as int? ?? 1) != 0,
       calorieRollover: (m['calorie_rollover'] as int? ?? 0) != 0,
+      showHeightTracking: (m['show_height_tracking'] as int? ?? 0) != 0,
+      lastGenderChangeIso: m['last_gender_change'] as String?,
+      obstacles: splitPipe(rawObs),
+      secondaryGoals: splitPipe(rawSec),
+      aiPlanSummary: m['ai_plan_summary'] as String?,
     );
+  }
+
+  /// Epiphyseal closure heuristic: females typically conclude longitudinal growth
+  /// around 18 years; males around 21 years (Tanner / Greulich-Pyle reference).
+  bool get isInBiologicalGrowthAge =>
+      sex == 'F' ? effectiveAge <= 18 : effectiveAge <= 21;
+
+  bool get shouldShowHeightTracking =>
+      isInBiologicalGrowthAge || showHeightTracking;
+
+  int get daysUntilNextGenderChange {
+    final raw = lastGenderChangeIso;
+    if (raw == null || raw.isEmpty) return 0;
+    final last = DateTime.tryParse(raw);
+    if (last == null) return 0;
+    final elapsed = DateTime.now().difference(last).inDays;
+    return elapsed >= 30 ? 0 : (30 - elapsed);
+  }
+
+  bool get canChangeGender => daysUntilNextGenderChange == 0;
+
+  bool get _isLoseGoal {
+    final g = mainGoal.toLowerCase();
+    return g.contains('bajar') || g.contains('grasa') || g.contains('perder');
+  }
+
+  bool get _isGainGoal {
+    final g = mainGoal.toLowerCase();
+    return g.contains('aumentar') ||
+        g.contains('ganar') ||
+        g.contains('masa muscular');
+  }
+
+  bool get _isRecompGoal {
+    final g = mainGoal.toLowerCase();
+    return g.contains('recomp');
+  }
+
+  bool get _isPerformanceGoal {
+    final g = mainGoal.toLowerCase();
+    return g.contains('rendim') || g.contains('fuerza');
   }
 
   /// Dynamically derives age from [birthDate] so plans automatically evolve each birthday.
@@ -356,30 +442,29 @@ class UserProfile {
 
   double get caloricAdjustment {
     if (isTeenPlan) {
-      return switch (mainGoal) {
-        'Bajar Grasa' => -150.0,
-        'Aumentar Masa Muscular' => 200.0,
-        _ => 0.0,
-      };
+      if (_isLoseGoal) return -150.0;
+      if (_isGainGoal) return 200.0;
+      return 0.0;
     }
-    return switch (mainGoal) {
-      'Bajar Grasa' =>
-        weeklyRate <= 0
-            ? -250.0
-            : -(weeklyRate * 1000).clamp(200, 850).toDouble(),
-      'Recomposición Corporal' => -150.0,
-      'Aumentar Masa Muscular' =>
-        weeklyRate <= 0 ? 200.0 : (weeklyRate * 650).clamp(150, 500).toDouble(),
-      _ => 0.0,
-    };
+    if (_isLoseGoal) {
+      return weeklyRate <= 0
+          ? -250.0
+          : -(weeklyRate * 1000).clamp(200, 850).toDouble();
+    }
+    if (_isRecompGoal) return -150.0;
+    if (_isGainGoal) {
+      return weeklyRate <= 0
+          ? 200.0
+          : (weeklyRate * 650).clamp(150, 500).toDouble();
+    }
+    if (_isPerformanceGoal) return 100.0;
+    return 0.0;
   }
 
   int? get estimatedWeeksToGoal {
     final target = targetWeight;
     if (target == null || weeklyRate <= 0) return null;
-    if (mainGoal == 'Mantener Peso' || mainGoal == 'Recomposición Corporal') {
-      return null;
-    }
+    if (!_isLoseGoal && !_isGainGoal) return null;
     final diff = (target - weight).abs();
     if (diff < 0.25) return null;
     return (diff / weeklyRate).ceil();
@@ -475,12 +560,13 @@ class UserProfile {
     final kcal = caloriesOverride ?? targetCalories;
     if (kcal <= 0) return (calories: 0, protein: 0, carbs: 0, fat: 0);
 
-    final baseProteinPerKg = switch (mainGoal) {
-      'Recomposición Corporal' => 2.1,
-      'Aumentar Masa Muscular' => 1.85,
-      'Bajar Grasa' => isSeniorPlan ? 1.85 : 1.75,
-      _ => isSeniorPlan ? 1.6 : 1.5,
-    };
+    final baseProteinPerKg = _isRecompGoal
+        ? 2.1
+        : (_isGainGoal || _isPerformanceGoal)
+        ? 1.85
+        : _isLoseGoal
+        ? (isSeniorPlan ? 1.85 : 1.75)
+        : (isSeniorPlan ? 1.6 : 1.5);
     final dietProteinFloor = (weight * baseProteinPerKg).round();
     final dietProteinByShare = (kcal * diet.proteinShare / 4).round();
     final maxProtein = (kcal * 0.42 / 4).floor();
@@ -515,12 +601,14 @@ class UserProfile {
         dailyDeltaKcal: 0,
       );
     }
-    if (mainGoal == 'Mantener Peso' || mainGoal == 'Recomposición Corporal') {
+    if (!_isLoseGoal && !_isGainGoal) {
       return GoalIntensityAssessment(
         level: GoalIntensityLevel.optimal,
         label: 'Equilibrado y sostenible',
-        detail: mainGoal == 'Recomposición Corporal'
+        detail: _isRecompGoal
             ? 'Déficit suave (-150 kcal) con proteína alta.'
+            : _isPerformanceGoal
+            ? 'Ligero soporte energético (+100 kcal) para rendir mejor.'
             : 'Balance energético para sostener rendimiento.',
         weeklyRateKg: 0,
         dailyDeltaKcal: caloricAdjustment.round(),
@@ -529,7 +617,7 @@ class UserProfile {
     final delta = caloricAdjustment.round();
     final rate = weeklyRate;
     final pctPerWeek = weight > 0 ? (rate / weight) * 100.0 : 0.0;
-    if (mainGoal == 'Bajar Grasa') {
+    if (_isLoseGoal) {
       if (rate <= 0.35 || pctPerWeek <= 0.45) {
         return GoalIntensityAssessment(
           level: GoalIntensityLevel.gentle,

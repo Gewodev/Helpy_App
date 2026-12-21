@@ -11,29 +11,38 @@ const kMuscleSecondaryHighlight = Color(0xFF2563EB);
 const kMuscleStabilizerHighlight = Color(0xFF16A34A);
 
 class AnatomyAtlas {
-  AnatomyAtlas._(this.front, this.back);
+  AnatomyAtlas._(this.front, this.back, this.sex);
   final AnatomyView front;
   final AnatomyView back;
-  static Future<AnatomyAtlas>? _loading;
-  static AnatomyAtlas? _loaded;
+  final String sex;
+  static final Map<String, Future<AnatomyAtlas>> _loading = {};
+  static final Map<String, AnatomyAtlas> _loaded = {};
 
-  static Future<AnatomyAtlas> load() {
-    final cached = _loaded;
+  static String _normalizeSex(String? sex) =>
+      (sex ?? 'M').trim().toUpperCase() == 'F' ? 'F' : 'M';
+
+  static Future<AnatomyAtlas> load({String? sex}) {
+    final key = _normalizeSex(sex);
+    final cached = _loaded[key];
     return cached == null
-        ? (_loading ??= _loadAsset())
+        ? (_loading[key] ??= _loadAsset(key))
         : SynchronousFuture(cached);
   }
 
-  static Future<AnatomyAtlas> _loadAsset() async {
+  static Future<AnatomyAtlas> _loadAsset(String key) async {
+    final path = key == 'F'
+        ? 'assets/anatomy/atlas_female.json'
+        : 'assets/anatomy/atlas.json';
     try {
-      final raw = await rootBundle.loadString('assets/anatomy/atlas.json');
+      final raw = await rootBundle.loadString(path);
       final data = jsonDecode(raw) as Map<String, dynamic>;
-      return _loaded = AnatomyAtlas._(
+      return _loaded[key] = AnatomyAtlas._(
         AnatomyView._parse(data['front'], 0),
         AnatomyView._parse(data['back'], 724),
+        key,
       );
     } catch (_) {
-      _loading = null;
+      _loading.remove(key);
       rethrow;
     }
   }

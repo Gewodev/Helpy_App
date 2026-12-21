@@ -1016,12 +1016,13 @@ class AppProvider extends ChangeNotifier {
     return false;
   }
 
-  Future<void> saveProfile(UserProfile profile) async {
+  Future<void> saveProfile(UserProfile profile, {DateTime? weightDate}) async {
     final userId = _userId;
     final session = _session;
     if (userId == null) throw StateError('Sesión cerrada');
     final latestWeight = _weights.lastOrNull;
     final logWeight =
+        weightDate != null ||
         _profile?.weight != profile.weight ||
         latestWeight == null ||
         dayKey(latestWeight.date) != dayKey(DateTime.now());
@@ -1033,6 +1034,7 @@ class AppProvider extends ChangeNotifier {
       profile,
       logWeight: logWeight,
       logHeight: logHeight,
+      weightDate: weightDate,
     );
     if (!_active(session)) return;
     _revision++;
@@ -1052,9 +1054,10 @@ class AppProvider extends ChangeNotifier {
   Future<void> logBodyMetrics({
     required double weight,
     required double height,
+    DateTime? date,
   }) {
     final updated = profile.copyWith(weight: weight, height: height);
-    return saveProfile(updated);
+    return saveProfile(updated, weightDate: date);
   }
 
   Future<void> saveProfilePhoto(Uint8List? bytes) async {
@@ -1412,6 +1415,32 @@ class AppProvider extends ChangeNotifier {
     _revision++;
     _customRoutines = List.unmodifiable([
       draft.copyWith(id: id),
+      ..._customRoutines,
+    ]);
+    _notify();
+  }
+
+  /// Inserts a new custom routine or updates an existing user-owned routine.
+  Future<void> saveWorkoutRoutine(WorkoutRoutine routine) async {
+    final userId = _userId;
+    final session = _session;
+    if (userId == null) throw StateError('Sesión cerrada');
+    if (routine.id != null && !routine.isBuiltIn) {
+      await _db.updateWorkoutRoutine(userId, routine);
+      if (!_active(session)) return;
+      _revision++;
+      _customRoutines = List.unmodifiable([
+        for (final r in _customRoutines)
+          if (r.id == routine.id) routine else r,
+      ]);
+      _notify();
+      return;
+    }
+    final id = await _db.insertWorkoutRoutine(userId, routine);
+    if (!_active(session)) return;
+    _revision++;
+    _customRoutines = List.unmodifiable([
+      routine.copyWith(id: id, isBuiltIn: false),
       ..._customRoutines,
     ]);
     _notify();

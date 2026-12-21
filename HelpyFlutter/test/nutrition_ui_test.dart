@@ -61,13 +61,15 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(
-      find.byTooltip('Editar cantidad de Arroz'),
+      find.byTooltip('Opciones para Arroz'),
       120,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -140));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Editar cantidad de Arroz'));
+    await tester.tap(find.byTooltip('Opciones para Arroz'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Editar cantidad'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.widgetWithText(TextField, 'Cantidad (g)'),
@@ -76,8 +78,10 @@ void main() {
     await tester.tap(find.text('Guardar cantidad'));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.byTooltip('Quitar Pollo de la porción'));
-    await tester.tap(find.byTooltip('Quitar Pollo de la porción'));
+    await tester.ensureVisible(find.byTooltip('Opciones para Pollo'));
+    await tester.tap(find.byTooltip('Opciones para Pollo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Quitar ingrediente'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byTooltip('Añadir ingrediente'));
     await tester.tap(find.byTooltip('Añadir ingrediente'));

@@ -2,997 +2,2936 @@
   {
     "id": "Barbell_Bench_Press_-_Medium_Grip",
     "name": "Press de banca",
-    "primary": "chest",
     "equipment": "Barra"
   },
   {
     "id": "Barbell_Squat",
     "name": "Sentadilla con barra",
-    "primary": "quads",
     "equipment": "Barra"
   },
   {
     "id": "Barbell_Deadlift",
     "name": "Peso muerto",
-    "primary": "lowerBack",
     "equipment": "Barra"
   },
   {
     "id": "Bent_Over_Barbell_Row",
     "name": "Remo con barra",
-    "primary": "upperBack",
     "equipment": "Barra"
   },
   {
     "id": "Pullups",
     "name": "Dominadas",
-    "primary": "lats",
     "equipment": "Peso corporal"
   },
   {
     "id": "Dumbbell_Shoulder_Press",
     "name": "Press de hombros",
-    "primary": "shoulders",
     "equipment": "Mancuernas"
   },
   {
     "id": "Dumbbell_Bicep_Curl",
     "name": "Curl con mancuernas",
-    "primary": "biceps",
     "equipment": "Mancuernas"
   },
   {
     "id": "Triceps_Pushdown",
     "name": "Extensión de tríceps",
-    "primary": "triceps",
     "equipment": "Polea"
   },
   {
     "id": "Crunches",
     "name": "Flexión abdominal",
-    "primary": "core",
     "equipment": "Peso corporal"
   },
   {
     "id": "Dumbbell_Side_Bend",
     "name": "Flexión lateral con mancuerna",
-    "primary": "obliques",
     "equipment": "Mancuernas"
   },
   {
     "id": "Barbell_Shrug",
     "name": "Encogimientos con barra",
-    "primary": "traps",
     "equipment": "Barra"
   },
   {
     "id": "Thigh_Adductor",
     "name": "Aducción de cadera",
-    "primary": "adductors",
     "equipment": "Máquina"
   },
   {
     "id": "Barbell_Hip_Thrust",
     "name": "Empuje de cadera",
-    "primary": "glutes",
     "equipment": "Barra"
   },
   {
     "id": "Lying_Leg_Curls",
     "name": "Curl femoral",
-    "primary": "hamstrings",
     "equipment": "Máquina"
   },
   {
     "id": "Standing_Calf_Raises",
     "name": "Elevación de talones",
-    "primary": "calves",
     "equipment": "Máquina"
   },
   {
     "id": "Pushups",
     "name": "Flexiones",
-    "primary": "chest",
     "equipment": "Peso corporal"
   },
   {
     "id": "Leg_Press",
     "name": "Prensa de piernas",
-    "primary": "quads",
     "equipment": "Máquina"
   },
   {
     "id": "Wide-Grip_Lat_Pulldown",
     "name": "Jalón al pecho",
-    "primary": "lats",
     "equipment": "Polea"
   },
   {
     "id": "Seated_Cable_Rows",
     "name": "Remo sentado",
-    "primary": "upperBack",
     "equipment": "Polea"
   },
   {
     "id": "Dumbbell_Lunges",
     "name": "Zancadas con mancuernas",
-    "primary": "quads",
     "equipment": "Mancuernas"
   },
   {
     "id": "Incline_Dumbbell_Press",
     "name": "Press inclinado",
-    "primary": "chest",
     "equipment": "Mancuernas"
   },
   {
     "id": "Hammer_Curls",
     "name": "Curl martillo",
-    "primary": "biceps",
     "equipment": "Mancuernas"
   },
   {
     "id": "Side_Lateral_Raise",
     "name": "Elevación lateral",
-    "primary": "shoulders",
     "equipment": "Mancuernas"
   },
   {
     "id": "Face_Pull",
     "name": "Tirón al rostro",
-    "primary": "shoulders",
     "equipment": "Polea"
   },
   {
     "id": "Decline_Pushups",
     "name": "Flexiones declinadas",
-    "primary": "chest",
     "equipment": "Peso corporal"
   },
   {
     "id": "Diamond_Pushups",
     "name": "Flexiones diamante",
-    "primary": "triceps",
     "equipment": "Peso corporal"
   },
   {
     "id": "Dumbbell_Bench_Press",
     "name": "Press de banca con mancuernas",
-    "primary": "chest",
     "equipment": "Mancuernas"
   },
   {
     "id": "Pec_Deck",
     "name": "Aperturas en máquina",
-    "primary": "chest",
     "equipment": "Máquina"
   },
   {
     "id": "Cable_Fly",
     "name": "Cruces en polea",
-    "primary": "chest",
     "equipment": "Polea"
   },
   {
     "id": "Close_Grip_Bench_Press",
     "name": "Press agarre estrecho",
-    "primary": "triceps",
     "equipment": "Barra"
   },
   {
     "id": "Chinups",
     "name": "Dominadas supinas",
-    "primary": "lats",
     "equipment": "Peso corporal"
   },
   {
     "id": "One_Arm_Dumbbell_Row",
     "name": "Remo unilateral con mancuerna",
-    "primary": "lats",
     "equipment": "Mancuernas"
   },
   {
     "id": "Straight_Arm_Pulldown",
     "name": "Jalón brazos estirados",
-    "primary": "lats",
     "equipment": "Polea"
   },
   {
     "id": "Chest_Supported_Row",
     "name": "Remo apoyado en pecho",
-    "primary": "upperBack",
     "equipment": "Máquina"
   },
   {
     "id": "Inverted_Row",
     "name": "Remo invertido",
-    "primary": "upperBack",
     "equipment": "Peso corporal"
   },
   {
     "id": "Arnold_Press",
     "name": "Press Arnold",
-    "primary": "shoulders",
     "equipment": "Mancuernas"
   },
   {
     "id": "Front_Raise",
     "name": "Elevación frontal",
-    "primary": "shoulders",
     "equipment": "Mancuernas"
   },
   {
     "id": "Rear_Delt_Fly",
     "name": "Pájaros con mancuernas",
-    "primary": "shoulders",
     "equipment": "Mancuernas"
   },
   {
     "id": "Pike_Pushups",
     "name": "Flexiones en pica",
-    "primary": "shoulders",
     "equipment": "Peso corporal"
   },
   {
     "id": "Upright_Row",
     "name": "Remo al mentón",
-    "primary": "traps",
     "equipment": "Barra"
   },
   {
     "id": "Goblet_Squat",
     "name": "Sentadilla copa",
-    "primary": "quads",
     "equipment": "Mancuernas"
   },
   {
     "id": "Front_Squat",
     "name": "Sentadilla frontal",
-    "primary": "quads",
     "equipment": "Barra"
   },
   {
     "id": "Bulgarian_Split_Squat",
     "name": "Sentadilla búlgara",
-    "primary": "quads",
     "equipment": "Mancuernas"
   },
   {
     "id": "Romanian_Deadlift",
     "name": "Peso muerto rumano",
-    "primary": "hamstrings",
     "equipment": "Barra"
   },
   {
     "id": "Sumo_Deadlift",
     "name": "Peso muerto sumo",
-    "primary": "glutes",
     "equipment": "Barra"
   },
   {
     "id": "Bodyweight_Squat",
     "name": "Sentadilla libre",
-    "primary": "quads",
     "equipment": "Peso corporal"
   },
   {
     "id": "Reverse_Lunges",
     "name": "Zancadas inversas",
-    "primary": "glutes",
     "equipment": "Peso corporal"
   },
   {
     "id": "Glute_Bridge",
     "name": "Puente de glúteos",
-    "primary": "glutes",
     "equipment": "Peso corporal"
   },
   {
     "id": "Leg_Extension",
     "name": "Extensión de cuádriceps",
-    "primary": "quads",
     "equipment": "Máquina"
   },
   {
     "id": "Seated_Calf_Raise",
     "name": "Gemelos sentado",
-    "primary": "calves",
     "equipment": "Máquina"
   },
   {
     "id": "Single_Leg_Calf_Raise",
     "name": "Elevación de talón a una pierna",
-    "primary": "calves",
     "equipment": "Peso corporal"
   },
   {
     "id": "Concentration_Curl",
     "name": "Curl concentrado",
-    "primary": "biceps",
     "equipment": "Mancuernas"
   },
   {
     "id": "Incline_Dumbbell_Curl",
     "name": "Curl inclinado con mancuernas",
-    "primary": "biceps",
     "equipment": "Mancuernas"
   },
   {
     "id": "Preacher_Curl",
     "name": "Curl en banco Scott",
-    "primary": "biceps",
     "equipment": "Barra"
   },
   {
     "id": "Overhead_Triceps_Extension",
     "name": "Extensión de tríceps sobre cabeza",
-    "primary": "triceps",
     "equipment": "Mancuernas"
   },
   {
     "id": "Bench_Dips",
     "name": "Fondos en banco",
-    "primary": "triceps",
     "equipment": "Peso corporal"
   },
   {
     "id": "Plank_Hold",
     "name": "Plancha abdominal",
-    "primary": "core",
     "equipment": "Peso corporal"
   },
   {
     "id": "Bicycle_Crunch",
     "name": "Abdominales en bicicleta",
-    "primary": "obliques",
     "equipment": "Peso corporal"
   },
   {
     "id": "Hanging_Leg_Raise",
     "name": "Elevaciones de piernas colgado",
-    "primary": "core",
     "equipment": "Peso corporal"
   },
   {
     "id": "Resistance_Band_Row",
     "name": "Remo sentado con liga",
-    "primary": "lats",
     "equipment": "Ligas"
   },
   {
     "id": "Resistance_Band_Curl",
     "name": "Flexión de bíceps con liga",
-    "primary": "biceps",
     "equipment": "Ligas"
   },
   {
     "id": "Backpack_Squat",
     "name": "Sentadilla con mochila",
-    "primary": "quads",
     "equipment": "Mochila"
   },
   {
     "id": "Captains_Chair_Knee_Raise",
     "name": "Elevación de rodillas en silla romana",
-    "primary": "core",
     "equipment": "Torre con respaldo"
   },
   {
     "id": "Hanging_Knee_Raise",
     "name": "Elevación de rodillas colgado",
-    "primary": "core",
     "equipment": "Barra fija"
   },
   {
     "id": "Ab_Coaster_Knee_Tuck",
     "name": "Elevación de rodillas en Ab Coaster",
-    "primary": "core",
     "equipment": "Ab Coaster"
   },
   {
     "id": "Assisted_Dips",
     "name": "Fondos asistidos en máquina",
-    "primary": "triceps",
     "equipment": "Máquina de fondos y dominadas asistidos"
   },
   {
     "id": "Assisted_Chinups",
     "name": "Dominadas supinas asistidas en máquina",
-    "primary": "lats",
     "equipment": "Máquina de fondos y dominadas asistidos"
   },
   {
     "id": "Russian_Twist",
     "name": "Giros rusos",
-    "primary": "obliques",
     "equipment": "Peso corporal"
   },
   {
     "id": "Mountain_Climbers",
     "name": "Escaladores",
-    "primary": "core",
     "equipment": "Peso corporal"
   },
   {
     "id": "Dead_Bug",
     "name": "Insecto muerto",
-    "primary": "core",
     "equipment": "Peso corporal"
   },
   {
     "id": "Side_Plank",
     "name": "Plancha lateral",
-    "primary": "obliques",
     "equipment": "Peso corporal"
   },
   {
     "id": "Arm_Circles",
     "name": "Círculos de brazos",
-    "primary": "shoulders",
     "equipment": "Calentamiento"
   },
   {
     "id": "Jumping_Jacks",
     "name": "Saltos de tijera",
-    "primary": "calves",
     "equipment": "Calentamiento"
   },
   {
     "id": "High_Knees",
     "name": "Rodillas arriba",
-    "primary": "quads",
     "equipment": "Calentamiento"
   },
   {
     "id": "Inchworm",
     "name": "Oruga dinámica",
-    "primary": "hamstrings",
     "equipment": "Calentamiento"
   },
   {
     "id": "Burpee",
     "name": "Burpees completos",
-    "primary": "quads",
     "equipment": "Calentamiento"
   },
   {
     "id": "Bird_Dog",
     "name": "Perro pájaro",
-    "primary": "lowerBack",
     "equipment": "Calentamiento"
   },
   {
     "id": "Cat_Cow_Stretch",
     "name": "Gato y vaca",
-    "primary": "lowerBack",
     "equipment": "Estiramiento"
   },
   {
     "id": "Childs_Pose",
     "name": "Postura del niño",
-    "primary": "lats",
     "equipment": "Estiramiento"
   },
   {
     "id": "Hamstring_Stretch",
     "name": "Estiramiento de isquiotibiales",
-    "primary": "hamstrings",
     "equipment": "Estiramiento"
   },
   {
     "id": "Standing_Quad_Stretch",
     "name": "Estiramiento de cuádriceps",
-    "primary": "quads",
     "equipment": "Estiramiento"
   },
   {
     "id": "Kneeling_Hip_Flexor_Stretch",
     "name": "Estiramiento de cadera",
-    "primary": "quads",
     "equipment": "Estiramiento"
   },
   {
     "id": "Worlds_Greatest_Stretch",
     "name": "Estiramiento completo de movilidad",
-    "primary": "glutes",
     "equipment": "Estiramiento"
   },
   {
     "id": "Chair_Dips",
     "name": "Fondos en silla",
-    "primary": "triceps",
     "equipment": "Peso corporal"
   },
   {
     "id": "Parallel_Bar_Dips",
     "name": "Fondos en paralelas",
-    "primary": "chest",
     "equipment": "Peso corporal"
   },
   {
     "id": "Ab_Wheel_Rollout",
     "name": "Rueda abdominal",
-    "primary": "core",
     "equipment": "Peso corporal"
   },
   {
     "id": "Incline_Pushups",
     "name": "Flexiones inclinadas",
-    "primary": "chest",
     "equipment": "Peso corporal"
   },
   {
     "id": "Knee_Pushups",
     "name": "Flexiones con rodillas",
-    "primary": "chest",
     "equipment": "Peso corporal"
   },
   {
     "id": "Wall_Pushups",
     "name": "Flexiones en pared",
-    "primary": "chest",
     "equipment": "Peso corporal"
   },
   {
     "id": "Wide_Pushups",
     "name": "Flexiones abiertas",
-    "primary": "chest",
     "equipment": "Peso corporal"
   },
   {
     "id": "Archer_Pushups",
     "name": "Flexiones arqueras",
-    "primary": "chest",
     "equipment": "Peso corporal"
   },
   {
     "id": "Explosive_Pushups",
     "name": "Flexiones explosivas",
-    "primary": "chest",
     "equipment": "Peso corporal"
   },
   {
     "id": "Hindu_Pushups",
     "name": "Flexiones hindú",
-    "primary": "shoulders",
     "equipment": "Peso corporal"
   },
   {
     "id": "Elevated_Pike_Pushups",
     "name": "Flexiones en pica elevadas",
-    "primary": "shoulders",
     "equipment": "Peso corporal"
   },
   {
     "id": "Handstand_Pushups",
     "name": "Flexiones en pino",
-    "primary": "shoulders",
     "equipment": "Peso corporal"
   },
   {
     "id": "Pushup_Shoulder_Tap",
     "name": "Flexiones con toque de hombro",
-    "primary": "chest",
     "equipment": "Peso corporal"
   },
   {
     "id": "Scapular_Pushups",
     "name": "Flexiones escapulares",
-    "primary": "upperBack",
     "equipment": "Peso corporal"
   },
   {
     "id": "Typewriter_Pushups",
     "name": "Flexiones máquina de escribir",
-    "primary": "chest",
     "equipment": "Peso corporal"
   },
   {
     "id": "Wall_Sit",
     "name": "Sentadilla isométrica en pared",
-    "primary": "quads",
     "equipment": "Peso corporal"
   },
   {
     "id": "Hollow_Body_Hold",
     "name": "Plancha hueca",
-    "primary": "core",
     "equipment": "Peso corporal"
   },
   {
     "id": "Superman_Hold",
     "name": "Extensión lumbar Superman",
-    "primary": "lowerBack",
     "equipment": "Peso corporal"
   },
   {
     "id": "Bear_Plank",
     "name": "Plancha oso",
-    "primary": "core",
     "equipment": "Peso corporal"
   },
   {
     "id": "Plank_Shoulder_Tap",
     "name": "Plancha con toque de hombro",
-    "primary": "core",
     "equipment": "Peso corporal"
   },
   {
     "id": "Plank_Jacks",
     "name": "Plancha con saltos",
-    "primary": "core",
     "equipment": "Peso corporal"
   },
   {
     "id": "Flutter_Kicks",
     "name": "Patadas de aleteo",
-    "primary": "core",
     "equipment": "Peso corporal"
   },
   {
     "id": "L_Sit_Hold",
     "name": "Isométrico en L",
-    "primary": "core",
     "equipment": "Peso corporal"
   },
   {
     "id": "Jump_Squats",
     "name": "Sentadillas con salto",
-    "primary": "quads",
     "equipment": "Peso corporal"
   },
   {
     "id": "V_Ups",
     "name": "Abdominales en V",
-    "primary": "core",
     "equipment": "Peso corporal"
   },
   {
     "id": "Clap_Pushups",
     "name": "Flexiones con palmada",
-    "primary": "chest",
     "equipment": "Peso corporal"
   },
   {
     "id": "Spiderman_Pushups",
     "name": "Flexiones spiderman",
-    "primary": "chest",
     "equipment": "Peso corporal"
   },
   {
     "id": "Pseudo_Planche_Pushups",
     "name": "Flexiones pseudo planche",
-    "primary": "shoulders",
     "equipment": "Peso corporal"
   },
   {
     "id": "Tempo_Pushups",
     "name": "Flexiones tempo lento (3-1-1)",
-    "primary": "chest",
     "equipment": "Peso corporal"
   },
   {
     "id": "Single_Arm_Elevated_Pushup",
     "name": "Flexiones asistidas a un brazo",
-    "primary": "chest",
     "equipment": "Peso corporal"
   },
   {
     "id": "Deficit_Pushups",
     "name": "Flexiones con déficit",
-    "primary": "chest",
     "equipment": "Peso corporal"
   },
   {
     "id": "T_Pushups",
     "name": "Flexiones en T con rotación",
-    "primary": "chest",
     "equipment": "Peso corporal"
   },
   {
     "id": "Dive_Bomber_Pushups",
     "name": "Flexiones hindú / dive bomber",
-    "primary": "shoulders",
     "equipment": "Peso corporal"
   },
   {
     "id": "Box_Pistol_Squat",
     "name": "Sentadilla pistol a silla",
-    "primary": "quads",
     "equipment": "Peso corporal"
   },
   {
     "id": "Sissy_Squat",
     "name": "Sentadilla sissy controlada",
-    "primary": "quads",
     "equipment": "Peso corporal"
   },
   {
     "id": "Cossack_Squat",
     "name": "Sentadilla cosaca",
-    "primary": "adductors",
     "equipment": "Peso corporal"
   },
   {
     "id": "Sumo_Bodyweight_Squat",
     "name": "Sentadilla sumo",
-    "primary": "adductors",
     "equipment": "Peso corporal"
   },
   {
     "id": "Split_Squat_Pulse",
     "name": "Sentadilla dividida con pulso",
-    "primary": "quads",
     "equipment": "Peso corporal"
   },
   {
     "id": "Single_Leg_Glute_Bridge",
     "name": "Puente de glúteo unilateral",
-    "primary": "glutes",
     "equipment": "Peso corporal"
   },
   {
     "id": "Frog_Pumps",
     "name": "Frog pumps de glúteo",
-    "primary": "glutes",
     "equipment": "Peso corporal"
   },
   {
     "id": "Donkey_Kicks",
     "name": "Patada de glúteo en cuadrupedia",
-    "primary": "glutes",
     "equipment": "Peso corporal"
   },
   {
     "id": "Fire_Hydrants",
     "name": "Apertura lateral de cadera (hidrante)",
-    "primary": "glutes",
     "equipment": "Peso corporal"
   },
   {
     "id": "Broad_Jump",
     "name": "Salto horizontal de potencia",
-    "primary": "quads",
     "equipment": "Peso corporal"
   },
   {
     "id": "Lateral_Skater_Jump",
     "name": "Saltos laterales de patinador",
-    "primary": "glutes",
     "equipment": "Peso corporal"
   },
   {
     "id": "Burpee_No_Pushup",
     "name": "Burpee rápido sin flexión",
-    "primary": "quads",
     "equipment": "Peso corporal"
   },
   {
     "id": "Towel_Row",
     "name": "Remo isométrico con toalla",
-    "primary": "upperBack",
     "equipment": "Peso corporal"
   },
   {
     "id": "Doorway_Chest_Fly_Hold",
     "name": "Isometría de pecho en marco",
-    "primary": "chest",
     "equipment": "Peso corporal"
   },
   {
     "id": "Prone_YTW_Raise",
     "name": "Elevaciones Y-T-W boca abajo",
-    "primary": "upperBack",
     "equipment": "Peso corporal"
   },
   {
     "id": "Wall_Angels",
     "name": "Ángeles en pared",
-    "primary": "upperBack",
     "equipment": "Calentamiento"
   },
   {
     "id": "Table_Tricep_Extension",
     "name": "Extensión de tríceps en borde",
-    "primary": "triceps",
     "equipment": "Peso corporal"
   },
   {
     "id": "KB_Swing",
     "name": "Swing con kettlebell",
-    "primary": "glutes",
     "equipment": "Kettlebell"
   },
   {
     "id": "KB_Goblet_Squat",
     "name": "Sentadilla goblet kettlebell",
-    "primary": "quads",
     "equipment": "Kettlebell"
   },
   {
     "id": "KB_Romanian_Deadlift",
     "name": "Peso muerto rumano kettlebell",
-    "primary": "hamstrings",
     "equipment": "Kettlebell"
   },
   {
     "id": "KB_Clean_Press",
     "name": "Clean y press con kettlebell",
-    "primary": "shoulders",
     "equipment": "Kettlebell"
   },
   {
     "id": "KB_Halos",
     "name": "Halos con kettlebell",
-    "primary": "shoulders",
     "equipment": "Kettlebell"
   },
   {
     "id": "DB_Floor_Press",
     "name": "Press en suelo con mancuernas",
-    "primary": "chest",
     "equipment": "Mancuernas"
   },
   {
     "id": "DB_Renegade_Row",
     "name": "Remo renegado con mancuernas",
-    "primary": "upperBack",
     "equipment": "Mancuernas"
   },
   {
     "id": "DB_Romanian_Deadlift",
     "name": "Peso muerto rumano mancuernas",
-    "primary": "hamstrings",
     "equipment": "Mancuernas"
   },
   {
     "id": "DB_Step_Up",
     "name": "Subida al cajón con mancuernas",
-    "primary": "quads",
     "equipment": "Mancuernas"
   },
   {
     "id": "DB_Thruster",
     "name": "Thruster con mancuernas",
-    "primary": "quads",
     "equipment": "Mancuernas"
   },
   {
     "id": "DB_Pullover",
     "name": "Pullover con mancuerna",
-    "primary": "lats",
     "equipment": "Mancuernas"
   },
   {
     "id": "DB_Zottman_Curl",
     "name": "Curl Zottman con mancuernas",
-    "primary": "biceps",
     "equipment": "Mancuernas"
   },
   {
     "id": "DB_Arnold_Press",
     "name": "Press Arnold con mancuernas",
-    "primary": "shoulders",
     "equipment": "Mancuernas"
   },
   {
     "id": "DB_Rear_Delt_Fly",
     "name": "Pájaros posteriores con mancuernas",
-    "primary": "shoulders",
     "equipment": "Mancuernas"
   },
   {
     "id": "DB_Calf_Raise",
     "name": "Elevación de gemelos con mancuernas",
-    "primary": "calves",
     "equipment": "Mancuernas"
   },
   {
     "id": "Band_Chest_Press",
     "name": "Press de pecho con liga",
-    "primary": "chest",
     "equipment": "Ligas"
   },
   {
     "id": "Band_Face_Pull",
     "name": "Face pull con liga",
-    "primary": "shoulders",
     "equipment": "Ligas"
   },
   {
     "id": "Band_Lateral_Walk",
     "name": "Caminata lateral con minibanda",
-    "primary": "glutes",
     "equipment": "Ligas"
   },
   {
     "id": "Band_Overhead_Tricep",
     "name": "Extensión de tríceps sobre cabeza con liga",
-    "primary": "triceps",
     "equipment": "Ligas"
   },
   {
     "id": "Band_Deadlift",
     "name": "Peso muerto con liga",
-    "primary": "hamstrings",
     "equipment": "Ligas"
   },
   {
     "id": "Band_Good_Morning",
     "name": "Buenos días con liga",
-    "primary": "hamstrings",
     "equipment": "Ligas"
   },
   {
     "id": "Neutral_Grip_Pullups",
     "name": "Dominadas agarre neutro",
-    "primary": "lats",
     "equipment": "Peso corporal"
   },
   {
     "id": "Commando_Pullups",
     "name": "Dominadas comando",
-    "primary": "lats",
     "equipment": "Peso corporal"
   },
   {
     "id": "Dead_Hang",
     "name": "Colgado pasivo en barra",
-    "primary": "forearms",
     "equipment": "Peso corporal"
   },
   {
     "id": "Scapular_Pullups",
     "name": "Dominadas escapulares",
-    "primary": "upperBack",
     "equipment": "Peso corporal"
   },
   {
     "id": "Pigeon_Stretch",
     "name": "Estiramiento paloma (glúteo)",
-    "primary": "glutes",
     "equipment": "Estiramiento"
   },
   {
     "id": "Thoracic_Rotation",
     "name": "Rotación torácica en cuadrupedia",
-    "primary": "upperBack",
     "equipment": "Calentamiento"
   },
   {
     "id": "Ankle_Mobility_Circles",
     "name": "Movilidad de tobillos",
-    "primary": "calves",
     "equipment": "Calentamiento"
   },
   {
     "id": "Hip_90_90_Flow",
     "name": "Movilidad de cadera 90/90",
-    "primary": "glutes",
     "equipment": "Calentamiento"
   },
   {
     "id": "Wrist_Warmup",
     "name": "Movilidad y apoyo de muñecas",
-    "primary": "forearms",
     "equipment": "Calentamiento"
   },
   {
     "id": "Shoulder_Dislocates",
     "name": "Pases de hombro con palo o liga",
-    "primary": "shoulders",
     "equipment": "Calentamiento"
   },
   {
     "id": "Cobra_Stretch",
     "name": "Estiramiento cobra (abdomen)",
-    "primary": "core",
     "equipment": "Estiramiento"
   },
   {
     "id": "Glute_Figure_Four_Stretch",
     "name": "Estiramiento figura cuatro",
-    "primary": "glutes",
     "equipment": "Estiramiento"
+  },
+  {
+    "id": "Skip_Rope_Toes",
+    "name": "Salta soga o en puntas",
+    "equipment": "Calentamiento"
+  },
+  {
+    "id": "Towel_Shoulder_Rotations",
+    "name": "Rotaciones con toalla",
+    "equipment": "Calentamiento"
+  },
+  {
+    "id": "Wall_Slides_Mobility",
+    "name": "Wall Slides en pared",
+    "equipment": "Calentamiento"
+  },
+  {
+    "id": "Pushup_Plus_Serratus",
+    "name": "Push-Up Plus (serrato)",
+    "equipment": "Calentamiento"
+  },
+  {
+    "id": "Hip_Swings_Dynamic",
+    "name": "Balanceos de cadera",
+    "equipment": "Calentamiento"
+  },
+  {
+    "id": "Ankle_Mobility_Wall",
+    "name": "Movilidad de tobillo en pared",
+    "equipment": "Calentamiento"
+  },
+  {
+    "id": "Lunge_Squat_Mobility_Flow",
+    "name": "Zancada con sentadilla de movilidad",
+    "equipment": "Calentamiento"
+  },
+  {
+    "id": "Chair_Elevated_Pike_Pushup",
+    "name": "Flexiones en pica (pies en silla)",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Decline_Backpack_Pushup",
+    "name": "Flexiones declinadas (silla + mochila)",
+    "equipment": "Mochila"
+  },
+  {
+    "id": "Pseudo_Planche_Pushup",
+    "name": "Flexiones Pseudo-Planche en piso",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Chair_Bodyweight_Skullcrusher",
+    "name": "Skullcrushers corporales en silla",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Chair_Dips_Backpack",
+    "name": "Fondos en silla con mochila",
+    "equipment": "Mochila"
+  },
+  {
+    "id": "Diamond_Pushup_Pause",
+    "name": "Flexiones Diamante (pausa 1 s)",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Seated_Chair_Shoulder_Press",
+    "name": "Press militar sentado en silla",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Band_Dumbbell_Lateral_Dropset",
+    "name": "Elevaciones laterales (banda/mancuernas)",
+    "equipment": "Ligas"
+  },
+  {
+    "id": "Front_Raise_Loaded",
+    "name": "Elevaciones frontales (mancuerna/mochila)",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Band_Bar_Tricep_Pushdown",
+    "name": "Extensión de tríceps con banda en barra",
+    "equipment": "Ligas"
+  },
+  {
+    "id": "Overhead_Goblet_Tricep_Ext",
+    "name": "Copa tríceps tras nuca",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Archer_Floor_Pushup",
+    "name": "Flexiones Arquero en piso",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Hindu_Dive_Bomber_Pushup",
+    "name": "Flexiones Hindú / Dive Bomber",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Wall_Handstand_Hold",
+    "name": "Wall Handstand / Pica contra pared",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Tricep_Kickback_Band_DB",
+    "name": "Patada de tríceps (banda/mancuerna)",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Explosive_Plyo_Pushup",
+    "name": "Flexiones pliométricas explosivas",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Tiger_Bend_Pushup",
+    "name": "Tiger Bend push-ups",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Floor_Pike_Pushup",
+    "name": "Flexiones en pica en piso",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Table_Inverted_Row_Pronated",
+    "name": "Remo invertido prono bajo mesa",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Table_Inverted_Row_Supinated",
+    "name": "Remo invertido supino bajo mesa",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Door_Towel_Row",
+    "name": "Remo con toalla en marco de puerta",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Floor_YWT_Raises",
+    "name": "Elevaciones Y-W-T en piso",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Towel_Stepped_Curl",
+    "name": "Curl con toalla pisada",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Backpack_DB_Shrugs",
+    "name": "Encogimientos de trapecio (mochila/mancuernas)",
+    "equipment": "Mochila"
+  },
+  {
+    "id": "Band_Assisted_Pullups",
+    "name": "Dominadas pronas con banda",
+    "equipment": "Ligas"
+  },
+  {
+    "id": "Negative_Pullups",
+    "name": "Dominadas negativas controladas",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Chair_One_Arm_Row",
+    "name": "Remo a 1 mano en silla",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Band_Face_Pull_Home",
+    "name": "Face Pull con banda",
+    "equipment": "Ligas"
+  },
+  {
+    "id": "Hammer_Curl_DB",
+    "name": "Curl Martillo con mancuernas",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Zottman_Curl_DB",
+    "name": "Curl Zottman con mancuernas",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Towel_Pronated_Curl",
+    "name": "Curl prono con toalla pisada (braquial)",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Seated_Concentration_Curl",
+    "name": "Curl concentrado en silla",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Elevated_Table_Inverted_Row",
+    "name": "Remo bajo mesa (pies en silla)",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Floor_Towel_Pullup",
+    "name": "Floor Pull-Up con toalla en piso",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Superman_Swimmers_Floor",
+    "name": "Superman Swimmers en piso",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Towel_Supinated_Curl",
+    "name": "Curl supino con toalla o mochila",
+    "equipment": "Mochila"
+  },
+  {
+    "id": "Towel_Wring_Isometric",
+    "name": "Estrujado de toalla (agarre)",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Fist_Plank_Hold",
+    "name": "Plancha sobre puños",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Band_Negative_Chinups",
+    "name": "Chin-Ups con banda o negativas",
+    "equipment": "Ligas"
+  },
+  {
+    "id": "Standing_Bent_Over_Backpack_Row",
+    "name": "Remo inclinado de pie (mochila/mancuernas)",
+    "equipment": "Mochila"
+  },
+  {
+    "id": "Band_Straight_Arm_Pulldown",
+    "name": "Jalón dorsal recto con banda en barra",
+    "equipment": "Ligas"
+  },
+  {
+    "id": "Alternating_DB_Curl",
+    "name": "Curl alterno con mancuernas",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Bar_Grip_Dead_Hang",
+    "name": "Colgado isométrico de agarre en barra",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Supinated_Floor_Planche_Hold",
+    "name": "Planche supinado en piso",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Line_Hops_Timed",
+    "name": "Line Hops rápidos en piso",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Pogo_Jumps",
+    "name": "Pogo Jumps (rebotes de tobillo)",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Skater_Jumps_Single_Leg",
+    "name": "Skater Jumps laterales a 1 pie",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Explosive_Chair_Step_Ups",
+    "name": "Step-Ups explosivos en silla + mochila",
+    "equipment": "Mochila"
+  },
+  {
+    "id": "Single_Leg_Glute_Bridge_Pause",
+    "name": "Puente de glúteo a 1 pie",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Single_Leg_Step_Calf_Raise",
+    "name": "Gemelos a 1 pie en escalón",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Russian_Twist_Backpack",
+    "name": "Giros rusos con mochila",
+    "equipment": "Mochila"
+  },
+  {
+    "id": "Slow_Bicycle_Crunch",
+    "name": "Bicicleta abdominal lenta",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Side_Plank_Timed",
+    "name": "Plancha lateral",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Bulgarian_Split_Squat_Chair",
+    "name": "Sentadilla Búlgara en silla",
+    "equipment": "Mochila"
+  },
+  {
+    "id": "DB_Romanian_Deadlift_Home",
+    "name": "Peso muerto rumano (mancuerna/banda)",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Band_Woodchoppers",
+    "name": "Woodchoppers explosivos con banda",
+    "equipment": "Ligas"
+  },
+  {
+    "id": "Hanging_Straight_Leg_Raise",
+    "name": "Elevación de piernas colgado en barra",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Ab_Crunch_Machine",
+    "name": "Máquina abdominal (crunch)",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Depth_Jumps",
+    "name": "Depth Jumps desde escalón (30–40 cm)",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Split_Jump_Lunges",
+    "name": "Split Jump Lunges (zancadas con salto)",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Burpees_Fast_Intervals",
+    "name": "Burpees / Escaleras rápidas",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Hollow_Body_Hold_Core",
+    "name": "Hollow Body Hold",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "V_Ups_Floor",
+    "name": "V-Ups en piso",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Mountain_Climbers_Fast",
+    "name": "Escaladores (Mountain Climbers)",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Plank_RKC_Hold",
+    "name": "Plancha RKC de máxima tensión",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Stomach_Vacuum",
+    "name": "Vacío abdominal (Stomach Vacuum)",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Band_Explosive_Slam_Pull",
+    "name": "Remate explosivo con banda en barra",
+    "equipment": "Ligas"
+  },
+  {
+    "id": "Floor_Leg_Raises",
+    "name": "Elevación de piernas en piso (Leg Raises)",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Decompression_Hang_Chair",
+    "name": "Colgado descompresivo o silla dorsal",
+    "equipment": "Estiramiento"
+  },
+  {
+    "id": "Cobra_Posture_Stretch",
+    "name": "Cobra abdominal",
+    "equipment": "Estiramiento"
+  },
+  {
+    "id": "Doorway_Chest_Stretch",
+    "name": "Estiramiento pectoral en marco de puerta",
+    "equipment": "Estiramiento"
+  },
+  {
+    "id": "Hip_Hamstring_Mobility_Stretch",
+    "name": "Estiramiento de cadera e isquios",
+    "equipment": "Estiramiento"
+  },
+  {
+    "id": "Wall_Chin_Tucks",
+    "name": "Chin Tucks en pared (postura)",
+    "equipment": "Estiramiento"
+  },
+  {
+    "id": "Smith_Bench_Press",
+    "name": "Press banca en máquina Smith",
+    "equipment": "Smith"
+  },
+  {
+    "id": "Smith_Incline_Bench_Press",
+    "name": "Press inclinado en máquina Smith",
+    "equipment": "Smith"
+  },
+  {
+    "id": "Smith_Decline_Bench_Press",
+    "name": "Press declinado en máquina Smith",
+    "equipment": "Smith"
+  },
+  {
+    "id": "Machine_Chest_Press_Converging",
+    "name": "Press de pecho convergente en máquina",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Incline_Machine_Chest_Press",
+    "name": "Press de pecho inclinado en máquina",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Decline_Machine_Chest_Press",
+    "name": "Press de pecho declinado en máquina",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Cable_Crossover_High_To_Low",
+    "name": "Cruces en polea alta a baja",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Cable_Crossover_Low_To_High",
+    "name": "Cruces en polea baja a alta",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Cable_Chest_Press_Standing",
+    "name": "Press de pecho en polea de pie",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Cable_Incline_Fly",
+    "name": "Aperturas inclinadas en polea",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Dumbbell_Decline_Press",
+    "name": "Press declinado con mancuernas",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Dumbbell_Flat_Fly",
+    "name": "Aperturas planas con mancuernas",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Dumbbell_Incline_Fly",
+    "name": "Aperturas inclinadas con mancuernas",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Dumbbell_Squeeze_Press",
+    "name": "Squeeze Press con mancuernas",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Barbell_Decline_Bench_Press",
+    "name": "Press declinado con barra",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Barbell_Larsen_Press",
+    "name": "Press Larsen con barra",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Barbell_Spoto_Press",
+    "name": "Spoto Press con barra (pausa aérea)",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Barbell_Floor_Press",
+    "name": "Floor Press con barra",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Weighted_Chest_Dips",
+    "name": "Fondos en paralelas lastrados",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Ring_Pushups",
+    "name": "Flexiones en anillas",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Ring_Fly",
+    "name": "Aperturas en anillas",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Svend_Press_Plate",
+    "name": "Svend Press con disco",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Landmine_Chest_Press",
+    "name": "Press de pecho en Landmine",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Pec_Deck_Single_Arm",
+    "name": "Peck Deck unilateral en máquina",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Seated_Cable_Fly_Mid",
+    "name": "Aperturas en polea media sentado",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Iso_Lateral_Chest_Press",
+    "name": "Press pecho Hammer iso-lateral",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Wide_Grip_Bench_Press",
+    "name": "Press banca agarre ancho",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Paused_Barbell_Bench_Press",
+    "name": "Press banca con pausa de 2 s",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Tempo_Dumbbell_Bench_Press",
+    "name": "Press plano con mancuernas (tempo 3-1-1)",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Banded_Pushup_Heavy",
+    "name": "Flexiones con banda de resistencia",
+    "equipment": "Ligas"
+  },
+  {
+    "id": "Incline_Close_Grip_DB_Press",
+    "name": "Press inclinado agarre neutro mancuernas",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Decline_Cable_Fly",
+    "name": "Aperturas declinadas en polea",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Chest_Dip_Machine",
+    "name": "Fondos de pecho en máquina asistida",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Pushup_Deficit_Handles",
+    "name": "Flexiones con déficit en paralelas bajas",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Archer_Ring_Pushup",
+    "name": "Flexiones arquero en anillas",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Alternating_DB_Floor_Press",
+    "name": "Floor Press alterno con mancuernas",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Lat_Pulldown_Neutral_Grip",
+    "name": "Jalón al pecho agarre neutro cerrado",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Lat_Pulldown_Supinated",
+    "name": "Jalón al pecho agarre supino",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Lat_Pulldown_Single_Arm",
+    "name": "Jalón unilateral en polea alta",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Lat_Pulldown_Machine_Hammer",
+    "name": "Jalón dorsal en máquina iso-lateral",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Assisted_Pullup_Machine",
+    "name": "Dominadas en máquina asistida",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Seated_Cable_Row_Wide",
+    "name": "Remo en polea baja agarre ancho",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Seated_Cable_Row_Single_Arm",
+    "name": "Remo unilateral en polea baja",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Cable_Straight_Arm_Pulldown",
+    "name": "Pullover en polea alta (brazos rectos)",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Cable_Rope_Pullover",
+    "name": "Pullover en polea con cuerda",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "T_Bar_Row_Barbell",
+    "name": "Remo en barra T (T-Bar Row)",
+    "equipment": "Barra"
+  },
+  {
+    "id": "T_Bar_Row_Chest_Supported",
+    "name": "Remo T con apoyo de pecho en máquina",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Pendlay_Row_Barbell",
+    "name": "Remo Pendlay explosivo con barra",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Seal_Row_Barbell",
+    "name": "Seal Row en banco alto (barra)",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Meadows_Row_Landmine",
+    "name": "Meadows Row en Landmine",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Kroc_Row_Dumbbell",
+    "name": "Kroc Row pesado con mancuerna",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Helms_Row_Incline",
+    "name": "Helms Row en banco inclinado",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Iso_Lateral_High_Row",
+    "name": "Remo alto en máquina Hammer",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Iso_Lateral_Low_Row",
+    "name": "Remo bajo en máquina Hammer",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Iso_Lateral_Dorian_Row",
+    "name": "Remo máquina agarre supino (Dorian)",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Smith_Bent_Over_Row",
+    "name": "Remo inclinado en máquina Smith",
+    "equipment": "Smith"
+  },
+  {
+    "id": "Smith_Shrug",
+    "name": "Encogimientos de trapecio en Smith",
+    "equipment": "Smith"
+  },
+  {
+    "id": "Cable_Shrug",
+    "name": "Encogimientos de trapecio en polea",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Dumbbell_Shrug",
+    "name": "Encogimientos con mancuernas",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Trap_Bar_Shrug",
+    "name": "Encogimientos en barra hexagonal",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Cable_Face_Pull",
+    "name": "Face Pull en polea alta con cuerda",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Chest_Supported_Reverse_Row",
+    "name": "Remo abierto en banco inclinado",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Rack_Pull_Barbell",
+    "name": "Rack Pull con barra",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Hyperextension_45_Back",
+    "name": "Hiperextensiones lumbares 45°",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Reverse_Hyper_Machine",
+    "name": "Hiperextensión inversa en máquina",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Good_Morning_Barbell",
+    "name": "Buenos días (Good Morning) con barra",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Ring_Row_Horizontal",
+    "name": "Remo en anillas horizontal",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Weighted_Pullups",
+    "name": "Dominadas pronas lastradas",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Weighted_Chinups",
+    "name": "Dominadas supinas lastradas",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Snatch_Grip_High_Pull",
+    "name": "Jalón alto agarre arranque",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Yates_Row_Barbell",
+    "name": "Remo Yates agarre supino",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Machine_Pullover_Nautilus",
+    "name": "Pullover en máquina",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Cable_Kelso_Shrug",
+    "name": "Encogimientos escapulares Kelso",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Archer_Ring_Row",
+    "name": "Remo arquero en anillas",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Overhead_Barbell_Press",
+    "name": "Press militar de pie con barra",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Seated_Barbell_OHP",
+    "name": "Press militar sentado con barra",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Push_Press_Barbell",
+    "name": "Push Press explosivo con barra",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Smith_Shoulder_Press",
+    "name": "Press de hombro en máquina Smith",
+    "equipment": "Smith"
+  },
+  {
+    "id": "Machine_Shoulder_Press",
+    "name": "Press de hombro convergente en máquina",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Landmine_Single_Arm_Press",
+    "name": "Press unilateral de hombro en Landmine",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Cable_Lateral_Raise",
+    "name": "Elevaciones laterales en polea baja",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Machine_Lateral_Raise",
+    "name": "Elevaciones laterales en máquina",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Leaning_DB_Lateral_Raise",
+    "name": "Elevaciones laterales inclinadas",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Egyptian_Cable_Lateral",
+    "name": "Elevación lateral egipcia en polea",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Reverse_Pec_Deck_Rear_Delt",
+    "name": "Pájaros en Peck Deck inverso",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Cable_Rear_Delt_Fly",
+    "name": "Pájaros en polea cruzada",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Chest_Supported_Rear_Delt_Fly",
+    "name": "Pájaros con mancuernas en banco inclinado",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Cable_Front_Raise",
+    "name": "Elevaciones frontales en polea",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Plate_Front_Raise",
+    "name": "Elevación frontal con disco",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Barbell_Upright_Row_Wide",
+    "name": "Remo al mentón agarre ancho (barra)",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Cable_Upright_Row",
+    "name": "Remo al mentón en polea baja",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "DB_Y_Raise_Incline",
+    "name": "Elevaciones en Y en banco inclinado",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Bradford_Press_Barbell",
+    "name": "Press Bradford con barra",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Seated_DB_Arnold_Press",
+    "name": "Press Arnold sentado con mancuernas",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "KB_Bottoms_Up_Press",
+    "name": "Press Bottoms-Up con kettlebell",
+    "equipment": "Kettlebell"
+  },
+  {
+    "id": "Single_Arm_DB_Push_Press",
+    "name": "Push Press unilateral con mancuerna",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Cable_External_Rotation",
+    "name": "Rotación externa de manguito en polea",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Band_Pull_Apart",
+    "name": "Band Pull-Apart (deltoide posterior)",
+    "equipment": "Ligas"
+  },
+  {
+    "id": "Ring_Face_Pull",
+    "name": "Face Pull en anillas",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Barbell_EZ_Curl",
+    "name": "Curl con barra Z",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Preacher_Curl_EZ",
+    "name": "Curl predicador / banco Scott (barra Z)",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Preacher_Curl_Machine",
+    "name": "Curl bíceps predicador en máquina",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Cable_Bayesian_Curl",
+    "name": "Curl Bayesiano en polea baja",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Cable_Curl_Straight_Bar",
+    "name": "Curl bíceps en polea con barra recta",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Cable_Hammer_Curl_Rope",
+    "name": "Curl martillo en polea con cuerda",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "High_Cable_Bicep_Curl",
+    "name": "Curl doble bíceps en poleas altas",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Incline_DB_Curl",
+    "name": "Curl inclinado con mancuernas",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Spider_Curl_DB",
+    "name": "Curl araña con mancuernas",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Spider_Curl_EZ",
+    "name": "Curl araña con barra Z",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Cross_Body_Hammer_Curl",
+    "name": "Curl martillo cruzado al pecho",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Drag_Curl_Barbell",
+    "name": "Drag Curl con barra",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Reverse_EZ_Curl",
+    "name": "Curl inverso prono con barra Z",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Wrist_Curl_Barbell",
+    "name": "Flexión de muñeca con barra",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Reverse_Wrist_Curl_DB",
+    "name": "Extensión de muñeca con mancuernas",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Behind_Back_Wrist_Curl",
+    "name": "Flexión de muñeca tras la espalda",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Farmers_Walk_DB",
+    "name": "Paseo del granjero (Farmer’s Walk)",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Plate_Pinch_Hold",
+    "name": "Sujeción de discos en pinza",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Cable_Reverse_Curl",
+    "name": "Curl inverso en polea baja",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Waiter_Curl_DB",
+    "name": "Waiter Curl con mancuerna",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Machine_Bicep_Curl_Seated",
+    "name": "Curl de bíceps sentado en máquina",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Cheat_Barbell_Curl_Controlled",
+    "name": "Curl estricto con espalda en pared",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Cable_Tricep_Pushdown_Rope",
+    "name": "Extensión tríceps en polea con cuerda",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Cable_Tricep_Pushdown_VBar",
+    "name": "Extensión tríceps en polea barra V",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Cable_Tricep_Pushdown_Straight",
+    "name": "Extensión tríceps en polea barra recta",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Cable_Overhead_Katana_Ext",
+    "name": "Extensión tríceps Katana en polea",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Cable_Overhead_Rope_Ext",
+    "name": "Extensión tras nuca en polea con cuerda",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Cable_Single_Arm_Pushdown",
+    "name": "Extensión unilateral en polea alta",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Cable_Tricep_Kickback",
+    "name": "Patada de tríceps en polea baja",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Reverse_Grip_Cable_Pushdown",
+    "name": "Extensión en polea agarre supino",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "EZ_Bar_Skullcrusher",
+    "name": "Press francés con barra Z",
+    "equipment": "Barra"
+  },
+  {
+    "id": "DB_Skullcrusher",
+    "name": "Press francés con mancuernas",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Overhead_Dumbbell_Tricep_Ext",
+    "name": "Extensión vertical con mancuerna",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "JM_Press_Barbell",
+    "name": "JM Press con barra",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Smith_Close_Grip_Press",
+    "name": "Press cerrado en máquina Smith",
+    "equipment": "Smith"
+  },
+  {
+    "id": "Tricep_Dip_Machine_Seated",
+    "name": "Fondos de tríceps en máquina sentado",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Assisted_Dip_Machine",
+    "name": "Fondos asistidos en máquina",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Incline_EZ_Skullcrusher",
+    "name": "Press francés en banco inclinado",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Tate_Press_DB",
+    "name": "Tate Press con mancuernas",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Ring_Tricep_Extension",
+    "name": "Extensión de tríceps en anillas",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Cross_Body_Cable_Tricep_Ext",
+    "name": "Extensión cruzada de tríceps en polea",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Leg_Press_45",
+    "name": "Prensa inclinada 45°",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Horizontal_Leg_Press",
+    "name": "Prensa horizontal en máquina",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Single_Leg_Press_45",
+    "name": "Prensa unilateral 45°",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Hack_Squat_Machine",
+    "name": "Sentadilla Hack en máquina",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Pendulum_Squat_Machine",
+    "name": "Sentadilla Péndulo en máquina",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "V_Squat_Machine",
+    "name": "Sentadilla en máquina V-Squat",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Belt_Squat_Machine",
+    "name": "Sentadilla con cinturón (Belt Squat)",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Smith_Squat",
+    "name": "Sentadilla en máquina Smith",
+    "equipment": "Smith"
+  },
+  {
+    "id": "Smith_Bulgarian_Split_Squat",
+    "name": "Sentadilla búlgara en Smith",
+    "equipment": "Smith"
+  },
+  {
+    "id": "Leg_Extension_Machine",
+    "name": "Extensión de cuádriceps en máquina",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Single_Leg_Extension",
+    "name": "Extensión de cuádriceps a 1 pierna",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Seated_Leg_Curl_Machine",
+    "name": "Curl femoral sentado en máquina",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Lying_Leg_Curl_Machine",
+    "name": "Curl femoral acostado en máquina",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Standing_Single_Leg_Curl",
+    "name": "Curl femoral de pie a 1 pierna",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Nordic_Hamstring_Curl",
+    "name": "Curl nórdico de isquiotibiales",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Glute_Ham_Raise",
+    "name": "Glute-Ham Raise (GHR)",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Stiff_Leg_Deadlift_BB",
+    "name": "Peso muerto piernas rígidas (barra)",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Single_Leg_RDL_DB",
+    "name": "Peso muerto rumano a 1 pierna (mancuerna)",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Cable_Pull_Through",
+    "name": "Pull-Through en polea baja",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Hip_Thrust_Barbell",
+    "name": "Hip Thrust con barra",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Hip_Thrust_Machine",
+    "name": "Hip Thrust en máquina",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Smith_Hip_Thrust",
+    "name": "Hip Thrust en máquina Smith",
+    "equipment": "Smith"
+  },
+  {
+    "id": "Kas_Glute_Bridge",
+    "name": "Kas Glute Bridge con barra",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Hip_Abduction_Machine",
+    "name": "Abducción de cadera en máquina",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Hip_Adduction_Machine",
+    "name": "Aducción de cadera en máquina",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Copenhagen_Adductor_Plank",
+    "name": "Plancha Copenhague (aductores)",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Cable_Glute_Kickback",
+    "name": "Patada de glúteo en polea baja",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Cable_Hip_Abduction",
+    "name": "Abducción lateral en polea baja",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Cable_Hip_Adduction",
+    "name": "Aducción en polea baja",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Kickback_Machine_Glute",
+    "name": "Patada de glúteo en máquina",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Standing_Calf_Raise_Machine",
+    "name": "Elevación de gemelos de pie en máquina",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Seated_Calf_Raise_Machine",
+    "name": "Elevación de gemelos sentado (sóleo)",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Leg_Press_Calf_Raise",
+    "name": "Gemelos en prensa inclinada",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Smith_Calf_Raise",
+    "name": "Elevación de gemelos en Smith",
+    "equipment": "Smith"
+  },
+  {
+    "id": "Donkey_Calf_Raise",
+    "name": "Gemelos tipo burro (Donkey Calf)",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Tibialis_Raise_Wall",
+    "name": "Elevación de tibial anterior en pared",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Zercher_Squat",
+    "name": "Sentadilla Zercher con barra",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Safety_Bar_Squat",
+    "name": "Sentadilla con Safety Squat Bar",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Pause_Back_Squat",
+    "name": "Sentadilla trasera con pausa de 2 s",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Heel_Elevated_Goblet_Squat",
+    "name": "Sentadilla Goblet talones elevados",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Walking_Lunges_DB",
+    "name": "Zancadas caminando con mancuernas",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Reverse_Lunge_Barbell",
+    "name": "Zancadas atrás con barra",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Deficit_Reverse_Lunge_DB",
+    "name": "Zancada atrás con déficit (mancuernas)",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Curtsy_Lunge_DB",
+    "name": "Zancada cruzada (Curtsy Lunge)",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Sumo_Squat_Dumbbell",
+    "name": "Sentadilla sumo con mancuerna",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Trap_Bar_Deadlift",
+    "name": "Peso muerto en barra hexagonal",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Deficit_Deadlift_Barbell",
+    "name": "Peso muerto con déficit (barra)",
+    "equipment": "Barra"
+  },
+  {
+    "id": "B_Stance_Hip_Thrust_DB",
+    "name": "Hip Thrust B-Stance con mancuerna",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "B_Stance_RDL_DB",
+    "name": "Peso muerto rumano B-Stance",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Sissy_Squat_Weighted",
+    "name": "Sentadilla Sissy con soporte/disco",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Adductor_Slide_Board",
+    "name": "Deslizamiento de aductores en piso",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Kettlebell_Sumo_Deadlift",
+    "name": "Peso muerto sumo con kettlebell",
+    "equipment": "Kettlebell"
+  },
+  {
+    "id": "Box_Squat_Barbell",
+    "name": "Sentadilla a cajón (Box Squat)",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Lateral_Lunge_DB",
+    "name": "Zancada lateral con mancuernas",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Wall_Sit_Single_Leg",
+    "name": "Sentadilla isométrica en pared a 1 pie",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Box_Jump",
+    "name": "Saltos a cajón (Box Jump)",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Step_Down_Eccentric",
+    "name": "Step-Down excéntrico controlado",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Slider_Hamstring_Curl",
+    "name": "Curl femoral deslizante en piso",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Swiss_Ball_Leg_Curl",
+    "name": "Curl femoral en balón suizo",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Cable_Kneeling_Crunch",
+    "name": "Crunch de rodillas en polea alta",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Cable_Woodchopper",
+    "name": "Leñador diagonal en polea (Woodchopper)",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Cable_Pallof_Press",
+    "name": "Pallof Press anti-rotación en polea",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Band_Pallof_Press",
+    "name": "Pallof Press con banda elástica",
+    "equipment": "Ligas"
+  },
+  {
+    "id": "Decline_Weighted_Crunch",
+    "name": "Crunch en banco declinado lastrado",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Reverse_Crunch",
+    "name": "Crunch inverso controlado",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Dragon_Flag_Progression",
+    "name": "Dragon Flag (progresión)",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Toes_To_Bar",
+    "name": "Pies a la barra (Toes-to-Bar)",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Hanging_Oblique_Knee_Raise",
+    "name": "Elevación oblicua de rodillas colgado",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Cable_Side_Bend",
+    "name": "Inclinación lateral en polea baja",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Landmine_180_Rotation",
+    "name": "Rotación Landmine 180°",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Garhammer_Raise",
+    "name": "Garhammer Raise en banca/barra",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Ab_Wheel_Standing",
+    "name": "Rueda abdominal de pie (avanzado)",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Stir_The_Pot_Stability",
+    "name": "Stir the Pot (estabilidad anti-extensión)",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Dead_Bug_Weighted",
+    "name": "Dead Bug con disco/mancuernas",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Suitcase_Carry_DB",
+    "name": "Paseo de maleta unilateral (Suitcase Carry)",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Overhead_KB_Carry",
+    "name": "Paseo sobre la cabeza (Kettlebell)",
+    "equipment": "Kettlebell"
+  },
+  {
+    "id": "Hollow_Body_Rocks",
+    "name": "Hollow Body Rocks (balanceo)",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Windshield_Wipers_Floor",
+    "name": "Limpiaparabrisas en piso",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Roman_Chair_Sit_Up",
+    "name": "Sit-Up en silla romana",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Copenhagen_Side_Plank_Dynamic",
+    "name": "Plancha Copenhague dinámica",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Power_Clean_Barbell",
+    "name": "Cargada de potencia (Power Clean)",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Hang_Power_Clean",
+    "name": "Hang Power Clean con barra",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Barbell_Thruster",
+    "name": "Thruster con barra",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Overhead_Squat_Barbell",
+    "name": "Sentadilla sobre la cabeza (Overhead)",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Clean_And_Press_Barbell",
+    "name": "Clean & Press con barra",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Barbell_Split_Squat",
+    "name": "Zancada estática con barra",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Barbell_Reverse_Lunge_Front",
+    "name": "Zancada atrás con barra frontal",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Landmine_RDL_Single",
+    "name": "RDL unilateral en Landmine",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Landmine_Squat_Press",
+    "name": "Sentadilla + Press en Landmine",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Barbell_Curl_Wide_Grip",
+    "name": "Curl con barra agarre ancho",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Barbell_Curl_Close_Grip",
+    "name": "Curl con barra agarre cerrado",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Smith_RDL",
+    "name": "Peso muerto rumano en Smith",
+    "equipment": "Smith"
+  },
+  {
+    "id": "Smith_Split_Squat",
+    "name": "Sentadilla estática en máquina Smith",
+    "equipment": "Smith"
+  },
+  {
+    "id": "Smith_Inverted_Row",
+    "name": "Remo invertido en barra Smith",
+    "equipment": "Smith"
+  },
+  {
+    "id": "Smith_Good_Morning",
+    "name": "Buenos días en máquina Smith",
+    "equipment": "Smith"
+  },
+  {
+    "id": "Machine_Glute_Bridge",
+    "name": "Puente de glúteo en máquina",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Machine_Seated_Chest_Supported_Row",
+    "name": "Remo sentado apoyo pecho en máquina",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Machine_Assisted_Chinup",
+    "name": "Chin-Up en máquina asistida",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Machine_Rotary_Torso",
+    "name": "Rotación de torso en máquina",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Machine_Back_Extension_Seated",
+    "name": "Extensión lumbar en máquina sentado",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Cable_Kneeling_Lat_Pulldown",
+    "name": "Jalón arrodillado a 1 mano en polea",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Cable_Low_Row_VBar",
+    "name": "Remo bajo en polea con agarre V",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Cable_Y_Raise_Standing",
+    "name": "Elevación Y en poleas cruzadas",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Cable_Lying_Bicep_Curl",
+    "name": "Curl acostado en polea baja",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Cable_Concentration_Curl",
+    "name": "Curl concentrado en polea baja",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Cable_Squat_Row",
+    "name": "Sentadilla con remo en polea",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Cable_Split_Squat_Press",
+    "name": "Press anti-rotación en zancada (polea)",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Cable_Crunch_Standing_Side",
+    "name": "Flexión lateral de pie en polea alta",
+    "equipment": "Poleas"
+  },
+  {
+    "id": "Dumbbell_Incline_Curl_Neutral",
+    "name": "Curl inclinado agarre neutro",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Dumbbell_Seated_Press_Neutral",
+    "name": "Press militar neutro con mancuernas",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Dumbbell_Lateral_Partial",
+    "name": "Elevaciones laterales parciales (tope)",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Dumbbell_Chest_Supported_Shrug",
+    "name": "Encogimientos inclinados (trapecio medio)",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Dumbbell_Deadlift_Conventional",
+    "name": "Peso muerto convencional con mancuernas",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Dumbbell_Split_Squat_Deficit",
+    "name": "Sentadilla dividida con déficit (mancuernas)",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Dumbbell_Cross_Body_RDL",
+    "name": "RDL cruzado a 1 mano (mancuerna)",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Dumbbell_Bench_Dip_Weighted",
+    "name": "Fondos en banco con disco/mancuerna",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Dumbbell_Hex_Press",
+    "name": "Hex Press con mancuernas",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Dumbbell_Preacher_Single_Arm",
+    "name": "Curl predicador a 1 mano (mancuerna)",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Dumbbell_Cuban_Rotation",
+    "name": "Rotación cubana con mancuernas",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Dumbbell_Windmill_Press",
+    "name": "Press inclinado rotacional (mancuerna)",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Dumbbell_Halo_Standing",
+    "name": "Halos con mancuerna",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Treadmill_Incline_Walk",
+    "name": "Caminata inclinada en cinta",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Treadmill_Tempo_Run",
+    "name": "Carrera continua en cinta",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Stationary_Bike_Moderate",
+    "name": "Bicicleta estática ritmo moderado",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Assault_Air_Bike_Intervals",
+    "name": "Air Bike / Assault Bike (intervalos)",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Rowing_Machine_Ergometer",
+    "name": "Remo ergómetro (Concept2)",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Elliptical_Trainer",
+    "name": "Elíptica continua",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "StairMaster_Climber",
+    "name": "Escaladora eléctrica (StairMaster)",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "SkiErg_Machine",
+    "name": "SkiErg (ergómetro de esquí)",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Battle_Ropes_Waves",
+    "name": "Cuerdas de batalla (Battle Ropes)",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Sled_Push_Heavy",
+    "name": "Empuje de trineo (Sled Push)",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Sled_Pull_Reverse",
+    "name": "Arrastre de trineo marcha atrás",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Kettlebell_Tabata_Swing",
+    "name": "Swing kettlebell por intervalo",
+    "equipment": "Kettlebell"
+  },
+  {
+    "id": "Shadow_Boxing_Round",
+    "name": "Sombra de boxeo (Shadow Boxing)",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Jumping_Lunges_Timed",
+    "name": "Zancadas con salto por tiempo",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Squat_Jumps_Timed",
+    "name": "Sentadillas con salto por tiempo",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "High_Knee_Run_Timed",
+    "name": "Skipping rodillas altas por tiempo",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Butt_Kicks_Timed",
+    "name": "Talones al glúteo por tiempo",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Inchworm_Walkouts_Timed",
+    "name": "Caminata de gusano (Inchworm)",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Bear_Crawl_Timed",
+    "name": "Desplazamiento del oso (Bear Crawl)",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Wall_Sit_Hold_Timed",
+    "name": "Sentadilla isométrica en pared",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "L_Sit_Tuck_Hold",
+    "name": "L-Sit en paralelas / silla",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Plank_Forearm_RKC_Timed",
+    "name": "Plancha de antebrazos estricta",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Dead_Bug_Isometric_Hold",
+    "name": "Dead Bug isométrico",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Single_Leg_Glute_Bridge_Hold",
+    "name": "Puente de glúteo a 1 pie isométrico",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Farmer_Carry_Timed",
+    "name": "Caminata del granjero por tiempo",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Lat_Wall_Stretch",
+    "name": "Estiramiento dorsal en pared",
+    "equipment": "Estiramiento"
+  },
+  {
+    "id": "Cross_Body_Shoulder_Stretch",
+    "name": "Estiramiento posterior de hombro",
+    "equipment": "Estiramiento"
+  },
+  {
+    "id": "Overhead_Tricep_Stretch",
+    "name": "Estiramiento de tríceps tras nuca",
+    "equipment": "Estiramiento"
+  },
+  {
+    "id": "Forearm_Flexor_Stretch",
+    "name": "Estiramiento flexores de antebrazo",
+    "equipment": "Estiramiento"
+  },
+  {
+    "id": "Forearm_Extensor_Stretch",
+    "name": "Estiramiento extensores de antebrazo",
+    "equipment": "Estiramiento"
+  },
+  {
+    "id": "Seated_Butterfly_Stretch",
+    "name": "Estiramiento mariposa (aductores)",
+    "equipment": "Estiramiento"
+  },
+  {
+    "id": "Frog_Adductor_Stretch",
+    "name": "Estiramiento rana (apertura cadera)",
+    "equipment": "Estiramiento"
+  },
+  {
+    "id": "Couch_Stretch_Quad",
+    "name": "Couch Stretch (flexor y cuádriceps)",
+    "equipment": "Estiramiento"
+  },
+  {
+    "id": "Standing_Calf_Wall_Stretch",
+    "name": "Estiramiento de gemelo en pared",
+    "equipment": "Estiramiento"
+  },
+  {
+    "id": "Soleus_Bent_Knee_Stretch",
+    "name": "Estiramiento de sóleo (rodilla flexionada)",
+    "equipment": "Estiramiento"
+  },
+  {
+    "id": "Seated_Spinal_Twist",
+    "name": "Torsión espinal sentada",
+    "equipment": "Estiramiento"
+  },
+  {
+    "id": "Supine_Knee_To_Chest",
+    "name": "Rodilla al pecho supina",
+    "equipment": "Estiramiento"
+  },
+  {
+    "id": "Thoracic_Foam_Roller_Stretch",
+    "name": "Extensión torácica en rodillo",
+    "equipment": "Estiramiento"
+  },
+  {
+    "id": "Upper_Trap_Side_Neck_Stretch",
+    "name": "Estiramiento trapecio superior lateral",
+    "equipment": "Estiramiento"
+  },
+  {
+    "id": "Deep_Squat_Primal_Hold",
+    "name": "Sentadilla profunda pasiva (descanso)",
+    "equipment": "Estiramiento"
+  },
+  {
+    "id": "Seated_Forward_Fold_Stretch",
+    "name": "Pinza sentada (isquios y lumbar)",
+    "equipment": "Estiramiento"
+  },
+  {
+    "id": "World_Greatest_Hold_Side",
+    "name": "Estiramiento del corredor con rotación",
+    "equipment": "Estiramiento"
+  },
+  {
+    "id": "Puppy_Pose_Shoulder_Stretch",
+    "name": "Postura del cachorro (dorsal y pecho)",
+    "equipment": "Estiramiento"
+  },
+  {
+    "id": "KB_Turkish_Get_Up",
+    "name": "Turkish Get-Up con kettlebell",
+    "equipment": "Kettlebell"
+  },
+  {
+    "id": "KB_Single_Arm_Swing",
+    "name": "Swing a 1 brazo con kettlebell",
+    "equipment": "Kettlebell"
+  },
+  {
+    "id": "KB_Snatch",
+    "name": "Arranque (Snatch) con kettlebell",
+    "equipment": "Kettlebell"
+  },
+  {
+    "id": "KB_Front_Rack_Squat",
+    "name": "Sentadilla Front Rack con kettlebell",
+    "equipment": "Kettlebell"
+  },
+  {
+    "id": "KB_Double_Clean",
+    "name": "Cargada doble con kettlebells",
+    "equipment": "Kettlebell"
+  },
+  {
+    "id": "KB_Windmill",
+    "name": "Molino (Windmill) con kettlebell",
+    "equipment": "Kettlebell"
+  },
+  {
+    "id": "KB_Gorilla_Row",
+    "name": "Gorilla Row alterno con kettlebells",
+    "equipment": "Kettlebell"
+  },
+  {
+    "id": "KB_Cossack_Squat",
+    "name": "Sentadilla Cosaca con kettlebell",
+    "equipment": "Kettlebell"
+  },
+  {
+    "id": "Muscle_Up_Bar",
+    "name": "Muscle-Up en barra fija",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Muscle_Up_Rings",
+    "name": "Muscle-Up en anillas",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Skin_The_Cat_Rings",
+    "name": "Skin the Cat en anillas",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Front_Lever_Tuck_Hold",
+    "name": "Front Lever Tuck isométrico",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Back_Lever_Tuck_Hold",
+    "name": "Back Lever Tuck isométrico",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Planche_Lean_Hold",
+    "name": "Planche Lean isométrico en piso",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Pistol_Squat_Full",
+    "name": "Sentadilla Pistola completa (1 pierna)",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Shrimp_Squat",
+    "name": "Sentadilla Camarón (Shrimp Squat)",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Ring_Dips_Strict",
+    "name": "Fondos estrictos en anillas",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Bar_Straight_Bar_Dip",
+    "name": "Fondos en barra recta",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Korean_Dips_Bar",
+    "name": "Fondos coreanos en barra",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Australian_Pullup_Wide",
+    "name": "Dominadas australianas agarre ancho",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Clap_Pullup_Explosive",
+    "name": "Dominadas explosivas con palmada",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "L_Sit_Pullup",
+    "name": "Dominadas en L-Sit",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Typewriter_Pullup",
+    "name": "Dominadas Typewriter en barra",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Archer_Pullup",
+    "name": "Dominadas Arquero en barra",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Ring_Curl_Bicep",
+    "name": "Curl de bíceps en anillas",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Backpack_Bulgarian_Pause",
+    "name": "Búlgara con mochila y pausa 2 s",
+    "equipment": "Mochila"
+  },
+  {
+    "id": "Backpack_Floor_Press",
+    "name": "Floor Press con mochila cargada",
+    "equipment": "Mochila"
+  },
+  {
+    "id": "Backpack_Good_Morning",
+    "name": "Buenos días con mochila al frente",
+    "equipment": "Mochila"
+  },
+  {
+    "id": "Backpack_Overhead_Press",
+    "name": "Press militar con mochila cargada",
+    "equipment": "Mochila"
+  },
+  {
+    "id": "Band_Squat_Pause",
+    "name": "Sentadilla con banda y pausa",
+    "equipment": "Ligas"
+  },
+  {
+    "id": "Band_Clamshell_Glute",
+    "name": "Almeja (Clamshell) con banda",
+    "equipment": "Ligas"
+  },
+  {
+    "id": "Band_Monster_Walk",
+    "name": "Monster Walk lateral con banda",
+    "equipment": "Ligas"
+  },
+  {
+    "id": "Band_Bicep_21s",
+    "name": "Curl 21s con banda elástica",
+    "equipment": "Ligas"
+  },
+  {
+    "id": "Band_Incline_Chest_Press",
+    "name": "Press inclinado con banda en puerta",
+    "equipment": "Ligas"
+  },
+  {
+    "id": "Band_Seated_Row",
+    "name": "Remo sentado con banda en pies",
+    "equipment": "Ligas"
+  },
+  {
+    "id": "Band_Hamstring_Curl_Prone",
+    "name": "Curl femoral boca abajo con banda",
+    "equipment": "Ligas"
+  },
+  {
+    "id": "Band_Donkey_Kick",
+    "name": "Patada de glúteo con banda",
+    "equipment": "Ligas"
   }
 ]

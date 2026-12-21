@@ -103,13 +103,6 @@ class HealthService {
     HealthDataType.WORKOUT,
     HealthDataType.WATER,
   ];
-  static const _allAccess = [
-    HealthDataAccess.READ,
-    HealthDataAccess.READ,
-    HealthDataAccess.READ,
-    HealthDataAccess.READ,
-    HealthDataAccess.READ_WRITE,
-  ];
 
   TargetPlatform get _platform => _platformOverride ?? defaultTargetPlatform;
 
@@ -311,38 +304,23 @@ class HealthService {
 
       if (requestPermission &&
           (!stepsGranted || !energyGranted || !waterGranted)) {
-        var authGranted = false;
+        // Always request read-only permissions FIRST so Honor/Xiaomi/Android 14
+        // Health Connect ROMs don't reject the whole dialog on a write scope.
         try {
-          authGranted = await _health.requestAuthorization(
+          await _health.requestAuthorization(
             _allTypes,
-            permissions: _allAccess,
+            permissions: const [
+              HealthDataAccess.READ,
+              HealthDataAccess.READ,
+              HealthDataAccess.READ,
+              HealthDataAccess.READ,
+              HealthDataAccess.READ,
+            ],
           );
+        } on TimeoutException {
+          rethrow;
         } catch (_) {
-          authGranted = false;
-        }
-        if (!authGranted) {
-          // Fallback 1: read-only bundle (avoids write-permission blocks on Honor/Xiaomi ROMs).
-          try {
-            authGranted = await _health.requestAuthorization(
-              const [
-                HealthDataType.STEPS,
-                HealthDataType.ACTIVE_ENERGY_BURNED,
-                HealthDataType.TOTAL_CALORIES_BURNED,
-                HealthDataType.WATER,
-              ],
-              permissions: const [
-                HealthDataAccess.READ,
-                HealthDataAccess.READ,
-                HealthDataAccess.READ,
-                HealthDataAccess.READ,
-              ],
-            );
-          } catch (_) {
-            authGranted = false;
-          }
-        }
-        if (!authGranted) {
-          // Fallback 2: minimal core read pair.
+          // Fallback: minimal core read pair.
           try {
             await _health.requestAuthorization(
               const [HealthDataType.STEPS, HealthDataType.ACTIVE_ENERGY_BURNED],
@@ -352,6 +330,13 @@ class HealthService {
             rethrow;
           } catch (_) {}
         }
+        // Optional non-blocking write permission request for hydration.
+        try {
+          await _health.requestAuthorization(
+            _waterTypes,
+            permissions: _waterWriteAccess,
+          );
+        } catch (_) {}
         // Re-check every metric individually — never drop partial grants!
         stepsGranted = await _hasPerm(_stepsTypes, _stepsAccess);
         energyGranted = await _hasPerm(_energyTypes, _energyAccess);
@@ -363,43 +348,74 @@ class HealthService {
         waterGranted = await _hasPerm(_waterTypes, _waterAccess);
       }
 
-      final anyGranted =
+      final anyReportedGranted =
           stepsGranted ||
           energyGranted ||
           totalEnergyGranted ||
           workoutGranted ||
           waterGranted;
-      if (!anyGranted) {
-        return const StepsReading(StepsStatus.notGranted);
-      }
 
       final now = DateTime.now();
       final start = DateTime(now.year, now.month, now.day);
       _lastSources = const [];
+      var readSucceededWithoutPermError = false;
+      var hitPermissionError = false;
 
+      bool isPermissionFailure(Object err) {
+        final msg = err.toString().toLowerCase();
+        return msg.contains('securityexception') ||
+            msg.contains('permission') ||
+            msg.contains('not authorized') ||
+            msg.contains('unauthorized');
+      }
+
+      // On Android 14+ / Honor MagicOS, hasPermissions() can report false even
+      // when permissions are granted in Health Connect settings. Always attempt
+      // guarded optimistic reads before declaring notGranted.
       var safeSteps = 0;
-      if (stepsGranted) {
+      try {
+        final agg = await _health
+            .getTotalStepsInInterval(start, now)
+            .timeout(_timeout);
+        if (agg != null && agg >= 0) {
+          readSucceededWithoutPermError = true;
+          if (agg > safeSteps) safeSteps = agg;
+        }
+      } on TimeoutException {
+        rethrow;
+      } catch (e) {
+        if (isPermissionFailure(e)) hitPermissionError = true;
+      }
+      if (safeSteps <= 0) {
         try {
-          final agg = await _health
-              .getTotalStepsInInterval(start, now)
+          final rawStepPoints = await _health
+              .getHealthDataFromTypes(
+                types: _stepsTypes,
+                startTime: start,
+                endTime: now,
+              )
               .timeout(_timeout);
-          if (agg != null && agg > 0) safeSteps = agg;
+          readSucceededWithoutPermError = true;
+          final deduped = _health.removeDuplicates(rawStepPoints);
+          var sum = 0.0;
+          for (final point in deduped) {
+            _recordSource(point);
+            final val = point.value;
+            if (val is NumericHealthValue) {
+              final raw = val.numericValue.toDouble();
+              if (raw.isFinite && raw > 0 && raw <= 200000) sum += raw;
+            }
+          }
+          if (sum.round() > safeSteps) safeSteps = sum.round();
         } on TimeoutException {
           rethrow;
-        } catch (_) {}
-        if (safeSteps <= 0) {
-          final fallbackSteps = await _readNumericTotal(
-            _stepsTypes,
-            start,
-            now,
-            maxTotal: 200000,
-          );
-          if (fallbackSteps > safeSteps) safeSteps = fallbackSteps;
+        } catch (e) {
+          if (isPermissionFailure(e)) hitPermissionError = true;
         }
       }
 
       var activeCalories = 0;
-      if (energyGranted) {
+      if (energyGranted || !hitPermissionError) {
         activeCalories = await _readNumericTotal(
           _energyTypes,
           start,
@@ -407,7 +423,7 @@ class HealthService {
           maxTotal: 15000,
         );
       }
-      if (activeCalories <= 0 && workoutGranted) {
+      if (activeCalories <= 0 && (workoutGranted || !hitPermissionError)) {
         activeCalories = await _readNumericTotal(
           _workoutTypes,
           start,
@@ -415,7 +431,7 @@ class HealthService {
           maxTotal: 15000,
         );
       }
-      if (activeCalories <= 0 && totalEnergyGranted) {
+      if (activeCalories <= 0 && (totalEnergyGranted || !hitPermissionError)) {
         final totalKcal = await _readNumericTotal(
           _totalEnergyTypes,
           start,
@@ -426,6 +442,13 @@ class HealthService {
           // Conservative active estimate when only total energy is reported by Honor Health.
           activeCalories = (safeSteps * 0.04).round().clamp(0, totalKcal);
         }
+      }
+
+      if (!anyReportedGranted &&
+          !readSucceededWithoutPermError &&
+          safeSteps == 0 &&
+          activeCalories == 0) {
+        return const StepsReading(StepsStatus.notGranted);
       }
 
       final waterMl = waterGranted

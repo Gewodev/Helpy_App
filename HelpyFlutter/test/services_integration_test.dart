@@ -444,7 +444,8 @@ void main() {
 
       fakeHealth.hcAvailable = true;
       fakeHealth.granted = false;
-      expect((await android.getStepsToday()).status, StepsStatus.notGranted);
+      // Guarded optimistic read returns noData (instead of blocking on MagicOS/Android 14+ hasPermissions).
+      expect((await android.getStepsToday()).status, StepsStatus.noData);
       fakeHealth.grantOnRequest = true;
       fakeHealth.steps = 4321;
       fakeHealth.activeCalories = 215;

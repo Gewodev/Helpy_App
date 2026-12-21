@@ -881,7 +881,7 @@ class MacroFlameIcon extends StatelessWidget {
   }
 }
 
-/// Shared centered streak + 7-day dot pill used in Diario, Hábitos & Entreno headers.
+/// Shared centered streak + 7-day weekday indicator pill used across tabs.
 class HelpyStreakHeaderPill extends StatelessWidget {
   const HelpyStreakHeaderPill({
     super.key,
@@ -894,21 +894,73 @@ class HelpyStreakHeaderPill extends StatelessWidget {
   final List<bool> activeDays;
   final String? tooltip;
 
+  static const _dayLetters = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+
+  static ({Color primary, Color fill, Color glow}) _flamePalette(
+    int days,
+    HelpyTokens c,
+  ) {
+    if (days >= 90) {
+      return (
+        primary: const Color(0xFF7C3AED),
+        fill: const Color(0xFF8B5CF6),
+        glow: const Color(0xFF7C3AED).withValues(alpha: 0.32),
+      );
+    }
+    if (days >= 30) {
+      return (
+        primary: const Color(0xFF2563EB),
+        fill: const Color(0xFF3B82F6),
+        glow: const Color(0xFF2563EB).withValues(alpha: 0.30),
+      );
+    }
+    if (days >= 7) {
+      return (
+        primary: const Color(0xFFEA580C),
+        fill: const Color(0xFFEF4444),
+        glow: const Color(0xFFEA580C).withValues(alpha: 0.22),
+      );
+    }
+    if (days > 0) {
+      return (
+        primary: const Color(0xFFD97706),
+        fill: const Color(0xFFF59E0B),
+        glow: Colors.transparent,
+      );
+    }
+    return (primary: c.inkFaint, fill: c.border, glow: Colors.transparent);
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
+    final palette = _flamePalette(days, c);
     final dots = List<bool>.generate(
       7,
       (i) => i < activeDays.length && activeDays[i],
     );
+    final hasGlow = days >= 7;
     final content = DecoratedBox(
       decoration: BoxDecoration(
         color: c.surface,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: c.border),
+        border: Border.all(
+          color: days >= 30
+              ? palette.primary.withValues(alpha: 0.38)
+              : c.border,
+        ),
+        boxShadow: hasGlow
+            ? [
+                BoxShadow(
+                  color: palette.glow,
+                  blurRadius: days >= 30 ? 10 : 6,
+                  offset: const Offset(0, 1),
+                ),
+              ]
+            : null,
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6.5),
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Row(
@@ -917,7 +969,7 @@ class HelpyStreakHeaderPill extends StatelessWidget {
               Icon(
                 Icons.local_fire_department_rounded,
                 size: 16,
-                color: days > 0 ? const Color(0xFFD97706) : c.inkFaint,
+                color: palette.primary,
               ),
               const SizedBox(width: 4),
               Text(
@@ -925,22 +977,38 @@ class HelpyStreakHeaderPill extends StatelessWidget {
                 style: TextStyle(
                   fontFamily: 'Inter',
                   fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: days > 0 ? const Color(0xFFD97706) : c.ink,
+                  fontWeight: FontWeight.w800,
+                  color: days > 0 ? palette.primary : c.ink,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 9),
               for (var i = 0; i < dots.length; i++)
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 240),
                   curve: Curves.easeOutCubic,
-                  width: 7.5,
-                  height: 7.5,
+                  width: 15.5,
+                  height: 15.5,
                   margin: EdgeInsets.only(right: i < 6 ? 3.5 : 0),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: dots[i] ? const Color(0xFFF59E0B) : c.border,
+                    color: dots[i] ? palette.fill : c.tint,
+                    border: Border.all(
+                      color: dots[i] ? palette.fill : c.border,
+                      width: 0.8,
+                    ),
+                  ),
+                  child: Center(
+                    child: Text(
+                      _dayLetters[i],
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 8.5,
+                        height: 1.0,
+                        fontWeight: FontWeight.w800,
+                        color: dots[i] ? Colors.white : c.inkFaint,
+                      ),
+                    ),
                   ),
                 ),
             ],
@@ -955,4 +1023,153 @@ class HelpyStreakHeaderPill extends StatelessWidget {
           : Tooltip(message: tooltip, child: content),
     );
   }
+}
+
+/// Official-style geometric Health Connect four-color heart mark.
+class HealthConnectMark extends StatelessWidget {
+  const HealthConnectMark({super.key, this.size = 28});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox.square(
+      dimension: size,
+      child: CustomPaint(painter: _HealthConnectMarkPainter()),
+    );
+  }
+}
+
+class _HealthConnectMarkPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final sw = w * 0.24;
+    Paint stroke(Color color) => Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = sw
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    // Lower-left to top-center (blue) and lower-right to top-center (green/yellow).
+    canvas.drawLine(
+      Offset(w * 0.24, h * 0.48),
+      Offset(w * 0.50, h * 0.74),
+      stroke(const Color(0xFF34A853)),
+    );
+    canvas.drawLine(
+      Offset(w * 0.50, h * 0.74),
+      Offset(w * 0.76, h * 0.48),
+      stroke(const Color(0xFF4285F4)),
+    );
+    canvas.drawLine(
+      Offset(w * 0.24, h * 0.48),
+      Offset(w * 0.36, h * 0.28),
+      stroke(const Color(0xFFFBBC04)),
+    );
+    canvas.drawLine(
+      Offset(w * 0.76, h * 0.48),
+      Offset(w * 0.64, h * 0.28),
+      stroke(const Color(0xFFEA4335)),
+    );
+    canvas.drawLine(
+      Offset(w * 0.36, h * 0.28),
+      Offset(w * 0.50, h * 0.42),
+      stroke(const Color(0xFFFBBC04)),
+    );
+    canvas.drawLine(
+      Offset(w * 0.64, h * 0.28),
+      Offset(w * 0.50, h * 0.42),
+      stroke(const Color(0xFFEA4335)),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Shared subtle editorial backdrop rings + progression bars (~5% opacity).
+class HelpySubtleAuthBackdrop extends StatelessWidget {
+  const HelpySubtleAuthBackdrop({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    return IgnorePointer(
+      child: CustomPaint(
+        painter: _HelpyAuthBackdropPainter(
+          accent: c.accent,
+          carbs: c.carbs,
+          protein: c.protein,
+        ),
+      ),
+    );
+  }
+}
+
+class _HelpyAuthBackdropPainter extends CustomPainter {
+  const _HelpyAuthBackdropPainter({
+    required this.accent,
+    required this.carbs,
+    required this.protein,
+  });
+
+  final Color accent;
+  final Color carbs;
+  final Color protein;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ringPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 14
+      ..strokeCap = StrokeCap.round
+      ..color = accent.withValues(alpha: 0.05);
+    canvas.drawArc(
+      Rect.fromCircle(
+        center: Offset(size.width * 0.92, size.height * 0.14),
+        radius: 90,
+      ),
+      -math.pi / 2,
+      math.pi * 1.45,
+      false,
+      ringPaint,
+    );
+    canvas.drawArc(
+      Rect.fromCircle(
+        center: Offset(size.width * 0.08, size.height * 0.88),
+        radius: 108,
+      ),
+      math.pi * 0.2,
+      math.pi * 1.2,
+      false,
+      ringPaint..color = carbs.withValues(alpha: 0.048),
+    );
+    canvas.drawCircle(
+      Offset(size.width * 0.14, size.height * 0.22),
+      42,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..color = protein.withValues(alpha: 0.07),
+    );
+    final barPaint = Paint()..color = accent.withValues(alpha: 0.042);
+    const heights = [26.0, 42.0, 34.0, 58.0, 48.0, 70.0];
+    final startX = size.width - 130.0;
+    final baseY = size.height - 20.0;
+    for (var i = 0; i < heights.length; i++) {
+      final r = RRect.fromRectAndRadius(
+        Rect.fromLTWH(startX + i * 18.0, baseY - heights[i], 10, heights[i]),
+        const Radius.circular(5),
+      );
+      canvas.drawRRect(r, barPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _HelpyAuthBackdropPainter oldDelegate) =>
+      oldDelegate.accent != accent ||
+      oldDelegate.carbs != carbs ||
+      oldDelegate.protein != protein;
 }

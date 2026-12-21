@@ -61,6 +61,70 @@ Future<Uint8List> _boundedFoodPng(Uint8List bytes, int maximumSide) async {
   }
 }
 
+/// Crops the central square/rectangle (e.g. 72%) and re-encodes to PNG so small
+/// barcodes photographed from farther away become readable for MLKit.
+Future<Uint8List?> _centerCropPng(
+  Uint8List bytes, {
+  double ratio = 0.72,
+}) async {
+  final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+  try {
+    final descriptor = await ui.ImageDescriptor.encoded(buffer);
+    try {
+      final w = descriptor.width;
+      final h = descriptor.height;
+      if (w < 120 || h < 120) return null;
+      final longest = w > h ? w : h;
+      final maxDim = 1800;
+      final codec = await descriptor.instantiateCodec(
+        targetWidth: longest > maxDim ? (w * maxDim / longest).round() : w,
+        targetHeight: longest > maxDim ? (h * maxDim / longest).round() : h,
+      );
+      try {
+        final image = (await codec.getNextFrame()).image;
+        try {
+          final cw = image.width.toDouble();
+          final ch = image.height.toDouble();
+          final cropW = cw * ratio;
+          final cropH = ch * ratio;
+          final src = Rect.fromLTWH(
+            (cw - cropW) / 2,
+            (ch - cropH) / 2,
+            cropW,
+            cropH,
+          );
+          final dst = Rect.fromLTWH(0, 0, cropW, cropH);
+          final recorder = ui.PictureRecorder();
+          final canvas = ui.Canvas(recorder, dst);
+          canvas.drawImageRect(image, src, dst, ui.Paint());
+          final picture = recorder.endRecording();
+          final cropped = await picture.toImage(cropW.round(), cropH.round());
+          picture.dispose();
+          try {
+            final png = await cropped.toByteData(
+              format: ui.ImageByteFormat.png,
+            );
+            return png?.buffer.asUint8List(
+              png.offsetInBytes,
+              png.lengthInBytes,
+            );
+          } finally {
+            cropped.dispose();
+          }
+        } finally {
+          image.dispose();
+        }
+      } finally {
+        codec.dispose();
+      }
+    } finally {
+      descriptor.dispose();
+    }
+  } finally {
+    buffer.dispose();
+  }
+}
+
 /// Fast on-device lighting/contrast check (32x32 sample) before spending AI quota.
 Future<({bool tooDark, bool lowContrast})> _assessPhotoQuality(
   Uint8List bytes,
@@ -299,52 +363,93 @@ class _ScanScreenState extends State<ScanScreen> {
         }
       }
 
-      // Step A: Try barcode / QR detection FIRST on the original full-resolution image!
+      // Step A: 3-pass barcode / QR detection before OCR or food vision:
+      // 1) Original full-res path, 2) normalized PNG/JPEG bytes, 3) 75% center crop
+      // (fixes distant/small barcodes on high-MP phone photos and EXIF orientation quirks).
       String? detectedCode;
       bool sawNonFoodQr = false;
+      Future<bool> probePath(
+        String path, {
+        List<BarcodeFormat> formats = const [],
+      }) async {
+        try {
+          final capture = await MobileScannerPlatform.instance.analyzeImage(
+            path,
+            formats: formats,
+          );
+          final code = _extractBarcode(capture);
+          if (code != null) {
+            detectedCode = code;
+            return true;
+          }
+          if ((capture?.barcodes ?? const <Barcode>[]).any(
+            (b) => (b.rawValue ?? '').trim().isNotEmpty,
+          )) {
+            sawNonFoodQr = true;
+          }
+        } catch (_) {}
+        return false;
+      }
+
       if (!kIsWeb) {
         final candidatePaths = <String>{
           if (file.path.isNotEmpty) file.path,
           if (scanPath.isNotEmpty) scanPath,
         };
         for (final path in candidatePaths) {
+          if (await probePath(path, formats: _autoBarcodeFormats)) break;
+        }
+        // Pass 2: re-encode orientation-baked high-res PNG (up to 1800px) if needed.
+        File? highResFile;
+        File? cropFile;
+        try {
+          if (detectedCode == null && !sawNonFoodQr) {
+            final hiPng = await _boundedFoodPng(rawBytes, 1800);
+            highResFile = await _writeTempImage(hiPng, 'png');
+            if (highResFile != null) {
+              await probePath(highResFile.path, formats: _autoBarcodeFormats);
+              if (detectedCode == null && !sawNonFoodQr) {
+                await probePath(highResFile.path);
+              }
+            }
+          }
+          // Pass 3: center-cropped 75% frame for distant barcodes in gallery photos.
+          if (detectedCode == null && !sawNonFoodQr) {
+            final cropped = await _centerCropPng(rawBytes, ratio: 0.72);
+            if (cropped != null) {
+              cropFile = await _writeTempImage(cropped, 'png');
+              if (cropFile != null) {
+                await probePath(cropFile.path, formats: _autoBarcodeFormats);
+                if (detectedCode == null && !sawNonFoodQr) {
+                  await probePath(cropFile.path);
+                }
+              }
+            }
+          }
+        } catch (_) {
+          // Non-fatal: continue gracefully to label / dish detection.
+        } finally {
           try {
-            final capture = await MobileScannerPlatform.instance.analyzeImage(
-              path,
-              formats: _autoBarcodeFormats,
-            );
-            detectedCode = _extractBarcode(capture);
-            if (detectedCode != null) break;
-            if ((capture?.barcodes ?? const <Barcode>[]).any(
-              (b) => (b.rawValue ?? '').trim().isNotEmpty,
-            )) {
-              sawNonFoodQr = true;
+            if (highResFile != null && highResFile.existsSync()) {
+              highResFile.deleteSync();
             }
           } catch (_) {}
-        }
-        if (detectedCode == null && !sawNonFoodQr && scanPath.isNotEmpty) {
           try {
-            final capture = await MobileScannerPlatform.instance.analyzeImage(
-              scanPath,
-            );
-            detectedCode = _extractBarcode(capture);
-            if (detectedCode == null &&
-                (capture?.barcodes ?? const <Barcode>[]).any(
-                  (b) => (b.rawValue ?? '').trim().isNotEmpty,
-                )) {
-              sawNonFoodQr = true;
+            if (cropFile != null && cropFile.existsSync()) {
+              cropFile.deleteSync();
             }
           } catch (_) {}
         }
       }
       if (!mounted) return;
-      if (detectedCode != null) {
+      final foundCode = detectedCode;
+      if (foundCode != null) {
         setState(() {
           _busy = false;
           _busyMessage = null;
         });
-        _code.text = detectedCode;
-        await _findCode(detectedCode);
+        _code.text = foundCode;
+        await _findCode(foundCode);
         return;
       }
       if (sawNonFoodQr) {
@@ -1501,14 +1606,20 @@ class _BarcodeCamera extends StatefulWidget {
 
 class _BarcodeCameraState extends State<_BarcodeCamera> {
   final _scanner = MobileScannerController(
-    formats: [
+    formats: const [
       BarcodeFormat.ean13,
       BarcodeFormat.ean8,
       BarcodeFormat.upcA,
       BarcodeFormat.upcE,
       BarcodeFormat.code128,
+      BarcodeFormat.code39,
+      BarcodeFormat.code93,
+      BarcodeFormat.itf14,
+      BarcodeFormat.qrCode,
+      BarcodeFormat.dataMatrix,
     ],
-    detectionSpeed: DetectionSpeed.noDuplicates,
+    cameraResolution: const Size(1920, 1080),
+    detectionSpeed: DetectionSpeed.normal,
   );
   final _picker = ImagePicker();
   bool _reported = false;

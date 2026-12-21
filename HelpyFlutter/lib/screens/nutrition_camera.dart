@@ -76,8 +76,11 @@ class _NutritionCameraState extends State<NutritionCamera>
     BarcodeFormat.code39,
     BarcodeFormat.code93,
     BarcodeFormat.itf14,
+    BarcodeFormat.itf2of5,
+    BarcodeFormat.codabar,
     BarcodeFormat.qrCode,
     BarcodeFormat.dataMatrix,
+    BarcodeFormat.pdf417,
   ];
 
   final _picker = ImagePicker();
@@ -153,15 +156,11 @@ class _NutritionCameraState extends State<NutritionCamera>
       try {
         if (useScanner) {
           scanner = MobileScannerController(
-            autoStart: false,
+            autoStart: true,
             formats: _formats,
-            cameraResolution: const Size(1920, 1080),
             detectionSpeed: DetectionSpeed.normal,
           );
           setState(() => _barcode = scanner);
-          await WidgetsBinding.instance.endOfFrame;
-          if (!mounted || _request != request) return;
-          await scanner.start();
         } else {
           final cameras = await native.availableCameras();
           if (!mounted || _request != request) return;
@@ -366,11 +365,6 @@ class _NutritionCameraState extends State<NutritionCamera>
               frameWidth = (bounds.maxWidth * 0.76).clamp(210.0, 330.0);
               frameHeight = (bounds.maxHeight * 0.46).clamp(250.0, 390.0);
           }
-          final scanWindow = Rect.fromCenter(
-            center: Offset(bounds.maxWidth / 2, bounds.maxHeight * 0.44),
-            width: frameWidth,
-            height: frameHeight,
-          );
 
           return Stack(
             fit: StackFit.expand,
@@ -402,7 +396,6 @@ class _NutritionCameraState extends State<NutritionCamera>
               else if (scanner != null && scanning)
                 MobileScanner(
                   controller: scanner,
-                  scanWindow: scanWindow,
                   useAppLifecycleState: false,
                   onDetect: (capture) {
                     if (busy) return;
@@ -570,21 +563,59 @@ class _NutritionCameraState extends State<NutritionCamera>
                                 ),
                               ),
                             ),
-                          if (widget.onLabelFallback && scanning) ...[
+                          if (scanning) ...[
                             const SizedBox(height: 8),
-                            TextButton.icon(
-                              style: TextButton.styleFrom(
-                                foregroundColor: Colors.white,
-                              ),
-                              onPressed: busy
-                                  ? null
-                                  : () =>
-                                        _switchMode(NutritionCaptureMode.label),
-                              icon: const Icon(
-                                Icons.document_scanner_outlined,
-                                size: 17,
-                              ),
-                              label: const Text('Leer etiqueta nutricional'),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              alignment: WrapAlignment.center,
+                              children: [
+                                TextButton.icon(
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: Colors.white,
+                                    backgroundColor: Colors.white.withValues(
+                                      alpha: 0.14,
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 8,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                  ),
+                                  onPressed: busy
+                                      ? null
+                                      : () => _act(widget.onManualCode),
+                                  icon: const Icon(
+                                    Icons.keyboard_outlined,
+                                    size: 16,
+                                  ),
+                                  label: const Text(
+                                    'Escribir código',
+                                    style: TextStyle(fontSize: 12.5),
+                                  ),
+                                ),
+                                if (widget.onLabelFallback)
+                                  TextButton.icon(
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: Colors.white,
+                                    ),
+                                    onPressed: busy
+                                        ? null
+                                        : () => _switchMode(
+                                            NutritionCaptureMode.label,
+                                          ),
+                                    icon: const Icon(
+                                      Icons.document_scanner_outlined,
+                                      size: 16,
+                                    ),
+                                    label: const Text(
+                                      'Leer etiqueta',
+                                      style: TextStyle(fontSize: 12.5),
+                                    ),
+                                  ),
+                              ],
                             ),
                           ] else if (widget.onRecoveredPhoto != null &&
                               !scanning) ...[

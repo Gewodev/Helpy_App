@@ -13,6 +13,7 @@ import 'scan_screen.dart';
 enum _SearchScope {
   all,
   dishes,
+  packaged,
   recent,
   basics,
   protein,
@@ -43,6 +44,7 @@ class _SearchScreenState extends State<SearchScreen> {
   final _search = TextEditingController();
   Iterable<({FoodResult food, List<String> aliases})> _staples = const [];
   List<({FoodResult food, List<String> aliases})> _dishes = const [];
+  Map<String, FoodResult> _barcodes = const {};
   List<FoodResult> _products = const [];
   _SearchScope _scope = _SearchScope.all;
   String? _notice;
@@ -58,15 +60,23 @@ class _SearchScreenState extends State<SearchScreen> {
   Future<void> _loadCatalog() async {
     try {
       final local = await FoodSearchService.loadCatalog();
-      if (mounted) {
-        setState(() {
-          _staples = local.values.where((row) => row.food.serving == '100 g');
-          _dishes = FoodRagEngine.catalogDishes(local);
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _staples = local.values.where((row) => row.food.serving == '100 g');
+        _dishes = FoodRagEngine.catalogDishes(local);
+      });
     } catch (_) {
       if (mounted) setState(() => _notice = 'Catálogo local no disponible.');
+      return;
     }
+    // Load 7,642+ packaged barcodes asynchronously so staples/dishes appear immediately.
+    FoodSearchService.loadVerifiedBarcodes()
+        .then((barcodes) {
+          if (mounted && barcodes.isNotEmpty) {
+            setState(() => _barcodes = barcodes);
+          }
+        })
+        .catchError((_) {});
   }
 
   @override
@@ -192,6 +202,7 @@ class _SearchScreenState extends State<SearchScreen> {
   static bool _matchesCategory(_SearchScope scope, FoodResult food) {
     if (scope == _SearchScope.all ||
         scope == _SearchScope.dishes ||
+        scope == _SearchScope.packaged ||
         scope == _SearchScope.recent ||
         scope == _SearchScope.basics) {
       return true;
@@ -272,6 +283,7 @@ class _SearchScreenState extends State<SearchScreen> {
         ].any(text.contains);
       case _SearchScope.all:
       case _SearchScope.dishes:
+      case _SearchScope.packaged:
       case _SearchScope.recent:
       case _SearchScope.basics:
         return true;
@@ -328,12 +340,33 @@ class _SearchScreenState extends State<SearchScreen> {
     }
 
     final includeRecent =
-        _scope != _SearchScope.basics && _scope != _SearchScope.dishes;
+        _scope != _SearchScope.basics &&
+        _scope != _SearchScope.dishes &&
+        _scope != _SearchScope.packaged;
     final includeDishes =
         !isPicker &&
         (_scope == _SearchScope.all || _scope == _SearchScope.dishes);
     final includeBasics =
-        _scope != _SearchScope.recent && _scope != _SearchScope.dishes;
+        _scope != _SearchScope.recent &&
+        _scope != _SearchScope.dishes &&
+        _scope != _SearchScope.packaged;
+    final includePackaged =
+        _scope == _SearchScope.all ||
+        _scope == _SearchScope.packaged ||
+        _scope == _SearchScope.protein ||
+        _scope == _SearchScope.carbs ||
+        _scope == _SearchScope.produce ||
+        _scope == _SearchScope.dairy;
+    final localPackaged = (includePackaged && query.length >= 2)
+        ? FoodSearchService.searchLocalBarcodes(query, _barcodes, limit: 35)
+        : (includePackaged && _scope == _SearchScope.packaged)
+        ? _barcodes.values
+              .where(
+                (f) => (f.source?.contains('PE') ?? false) || (f.brand != null),
+              )
+              .take(40)
+              .toList()
+        : const <FoodResult>[];
     final matches = <String, FoodResult>{};
     for (final food in [
       if (includeRecent)
@@ -350,21 +383,30 @@ class _SearchScreenState extends State<SearchScreen> {
         ...FoodSearchService.localSearch(query, _staples)
             .where((food) => _matchesCategory(_scope, food))
             .take(query.isEmpty ? 20 : 28),
+      if (includePackaged) ...localPackaged,
       if (includeDishes && query.isEmpty && _scope == _SearchScope.all)
         ..._dishes.take(8).map((entry) => entry.food),
-      if (_scope == _SearchScope.all ||
-          _scope == _SearchScope.protein ||
-          _scope == _SearchScope.carbs ||
-          _scope == _SearchScope.produce ||
-          _scope == _SearchScope.dairy)
-        ..._products,
+      if (includePackaged) ..._products,
     ]) {
       if (!_matchesCategory(_scope, food)) continue;
-      if (isPicker && food.serving != '100 g') continue;
-      matches.putIfAbsent(
-        FoodSearchService.normalizeQuery('${food.name} ${food.brand ?? ''}'),
-        () => food,
+      if (isPicker && food.serving != '100 g' && food.serving != '100 ml') {
+        continue;
+      }
+      final key = FoodSearchService.normalizeQuery(
+        '${food.name} ${food.brand ?? ''}',
       );
+      final nameOnlyKey = FoodSearchService.normalizeQuery(food.name);
+      final dedupeKey = (food.brand == null || food.brand!.trim().isEmpty)
+          ? nameOnlyKey
+          : key;
+      final existing = matches[dedupeKey];
+      if (existing == null ||
+          (existing.ingredients.isEmpty && food.ingredients.isNotEmpty) ||
+          (existing.ingredients.isEmpty == food.ingredients.isEmpty &&
+              existing.serving == 'porción' &&
+              food.serving == '100 g')) {
+        matches[dedupeKey] = food;
+      }
     }
     final c = HelpyTokens.of(context);
     final text = Theme.of(context).textTheme;
@@ -479,6 +521,11 @@ class _SearchScreenState extends State<SearchScreen> {
                         scope: _SearchScope.carbs,
                         label: 'Carbos',
                         icon: Icons.bakery_dining_rounded,
+                      ),
+                      (
+                        scope: _SearchScope.packaged,
+                        label: 'Empaquetados',
+                        icon: Icons.inventory_2_outlined,
                       ),
                       if (!isPicker)
                         (

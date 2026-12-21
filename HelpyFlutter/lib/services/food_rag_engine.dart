@@ -635,18 +635,7 @@ class FoodRagEngine {
         (foodId: 'onion', grams: 35),
       ],
     ),
-    (
-      id: 'carapulcra_sopa_seca',
-      name: 'Carapulcra chinchana con sopa seca',
-      aliases: ['sopa seca', 'carapulcra con tallarines', 'manchapecho'],
-      ingredients: [
-        (foodId: 'papa_seca', grams: 140),
-        (foodId: 'pork_loin', grams: 120),
-        (foodId: 'pasta', grams: 160),
-        (foodId: 'peanut', grams: 15),
-        (foodId: 'albahaca', grams: 15),
-      ],
-    ),
+
     (
       id: 'escabeche_pescado',
       name: 'Escabeche de bonito con camote',
@@ -797,39 +786,7 @@ class FoodRagEngine {
         (foodId: 'olive_oil', grams: 5),
       ],
     ),
-    (
-      id: 'caldo_gallina_completo',
-      name: 'Caldo de gallina con fideos, papa y huevo',
-      aliases: ['caldo de gallina', 'sopa de gallina'],
-      ingredients: [
-        (foodId: 'chicken', grams: 120),
-        (foodId: 'pasta', grams: 90),
-        (foodId: 'potato', grams: 90),
-        (foodId: 'egg', grams: 50),
-      ],
-    ),
-    (
-      id: 'pollo_brasa_completo',
-      name: '1/4 de pollo a la brasa con papas fritas y ensalada',
-      aliases: ['pollo a la brasa', 'cuarto de pollo a la brasa', 'polleria'],
-      ingredients: [
-        (foodId: 'pollo_brasa', grams: 210),
-        (foodId: 'potato', grams: 140),
-        (foodId: 'olive_oil', grams: 14),
-        (foodId: 'lettuce', grams: 60),
-        (foodId: 'tomato', grams: 45),
-      ],
-    ),
-    (
-      id: 'anticuchos_papa_choclo',
-      name: 'Anticuchos de corazón con papa y choclo',
-      aliases: ['anticuchos', 'anticucho con papa', 'anticucho de corazon'],
-      ingredients: [
-        (foodId: 'anticuchos_corazon', grams: 170),
-        (foodId: 'potato', grams: 120),
-        (foodId: 'corn', grams: 80),
-      ],
-    ),
+
     (
       id: 'pan_chicharron_camote',
       name: 'Pan con chicharrón, camote y salsa criolla',
@@ -1197,19 +1154,7 @@ class FoodRagEngine {
         (foodId: 'olive_oil', grams: 8),
       ],
     ),
-    (
-      id: 'sudado_pescado',
-      name: 'Sudado de pescado con yuca y arroz',
-      aliases: ['sudado de pescado', 'sudado'],
-      ingredients: [
-        (foodId: 'corvina_plancha', grams: 170),
-        (foodId: 'yuca_sancochada', grams: 120),
-        (foodId: 'rice', grams: 120),
-        (foodId: 'tomato', grams: 60),
-        (foodId: 'onion', grams: 50),
-        (foodId: 'culantro', grams: 15),
-      ],
-    ),
+
     (
       id: 'parihuela_marina',
       name: 'Parihuela peruana de pescado y mariscos',
@@ -1267,60 +1212,7 @@ class FoodRagEngine {
         (foodId: 'repollo_blanco', grams: 60),
       ],
     ),
-    (
-      id: 'chupe_camarones_plato',
-      name: 'Chupe de camarones arequipeño',
-      aliases: ['chupe de camarones', 'chupe'],
-      ingredients: [
-        (foodId: 'camarones', grams: 130),
-        (foodId: 'potato', grams: 120),
-        (foodId: 'rice', grams: 80),
-        (foodId: 'corn', grams: 60),
-        (foodId: 'huevo_sancochado', grams: 55),
-        (foodId: 'fresh_cheese', grams: 35),
-        (foodId: 'leche_evaporada', grams: 50),
-      ],
-    ),
-    (
-      id: 'locro_zapallo_plato',
-      name: 'Locro de zapallo con queso fresco y arroz',
-      aliases: ['locro de zapallo', 'locro'],
-      ingredients: [
-        (foodId: 'zapallo_macre', grams: 220),
-        (foodId: 'potato', grams: 100),
-        (foodId: 'corn', grams: 60),
-        (foodId: 'arveja', grams: 35),
-        (foodId: 'fresh_cheese', grams: 45),
-        (foodId: 'rice', grams: 140),
-        (foodId: 'leche_evaporada', grams: 30),
-      ],
-    ),
-    (
-      id: 'olluquito_carne',
-      name: 'Olluquito con carne y arroz blanco',
-      aliases: ['olluquito', 'olluquito con carne', 'olluquito con charqui'],
-      ingredients: [
-        (foodId: 'olluco', grams: 200),
-        (foodId: 'beef_lean', grams: 120),
-        (foodId: 'rice', grams: 150),
-        (foodId: 'aji_panca', grams: 20),
-        (foodId: 'onion', grams: 40),
-        (foodId: 'olive_oil', grams: 6),
-      ],
-    ),
-    (
-      id: 'cau_cau_plato',
-      name: 'Cau cau de mondongo con arroz',
-      aliases: ['cau cau', 'caucau', 'cau cau de pollo'],
-      ingredients: [
-        (foodId: 'mondongo', grams: 150),
-        (foodId: 'potato', grams: 150),
-        (foodId: 'rice', grams: 150),
-        (foodId: 'arveja', grams: 35),
-        (foodId: 'aji_amarillo', grams: 25),
-        (foodId: 'olive_oil', grams: 6),
-      ],
-    ),
+
     (
       id: 'arroz_tapado_plato',
       name: 'Arroz tapado con huevo y plátano',
@@ -1503,6 +1395,291 @@ class FoodRagEngine {
         (foodId: 'platano_maduro_frito', grams: 75),
       ],
     ),
+    (
+      id: 'patasca_serrana',
+      name: 'Patasca (sopa de mote serrana)',
+      aliases: ['patasca', 'patasca serrana', 'sopa de mote', 'caldo de mote'],
+      ingredients: [
+        (foodId: 'mote_cocido', grams: 160),
+        (foodId: 'mondongo', grams: 95),
+        (foodId: 'beef_lean', grams: 75),
+        (foodId: 'papa_huayro', grams: 75),
+        (foodId: 'cebolla_china', grams: 15),
+        (foodId: 'hierbabuena', grams: 8),
+      ],
+    ),
+    (
+      id: 'seco_de_pollo_plato',
+      name: 'Seco de pollo con arroz y papa',
+      aliases: ['seco de pollo', 'seco de pollo con arroz', 'seco verde'],
+      ingredients: [
+        (foodId: 'chicken_thigh', grams: 160),
+        (foodId: 'rice', grams: 150),
+        (foodId: 'potato', grams: 110),
+        (foodId: 'arveja', grams: 45),
+        (foodId: 'carrot', grams: 40),
+        (foodId: 'culantro', grams: 22),
+        (foodId: 'olive_oil', grams: 8),
+      ],
+    ),
+    (
+      id: 'sopa_criolla_plato',
+      name: 'Sopa criolla con carne y huevo',
+      aliases: ['sopa criolla', 'sopa criolla peruana'],
+      ingredients: [
+        (foodId: 'beef_lean', grams: 85),
+        (foodId: 'pasta', grams: 75),
+        (foodId: 'egg', grams: 55),
+        (foodId: 'leche_evaporada', grams: 45),
+        (foodId: 'tomato', grams: 50),
+        (foodId: 'onion', grams: 35),
+        (foodId: 'pan_frances', grams: 35),
+      ],
+    ),
+    (
+      id: 'sopa_minuta_plato',
+      name: 'Sopa a la minuta',
+      aliases: ['sopa a la minuta', 'sopa minuta'],
+      ingredients: [
+        (foodId: 'ground_beef', grams: 85),
+        (foodId: 'pasta', grams: 75),
+        (foodId: 'egg', grams: 55),
+        (foodId: 'leche_evaporada', grams: 30),
+        (foodId: 'tomato', grams: 45),
+        (foodId: 'onion', grams: 30),
+      ],
+    ),
+    (
+      id: 'caldo_verde_plato',
+      name: 'Caldo verde peruano',
+      aliases: ['caldo verde', 'sopa verde', 'caldo verde cajamarquino'],
+      ingredients: [
+        (foodId: 'papa_amarilla', grams: 170),
+        (foodId: 'fresh_cheese', grams: 50),
+        (foodId: 'egg', grams: 55),
+        (foodId: 'culantro', grams: 18),
+        (foodId: 'hierbabuena', grams: 10),
+        (foodId: 'cebolla_china', grams: 12),
+      ],
+    ),
+    (
+      id: 'ajiaco_olluco_plato',
+      name: 'Ajiaco de olluco',
+      aliases: ['ajiaco de olluco', 'ajiaco'],
+      ingredients: [
+        (foodId: 'olluco', grams: 180),
+        (foodId: 'papa_amarilla', grams: 110),
+        (foodId: 'fresh_cheese', grams: 45),
+        (foodId: 'leche_evaporada', grams: 35),
+        (foodId: 'aji_amarillo', grams: 25),
+        (foodId: 'rice', grams: 130),
+      ],
+    ),
+    (
+      id: 'arroz_arabe_plato',
+      name: 'Arroz árabe al estilo peruano',
+      aliases: ['arroz arabe', 'arroz arabe peruano'],
+      ingredients: [
+        (foodId: 'rice', grams: 170),
+        (foodId: 'pasta', grams: 35),
+        (foodId: 'olive_oil', grams: 8),
+        (foodId: 'onion', grams: 25),
+      ],
+    ),
+    (
+      id: 'arroz_chancho_plato',
+      name: 'Arroz con chancho lambayecano',
+      aliases: ['arroz con chancho', 'chancho con arroz'],
+      ingredients: [
+        (foodId: 'pork_loin', grams: 155),
+        (foodId: 'rice', grams: 170),
+        (foodId: 'arveja', grams: 40),
+        (foodId: 'carrot', grams: 35),
+        (foodId: 'culantro', grams: 20),
+        (foodId: 'chicha_jora', grams: 35),
+      ],
+    ),
+    (
+      id: 'picante_carne_plato',
+      name: 'Picante de carne con arroz',
+      aliases: ['picante de carne', 'picante de res'],
+      ingredients: [
+        (foodId: 'beef_lean', grams: 140),
+        (foodId: 'potato', grams: 130),
+        (foodId: 'rice', grams: 140),
+        (foodId: 'arveja', grams: 35),
+        (foodId: 'carrot', grams: 35),
+        (foodId: 'aji_panca', grams: 22),
+      ],
+    ),
+    (
+      id: 'chilcano_pescado_plato',
+      name: 'Chilcano de pescado',
+      aliases: ['chilcano', 'chilcano de pescado', 'caldo de pescado'],
+      ingredients: [
+        (foodId: 'white_fish', grams: 130),
+        (foodId: 'potato', grams: 80),
+        (foodId: 'onion', grams: 30),
+        (foodId: 'cebolla_china', grams: 12),
+        (foodId: 'culantro', grams: 10),
+        (foodId: 'lemon_juice', grams: 18),
+      ],
+    ),
+    (
+      id: 'mondonguito_italiana_plato',
+      name: 'Mondonguito a la italiana con arroz',
+      aliases: ['mondonguito a la italiana', 'mondonguito'],
+      ingredients: [
+        (foodId: 'mondongo', grams: 150),
+        (foodId: 'papa_frita', grams: 110),
+        (foodId: 'rice', grams: 140),
+        (foodId: 'tomato', grams: 50),
+        (foodId: 'onion', grams: 40),
+        (foodId: 'arveja', grams: 35),
+        (foodId: 'carrot', grams: 30),
+      ],
+    ),
+    (
+      id: 'quinotto_pollo_plato',
+      name: 'Quinotto de pollo con queso',
+      aliases: ['quinotto', 'quinotto de pollo', 'risotto de quinua'],
+      ingredients: [
+        (foodId: 'quinoa', grams: 180),
+        (foodId: 'chicken', grams: 130),
+        (foodId: 'queso_paria', grams: 35),
+        (foodId: 'leche_evaporada', grams: 40),
+        (foodId: 'aji_amarillo', grams: 20),
+      ],
+    ),
+    (
+      id: 'solterito_arequipeno_plato',
+      name: 'Solterito arequipeño',
+      aliases: ['solterito', 'solterito arequipeno', 'ensalada arequipena'],
+      ingredients: [
+        (foodId: 'habas_cocidas', grams: 80),
+        (foodId: 'corn', grams: 75),
+        (foodId: 'fresh_cheese', grams: 55),
+        (foodId: 'tomato', grams: 65),
+        (foodId: 'onion', grams: 40),
+        (foodId: 'aceituna', grams: 18),
+        (foodId: 'olive_oil', grams: 8),
+      ],
+    ),
+    (
+      id: 'pastel_choclo_plato',
+      name: 'Pastel de choclo',
+      aliases: ['pastel de choclo', 'pastel de maiz'],
+      ingredients: [
+        (foodId: 'corn', grams: 180),
+        (foodId: 'fresh_cheese', grams: 50),
+        (foodId: 'egg', grams: 55),
+        (foodId: 'milk_whole', grams: 50),
+        (foodId: 'butter', grams: 12),
+        (foodId: 'sugar', grams: 12),
+      ],
+    ),
+    (
+      id: 'humita_dulce_plato',
+      name: 'Humita dulce / salada',
+      aliases: ['humita', 'humita dulce', 'humita salada'],
+      ingredients: [
+        (foodId: 'corn', grams: 160),
+        (foodId: 'fresh_cheese', grams: 35),
+        (foodId: 'butter', grams: 12),
+        (foodId: 'sugar', grams: 15),
+      ],
+    ),
+    (
+      id: 'arroz_zambito_plato',
+      name: 'Arroz zambito',
+      aliases: ['arroz zambito', 'postre arroz zambito'],
+      ingredients: [
+        (foodId: 'rice', grams: 140),
+        (foodId: 'leche_evaporada', grams: 75),
+        (foodId: 'sugar', grams: 28),
+        (foodId: 'peanut', grams: 12),
+      ],
+    ),
+    (
+      id: 'suspiro_limeno_plato',
+      name: 'Suspiro a la limeña',
+      aliases: ['suspiro a la limena', 'suspiro limeno'],
+      ingredients: [
+        (foodId: 'leche_condensada', grams: 60),
+        (foodId: 'leche_evaporada', grams: 60),
+        (foodId: 'egg', grams: 40),
+        (foodId: 'sugar', grams: 25),
+      ],
+    ),
+    (
+      id: 'queso_helado_plato',
+      name: 'Queso helado arequipeño',
+      aliases: ['queso helado', 'queso helado arequipeno'],
+      ingredients: [
+        (foodId: 'leche_evaporada', grams: 90),
+        (foodId: 'leche_condensada', grams: 45),
+        (foodId: 'milk_whole', grams: 80),
+        (foodId: 'sugar', grams: 10),
+      ],
+    ),
+    (
+      id: 'alfajor_maicena_plato',
+      name: 'Alfajor de maicena con manjar',
+      aliases: ['alfajor de maicena', 'alfajor', 'alfajor peruano'],
+      ingredients: [
+        (foodId: 'bread', grams: 38),
+        (foodId: 'manjar_blanco', grams: 28),
+        (foodId: 'butter', grams: 12),
+        (foodId: 'sugar', grams: 8),
+      ],
+    ),
+    (
+      id: 'leche_asada_plato',
+      name: 'Leche asada',
+      aliases: ['leche asada', 'flan peruano'],
+      ingredients: [
+        (foodId: 'milk_whole', grams: 130),
+        (foodId: 'leche_evaporada', grams: 50),
+        (foodId: 'egg', grams: 55),
+        (foodId: 'sugar', grams: 24),
+      ],
+    ),
+    (
+      id: 'chocolatada_caliente_plato',
+      name: 'Chocolatada caliente con merengue',
+      aliases: ['chocolatada caliente', 'chocolatada con merengue'],
+      ingredients: [
+        (foodId: 'milk_whole', grams: 200),
+        (foodId: 'leche_evaporada', grams: 40),
+        (foodId: 'cacao_puro', grams: 12),
+        (foodId: 'sugar', grams: 18),
+      ],
+    ),
+    (
+      id: 'pan_con_chicharron_plato',
+      name: 'Pan con chicharrón y camote',
+      aliases: ['pan con chicharron', 'chicharron con camote'],
+      ingredients: [
+        (foodId: 'pan_frances', grams: 80),
+        (foodId: 'chicharron_cerdo', grams: 125),
+        (foodId: 'sweet_potato', grams: 75),
+        (foodId: 'onion', grams: 35),
+      ],
+    ),
+    (
+      id: 'pachamanca_tradicional',
+      name: 'Pachamanca tradicional (carnes, papa, habas y choclo)',
+      aliases: ['pachamanca tradicional', 'pachamanca a la olla', 'pachamanca'],
+      ingredients: [
+        (foodId: 'chicken_thigh', grams: 110),
+        (foodId: 'pork_loin', grams: 90),
+        (foodId: 'papa_huayro', grams: 110),
+        (foodId: 'sweet_potato', grams: 85),
+        (foodId: 'habas_cocidas', grams: 65),
+        (foodId: 'corn', grams: 90),
+        (foodId: 'humita', grams: 60),
+      ],
+    ),
   ];
 
   static const _condimentIds = <String>{
@@ -1646,13 +1823,60 @@ class FoodRagEngine {
   ) => catalog.values.where((entry) => entry.food.serving == 'porción');
 
   /// Exposes published preparations and editable recipe estimates for search.
-  static List<CatalogEntry> catalogDishes(Map<String, CatalogEntry> catalog) =>
-      [
-        for (final template in _compoundDishes)
-          if (_buildFromTemplate(template, catalog) case final built?)
-            (food: built, aliases: template.aliases),
-        ..._publishedDishes(catalog),
-      ];
+  /// Prefers structured recipe templates (with ingredients) over flat rows.
+  static List<CatalogEntry> catalogDishes(Map<String, CatalogEntry> catalog) {
+    final seen = <String>{};
+    final out = <CatalogEntry>[];
+    for (final template in _compoundDishes) {
+      final built = _buildFromTemplate(template, catalog);
+      if (built == null) continue;
+      final key = FoodSearchService.normalizeQuery(built.name);
+      if (seen.add(key)) {
+        out.add((food: built, aliases: template.aliases));
+      }
+    }
+    for (final entry in _publishedDishes(catalog)) {
+      final key = FoodSearchService.normalizeQuery(entry.food.name);
+      if (seen.add(key)) out.add(entry);
+    }
+    return out;
+  }
+
+  /// Hydrates ingredients onto any compound dish opened without them (e.g. from
+  /// flat catalog entries, recent diary logs, or legacy saved items).
+  static FoodResult hydrateDishIfComposite(
+    FoodResult food,
+    Map<String, CatalogEntry> catalog,
+  ) {
+    if (food.ingredients.isNotEmpty || catalog.isEmpty) return food;
+    final norm = FoodSearchService.normalizeQuery(food.name);
+    if (norm.isEmpty) return food;
+    for (final template in _compoundDishes) {
+      final tName = FoodSearchService.normalizeQuery(template.name);
+      final aliases = template.aliases.map(FoodSearchService.normalizeQuery);
+      if (norm == tName ||
+          aliases.any((a) => a == norm) ||
+          (norm.length >= 6 && tName.startsWith(norm))) {
+        final built = _buildFromTemplate(template, catalog);
+        if (built != null && built.ingredients.isNotEmpty) {
+          return FoodResult(
+            name: food.name,
+            brand: food.brand,
+            source: food.source,
+            serving: 'porción',
+            description: food.description ?? built.description,
+            details: food.details ?? built.details,
+            calories: food.calories > 0 ? food.calories : built.calories,
+            protein: food.calories > 0 ? food.protein : built.protein,
+            carbs: food.calories > 0 ? food.carbs : built.carbs,
+            fat: food.calories > 0 ? food.fat : built.fat,
+            ingredients: built.ingredients,
+          );
+        }
+      }
+    }
+    return food;
+  }
 
   Future<List<FoodResult>> suggestDishes([String query = '']) async {
     final dishes = catalogDishes(await _loadCatalog());

@@ -258,6 +258,7 @@ class FoodSearchService {
     : _lookupBarcode = null,
       _cacheBarcode = null,
       _workerBarcodeBaseUri = _defaultWorkerBarcodeBaseUri,
+      _enableCloudSearch = true,
       _now = DateTime.now,
       _retryDelay = const Duration(milliseconds: 400);
 
@@ -270,6 +271,7 @@ class FoodSearchService {
     Future<String?> Function(String code)? lookupBarcode,
     Future<void> Function(String code, String details)? cacheBarcode,
     Uri? Function()? workerBarcodeBaseUri,
+    bool enableCloudSearch = false,
     DateTime Function()? now,
     Duration retryDelay = Duration.zero,
   }) : this._withDeps(
@@ -277,6 +279,7 @@ class FoodSearchService {
          lookupBarcode: lookupBarcode,
          cacheBarcode: cacheBarcode,
          workerBarcodeBaseUri: workerBarcodeBaseUri,
+         enableCloudSearch: enableCloudSearch,
          now: now ?? DateTime.now,
          retryDelay: retryDelay,
        );
@@ -286,11 +289,13 @@ class FoodSearchService {
     required this._lookupBarcode,
     required this._cacheBarcode,
     required this._workerBarcodeBaseUri,
+    required this._enableCloudSearch,
     required this._now,
     required this._retryDelay,
   });
 
   http.Client? _client;
+  final bool _enableCloudSearch;
   final Future<String?> Function(String code)? _lookupBarcode;
   final Future<void> Function(String code, String details)? _cacheBarcode;
   final Uri? Function()? _workerBarcodeBaseUri;
@@ -497,19 +502,132 @@ class FoodSearchService {
     }
   }
 
-  Future<List<FoodResult>> _searchProducts(String query) async {
-    final page = await _read('/cgi/search.pl', {
-      'search_terms': query,
-      'search_simple': '1',
-      'action': 'process',
-      'json': '1',
-      'lc': 'es',
-      'page_size': '15',
-      'fields': _fields,
+  /// Instant offline search across all verified barcodes/packaged products
+  /// by name, brand, or code (e.g. "leche gloria", "pan bimbo").
+  static List<FoodResult> searchLocalBarcodes(
+    String query,
+    Map<String, FoodResult> barcodes, {
+    int limit = 30,
+  }) {
+    final input = normalizeQuery(query);
+    if (input.length < 2 || barcodes.isEmpty) return const [];
+    final terms = input.split(' ').where((t) => t.isNotEmpty).toList();
+    if (terms.isEmpty) return const [];
+    final scored = <({FoodResult food, int score, int len})>[];
+    for (final entry in barcodes.entries) {
+      final food = entry.value;
+      final brand = normalizeQuery(food.brand ?? '');
+      final name = normalizeQuery(food.name);
+      final combined = brand.isEmpty ? name : '$brand $name';
+      final reverse = brand.isEmpty ? name : '$name $brand';
+      int score;
+      if (entry.key == input) {
+        score = 120;
+      } else if (name == input || combined == input || reverse == input) {
+        score = 100;
+      } else if (combined.startsWith(input) || reverse.startsWith(input)) {
+        score = 82;
+      } else if (combined.contains(input) || reverse.contains(input)) {
+        score = 68;
+      } else if (terms.every(combined.contains)) {
+        score = 52;
+      } else {
+        continue;
+      }
+      if (entry.key.startsWith('775')) {
+        score += 14;
+      } else if (const [
+        '750',
+        '770',
+        '780',
+        '779',
+        '786',
+      ].any(entry.key.startsWith)) {
+        score += 6;
+      }
+      final src = food.source ?? '';
+      if (src.contains('PE') || src.contains('verificado')) {
+        score += 4;
+      }
+      scored.add((food: food, score: score, len: food.name.length));
+    }
+    scored.sort((a, b) {
+      final cmp = b.score.compareTo(a.score);
+      return cmp != 0 ? cmp : a.len.compareTo(b.len);
     });
-    final products = page?['products'];
-    if (products is! List) return const [];
-    return products.map(_fromProduct).whereType<FoodResult>().toList();
+    return scored.take(limit).map((row) => row.food).toList();
+  }
+
+  Future<List<FoodResult>> _searchWorkerFoods(String query) async {
+    try {
+      final uri = Uri.https(
+        'helpy-photo.maxcerronbarrial.workers.dev',
+        '/foods/search',
+        {'q': query, 'region': 'PE', 'limit': '25'},
+      );
+      final response = await (_client ??= http.Client())
+          .get(uri, headers: const {'Accept': 'application/json'})
+          .timeout(const Duration(seconds: 5));
+      if (response.statusCode != 200) return const [];
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      final rows = decoded is Map ? decoded['results'] : null;
+      if (rows is! List) return const [];
+      final out = <FoodResult>[];
+      for (final raw in rows) {
+        if (raw is! Map) continue;
+        final name = raw['name']?.toString().trim() ?? '';
+        final per = raw['per100g'];
+        if (name.isEmpty || per is! Map) continue;
+        final unit = raw['baseUnit'] == 'ml' ? 'ml' : 'g';
+        final brand = raw['brand']?.toString().trim();
+        out.add(
+          FoodResult(
+            name: name,
+            brand: (brand == null || brand.isEmpty) ? null : brand,
+            serving: '100 $unit',
+            calories: (per['energyKcal'] as num?)?.toDouble() ?? 0,
+            protein: (per['proteinG'] as num?)?.toDouble() ?? 0,
+            carbs: (per['carbsG'] as num?)?.toDouble() ?? 0,
+            fat: (per['fatG'] as num?)?.toDouble() ?? 0,
+            source: raw['source']?.toString() ?? 'Helpy Cloud',
+          ),
+        );
+      }
+      return out;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<List<FoodResult>> _searchProducts(String query) async {
+    final offFuture =
+        _read('/cgi/search.pl', {
+          'search_terms': query,
+          'search_simple': '1',
+          'action': 'process',
+          'json': '1',
+          'lc': 'es',
+          'page_size': _enableCloudSearch ? '20' : '15',
+          'fields': _fields,
+        }).then((page) {
+          final products = page?['products'];
+          if (products is! List) return const <FoodResult>[];
+          return products.map(_fromProduct).whereType<FoodResult>().toList();
+        });
+    if (!_enableCloudSearch) return offFuture;
+    final results = await Future.wait<List<FoodResult>>([
+      _searchWorkerFoods(query),
+      offFuture.catchError((_) => const <FoodResult>[]),
+    ]);
+    final seen = <String>{};
+    final merged = <FoodResult>[];
+    for (final list in results) {
+      for (final item in list) {
+        final key = normalizeQuery('${item.name} ${item.brand ?? ''}');
+        if (key.isNotEmpty && seen.add(key)) merged.add(item);
+      }
+    }
+    return merged;
   }
 
   Future<FoodResult?> byBarcode(String code) {

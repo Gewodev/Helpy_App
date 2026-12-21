@@ -692,3 +692,88 @@ test('cascades Gemini model on 404/429 and serves barcode/search/label/routine r
   assert.equal(usdaBody.per100g.energyKcal, 97);
   assert.equal(usdaBody.atwaterOk, true);
 });
+
+test('POST /plan synthesizes personalized plan with deterministic guardrails and fallback', async () => {
+  const { env } = createEnv({ apiKey: '' });
+  const payload = {
+    sex: 'M',
+    age: 22,
+    heightCm: 175,
+    weightKg: 74,
+    targetWeightKg: 68,
+    weeklyRateKg: 0.5,
+    mainGoal: 'Bajar grasa corporal',
+    activityLevel: 'Activo moderado',
+    weeklyDays: 4,
+    dietType: 'alta_proteina',
+    obstacles: ['Falta de tiempo'],
+    secondaryGoals: ['Más energía'],
+    allergies: [],
+    bmr: 1720,
+    tdee: 2660,
+    targetCalories: 2110,
+    proteinG: 148,
+    carbsG: 230,
+    fatG: 66,
+  };
+  let res = await worker.fetch(
+    internalRequest('https://example.com/plan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+    env,
+  );
+  assert.equal(res.status, 200);
+  const det = await res.json();
+  assert.equal(det.source, 'helpy_deterministic');
+  assert.equal(det.keyTips.length, 3);
+  assert.equal(det.calories, 2110);
+  assert.ok(det.proteinG >= Math.round(74 * 1.2));
+
+  // With Gemini returning wildly unsafe numbers, guardrails clamp to ±8% and safe floor.
+  const aiEnv = createEnv({ apiKey: 'test-fake-key' }).env;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () =>
+    Response.json({
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                text: JSON.stringify({
+                  headline: 'Plan sostenible de corte',
+                  summary: 'Helpy ajustó tu meta para proteger músculo y energía.',
+                  keyTips: ['Tip 1', 'Tip 2', 'Tip 3'],
+                  rhythmNote: 'Ritmo ~0.5 kg/sem.',
+                  nutritionFocus: 'Alta proteína.',
+                  trainingFocus: 'Torso/Pierna 4 días.',
+                  adjustedCalories: 800,
+                  adjustedProtein: 40,
+                  adjustedCarbs: 90,
+                  adjustedFat: 25,
+                }),
+              },
+            ],
+          },
+        },
+      ],
+    });
+  try {
+    res = await worker.fetch(
+      internalRequest('https://example.com/plan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }),
+      aiEnv,
+    );
+    assert.equal(res.status, 200);
+    const ai = await res.json();
+    assert.equal(ai.source, 'helpy_ai');
+    assert.ok(ai.calories >= Math.round(2110 * 0.92), `calories clamped: ${ai.calories}`);
+    assert.ok(ai.proteinG >= Math.round(148 * 0.92), `protein clamped: ${ai.proteinG}`);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

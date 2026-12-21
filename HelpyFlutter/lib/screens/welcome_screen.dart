@@ -103,128 +103,133 @@ class WelcomeScreen extends StatelessWidget {
           ),
       child: Scaffold(
         backgroundColor: c.canvas,
-        body: SafeArea(
-          child: ResponsiveBody(
-            child: FillScroll(
-              padding: const EdgeInsets.fromLTRB(24, 14, 24, 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
+        body: Stack(
+          children: [
+            const Positioned.fill(child: HelpySubtleAuthBackdrop()),
+            SafeArea(
+              child: ResponsiveBody(
+                child: FillScroll(
+                  padding: const EdgeInsets.fromLTRB(24, 14, 24, 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const LogoMark(size: 32),
-                      const SizedBox(width: 9),
+                      Row(
+                        children: [
+                          const LogoMark(size: 32),
+                          const SizedBox(width: 9),
+                          Text(
+                            'Helpy',
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 19,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.4,
+                              color: c.ink,
+                            ),
+                          ),
+                          const Spacer(),
+                          IconButton.outlined(
+                            tooltip: 'Cambiar tema',
+                            onPressed: () => HelpyThemeController.instance
+                                .toggleFrom(Theme.of(context).brightness),
+                            style: IconButton.styleFrom(
+                              minimumSize: const Size.square(40),
+                              side: BorderSide(color: c.border),
+                              backgroundColor: c.surface,
+                            ),
+                            icon: Icon(
+                              isDark
+                                  ? Icons.light_mode_outlined
+                                  : Icons.dark_mode_outlined,
+                              size: 19,
+                              color: c.ink,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const Spacer(),
+                      const _EditorialSummaryCard(),
+                      const SizedBox(height: 28),
                       Text(
-                        'Helpy',
+                        'Controla tu nutrición,\nhábitos y entreno.',
+                        textAlign: TextAlign.center,
                         style: TextStyle(
                           fontFamily: 'Inter',
-                          fontSize: 19,
+                          fontSize: 27,
+                          height: 1.18,
                           fontWeight: FontWeight.w700,
-                          letterSpacing: -0.4,
+                          letterSpacing: -0.7,
                           color: c.ink,
                         ),
                       ),
-                      const Spacer(),
-                      IconButton.outlined(
-                        tooltip: 'Cambiar tema',
-                        onPressed: () => HelpyThemeController.instance
-                            .toggleFrom(Theme.of(context).brightness),
-                        style: IconButton.styleFrom(
-                          minimumSize: const Size.square(40),
-                          side: BorderSide(color: c.border),
-                          backgroundColor: c.surface,
+                      const SizedBox(height: 10),
+                      Text(
+                        'Un espacio claro y preciso para tus comidas, progreso y rutinas diarias.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 14.5,
+                          height: 1.45,
+                          color: c.inkSoft,
                         ),
-                        icon: Icon(
-                          isDark
-                              ? Icons.light_mode_outlined
-                              : Icons.dark_mode_outlined,
-                          size: 19,
-                          color: c.ink,
+                      ),
+                      const Spacer(),
+                      ActionPillButton(
+                        label: 'Comenzar',
+                        icon: Icons.arrow_forward_rounded,
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => const RegisterScreen(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Center(
+                        child: TextButton(
+                          onPressed: () => Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => const LoginScreen(),
+                            ),
+                          ),
+                          style: TextButton.styleFrom(
+                            foregroundColor: c.inkSoft,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                          ),
+                          child: Text.rich(
+                            TextSpan(
+                              text: '¿Ya tienes cuenta? ',
+                              style: TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 14,
+                                fontWeight: FontWeight.w400,
+                                color: c.inkSoft,
+                              ),
+                              children: [
+                                TextSpan(
+                                  text: 'Inicia sesión',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontWeight: FontWeight.w600,
+                                    color: c.ink,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
                         ),
                       ),
                     ],
                   ),
-                  const Spacer(),
-                  const _EditorialSummaryCard(),
-                  const SizedBox(height: 28),
-                  Text(
-                    'Controla tu nutrición,\nhábitos y entreno.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 27,
-                      height: 1.18,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.7,
-                      color: c.ink,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'Un espacio claro y preciso para tus comidas, progreso y rutinas diarias.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 14.5,
-                      height: 1.45,
-                      color: c.inkSoft,
-                    ),
-                  ),
-                  const Spacer(),
-                  ActionPillButton(
-                    label: 'Comenzar',
-                    icon: Icons.arrow_forward_rounded,
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (_) => const RegisterScreen(),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Center(
-                    child: TextButton(
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute<void>(
-                          builder: (_) => const LoginScreen(),
-                        ),
-                      ),
-                      style: TextButton.styleFrom(
-                        foregroundColor: c.inkSoft,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                      ),
-                      child: Text.rich(
-                        TextSpan(
-                          text: '¿Ya tienes cuenta? ',
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 14,
-                            fontWeight: FontWeight.w400,
-                            color: c.inkSoft,
-                          ),
-                          children: [
-                            TextSpan(
-                              text: 'Inicia sesión',
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                fontWeight: FontWeight.w600,
-                                color: c.ink,
-                              ),
-                            ),
-                          ],
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
-          ),
+          ],
         ),
       ),
     );

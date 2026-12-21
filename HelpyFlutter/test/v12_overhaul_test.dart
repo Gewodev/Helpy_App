@@ -2,13 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:helpy_flutter/models/food_log.dart';
 import 'package:helpy_flutter/models/food_result.dart';
+import 'package:helpy_flutter/models/habit.dart';
 import 'package:helpy_flutter/models/user_profile.dart';
 import 'package:helpy_flutter/providers/app_provider.dart';
+import 'package:helpy_flutter/providers/auth_provider.dart';
 import 'package:helpy_flutter/screens/food_editor.dart';
 import 'package:helpy_flutter/screens/home_screen.dart';
 import 'package:helpy_flutter/screens/search_screen.dart';
+import 'package:helpy_flutter/services/food_rag_engine.dart';
+import 'package:helpy_flutter/services/food_search_service.dart';
 import 'package:helpy_flutter/theme/app_theme.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class _FourMealDiary extends AppProvider {
   _FourMealDiary(this.meals);
@@ -144,11 +151,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Ver más (+1)'), findsOneWidget);
+    expect(find.text('Ver más (1)'), findsOneWidget);
     expect(find.text('Comida 4'), findsNothing);
-    await tester.ensureVisible(find.text('Ver más (+1)'));
+    await tester.ensureVisible(find.text('Ver más (1)'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Ver más (+1)'));
+    await tester.tap(find.text('Ver más (1)'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Ver menos'), findsOneWidget);
@@ -203,7 +210,7 @@ void main() {
       expect(find.text('Calidad nutricional'), findsNothing);
       expect(find.text('Valores de la porción'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('Ingredientes de la porción'),
+        find.text('Papa sancochada'),
         150,
         scrollable: find.byType(Scrollable).first,
       );
@@ -244,4 +251,177 @@ void main() {
     expect(find.text('Patitas de pollo guisadas'), findsOneWidget);
     expect(find.text('patas'), findsNothing);
   });
+
+  test('searchLocalBarcodes finds branded products and boosts Peru 775', () {
+    const sample = <String, FoodResult>{
+      '8410000000018': FoodResult(
+        name: 'Leche evaporada',
+        brand: 'Gloria España',
+        serving: '100 g',
+        calories: 130,
+        protein: 6,
+        carbs: 10,
+        fat: 7,
+        source: 'Open Food Facts',
+      ),
+      '7751271021975': FoodResult(
+        name: 'Leche evaporada entera',
+        brand: 'Gloria',
+        serving: '100 g',
+        calories: 131,
+        protein: 6,
+        carbs: 9.9,
+        fat: 7.5,
+        source: 'Catálogo verificado PE',
+      ),
+      '7500810029183': FoodResult(
+        name: 'Pan Blanco',
+        brand: 'Bimbo',
+        serving: '100 g',
+        calories: 256,
+        protein: 8.5,
+        carbs: 48.2,
+        fat: 3.1,
+        source: 'Open Food Facts',
+      ),
+    };
+    final gloriaHits = FoodSearchService.searchLocalBarcodes(
+      'leche gloria',
+      sample,
+    );
+    expect(gloriaHits, isNotEmpty);
+    expect(gloriaHits.first.brand, 'Gloria');
+    final bimboHits = FoodSearchService.searchLocalBarcodes(
+      'pan bimbo',
+      sample,
+    );
+    expect(bimboHits, hasLength(1));
+    expect(bimboHits.first.name, 'Pan Blanco');
+  });
+
+  test('hydrateDishIfComposite expands flat patasca and pachamanca rows', () {
+    const stubCatalog = <String, CatalogEntry>{
+      'mote_cocido': (
+        food: FoodResult(
+          name: 'Maíz mote cocido',
+          serving: '100 g',
+          calories: 112,
+          protein: 2.8,
+          carbs: 24,
+          fat: 0.7,
+        ),
+        aliases: ['mote'],
+      ),
+      'mondongo': (
+        food: FoodResult(
+          name: 'Mondongo cocido',
+          serving: '100 g',
+          calories: 94,
+          protein: 14,
+          carbs: 0,
+          fat: 4,
+        ),
+        aliases: ['mondongo'],
+      ),
+      'chicken_thigh': (
+        food: FoodResult(
+          name: 'Muslo de pollo',
+          serving: '100 g',
+          calories: 185,
+          protein: 24,
+          carbs: 0,
+          fat: 9.5,
+        ),
+        aliases: ['pollo'],
+      ),
+      'papa_huayro': (
+        food: FoodResult(
+          name: 'Papa huayro',
+          serving: '100 g',
+          calories: 98,
+          protein: 2.2,
+          carbs: 22,
+          fat: 0.1,
+        ),
+        aliases: ['papa'],
+      ),
+    };
+    const flatPatasca = FoodResult(
+      name: 'Patasca (sopa de mote serrana)',
+      serving: '100 g',
+      calories: 120,
+      protein: 7,
+      carbs: 15,
+      fat: 3,
+    );
+    final hydrated = FoodRagEngine.hydrateDishIfComposite(
+      flatPatasca,
+      stubCatalog,
+    );
+    expect(hydrated.ingredients.length, greaterThanOrEqualTo(2));
+    expect(hydrated.ingredients.first.name, 'Maíz mote cocido');
+
+    const flatPachamanca = FoodResult(
+      name: 'Pachamanca',
+      serving: '100 g',
+      calories: 180,
+      protein: 13,
+      carbs: 18,
+      fat: 6,
+    );
+    final pacha = FoodRagEngine.hydrateDishIfComposite(
+      flatPachamanca,
+      stubCatalog,
+    );
+    expect(pacha.ingredients.length, greaterThanOrEqualTo(1));
+  });
+
+  test('HabitSchedule encodes and parses weekly weekdays cleanly', () {
+    final encoded = encodeHabitSchedule(
+      frequency: HabitFrequency.weekly,
+      time: '07:30',
+      weekdays: {1, 3, 5},
+    );
+    final parsed = parseHabitSchedule(encoded, 3);
+    expect(parsed.frequency, HabitFrequency.weekly);
+    expect(parsed.time, '07:30');
+    expect(parsed.weekdays, {1, 3, 5});
+  });
+
+  test('AuthProvider.register maps over_email_send_rate_limit clearly', () async {
+    final client = SupabaseClient(
+      'https://example.invalid',
+      'test-key',
+      authOptions: AuthClientOptions(pkceAsyncStorage: _TestPkceStorage()),
+      httpClient: MockClient(
+        (_) async => http.Response(
+          '{"code":429,"error_code":"over_email_send_rate_limit","msg":"email rate limit exceeded"}',
+          429,
+          headers: {'Content-Type': 'application/json'},
+        ),
+      ),
+    );
+    final auth = AuthProvider(cloud: client);
+    addTearDown(() async {
+      auth.dispose();
+      await client.dispose();
+    });
+    final msg = await auth.register(
+      'Helpy User',
+      'user@helpy.authomia.cloud',
+      'secret123',
+    );
+    expect(msg, contains('Demasiados intentos'));
+  });
+}
+
+class _TestPkceStorage extends GotrueAsyncStorage {
+  final Map<String, String> _store = {};
+  @override
+  Future<String?> getItem({required String key}) async => _store[key];
+  @override
+  Future<void> setItem({required String key, required String value}) async =>
+      _store[key] = value;
+  @override
+  Future<void> removeItem({required String key}) async => _store.remove(key);
 }

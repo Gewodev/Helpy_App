@@ -51,16 +51,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Continuar'));
     await tester.pumpAndSettle();
-    // Step 1: Workouts -> Step 2: Curve -> Step 3: Height/Weight -> Step 4: Birthdate -> Step 5: Goal
-    for (var i = 0; i < 4; i++) {
+    // Step 1: Activity -> Step 2: Height/Weight -> Step 3: Birthdate -> Step 4: Goal
+    for (var i = 0; i < 3; i++) {
       await tester.tap(find.text('Continuar'));
       await tester.pumpAndSettle();
     }
-    expect(find.text('Perder peso'), findsOneWidget);
-    expect(find.text('Ganar músculo'), findsOneWidget);
-    expect(find.text('Mantener'), findsOneWidget);
+    expect(find.text('Bajar grasa corporal'), findsOneWidget);
+    expect(find.text('Ganar masa muscular'), findsOneWidget);
+    expect(find.text('Mantener peso y energía'), findsOneWidget);
     expect(find.text('Rutina adolescente'), findsNothing);
-    await tester.tap(find.text('Perder peso'));
+    await tester.tap(find.text('Bajar grasa corporal'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
@@ -372,7 +372,7 @@ void main() {
     expect(find.textContaining('Open Food Facts'), findsNothing);
     expect(find.text('Calidad nutricional'), findsNothing);
     expect(find.text('Valores de la porción'), findsOneWidget);
-    expect(find.text('Unidad de medida'), findsOneWidget);
+    expect(find.byTooltip('Cambiar unidad de medida'), findsOneWidget);
   });
 
   testWidgets(
@@ -402,7 +402,7 @@ void main() {
   );
 
   testWidgets(
-    'New session adds another set, starts rest and saves atomically',
+    'Session chooser omits Sesión libre and shows rest selector + routine cards',
     (tester) async {
       final diary = _TestDiary();
       await tester.pumpWidget(_host(diary));
@@ -416,29 +416,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Empezar sesión'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Sesión libre'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Añadir ejercicio'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Press de banca'));
-      await tester.pumpAndSettle();
-      final fields = find.byType(TextFormField);
-      await tester.enterText(fields.at(0), '55');
-      await tester.enterText(fields.at(1), '10');
-      await tester.tap(find.byTooltip('Completar serie 1'));
-      await tester.pump();
-      expect(find.textContaining('Descanso'), findsOneWidget);
-      await tester.tap(find.text('Saltar'));
-      await tester.pumpAndSettle();
-
-      await tester.ensureVisible(find.text('Añadir serie'));
-      await tester.tap(find.text('Añadir serie'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Guardar sesión'));
-      await tester.pumpAndSettle();
-      expect(diary.training.map((set) => set.load), [55, 55]);
-      expect(diary.training.map((set) => set.reps), [10, 10]);
-      expect(diary.training.map((set) => set.sessionId).toSet().length, 1);
+      expect(find.text('Sesión libre'), findsNothing);
+      expect(find.text('Descanso entre series'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -482,19 +461,19 @@ void main() {
       await tester.tap(find.text('Continuar'));
       await tester.pumpAndSettle();
 
-      // Steps 1..4: Workouts -> Curve -> Height/Weight -> Birthdate -> Step 5: Goal
-      for (var i = 0; i < 4; i++) {
+      // Steps 1..3: Activity -> Height/Weight -> Birthdate -> Step 4: Goal
+      for (var i = 0; i < 3; i++) {
         await tester.tap(find.text('Continuar'));
         await tester.pumpAndSettle();
       }
-      await tester.ensureVisible(find.text('Perder peso'));
+      await tester.ensureVisible(find.text('Bajar grasa corporal'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Perder peso'));
+      await tester.tap(find.text('Bajar grasa corporal'));
       await tester.pump();
       await tester.tap(find.text('Continuar'));
       await tester.pumpAndSettle();
 
-      // Steps 6..11 -> final step shows Crear mi plan
+      // Steps 5..10 -> final step shows Crear mi plan
       for (var i = 0; i < 5; i++) {
         final nextBtn = find.text('Continuar');
         final skipHealth = find.text('Ahora no');
@@ -608,16 +587,16 @@ void main() {
         scrollable: profileScroll,
       );
       expect(find.text('Registrar peso'), findsOneWidget);
-      expect(find.text('Ver avances'), findsOneWidget);
+      expect(find.text('Ver avances'), findsNothing);
       await tester.scrollUntilVisible(
-        find.text('Cambiar calorías'),
+        find.text('Editar'),
         150,
         scrollable: profileScroll,
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
 
-      final changeCalBtn = find.text('Cambiar calorías');
+      final changeCalBtn = find.text('Editar');
       await tester.ensureVisible(changeCalBtn);
       await tester.pumpAndSettle();
       await tester.tap(changeCalBtn);
@@ -923,7 +902,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.text('Ingredientes de la porción'),
+        find.textContaining('Arroz blanco'),
         180,
         scrollable: find.byType(Scrollable).first,
       );
@@ -1080,9 +1059,11 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
-      final edit = find.byTooltip('Editar cantidad de Salsa de soya');
+      final edit = find.byTooltip('Opciones para Salsa de soya');
       await tester.ensureVisible(edit);
       await tester.tap(edit);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Editar cantidad'));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Cantidad (g)'),
@@ -1092,9 +1073,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('25 g ·'), findsOneWidget);
 
-      final remove = find.byTooltip('Quitar Arroz blanco de la porción');
+      final remove = find.byTooltip('Opciones para Arroz blanco');
       await tester.ensureVisible(remove);
       await tester.tap(remove);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Quitar ingrediente'));
       await tester.pumpAndSettle();
       expect(find.text('Arroz blanco'), findsNothing);
 
@@ -1160,6 +1143,8 @@ void main() {
         160,
         scrollable: find.byType(Scrollable).first,
       );
+      await tester.ensureVisible(find.text('Guardar y salir'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Guardar y salir'));
       await tester.pump();
       expect(diary.training.length, 1);
@@ -1169,16 +1154,17 @@ void main() {
   );
 
   testWidgets(
-    'GuidedWorkoutScreen back press minimizes to MainShell floating bar and resumes cleanly',
+    'GuidedWorkoutScreen executes circuit rounds with 5s Prepárate and removes floating minimize bar',
     (tester) async {
       final diary = _TestDiary();
-      addTearDown(() => activeGuidedWorkoutNotifier.value = null);
       tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(320, 620);
+      tester.view.physicalSize = const Size(390, 844);
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
 
-      await tester.pumpWidget(_host(diary, textScale: 1.45));
+      final bench = exerciseById['Barbell_Bench_Press_-_Medium_Grip']!;
+      final squat = exerciseById['Bodyweight_Squat']!;
+      await tester.pumpWidget(_host(diary));
       await tester.pump();
 
       final context = tester.element(find.byType(MainShell));
@@ -1186,9 +1172,10 @@ void main() {
         Navigator.of(context).push<void>(
           MaterialPageRoute<void>(
             builder: (_) => GuidedWorkoutScreen(
-              routineName: 'Empuje flotante',
-              exercises: [exerciseById['Barbell_Bench_Press_-_Medium_Grip']!],
+              routineName: 'Circuito Full Body',
+              exercises: [bench, squat],
               warmupExercises: const [],
+              targetSets: 2,
               showCountdown: false,
             ),
           ),
@@ -1199,49 +1186,48 @@ void main() {
 
       final skipWarmup = find.byTooltip('Saltar calentamiento');
       await tester.ensureVisible(skipWarmup);
-      await tester.pump();
       await tester.tap(skipWarmup);
       await tester.pump();
-      expect(find.text('Serie 1 de 3'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Minimizar rutina'));
+      // Minimize button is gone
+      expect(find.byTooltip('Minimizar rutina'), findsNothing);
+      expect(find.text('Serie 1 de 2'), findsOneWidget);
+      expect(find.text(bench.name), findsOneWidget);
+
+      // Complete Ex 1 of Round 1 -> enters 5s Prepárate before Ex 2 (NOT rest yet!)
+      await tester.tap(find.text('Completar serie'));
+      await tester.pump();
+      expect(find.text('Prepárate'), findsOneWidget);
+      expect(find.text(squat.name), findsOneWidget);
+
+      await tester.tap(find.text('Empezar ahora'));
+      await tester.pump();
+      expect(find.text('Serie 1 de 2'), findsOneWidget);
+      expect(find.text(squat.name), findsOneWidget);
+
+      // Complete Ex 2 of Round 1 -> full circuit done -> enters Rest!
+      await tester.tap(find.text('Completar serie'));
+      await tester.pump();
+      expect(find.text('Descanso entre series'), findsOneWidget);
+      expect(find.text('Serie 1 de 2 completada'), findsOneWidget);
+
+      await tester.tap(find.text('Saltar descanso'));
+      await tester.pump();
+      // Back to Ex 1 for Round 2!
+      expect(find.text('Serie 2 de 2'), findsOneWidget);
+      expect(find.text(bench.name), findsOneWidget);
+
+      // Exit prompt offers only resume/cancel (no floating bar)
+      await tester.binding.handlePopRoute();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('Entrenamiento en curso'), findsOneWidget);
+      expect(find.text('Minimizar a barra flotante'), findsNothing);
       expect(find.text('Seguir entrenando'), findsOneWidget);
-      expect(find.text('Cancelar rutina'), findsOneWidget);
-
-      await tester.tap(find.text('Minimizar a barra flotante'));
+      await tester.tap(find.text('Cancelar rutina'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       await tester.pump(const Duration(milliseconds: 350));
-
-      expect(activeGuidedWorkoutNotifier.value, isNotNull);
-      expect(find.text('Empuje flotante'), findsOneWidget);
-      expect(find.text('Reanudar'), findsOneWidget);
-
-      await tester.tap(find.text('Reanudar'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
-
-      expect(activeGuidedWorkoutNotifier.value, isNull);
-      expect(find.text('Empuje flotante'), findsOneWidget);
-      expect(find.text('Serie 1 de 3'), findsOneWidget);
-      expect(find.text('Completar serie'), findsOneWidget);
-
-      await tester.tap(find.byTooltip('Minimizar rutina'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
-      final cancelBtn = find.text('Cancelar rutina');
-      await tester.ensureVisible(cancelBtn);
-      await tester.pump();
-      await tester.tap(cancelBtn);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
-      await tester.pump(const Duration(milliseconds: 350));
-
-      expect(activeGuidedWorkoutNotifier.value, isNull);
-      expect(find.text('Empuje flotante'), findsNothing);
+      expect(find.text('Circuito Full Body'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -1362,10 +1348,11 @@ class _TestDiary extends AppProvider {
   Future<void> logBodyMetrics({
     required double weight,
     required double height,
+    DateTime? date,
   }) async {
     final base = savedProfile ?? UserProfile.defaults;
     savedProfile = base.copyWith(weight: weight, height: height);
-    _heights.add((date: DateTime.now(), height: height));
+    _heights.add((date: date ?? DateTime.now(), height: height));
     notifyListeners();
   }
 
@@ -1376,7 +1363,7 @@ class _TestDiary extends AppProvider {
   Future<bool> loadDay(DateTime day) async => true;
 
   @override
-  Future<void> saveProfile(UserProfile profile) async {
+  Future<void> saveProfile(UserProfile profile, {DateTime? weightDate}) async {
     savedProfile = profile;
     notifyListeners();
   }

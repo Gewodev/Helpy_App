@@ -182,6 +182,7 @@ class WorkoutRoutine {
   );
 
   List<Exercise> get resolvedWarmup {
+    if (warmupIds.contains('__none__')) return const [];
     if (warmupIds.isNotEmpty) {
       return [for (final id in warmupIds) ?exerciseById[id]];
     }
@@ -200,6 +201,7 @@ class WorkoutRoutine {
   }
 
   List<Exercise> get resolvedCooldown {
+    if (cooldownIds.contains('__none__')) return const [];
     if (cooldownIds.isNotEmpty) {
       return [for (final id in cooldownIds) ?exerciseById[id]];
     }
@@ -573,6 +575,152 @@ const builtInRoutines = <WorkoutRoutine>[
       'Archer_Pushups',
     ],
     cooldownIds: ['Childs_Pose', 'Cat_Cow_Stretch'],
+    isBuiltIn: true,
+    createdAt: 0,
+  ),
+  WorkoutRoutine(
+    name: 'Empuje calisténico (Hombros 3D + Tríceps)',
+    location: 'En casa',
+    objective: 'Anchura en V y grosor de tríceps',
+    level: 'Intermedio',
+    defaultSets: 4,
+    defaultReps: 10,
+    restSeconds: 75,
+    warmupIds: [
+      'Skip_Rope_Toes',
+      'Towel_Shoulder_Rotations',
+      'Wall_Slides_Mobility',
+      'Pushup_Plus_Serratus',
+    ],
+    exerciseIds: [
+      'Chair_Elevated_Pike_Pushup',
+      'Decline_Backpack_Pushup',
+      'Pseudo_Planche_Pushup',
+      'Chair_Bodyweight_Skullcrusher',
+      'Chair_Dips_Backpack',
+      'Diamond_Pushup_Pause',
+    ],
+    cooldownIds: [
+      'Decompression_Hang_Chair',
+      'Cobra_Posture_Stretch',
+      'Doorway_Chest_Stretch',
+      'Wall_Chin_Tucks',
+    ],
+    isBuiltIn: true,
+    createdAt: 0,
+  ),
+  WorkoutRoutine(
+    name: 'Tirón calisténico (Espalda + Bíceps)',
+    location: 'En casa',
+    objective: 'Fuerza de tracción y postura escapular',
+    level: 'Intermedio',
+    defaultSets: 4,
+    defaultReps: 10,
+    restSeconds: 75,
+    warmupIds: [
+      'Towel_Shoulder_Rotations',
+      'Wall_Slides_Mobility',
+      'Floor_YWT_Raises',
+    ],
+    exerciseIds: [
+      'Table_Inverted_Row_Pronated',
+      'Table_Inverted_Row_Supinated',
+      'Door_Towel_Row',
+      'Band_Assisted_Pullups',
+      'Towel_Stepped_Curl',
+      'Backpack_DB_Shrugs',
+      'Bar_Grip_Dead_Hang',
+    ],
+    cooldownIds: [
+      'Decompression_Hang_Chair',
+      'Doorway_Chest_Stretch',
+      'Wall_Chin_Tucks',
+    ],
+    isBuiltIn: true,
+    createdAt: 0,
+  ),
+  WorkoutRoutine(
+    name: 'Piernas explosivas + Core de acero',
+    location: 'En casa',
+    objective: 'Potencia vertical, glúteo y abdomen',
+    level: 'Intermedio',
+    defaultSets: 4,
+    defaultReps: 10,
+    restSeconds: 75,
+    warmupIds: [
+      'Skip_Rope_Toes',
+      'Hip_Swings_Dynamic',
+      'Ankle_Mobility_Wall',
+      'Lunge_Squat_Mobility_Flow',
+    ],
+    exerciseIds: [
+      'Line_Hops_Timed',
+      'Pogo_Jumps',
+      'Skater_Jumps_Single_Leg',
+      'Bulgarian_Split_Squat_Chair',
+      'Single_Leg_Glute_Bridge_Pause',
+      'Single_Leg_Step_Calf_Raise',
+      'Hollow_Body_Hold_Core',
+      'Plank_RKC_Hold',
+    ],
+    cooldownIds: [
+      'Hip_Hamstring_Mobility_Stretch',
+      'Cobra_Posture_Stretch',
+      'Standing_Calf_Wall_Stretch',
+    ],
+    isBuiltIn: true,
+    createdAt: 0,
+  ),
+  WorkoutRoutine(
+    name: '100 % Solo Piso (Sin equipo)',
+    location: 'En casa',
+    objective: 'Cuerpo completo en 2 m²',
+    level: 'General',
+    defaultSets: 3,
+    defaultReps: 10,
+    restSeconds: 60,
+    warmupIds: [
+      'Skip_Rope_Toes',
+      'Towel_Shoulder_Rotations',
+      'Wall_Slides_Mobility',
+      'Pushup_Plus_Serratus',
+    ],
+    exerciseIds: [
+      'Floor_Pike_Pushup',
+      'Archer_Floor_Pushup',
+      'Diamond_Pushup_Pause',
+      'Floor_YWT_Raises',
+      'Supinated_Floor_Planche_Hold',
+      'Split_Jump_Lunges',
+      'Single_Leg_Glute_Bridge_Pause',
+      'Hollow_Body_Hold_Core',
+    ],
+    cooldownIds: [
+      'Cobra_Posture_Stretch',
+      'Hip_Hamstring_Mobility_Stretch',
+      'Wall_Chin_Tucks',
+    ],
+    isBuiltIn: true,
+    createdAt: 0,
+  ),
+  WorkoutRoutine(
+    name: 'Full Body Esencial (Gimnasio)',
+    location: 'Gimnasio',
+    objective: 'Fuerza e hipertrofia (3 días)',
+    level: 'General',
+    defaultSets: 3,
+    defaultReps: 10,
+    restSeconds: 90,
+    warmupIds: ['Arm_Circles', 'Lunge_Squat_Mobility_Flow'],
+    exerciseIds: [
+      'Barbell_Squat',
+      'Barbell_Bench_Press_-_Medium_Grip',
+      'Lat_Pulldown_Neutral_Grip',
+      'Hip_Thrust_Barbell',
+      'Seated_Chair_Shoulder_Press',
+      'Cable_Tricep_Pushdown_Rope',
+    ],
+    cooldownIds: ['Hip_Hamstring_Mobility_Stretch', 'Doorway_Chest_Stretch'],
     isBuiltIn: true,
     createdAt: 0,
   ),

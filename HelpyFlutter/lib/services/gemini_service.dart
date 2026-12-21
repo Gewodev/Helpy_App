@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/food_result.dart';
 import '../models/training_set.dart';
+import '../models/user_profile.dart';
 import '../models/workout_routine.dart';
 import 'connectivity_service.dart';
 import 'food_search_service.dart';
@@ -89,6 +90,7 @@ class GeminiService {
 
   Uri? get _routineUri => _workerSibling('routine') ?? _supabaseFnUri;
   Uri? get _labelUri => _workerSibling('label') ?? _supabaseFnUri;
+  Uri? get _planUri => _workerSibling('plan');
 
   /// Public HTTPS origin used by fast L2/L3 barcode cascade (`/barcode/:code`).
   Uri? get barcodeBaseUri {
@@ -709,4 +711,206 @@ WorkoutRoutine? parseRoutineTextOffline(String text) {
     defaultReps: specs.first.reps,
     createdAt: DateTime.now().millisecondsSinceEpoch,
   );
+}
+
+class PersonalizedPlanInsight {
+  const PersonalizedPlanInsight({
+    required this.source,
+    required this.headline,
+    required this.summary,
+    required this.keyTips,
+    required this.rhythmNote,
+    required this.nutritionFocus,
+    required this.trainingFocus,
+    required this.calories,
+    required this.proteinG,
+    required this.carbsG,
+    required this.fatG,
+  });
+
+  final String source;
+  final String headline;
+  final String summary;
+  final List<String> keyTips;
+  final String rhythmNote;
+  final String nutritionFocus;
+  final String trainingFocus;
+  final int calories;
+  final int proteinG;
+  final int carbsG;
+  final int fatG;
+}
+
+extension GeminiPersonalizedPlanExt on GeminiService {
+  Future<PersonalizedPlanInsight> generatePersonalizedPlan(
+    UserProfile profile, {
+    required DietType dietType,
+    required int weeklyDays,
+    required int baseCalories,
+    required int baseProtein,
+    required int baseCarbs,
+    required int baseFat,
+    List<String> obstacles = const [],
+    List<String> secondaryGoals = const [],
+  }) async {
+    final fallback = _buildLocalPlanInsight(
+      profile,
+      dietType: dietType,
+      weeklyDays: weeklyDays,
+      baseCalories: baseCalories,
+      baseProtein: baseProtein,
+      baseCarbs: baseCarbs,
+      baseFat: baseFat,
+      obstacles: obstacles,
+      secondaryGoals: secondaryGoals,
+    );
+    final uri = _planUri;
+    if (uri == null) return fallback;
+    try {
+      final client = _client ??= http.Client();
+      final res = await client
+          .post(
+            uri,
+            headers: _headersFor(uri, 'application/json'),
+            body: jsonEncode({
+              'sex': profile.sex,
+              'age': profile.effectiveAge.round(),
+              'heightCm': profile.height.round(),
+              'weightKg': profile.weight,
+              'targetWeightKg': profile.targetWeight,
+              'weeklyRateKg': profile.weeklyRate,
+              'mainGoal': profile.mainGoal,
+              'activityLevel': profile.activityLevel,
+              'weeklyDays': weeklyDays,
+              'dietType': dietType.code,
+              'obstacles': obstacles,
+              'secondaryGoals': secondaryGoals,
+              'allergies': profile.allergies,
+              'bmr': profile.bmr.round(),
+              'tdee': profile.tdee.round(),
+              'targetCalories': baseCalories,
+              'proteinG': baseProtein,
+              'carbsG': baseCarbs,
+              'fatG': baseFat,
+            }),
+          )
+          .timeout(const Duration(seconds: 8));
+      if (res.statusCode != 200) return fallback;
+      final data = jsonDecode(utf8.decode(res.bodyBytes));
+      if (data is! Map<String, dynamic>) return fallback;
+      final summary = (data['summary'] as String? ?? '').trim();
+      if (summary.isEmpty) return fallback;
+      final rawTips = data['keyTips'];
+      final tips = rawTips is List
+          ? rawTips
+                .map((e) => '$e'.trim())
+                .where((s) => s.isNotEmpty)
+                .take(3)
+                .toList()
+          : fallback.keyTips;
+      final safeMin = profile.safeMinCalories;
+      int clampNum(dynamic v, int base, int lo, int hi) {
+        final n = (v is num) ? v.round() : base;
+        final low = (base * 0.92).round().clamp(lo, hi);
+        final high = (base * 1.08).round().clamp(lo, hi);
+        return n.clamp(low, high);
+      }
+
+      return PersonalizedPlanInsight(
+        source: (data['source'] as String? ?? 'helpy_ai').trim(),
+        headline: (data['headline'] as String? ?? fallback.headline).trim(),
+        summary: summary,
+        keyTips: tips.isEmpty ? fallback.keyTips : tips,
+        rhythmNote: (data['rhythmNote'] as String? ?? fallback.rhythmNote)
+            .trim(),
+        nutritionFocus:
+            (data['nutritionFocus'] as String? ?? fallback.nutritionFocus)
+                .trim(),
+        trainingFocus:
+            (data['trainingFocus'] as String? ?? fallback.trainingFocus).trim(),
+        calories: clampNum(data['calories'], baseCalories, safeMin, 6000),
+        proteinG: clampNum(
+          data['proteinG'],
+          baseProtein,
+          (profile.weight * 1.2).round(),
+          360,
+        ),
+        carbsG: clampNum(data['carbsG'], baseCarbs, 20, 900),
+        fatG: clampNum(
+          data['fatG'],
+          baseFat,
+          (profile.weight * 0.55).round(),
+          250,
+        ),
+      );
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  PersonalizedPlanInsight _buildLocalPlanInsight(
+    UserProfile profile, {
+    required DietType dietType,
+    required int weeklyDays,
+    required int baseCalories,
+    required int baseProtein,
+    required int baseCarbs,
+    required int baseFat,
+    required List<String> obstacles,
+    required List<String> secondaryGoals,
+  }) {
+    final tdee = profile.tdee.round();
+    final delta = baseCalories - tdee;
+    final goalLower = profile.mainGoal.toLowerCase();
+    final headline = goalLower.contains('bajar') || goalLower.contains('grasa')
+        ? 'Déficit sostenible de ${delta.abs()} kcal/día'
+        : goalLower.contains('aumentar') || goalLower.contains('musc')
+        ? 'Superávit limpio de +${delta.abs()} kcal/día'
+        : goalLower.contains('recomp')
+        ? 'Recomposición corporal'
+        : goalLower.contains('rendim') || goalLower.contains('fuerza')
+        ? 'Fuerza y rendimiento'
+        : 'Mantenimiento y energía';
+    final obs = obstacles.isNotEmpty ? obstacles.first.toLowerCase() : null;
+    final sec = secondaryGoals.isNotEmpty
+        ? secondaryGoals.first.toLowerCase()
+        : null;
+    final ageNote = profile.isInBiologicalGrowthAge
+        ? ' En tu etapa de desarrollo cuidamos tu energía sin déficits agresivos.'
+        : '';
+    final summary =
+        'Con ${profile.weight.toStringAsFixed(1)} kg y $weeklyDays sesiones/sem, Helpy calibró $baseCalories kcal (mantenimiento $tdee kcal) para ${profile.mainGoal.toLowerCase()}${sec != null ? ' y $sec' : ''}${obs != null ? ', priorizando soluciones para $obs' : ''}.$ageNote';
+    final rhythmNote =
+        (profile.targetWeight != null &&
+            profile.weeklyRate > 0 &&
+            (profile.targetWeight! - profile.weight).abs() >= 0.5)
+        ? 'Ritmo estimado: ${profile.weeklyRate.toStringAsFixed(2).replaceAll('.', ',')} kg/sem (~${((profile.targetWeight! - profile.weight).abs() / profile.weeklyRate).ceil()} sem hacia ${profile.targetWeight!.toStringAsFixed(1)} kg).'
+        : 'Ritmo equilibrado para sostener energía, fuerza y constancia real.';
+    return PersonalizedPlanInsight(
+      source: 'helpy_deterministic',
+      headline: headline,
+      summary: summary,
+      keyTips: [
+        'Reparte $baseProtein g de proteína en 3–4 comidas para mayor saciedad y recuperación.',
+        obs != null && (obs.contains('tiempo') || obs.contains('horario'))
+            ? 'Prepara tus proteínas y carbohidratos base en bloque 2 veces por semana.'
+            : 'Registra tus comidas y peso al menos 14 días para que Helpy recalibre tu gasto real.',
+        weeklyDays >= 4
+            ? 'Concentra carbohidratos antes y después de entrenar para sostener intensidad.'
+            : 'Suma caminatas diarias (7 000–9 000 pasos) para mejorar tu gasto sin fatiga.',
+      ],
+      rhythmNote: rhythmNote,
+      nutritionFocus:
+          '${dietType.label}: $baseProtein g P · $baseCarbs g C · $baseFat g G.',
+      trainingFocus: weeklyDays >= 5
+          ? '$weeklyDays días/sem · Empuje/Tirón/Pierna o Torso/Pierna.'
+          : weeklyDays >= 3
+          ? '$weeklyDays días/sem · Torso/Pierna o Full Body progresivo.'
+          : '$weeklyDays días/sem · Full Body eficiente de técnica sólida.',
+      calories: baseCalories,
+      proteinG: baseProtein,
+      carbsG: baseCarbs,
+      fatG: baseFat,
+    );
+  }
 }

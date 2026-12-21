@@ -12,7 +12,6 @@ import 'package:helpy_flutter/screens/scan_screen.dart';
 import 'package:helpy_flutter/screens/search_screen.dart';
 import 'package:helpy_flutter/screens/workout_screen.dart';
 import 'package:helpy_flutter/theme/app_theme.dart';
-import 'package:helpy_flutter/widgets/exercise_character.dart';
 import 'package:provider/provider.dart';
 
 void main() {
@@ -166,13 +165,12 @@ void main() {
     );
     await tester.tap(find.byTooltip('Saltar calentamiento'));
     await tester.pump();
-    await tester.tap(find.byTooltip('Aumentar Reps'));
-    await tester.tap(find.byTooltip('Aumentar Carga'));
-    await tester.pump();
-    expect(find.text('22,5 kg'), findsOneWidget);
+    // During guided execution target reps/load are read-only (adjusted in summary).
+    expect(find.text('Carga: 20 kg'), findsOneWidget);
+    expect(find.text('8 repeticiones'), findsOneWidget);
     await tester.tap(find.text('Completar serie'));
     await tester.pump();
-    expect(find.text('Siguiente: ${benchPress.name}'), findsOneWidget);
+    expect(find.text('Siguiente serie 2 · ${benchPress.name}'), findsOneWidget);
     expect(find.text('10s'), findsOneWidget);
     await tester.tap(find.text('-10 s'));
     await tester.pump();
@@ -183,21 +181,19 @@ void main() {
     await tester.tap(find.text('Saltar descanso'));
     await tester.pump();
     expect(find.text('Serie 2 de 2'), findsOneWidget);
-    expect(find.text('22,5 kg'), findsOneWidget);
+    expect(find.text('Carga: 20 kg'), findsOneWidget);
 
     await tester.tap(find.text('Completar serie'));
     await tester.pumpAndSettle();
-    final preview = tester.widget<HelpyExerciseFigure>(
-      find.byType(HelpyExerciseFigure),
-    );
-    expect(preview.exercise, benchPress);
+    expect(find.text('Gasto estimado'), findsOneWidget);
+    expect(find.text('Rondas'), findsOneWidget);
     final save = find.text('Guardar y salir');
     await tester.scrollUntilVisible(save, 200);
     await tester.tap(save);
     await tester.pumpAndSettle();
     expect(diary.training.map((set) => (set.load, set.reps)), [
-      (22.5, 9),
-      (22.5, 9),
+      (20.0, 8),
+      (20.0, 8),
     ]);
   });
 }

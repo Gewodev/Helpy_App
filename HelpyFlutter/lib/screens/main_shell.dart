@@ -11,7 +11,6 @@ import 'home_screen.dart';
 import 'profile_screen.dart';
 import 'search_screen.dart';
 import 'training_screen.dart';
-import 'workout_screen.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key, this.now = DateTime.now});
@@ -120,11 +119,6 @@ class _MainShellState extends State<MainShell> {
     final userId = context.select<AuthProvider, int?>((auth) => auth.userId);
     if (_lastUserId != userId) {
       _lastUserId = userId;
-      if (activeGuidedWorkoutNotifier.value != null) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          activeGuidedWorkoutNotifier.value = null;
-        });
-      }
     }
     final now = widget.now();
     final day = _selectedDay ?? now;
@@ -145,52 +139,14 @@ class _MainShellState extends State<MainShell> {
                 : Brightness.dark,
           ),
       child: Scaffold(
-        body: Column(
+        body: IndexedStack(
+          index: _tab,
           children: [
-            Expanded(
-              child: IndexedStack(
-                index: _tab,
-                children: [
-                  for (var i = 0; i < tabs.length; i++)
-                    TickerMode(
-                      enabled: _tab == i,
-                      child: _visited.contains(i)
-                          ? tabs[i]
-                          : const SizedBox.shrink(),
-                    ),
-                ],
+            for (var i = 0; i < tabs.length; i++)
+              TickerMode(
+                enabled: _tab == i,
+                child: _visited.contains(i) ? tabs[i] : const SizedBox.shrink(),
               ),
-            ),
-            ValueListenableBuilder<MinimizedGuidedWorkout?>(
-              valueListenable: activeGuidedWorkoutNotifier,
-              builder: (context, workout, _) {
-                if (workout == null) return const SizedBox.shrink();
-                return _MinimizedWorkoutBar(
-                  workout: workout,
-                  onResume: () {
-                    activeGuidedWorkoutNotifier.value = null;
-                    Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => GuidedWorkoutScreen(
-                          routineName: workout.routineName,
-                          exercises: workout.exercises,
-                          warmupExercises: workout.warmupExercises,
-                          cooldownExercises: workout.cooldownExercises,
-                          exerciseSpecs: workout.exerciseSpecs,
-                          targetSets: workout.targetSets,
-                          targetReps: workout.targetReps,
-                          defaultLoadKg: workout.defaultLoadKg,
-                          restSeconds: workout.restSeconds,
-                          showCountdown: false,
-                          resumeSnapshot: workout,
-                        ),
-                      ),
-                    );
-                  },
-                  onDismiss: () => activeGuidedWorkoutNotifier.value = null,
-                );
-              },
-            ),
           ],
         ),
         bottomNavigationBar: _HelpyBottomBar(
@@ -388,90 +344,6 @@ class _NavSlot extends StatelessWidget {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MinimizedWorkoutBar extends StatelessWidget {
-  const _MinimizedWorkoutBar({
-    required this.workout,
-    required this.onResume,
-    required this.onDismiss,
-  });
-
-  final MinimizedGuidedWorkout workout;
-  final VoidCallback onResume;
-  final VoidCallback onDismiss;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = HelpyTokens.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-      child: AppCard(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        color: c.surface,
-        borderColor: c.accent.withValues(alpha: 0.35),
-        onTap: onResume,
-        child: Row(
-          children: [
-            Container(
-              width: 10,
-              height: 10,
-              decoration: BoxDecoration(
-                color: c.accent,
-                shape: BoxShape.circle,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    workout.routineName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                      color: c.ink,
-                    ),
-                  ),
-                  Text(
-                    '${workout.currentExerciseName} · Serie ${workout.setIndex}/${workout.currentTargetSets}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, color: c.inkSoft),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            FilledButton(
-              onPressed: onResume,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(0, 34),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                textStyle: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              child: const Text('Reanudar'),
-            ),
-            IconButton(
-              tooltip: 'Cancelar rutina en curso',
-              onPressed: onDismiss,
-              visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-              padding: EdgeInsets.zero,
-              icon: Icon(Icons.close_rounded, size: 18, color: c.inkFaint),
-            ),
-          ],
         ),
       ),
     );

@@ -233,25 +233,25 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Stack(
-                        alignment: Alignment.center,
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Icon(
                             Icons.local_fire_department_rounded,
-                            size: 46,
+                            size: 32,
                             color: c.carbs,
                           ),
-                          Positioned(
-                            bottom: 4,
-                            child: Text(
-                              '$streak',
-                              style: const TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                                fontFeatures: [FontFeature.tabularFigures()],
-                              ),
+                          const SizedBox(width: 6),
+                          Text(
+                            '$streak',
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 28,
+                              fontWeight: FontWeight.w800,
+                              color: c.ink,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                         ],
@@ -620,20 +620,16 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
               '${profile.weight.toStringAsFixed(1)} kg'
               '${profile.isTeenPlan ? '' : ' · IMC estimado ${profile.bmi.toStringAsFixed(1)}'}',
           chart: weights.isEmpty ? null : _measureChart(c, dates, weights),
-          footer: weights.length < 2
-              ? Text(
-                  'Actualiza tu peso desde Objetivo y medidas para ver la evolución.',
-                  style: text.bodyMedium,
-                )
-              : null,
         ),
-        const SizedBox(height: 12),
-        _ChartCard(
-          title: 'Estatura',
-          icon: Icons.height_rounded,
-          summary: '${profile.height.round()} cm',
-          chart: heights.isEmpty ? null : _measureChart(c, dates, heights),
-        ),
+        if (profile.shouldShowHeightTracking) ...[
+          const SizedBox(height: 12),
+          _ChartCard(
+            title: 'Estatura',
+            icon: Icons.height_rounded,
+            summary: '${profile.height.round()} cm',
+            chart: heights.isEmpty ? null : _measureChart(c, dates, heights),
+          ),
+        ],
         const SizedBox(height: 12),
         _ChartCard(
           title: 'Volumen semanal por músculo',
@@ -722,41 +718,86 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
     final ctrl = TextEditingController(
       text: app.profile.weight.toStringAsFixed(1),
     );
-    final saved = await showDialog<double>(
+    var pickedDate = DateTime.now();
+    final saved = await showDialog<({double weight, DateTime date})>(
       context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Registrar peso'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(labelText: 'Peso actual (kg)'),
+      builder: (dialog) => StatefulBuilder(
+        builder: (ctx, setDialog) => AlertDialog(
+          title: const Text('Registrar peso'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: ctrl,
+                autofocus: true,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'Peso actual (kg)',
+                ),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final now = DateTime.now();
+                  final next = await showDatePicker(
+                    context: ctx,
+                    initialDate: pickedDate,
+                    firstDate: DateTime(now.year - 2),
+                    lastDate: now,
+                  );
+                  if (next != null) {
+                    setDialog(
+                      () => pickedDate = DateTime(
+                        next.year,
+                        next.month,
+                        next.day,
+                        12,
+                      ),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.calendar_today_outlined, size: 16),
+                label: Text(
+                  '${pickedDate.day.toString().padLeft(2, '0')}/${pickedDate.month.toString().padLeft(2, '0')}/${pickedDate.year}',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final val = double.tryParse(
+                  ctrl.text.trim().replaceAll(',', '.'),
+                );
+                if (val == null || !val.isFinite || val < 30 || val > 250) {
+                  return;
+                }
+                Navigator.pop(dialog, (weight: val, date: pickedDate));
+              },
+              child: const Text('Guardar'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final val = double.tryParse(
-                ctrl.text.trim().replaceAll(',', '.'),
-              );
-              if (val == null || !val.isFinite || val < 30 || val > 250) return;
-              Navigator.pop(dialog, val);
-            },
-            child: const Text('Guardar'),
-          ),
-        ],
       ),
     );
     ctrl.dispose();
     if (saved != null && context.mounted) {
-      await app.saveProfile(app.profile.copyWith(weight: saved));
+      await app.logBodyMetrics(
+        weight: saved.weight,
+        height: app.profile.height,
+        date: saved.date,
+      );
       if (context.mounted) {
         showToast(
           context,
-          'Peso actualizado a ${saved.toStringAsFixed(1)} kg.',
+          'Peso registrado: ${saved.weight.toStringAsFixed(1)} kg.',
         );
       }
     }
@@ -950,42 +991,55 @@ class _MiniStat extends StatelessWidget {
     final tone = accent ?? c.accent;
     return AppCard(
       borderRadius: 18,
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      child: Row(
         children: [
           DecoratedBox(
             decoration: BoxDecoration(
               color: tone.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(12),
             ),
             child: Padding(
-              padding: const EdgeInsets.all(7),
-              child: Icon(icon, size: 17, color: tone),
+              padding: const EdgeInsets.all(9),
+              child: Icon(icon, size: 19, color: tone),
             ),
           ),
-          const SizedBox(height: 10),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 15.5,
-              fontWeight: FontWeight.w800,
-              color: c.ink,
-              fontFeatures: const [FontFeature.tabularFigures()],
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    value,
+                    style: TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.3,
+                      color: c.ink,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                    maxLines: 1,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: c.inkSoft,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
             ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: c.inkSoft,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
           ),
         ],
       ),

@@ -7,6 +7,8 @@ import 'package:provider/provider.dart';
 import '../models/food_log.dart';
 import '../models/food_result.dart';
 import '../providers/app_provider.dart';
+import '../services/food_rag_engine.dart';
+import '../services/food_search_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 import 'search_screen.dart';
@@ -173,6 +175,30 @@ class _FoodEditorState extends State<FoodEditor> {
       fat += item.food.fatFor(item.grams);
     }
     return (calories: calories, protein: protein, carbs: carbs, fat: fat);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (_ingredients.isEmpty && _food != null) {
+      _tryHydrateCompositeIngredients(_food);
+    }
+  }
+
+  Future<void> _tryHydrateCompositeIngredients(FoodResult baseFood) async {
+    try {
+      final catalog = await FoodSearchService.loadCatalog();
+      final hydrated = FoodRagEngine.hydrateDishIfComposite(baseFood, catalog);
+      if (!mounted || hydrated.ingredients.isEmpty || _ingredients.isNotEmpty) {
+        return;
+      }
+      final scale = _useWeightUnit ? (_amount / 100.0) : _amount;
+      setState(() {
+        for (final ing in hydrated.ingredients) {
+          _ingredients.add((food: ing, grams: ing.grams * scale));
+        }
+      });
+    } catch (_) {}
   }
 
   void _toggleUnit(bool toWeight) {
@@ -783,107 +809,218 @@ class _FoodEditorState extends State<FoodEditor> {
                   const SizedBox(height: 14),
                   Builder(
                     builder: (_) {
-                      final units = resolveCoherentUnits(food);
-                      final effectiveValue =
-                          units.any((u) => u.id == _selectedUnitId)
-                          ? _selectedUnitId
-                          : units.first.id;
-                      return DropdownButtonFormField<String>(
-                        initialValue: effectiveValue,
-                        decoration: const InputDecoration(
-                          labelText: 'Unidad de medida',
-                          prefixIcon: Icon(Icons.straighten_rounded, size: 19),
-                        ),
-                        items: [
-                          for (final unit in units)
-                            DropdownMenuItem<String>(
-                              value: unit.id,
-                              child: Text(
-                                unit.label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                      final units = resolveCoherentUnits(_food);
+                      final effectiveUnit = units.firstWhere(
+                        (u) => u.id == _selectedUnitId,
+                        orElse: () => units.first,
+                      );
+                      return AppCard(
+                        borderRadius: 18,
+                        padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Expanded(
+                              flex: 3,
+                              child: Row(
+                                children: [
+                                  IconButton.outlined(
+                                    tooltip: 'Reducir cantidad',
+                                    style: IconButton.styleFrom(
+                                      minimumSize: const Size.square(34),
+                                      fixedSize: const Size.square(34),
+                                      padding: EdgeInsets.zero,
+                                      side: BorderSide(color: c.border),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                    ),
+                                    onPressed: _amount <= _minAmount
+                                        ? null
+                                        : () => _stepPortion(
+                                            _useWeightUnit ? -25 : -.25,
+                                          ),
+                                    icon: const Icon(
+                                      Icons.remove_rounded,
+                                      size: 16,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Expanded(
+                                    child: TextFormField(
+                                      controller: _portion,
+                                      textAlign: TextAlign.center,
+                                      style: text.titleMedium?.copyWith(
+                                        fontFamily: 'Inter',
+                                        fontWeight: FontWeight.w800,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                      keyboardType:
+                                          const TextInputType.numberWithOptions(
+                                            decimal: true,
+                                          ),
+                                      decoration: InputDecoration(
+                                        labelText: portionLabel,
+                                        labelStyle: const TextStyle(
+                                          fontSize: 11,
+                                        ),
+                                        contentPadding:
+                                            const EdgeInsets.symmetric(
+                                              horizontal: 4,
+                                              vertical: 8,
+                                            ),
+                                        isDense: true,
+                                      ),
+                                      onChanged: _changePortion,
+                                      validator: (raw) => _validateNumber(
+                                        raw,
+                                        min: _minAmount,
+                                        max: _maxAmount,
+                                        required: true,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  IconButton.outlined(
+                                    tooltip: 'Aumentar cantidad',
+                                    style: IconButton.styleFrom(
+                                      minimumSize: const Size.square(34),
+                                      fixedSize: const Size.square(34),
+                                      padding: EdgeInsets.zero,
+                                      side: BorderSide(color: c.border),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                    ),
+                                    onPressed: _amount >= _maxAmount
+                                        ? null
+                                        : () => _stepPortion(
+                                            _useWeightUnit ? 25 : .25,
+                                          ),
+                                    icon: const Icon(
+                                      Icons.add_rounded,
+                                      size: 16,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                        ],
-                        onChanged: (nextId) {
-                          if (nextId == null) return;
-                          final unit = units.firstWhere(
-                            (u) => u.id == nextId,
-                            orElse: () => units.first,
-                          );
-                          if (!_canSwitchUnit && !unit.isWeight) return;
-                          setState(() => _selectedUnitId = unit.id);
-                          if (unit.isWeight) {
-                            _toggleUnit(true);
-                          } else {
-                            _toggleUnit(false);
-                            if (_initialByWeight) {
-                              final ratio = unit.grams / 100.0;
-                              setState(() {
-                                _amount = ratio;
-                                _portion.text = _fmt(_amount);
-                              });
-                            }
-                          }
-                        },
+                            const SizedBox(width: 8),
+                            Flexible(
+                              flex: 2,
+                              child: PopupMenuButton<String>(
+                                tooltip: 'Cambiar unidad de medida',
+                                position: PopupMenuPosition.under,
+                                color: c.surface,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                  side: BorderSide(color: c.border),
+                                ),
+                                onSelected: (picked) {
+                                  if (!mounted) return;
+                                  final unit = units.firstWhere(
+                                    (u) => u.id == picked,
+                                    orElse: () => units.first,
+                                  );
+                                  if (!_canSwitchUnit && !unit.isWeight) return;
+                                  setState(() => _selectedUnitId = unit.id);
+                                  if (unit.isWeight) {
+                                    _toggleUnit(true);
+                                  } else {
+                                    _toggleUnit(false);
+                                    if (_initialByWeight) {
+                                      final ratio = unit.grams / 100.0;
+                                      setState(() {
+                                        _amount = ratio;
+                                        _portion.text = _fmt(_amount);
+                                      });
+                                    }
+                                  }
+                                },
+                                itemBuilder: (_) => [
+                                  for (final unit in units)
+                                    PopupMenuItem<String>(
+                                      value: unit.id,
+                                      child: Row(
+                                        children: [
+                                          Icon(
+                                            unit.isWeight
+                                                ? Icons.scale_outlined
+                                                : Icons.straighten_rounded,
+                                            size: 16,
+                                            color: unit.id == effectiveUnit.id
+                                                ? c.accent
+                                                : c.inkSoft,
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              unit.isWeight
+                                                  ? unit.label
+                                                  : '${unit.label} (≈${unit.grams.round()} g)',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 13.5,
+                                                fontWeight:
+                                                    unit.id == effectiveUnit.id
+                                                    ? FontWeight.w700
+                                                    : FontWeight.w500,
+                                                color: c.ink,
+                                              ),
+                                            ),
+                                          ),
+                                          if (unit.id == effectiveUnit.id)
+                                            Icon(
+                                              Icons.check_rounded,
+                                              size: 16,
+                                              color: c.accent,
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: c.tint,
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: c.border),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          effectiveUnit.label,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontFamily: 'Inter',
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: c.ink,
+                                          ),
+                                        ),
+                                      ),
+                                      Icon(
+                                        Icons.keyboard_arrow_down_rounded,
+                                        size: 17,
+                                        color: c.inkSoft,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       );
                     },
-                  ),
-                  const SizedBox(height: 12),
-                  AppCard(
-                    padding: const EdgeInsets.all(14),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        IconButton.outlined(
-                          tooltip: 'Reducir cantidad',
-                          style: IconButton.styleFrom(
-                            minimumSize: const Size.square(46),
-                          ),
-                          onPressed: _amount <= _minAmount
-                              ? null
-                              : () => _stepPortion(_useWeightUnit ? -25 : -.25),
-                          icon: const Icon(Icons.remove_rounded),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: TextFormField(
-                            controller: _portion,
-                            textAlign: TextAlign.center,
-                            style: text.headlineSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
-                            decoration: InputDecoration(
-                              labelText: portionLabel,
-                            ),
-                            onChanged: _changePortion,
-                            validator: (raw) => _validateNumber(
-                              raw,
-                              min: _minAmount,
-                              max: _maxAmount,
-                              required: true,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        IconButton.outlined(
-                          tooltip: 'Aumentar cantidad',
-                          style: IconButton.styleFrom(
-                            minimumSize: const Size.square(46),
-                          ),
-                          onPressed: _amount >= _maxAmount
-                              ? null
-                              : () => _stepPortion(_useWeightUnit ? 25 : .25),
-                          icon: const Icon(Icons.add_rounded),
-                        ),
-                      ],
-                    ),
                   ),
                   if (_isCompositeDish) ...[
                     const SizedBox(height: 22),
@@ -1035,19 +1172,65 @@ class _ExpandableIngredientTile extends StatelessWidget {
                     ],
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Editar cantidad de $name',
-                  onPressed: busy ? null : onEdit,
-                  icon: const Icon(Icons.edit_outlined, size: 19),
-                ),
-                IconButton(
-                  tooltip: 'Quitar $name de la porción',
-                  onPressed: busy ? null : onRemove,
+                PopupMenuButton<String>(
+                  tooltip: 'Opciones para $name',
+                  enabled: !busy,
+                  position: PopupMenuPosition.under,
+                  color: c.surface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(color: c.border),
+                  ),
                   icon: Icon(
-                    Icons.remove_circle_outline_rounded,
+                    Icons.more_horiz_rounded,
                     size: 20,
                     color: c.inkSoft,
                   ),
+                  onSelected: (action) {
+                    if (action == 'edit') onEdit();
+                    if (action == 'remove') onRemove();
+                  },
+                  itemBuilder: (_) => [
+                    PopupMenuItem<String>(
+                      value: 'edit',
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.edit_outlined, size: 17, color: c.ink),
+                          const SizedBox(width: 8),
+                          const Flexible(
+                            child: Text(
+                              'Editar cantidad',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem<String>(
+                      value: 'remove',
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.delete_outline_rounded,
+                            size: 17,
+                            color: c.danger,
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              'Quitar ingrediente',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: c.danger),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

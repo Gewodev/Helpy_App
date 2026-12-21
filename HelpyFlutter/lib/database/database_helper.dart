@@ -22,7 +22,7 @@ class DatabaseHelper {
 
   static const int maxPhotoBytes = 512 * 1024;
   static const int maxAvatarBytes = 256 * 1024;
-  static const int schemaVersion = 12;
+  static const int schemaVersion = 13;
   static const int _dbVersion = schemaVersion;
   Future<Database>? _dbFuture;
 
@@ -110,6 +110,7 @@ class DatabaseHelper {
     _createV9Indexes(b);
     _createCloudIdentity(b);
     _createV11ProfileColumns(b);
+    _createV13ProfileColumns(b);
     await b.commit(noResult: true);
   }
 
@@ -266,6 +267,36 @@ class DatabaseHelper {
       if (!await _hasColumn(db, 'food_logs', 'ingredients_json')) {
         await db.execute(
           'ALTER TABLE food_logs ADD COLUMN ingredients_json TEXT',
+        );
+      }
+    }
+    if (oldVersion < 13) {
+      await _migrateV13ProfileColumns(db);
+    }
+  }
+
+  void _createV13ProfileColumns(Batch batch) {
+    batch.execute(
+      'ALTER TABLE profiles ADD COLUMN show_height_tracking INTEGER NOT NULL DEFAULT 0',
+    );
+    batch.execute('ALTER TABLE profiles ADD COLUMN last_gender_change TEXT');
+    batch.execute('ALTER TABLE profiles ADD COLUMN obstacles TEXT');
+    batch.execute('ALTER TABLE profiles ADD COLUMN secondary_goals TEXT');
+    batch.execute('ALTER TABLE profiles ADD COLUMN ai_plan_summary TEXT');
+  }
+
+  Future<void> _migrateV13ProfileColumns(Database db) async {
+    const cols = <String, String>{
+      'show_height_tracking': 'INTEGER NOT NULL DEFAULT 0',
+      'last_gender_change': 'TEXT',
+      'obstacles': 'TEXT',
+      'secondary_goals': 'TEXT',
+      'ai_plan_summary': 'TEXT',
+    };
+    for (final entry in cols.entries) {
+      if (!await _hasColumn(db, 'profiles', entry.key)) {
+        await db.execute(
+          'ALTER TABLE profiles ADD COLUMN ${entry.key} ${entry.value}',
         );
       }
     }
@@ -913,9 +944,11 @@ class DatabaseHelper {
     UserProfile profile, {
     bool logWeight = true,
     bool logHeight = false,
+    DateTime? weightDate,
   }) async {
     final db = await database;
     final now = DateTime.now().millisecondsSinceEpoch;
+    final weightTs = weightDate?.millisecondsSinceEpoch ?? now;
     await db.transaction((txn) async {
       final existing = await txn.query(
         'profiles',
@@ -933,7 +966,7 @@ class DatabaseHelper {
         await txn.insert('weight_logs', {
           'user_id': userId,
           'weight': profile.weight,
-          'timestamp': now,
+          'timestamp': weightTs,
         });
       }
       if (logHeight) {

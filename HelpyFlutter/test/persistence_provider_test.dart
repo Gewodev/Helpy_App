@@ -93,9 +93,9 @@ void main() {
   });
 
   test(
-    'DatabaseHelper exposes schema v10 and rejects oversized avatars before DB access',
+    'DatabaseHelper exposes schema v13 and rejects oversized avatars before DB access',
     () {
-      expect(DatabaseHelper.schemaVersion, 12);
+      expect(DatabaseHelper.schemaVersion, 13);
       final db = DatabaseHelper.forTest();
       final oversizedAvatar = Uint8List(DatabaseHelper.maxAvatarBytes + 1);
       expect(
@@ -892,14 +892,18 @@ class _FakeDatabase extends DatabaseHelper {
     UserProfile profile, {
     bool logWeight = true,
     bool logHeight = false,
+    DateTime? weightDate,
   }) async {
     profiles[userId] = profile;
-    final now = DateTime.now();
+    final now = weightDate ?? DateTime.now();
     if (logWeight) {
       (weights[userId] ??= []).add((date: now, weight: profile.weight));
     }
     if (logHeight) {
-      (heights[userId] ??= []).add((date: now, height: profile.height));
+      (heights[userId] ??= []).add((
+        date: DateTime.now(),
+        height: profile.height,
+      ));
     }
   }
 

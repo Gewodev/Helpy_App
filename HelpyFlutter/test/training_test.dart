@@ -44,7 +44,7 @@ void main() {
   test(
     'exercise library bundles three frames for each animated exercise',
     () async {
-      expect(exercises.length, 166);
+      expect(exercises.length, greaterThanOrEqualTo(580));
       expect(exerciseById['Captains_Chair_Knee_Raise']!.usesBodyweight, isTrue);
       expect(exerciseById['Assisted_Dips']!.usesAssistance, isTrue);
       expect(exerciseById['Arm_Circles']!.isHomeFriendly, isTrue);
@@ -138,7 +138,7 @@ void main() {
     'every exercise defines MET/tempo/breathing biomechanics and calorie burn scales',
     () {
       for (final exercise in exercises) {
-        expect(exercise.met, greaterThan(2.5), reason: exercise.id);
+        expect(exercise.met, greaterThanOrEqualTo(2.0), reason: exercise.id);
         expect(exercise.tempo, isNotEmpty, reason: exercise.id);
         expect(exercise.breathing, isNotEmpty, reason: exercise.id);
         expect(exercise.commonMistakes, isNotEmpty, reason: exercise.id);

@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import '../models/user_profile.dart';
 import '../providers/app_provider.dart';
+import '../services/gemini_service.dart';
 import '../services/health_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
@@ -24,7 +25,7 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
-  static const _stepCount = 12;
+  static const _stepCount = 11;
 
   static const _monthNames = [
     'Enero',
@@ -58,16 +59,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   ];
 
   static const _obstaclesList = [
+    (label: 'Falta de tiempo', icon: Icons.schedule_rounded),
+    (label: 'Antojos o ansiedad', icon: Icons.cookie_outlined),
+    (label: 'Comidas fuera de casa', icon: Icons.restaurant_outlined),
     (label: 'Falta de constancia', icon: Icons.bar_chart_rounded),
-    (label: 'Hábitos irregulares', icon: Icons.fastfood_outlined),
-    (label: 'Agenda ocupada', icon: Icons.schedule_rounded),
+    (label: 'Lesiones o fatiga', icon: Icons.healing_outlined),
     (label: 'Falta de ideas de comida', icon: Icons.lightbulb_outline_rounded),
   ];
 
   static const _secondaryGoals = [
-    (label: 'Comer más saludable', icon: Icons.eco_outlined),
-    (label: 'Más energía y ánimo', icon: Icons.wb_sunny_outlined),
-    (label: 'Mantenerme constante', icon: Icons.track_changes_rounded),
+    (label: 'Dormir mejor', icon: Icons.bedtime_outlined),
+    (label: 'Más energía diaria', icon: Icons.wb_sunny_outlined),
+    (label: 'Mejorar digestión', icon: Icons.spa_outlined),
+    (label: 'Sostener hábitos', icon: Icons.track_changes_rounded),
     (label: 'Sentirme mejor conmigo', icon: Icons.favorite_border_rounded),
   ];
 
@@ -81,17 +85,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   ];
 
   static const _processingItems = [
-    'Calorías',
+    'Calorías base y meta',
     'Carbohidratos',
     'Proteínas',
     'Grasas',
-    'Calidad del plan',
+    'Estrategia diaria',
   ];
 
   static const _processingMessages = [
-    'Ajustando tu gasto energético…',
-    'Calculando tus metas diarias…',
-    'Calibrando proteínas y balance…',
+    'Analizando tu biometría y ritmo semanal…',
+    'Calibrando tu gasto energético real…',
+    'Balanceando proteínas, carbos y grasas…',
+    'Adaptando tu plan a tus obstáculos…',
     'Preparando tu plan en Helpy…',
   ];
 
@@ -114,7 +119,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   int _step = 0;
   String? _sex;
-  int _workoutBand = 1; // 0: 0-2, 1: 3-5, 2: 6+
+  int _workoutBand = 2; // 0: Sedentario, 1: Ligero, 2: Moderado, 3: Muy activo
   bool _imperial = false;
   int _heightCm = 170;
   int _weightKg = 70;
@@ -126,7 +131,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   double _weeklyRate = 0.5;
   final _obstacles = <String>{};
   DietType _dietType = DietType.variada;
-  String? _secondaryGoal;
+  final _selectedSecondaryGoals = <String>{};
   final _allergies = <String>{};
   bool _healthConnected = false;
   bool _includeBurned = true;
@@ -137,6 +142,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   int _planCarbs = 215;
   int _planFat = 65;
   bool _planCustomized = false;
+  PersonalizedPlanInsight? _planInsight;
 
   String? _stepError;
   bool _busy = false;
@@ -173,11 +179,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       _weeklyRate = profile.weeklyRate.clamp(0.1, 1.2);
       _dietType = app.dietType;
       _allergies.addAll(profile.allergies);
+      _obstacles.addAll(profile.obstacles);
+      _selectedSecondaryGoals.addAll(profile.secondaryGoals);
       _includeBurned = profile.includeBurnedCalories;
       _calorieRollover = profile.calorieRollover;
-      _workoutBand = app.weeklyTrainingDays <= 2
+      _workoutBand = app.weeklyTrainingDays <= 1
           ? 0
-          : (app.weeklyTrainingDays <= 5 ? 1 : 2);
+          : (app.weeklyTrainingDays <= 3
+                ? 1
+                : (app.weeklyTrainingDays <= 5 ? 2 : 3));
       if (app.hasCustomNutritionPlan) {
         _planCustomized = true;
         _planCalories = app.targetCalories;
@@ -254,21 +264,24 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   bool get _needsTargetAndPace => !_isTeen && (_isLoseGoal || _isGainGoal);
 
   int get _weeklyDays => switch (_workoutBand) {
-    0 => 2,
-    1 => 4,
+    0 => 1,
+    1 => 2,
+    2 => 4,
     _ => 6,
   };
 
   String get _activityLevel => switch (_workoutBand) {
-    0 => 'Ligeramente Activo',
-    1 => 'Moderadamente Activo',
+    0 => 'Sedentario',
+    1 => 'Ligeramente Activo',
+    2 => 'Moderadamente Activo',
     _ => 'Muy Activo',
   };
 
   int get _suggestedStepGoal => switch (_workoutBand) {
-    0 => 7000,
-    1 => 9000,
-    _ => 11000,
+    0 => 6500,
+    1 => 7500,
+    2 => 9500,
+    _ => 11500,
   };
 
   UserProfile get _previewProfile {
@@ -301,6 +314,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       allergies: List<String>.unmodifiable(_allergies),
       includeBurnedCalories: _includeBurned,
       calorieRollover: _calorieRollover,
+      obstacles: List<String>.unmodifiable(_obstacles),
+      secondaryGoals: List<String>.unmodifiable(_selectedSecondaryGoals),
+      aiPlanSummary: _planInsight?.summary,
+      showHeightTracking: widget.editing
+          ? context.read<AppProvider>().profile.showHeightTracking
+          : (effectiveSex == 'F' ? _calculatedAge <= 18 : _calculatedAge <= 21),
     );
   }
 
@@ -372,18 +391,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       setState(() => _stepError = 'Selecciona una opción para continuar.');
       return;
     }
-    if (_step == 5 && _isLoseGoal) {
+    if (_step == 4 && _isLoseGoal) {
       final desired = (_weightKg - 5).clamp(_minWeightKg, _weightKg - 1);
       _targetWeight = desired.toDouble();
-    } else if (_step == 5 && _isGainGoal) {
+    } else if (_step == 4 && _isGainGoal) {
       final desired = (_weightKg + 4).clamp(_weightKg + 1, _maxWeightKg);
       _targetWeight = desired.toDouble();
     }
 
     var nextStep = _step + 1;
-    // Skip target-weight and pace screens if maintaining / teen-safe.
-    if (!_needsTargetAndPace && (nextStep == 6 || nextStep == 7)) {
-      nextStep = 8;
+    // Skip target-weight and pace screens if maintaining / recomposing / teen-safe.
+    if (!_needsTargetAndPace && (nextStep == 5 || nextStep == 6)) {
+      nextStep = 7;
     }
 
     if (nextStep < _stepCount) {
@@ -393,7 +412,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         _stepError = null;
         _editingTargetInline = false;
       });
-      if (_step == 6) {
+      if (_step == 5) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && _rulerCtrl.hasClients) {
             _rulerCtrl.jumpTo((_targetWeight - _minWeightKg) * _rulerStepWidth);
@@ -415,8 +434,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
     if (_step > 0) {
       var prevStep = _step - 1;
-      if (!_needsTargetAndPace && (prevStep == 6 || prevStep == 7)) {
-        prevStep = 5;
+      if (!_needsTargetAndPace && (prevStep == 5 || prevStep == 6)) {
+        prevStep = 4;
       }
       if (_scrollCtrl.hasClients) _scrollCtrl.jumpTo(0);
       setState(() {
@@ -431,18 +450,49 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Future<void> _runProcessingAndShowPlan() async {
     if (!_planCustomized) _syncCalculatedPlan();
+    final snapshot = _previewProfile;
+    final baseCalories = _planCalories;
+    final baseProtein = _planProtein;
+    final baseCarbs = _planCarbs;
+    final baseFat = _planFat;
     setState(() {
       _phase = _OnboardingPhase.processing;
-      _processingPct = 12;
+      _processingPct = 8;
       _stepError = null;
     });
-    const milestones = [26, 48, 68, 86, 100];
+
+    final insightFuture = GeminiService.instance.generatePersonalizedPlan(
+      snapshot,
+      dietType: _dietType,
+      weeklyDays: _weeklyDays,
+      baseCalories: baseCalories,
+      baseProtein: baseProtein,
+      baseCarbs: baseCarbs,
+      baseFat: baseFat,
+      obstacles: _obstacles.toList(),
+      secondaryGoals: _selectedSecondaryGoals.toList(),
+    );
+
+    const milestones = [18, 34, 52, 70, 86, 94];
     for (final pct in milestones) {
-      await Future<void>.delayed(const Duration(milliseconds: 260));
+      await Future<void>.delayed(const Duration(milliseconds: 520));
       if (!mounted) return;
       setState(() => _processingPct = pct);
     }
-    await Future<void>.delayed(const Duration(milliseconds: 180));
+
+    final insight = await insightFuture;
+    if (!mounted) return;
+    setState(() {
+      _processingPct = 100;
+      _planInsight = insight;
+      if (!_planCustomized) {
+        _planCalories = math.max(1200, insight.calories);
+        _planProtein = math.max(50, insight.proteinG);
+        _planCarbs = math.max(30, insight.carbsG);
+        _planFat = math.max(25, insight.fatG);
+      }
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 220));
     if (!mounted) return;
     setState(() => _phase = _OnboardingPhase.results);
     if (_scrollCtrl.hasClients) _scrollCtrl.jumpTo(0);
@@ -524,20 +574,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         _planCustomized = true;
       });
     }
-  }
-
-  int get _planHealthScore {
-    var score = 7;
-    if (_planProtein >= (_weightKg * 1.4).round()) score++;
-    if (!_needsTargetAndPace || (_weeklyRate >= 0.3 && _weeklyRate <= 0.75)) {
-      score++;
-    }
-    if (_dietType == DietType.variada ||
-        _dietType == DietType.altaProteina ||
-        _dietType == DietType.mediterranea) {
-      score = math.min(9, score + 1);
-    }
-    return score.clamp(6, 10);
   }
 
   @override
@@ -650,7 +686,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Widget _buildBottomActions(HelpyTokens c) {
-    if (_step == 10) {
+    if (_step == 9) {
       // Health Connect step: clean Continue + Not now
       return Column(
         mainAxisSize: MainAxisSize.min,
@@ -692,15 +728,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Widget _buildStepContent(HelpyTokens c, TextTheme text) => switch (_step) {
     0 => _buildGenderStep(c),
     1 => _buildWorkoutsStep(c),
-    2 => _buildSustainableCurveStep(c),
-    3 => _buildHeightWeightStep(c),
-    4 => _buildBirthDateStep(c),
-    5 => _buildGoalStep(c),
-    6 => _buildDesiredWeightStep(c),
-    7 => _buildWeeklyPaceStep(c),
-    8 => _buildObstaclesStep(c),
-    9 => _buildDietStep(c),
-    10 => _buildHealthConnectStep(c),
+    2 => _buildHeightWeightStep(c),
+    3 => _buildBirthDateStep(c),
+    4 => _buildGoalStep(c),
+    5 => _buildDesiredWeightStep(c),
+    6 => _buildWeeklyPaceStep(c),
+    7 => _buildObstaclesStep(c),
+    8 => _buildDietStep(c),
+    9 => _buildHealthConnectStep(c),
     _ => _buildRulesStep(c),
   };
 
@@ -770,22 +805,28 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
-  // Step 1 — Image #3: Workouts per week with 1/3/6 dots
+  // Step 1: Activity level with 1/2/4/6 dots
   Widget _buildWorkoutsStep(HelpyTokens c) {
     const bands = [
-      (idx: 0, title: '0–2', sub: 'Entrenos ocasionales', dots: 1),
-      (idx: 1, title: '3–5', sub: 'Varias veces por semana', dots: 3),
-      (idx: 2, title: '6+', sub: 'Rutina diaria dedicada', dots: 6),
+      (idx: 0, title: 'Sedentario', sub: '0–1 entrenos por semana', dots: 1),
+      (idx: 1, title: 'Activo ligero', sub: '2–3 entrenos por semana', dots: 2),
+      (
+        idx: 2,
+        title: 'Activo moderado',
+        sub: '3–5 entrenos por semana',
+        dots: 4,
+      ),
+      (idx: 3, title: 'Muy activo', sub: '6+ entrenos por semana', dots: 6),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _stepHeader(
           c,
-          '¿Cuántos entrenos haces por semana?',
-          'Así ajustamos tu gasto calórico diario.',
+          '¿Qué tan activo te consideras?',
+          'Calibramos tu gasto energético diario y metas de pasos.',
         ),
-        const SizedBox(height: 36),
+        const SizedBox(height: 28),
         for (final b in bands) ...[
           Builder(
             builder: (_) {
@@ -870,124 +911,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
-  // Step 2 — Image #4a: Sustainable results comparison curve
-  Widget _buildSustainableCurveStep(HelpyTokens c) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _stepHeader(c, 'Helpy crea resultados sostenibles'),
-        const SizedBox(height: 28),
-        AppCard(
-          color: c.surface,
-          borderRadius: 24,
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Tu progreso',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        color: c.ink,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const LogoMark(size: 18),
-                      const SizedBox(width: 5),
-                      Text(
-                        'Helpy',
-                        style: TextStyle(
-                          fontFamily: 'Inter',
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: c.ink,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                height: 170,
-                child: RepaintBoundary(
-                  child: CustomPaint(
-                    painter: _SustainabilityCurvePainter(
-                      primary: c.accent,
-                      traditional: c.danger,
-                      grid: c.border,
-                      textColor: c.inkSoft,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Mes 1',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: c.inkSoft,
-                    ),
-                  ),
-                  Text(
-                    'Mes 6',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: c.inkSoft,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Wrap(
-                spacing: 16,
-                runSpacing: 6,
-                alignment: WrapAlignment.center,
-                children: [
-                  _LegendChip(color: c.accent, label: 'Con Helpy', c: c),
-                  _LegendChip(
-                    color: c.danger,
-                    label: 'Dieta tradicional',
-                    c: c,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Text(
-                'Un plan gradual evita el efecto rebote y se recalibra contigo cada semana.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 13,
-                  height: 1.4,
-                  color: c.inkSoft,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  // Step 3 — Image #4b: Height & Weight dual CupertinoPicker + Metric/Imperial switch
+  // Step 2: Height & Weight dual CupertinoPicker + Metric/Imperial switch
   Widget _buildHeightWeightStep(HelpyTokens c) {
     final ft = (_heightCm / 2.54).round() ~/ 12;
     final inch = (_heightCm / 2.54).round() % 12;
@@ -1338,28 +1262,31 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
-  // Step 5 — Image #4d: Goal selection
+  // Step 4: Goal selection (deduplicated & actionable)
   Widget _buildGoalStep(HelpyTokens c) {
     final goals = _isTeen
         ? const [
             (key: UserProfile.teenGoal, label: 'Crecer con energía y fuerza'),
             (key: 'Mantener Peso', label: 'Mantenerme activo'),
             (key: 'Aumentar Masa Muscular', label: 'Ganar músculo sano'),
+            (key: 'Rendimiento y fuerza', label: 'Rendimiento deportivo'),
           ]
         : const [
-            (key: 'Bajar Grasa', label: 'Perder peso'),
-            (key: 'Mantener Peso', label: 'Mantener'),
-            (key: 'Aumentar Masa Muscular', label: 'Ganar músculo'),
+            (key: 'Bajar Grasa', label: 'Bajar grasa corporal'),
+            (key: 'Aumentar Masa Muscular', label: 'Ganar masa muscular'),
+            (key: 'Recomposición corporal', label: 'Recomposición corporal'),
+            (key: 'Mantener Peso', label: 'Mantener peso y energía'),
+            (key: 'Rendimiento y fuerza', label: 'Rendimiento y fuerza'),
           ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _stepHeader(
           c,
-          '¿Cuál es tu meta?',
-          'Ajusta tu ingesta diaria y ritmo de avance.',
+          '¿Cuál es tu meta principal?',
+          'Define tus calorías, macros y enfoque semanal.',
         ),
-        const SizedBox(height: 44),
+        const SizedBox(height: 28),
         for (final g in goals) ...[
           _CenteredChoiceCard(
             label: g.label,
@@ -1754,15 +1681,23 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           runSpacing: 8,
           children: [
             for (final sg in _secondaryGoals)
-              ChoiceChip(
+              FilterChip(
                 avatar: Icon(
                   sg.icon,
                   size: 16,
-                  color: _secondaryGoal == sg.label ? c.onAccent : c.inkSoft,
+                  color: _selectedSecondaryGoals.contains(sg.label)
+                      ? c.onAccent
+                      : c.inkSoft,
                 ),
                 label: Text(sg.label),
-                selected: _secondaryGoal == sg.label,
-                onSelected: (_) => setState(() => _secondaryGoal = sg.label),
+                selected: _selectedSecondaryGoals.contains(sg.label),
+                onSelected: (on) => setState(() {
+                  if (on) {
+                    _selectedSecondaryGoals.add(sg.label);
+                  } else {
+                    _selectedSecondaryGoals.remove(sg.label);
+                  }
+                }),
               ),
           ],
         ),
@@ -1876,20 +1811,24 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         const SizedBox(height: 16),
         Center(
           child: Container(
-            width: 120,
-            height: 120,
+            width: 112,
+            height: 112,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: c.tint,
-              border: Border.all(color: c.border),
-            ),
-            child: Center(
-              child: Icon(
-                Icons.favorite_rounded,
-                size: 52,
-                color: _healthConnected ? c.success : c.protein,
+              color: c.surface,
+              border: Border.all(
+                color: _healthConnected ? c.success : c.border,
+                width: _healthConnected ? 2 : 1,
               ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.06),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
+                ),
+              ],
             ),
+            child: const Center(child: HealthConnectMark(size: 56)),
           ),
         ),
         const SizedBox(height: 28),
@@ -2286,11 +2225,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
-  // Image #7-28: Final plan reveal with 2x2 rings + goal date + zero filler
+  // Final plan reveal with Current vs Goal comparison + 2x2 rings + Helpy strategy
   Widget _buildResults(HelpyTokens c, TextTheme text) {
     final totalMacroKcal = (_planProtein * 4 + _planCarbs * 4 + _planFat * 9)
         .clamp(1, 10000);
-    final score = _planHealthScore;
+    final tdee = _previewProfile.tdee.round();
+    final diff = _planCalories - tdee;
+    final maxBar = math.max(tdee, _planCalories).clamp(1, 10000);
+    final insight = _planInsight;
 
     return ListView(
       controller: _scrollCtrl,
@@ -2326,7 +2268,129 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             borderColor: c.border,
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 18),
+        // Current (maintenance) vs Target calories comparison
+        AppCard(
+          color: c.surface,
+          borderRadius: 22,
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Calorías actuales vs meta',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: c.ink,
+                      ),
+                    ),
+                  ),
+                  PillBadge(
+                    label: diff.abs() < 40
+                        ? 'Equilibrio'
+                        : '${diff > 0 ? '+' : '−'}${diff.abs()} kcal/día',
+                    background: diff < -40
+                        ? c.protein.withValues(alpha: 0.14)
+                        : (diff > 40 ? c.fat.withValues(alpha: 0.16) : c.tint),
+                    foreground: diff < -40
+                        ? c.protein
+                        : (diff > 40 ? c.fat : c.ink),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  SizedBox(
+                    width: 84,
+                    child: Text(
+                      'Actuales',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: c.inkSoft,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: LinearProgressIndicator(
+                        value: (tdee / maxBar).clamp(0.1, 1.0),
+                        minHeight: 8,
+                        backgroundColor: c.tint,
+                        color: c.inkFaint,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    '$tdee kcal',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: c.inkSoft,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  SizedBox(
+                    width: 84,
+                    child: Text(
+                      'Objetivo',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: c.ink,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: LinearProgressIndicator(
+                        value: (_planCalories / maxBar).clamp(0.1, 1.0),
+                        minHeight: 10,
+                        backgroundColor: c.tint,
+                        color: c.accent,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    '$_planCalories kcal',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      color: c.ink,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+              if (insight != null && insight.rhythmNote.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(
+                  insight.rhythmNote,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.38,
+                    color: c.inkSoft,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
         AppCard(
           color: c.surface,
           borderRadius: 24,
@@ -2354,7 +2418,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     child: _PlanRingTile(
                       label: 'Calorías',
                       valueText: '$_planCalories',
-                      progress: 0.72,
+                      progress: (_planCalories / maxBar).clamp(0.15, 1.0),
                       color: c.ink,
                       icon: MacroFlameIcon(size: 16, color: c.ink),
                       onTap: () => _openMacroEditorDialog(
@@ -2436,68 +2500,81 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: c.tint,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Column(
+            ],
+          ),
+        ),
+        if (insight != null) ...[
+          const SizedBox(height: 14),
+          AppCard(
+            color: c.surface,
+            borderRadius: 22,
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
                   children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 30,
-                          height: 30,
-                          decoration: BoxDecoration(
-                            color: c.surface,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Icon(
-                            Icons.favorite_rounded,
-                            size: 16,
-                            color: c.protein,
-                          ),
+                    const LogoMark(size: 22),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Estrategia de Helpy',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: c.ink,
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            'Calidad del plan',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              color: c.ink,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          '$score/10',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w800,
-                            color: c.ink,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(999),
-                      child: LinearProgressIndicator(
-                        value: score / 10.0,
-                        minHeight: 7,
-                        backgroundColor: c.border,
-                        color: c.success,
                       ),
                     ),
                   ],
                 ),
-              ),
-            ],
+                const SizedBox(height: 8),
+                Text(
+                  insight.summary,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    height: 1.42,
+                    color: c.inkSoft,
+                  ),
+                ),
+                if (insight.keyTips.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  for (final tip in insight.keyTips)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 7),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(top: 5),
+                            child: Container(
+                              width: 5.5,
+                              height: 5.5,
+                              decoration: BoxDecoration(
+                                color: c.accent,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 9),
+                          Expanded(
+                            child: Text(
+                              tip,
+                              style: TextStyle(
+                                fontSize: 12.8,
+                                height: 1.38,
+                                color: c.ink,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ],
+            ),
           ),
-        ),
+        ],
         const SizedBox(height: 22),
         ActionPillButton(
           label: widget.editing ? 'Guardar cambios' : 'Comenzar mi plan',
@@ -2605,9 +2682,31 @@ class _DotsCluster extends StatelessWidget {
   Widget build(BuildContext context) {
     if (count == 1) {
       return Container(
-        width: 10,
-        height: 10,
+        width: 9,
+        height: 9,
         decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      );
+    }
+    if (count == 2) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [_dot(7), const SizedBox(width: 4), _dot(7)],
+      );
+    }
+    if (count == 4) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [_dot(6), const SizedBox(width: 4), _dot(6)],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [_dot(6), const SizedBox(width: 4), _dot(6)],
+          ),
+        ],
       );
     }
     if (count == 3) {
@@ -2641,42 +2740,6 @@ class _DotsCluster extends StatelessWidget {
     width: size,
     height: size,
     decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-  );
-}
-
-class _LegendChip extends StatelessWidget {
-  const _LegendChip({
-    required this.color,
-    required this.label,
-    required this.c,
-  });
-  final Color color;
-  final String label;
-  final HelpyTokens c;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Container(
-        width: 9,
-        height: 9,
-        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-      ),
-      const SizedBox(width: 5),
-      Flexible(
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: c.inkSoft,
-          ),
-        ),
-      ),
-    ],
   );
 }
 
@@ -2731,27 +2794,27 @@ class _PlanRingTile extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               SizedBox(
-                height: 68,
+                height: 76,
                 child: Stack(
                   children: [
                     Center(
                       child: CircularProgressRing(
                         progress: progress,
-                        size: 64,
-                        strokeWidth: 5.5,
+                        size: 72,
+                        strokeWidth: 6.0,
                         color: color,
                         trackColor: c.border,
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Padding(
-                            padding: const EdgeInsets.all(6),
+                            padding: const EdgeInsets.all(10),
                             child: Text(
                               valueText,
                               style: TextStyle(
                                 fontFamily: 'Inter',
-                                fontSize: 15,
+                                fontSize: 14.5,
                                 fontWeight: FontWeight.w800,
                                 color: c.ink,
                                 fontFeatures: const [
@@ -2764,12 +2827,21 @@ class _PlanRingTile extends StatelessWidget {
                       ),
                     ),
                     Positioned(
-                      right: 0,
-                      bottom: 0,
-                      child: Icon(
-                        Icons.edit_outlined,
-                        size: 14,
-                        color: c.inkFaint,
+                      right: 2,
+                      bottom: 2,
+                      child: Container(
+                        width: 20,
+                        height: 20,
+                        decoration: BoxDecoration(
+                          color: c.surface,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: c.border),
+                        ),
+                        child: Icon(
+                          Icons.edit_outlined,
+                          size: 11,
+                          color: c.inkSoft,
+                        ),
                       ),
                     ),
                   ],
@@ -2781,89 +2853,4 @@ class _PlanRingTile extends StatelessWidget {
       ),
     );
   }
-}
-
-class _SustainabilityCurvePainter extends CustomPainter {
-  const _SustainabilityCurvePainter({
-    required this.primary,
-    required this.traditional,
-    required this.grid,
-    required this.textColor,
-  });
-
-  final Color primary;
-  final Color traditional;
-  final Color grid;
-  final Color textColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final gp = Paint()
-      ..color = grid.withValues(alpha: 0.65)
-      ..strokeWidth = 1;
-    for (var i = 1; i <= 3; i++) {
-      final y = size.height * (i / 4);
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), gp);
-    }
-
-    // Traditional diet (drops quickly then rebounds)
-    final tradPath = Path()
-      ..moveTo(8, size.height * 0.28)
-      ..cubicTo(
-        size.width * 0.28,
-        size.height * 0.28,
-        size.width * 0.34,
-        size.height * 0.72,
-        size.width * 0.50,
-        size.height * 0.62,
-      )
-      ..cubicTo(
-        size.width * 0.68,
-        size.height * 0.48,
-        size.width * 0.78,
-        size.height * 0.20,
-        size.width - 8,
-        size.height * 0.18,
-      );
-    canvas.drawPath(
-      tradPath,
-      Paint()
-        ..color = traditional.withValues(alpha: 0.75)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.6
-        ..strokeCap = StrokeCap.round,
-    );
-
-    // Helpy curve (steady downward maintainable curve)
-    final helpyPath = Path()
-      ..moveTo(8, size.height * 0.28)
-      ..cubicTo(
-        size.width * 0.32,
-        size.height * 0.30,
-        size.width * 0.55,
-        size.height * 0.72,
-        size.width - 8,
-        size.height * 0.80,
-      );
-    canvas.drawPath(
-      helpyPath,
-      Paint()
-        ..color = primary
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.2
-        ..strokeCap = StrokeCap.round,
-    );
-
-    final startDot = Paint()..color = primary;
-    canvas.drawCircle(Offset(8, size.height * 0.28), 5.5, startDot);
-    canvas.drawCircle(
-      Offset(size.width - 8, size.height * 0.80),
-      5.5,
-      startDot,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _SustainabilityCurvePainter old) =>
-      old.primary != primary || old.traditional != traditional;
 }

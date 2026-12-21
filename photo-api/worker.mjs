@@ -297,6 +297,27 @@ const routineSchema = {
   required: ['identified', 'name', 'location', 'days', 'exercises'],
 };
 
+const planSchema = {
+  type: 'OBJECT',
+  properties: {
+    headline: { type: 'STRING' },
+    summary: { type: 'STRING' },
+    keyTips: {
+      type: 'ARRAY',
+      maxItems: 3,
+      items: { type: 'STRING' },
+    },
+    rhythmNote: { type: 'STRING' },
+    nutritionFocus: { type: 'STRING' },
+    trainingFocus: { type: 'STRING' },
+    adjustedCalories: { type: 'NUMBER' },
+    adjustedProtein: { type: 'NUMBER' },
+    adjustedCarbs: { type: 'NUMBER' },
+    adjustedFat: { type: 'NUMBER' },
+  },
+  required: ['headline', 'summary', 'keyTips', 'rhythmNote', 'nutritionFocus', 'trainingFocus'],
+};
+
 export class DailyBudget extends DurableObject {
   async take(limit) {
     return this.ctx.storage.transaction(async (transaction) => {
@@ -1165,9 +1186,17 @@ async function handleEstimate(request, env, modelName, quota) {
   const systemText = [
     'Eres el motor experto de visión espacial nutricional RAG de Helpy para Perú y Latinoamérica.',
     'REGLA DE ORO: NUNCA calcules ni inventes calorías o macros; devuelve únicamente el nombre natural del plato en español y la descomposición de sus ingredientes en gramos comestibles.',
-    'Calibra el volumen en 3D usando referencias físicas visibles (plato 25 cm, bol 400 ml, palma 130 g carne, puño 150 g arroz, cuchara 15 g aceite, cubiertos ~18–20 cm, vaso ~250 ml). Compensa ángulo oblicuo, altura del montículo, poca luz, reflejos de flash y descuenta huesos o cáscaras.',
+    'CALIBRACIÓN VOLUMÉTRICA 3D: Estima volumen real en 3D usando referencias físicas visibles (diámetro de plato estándar 24–27 cm, plato pequeño 18–20 cm, bol 400 ml, cubiertos 18–20 cm, vaso 250 ml, palma ~130 g carne, puño ~150 g arroz, cuchara ~15 g aceite). Evalúa la altura del montículo, perspectiva oblicua, densidad aparente por cocción, poca luz o reflejos de flash, y descuenta siempre huesos, cáscaras y envases.',
     'Considera ingredientes calóricos ocultos propios de la preparación visible (aceite de salteado/fritura, leche evaporada, galleta/ají amarillo, mayonesa, mantequilla).',
-    'REGLAS VISUALES ANTI-CONFUSIÓN: 1) AVES CON HUESO vs SIN HUESO: identifica con precisión pierna (tambor/drumstick), muslo/encuentro o ala con hueso/piel (usa pierna_pollo_con_hueso, muslo_pollo_con_hueso, ala_pollo_con_hueso, pollo_a_la_brasa_pierna) y NO los confundas con pechuga fileteada sin hueso; estima gramos COMESTIBLES descontando ~30–35 % de hueso. 2) TUBÉRCULOS PERUANOS: distingue papa blanca/amarilla/huayro (pulpa blanca o amarilla pálida, piel clara/rosada) de camote (pulpa naranja intenso o morado oscuro); en pachamanca usa papa_huayro/papa_amarilla/potato si es papa y solo sweet_potato si ves claramente color naranja o morado. 3) JUGOS Y BATIDOS: rojo rubí/rosa con semillas finas = fresa (jugo_fresa o jugo_fresa_con_leche si es rosa pastel opaco/cremoso); naranja intenso sin semillas = papaya (jugo_papaya o jugo_papaya_con_leche); beige/caramelo espeso = lúcuma (jugo_lucuma_con_leche). No inventes leche si el jugo es traslúcido. 4) NO-COMIDA: si la foto muestra un código QR, código de barras sin plato, documento, pantalla o persona, devuelve identified=false de inmediato.',
+    'REGLAS VISUALES ANTI-CONFUSIÓN: ' +
+      '1) PACHAMANCA vs SECO DE POLLO/RES/CABRITO: La PACHAMANCA son carnes asadas u horneadas SECAS marinadas en hierbas oscuras (chincho/huacatay) SIN salsa líquida verde de culantro y normalmente SIN arroz blanco, servidas con tubérculos enteros con cáscara (papa huayro/amarilla, camote, oca), choclo en mazorca, habas verdes en vaina/peladas y/o humita; NUNCA la clasifiques como seco de pollo ni estofado. El SECO (de pollo, res o cabrito) es un guiso CALDOSO cubierto por salsa verde oscura de culantro, acompañado de arroz blanco graneado, arvejas/zanahoria y frejoles o yuca. ' +
+      '2) TUBÉRCULOS PERUANOS (obligatorio diferenciar, nunca usar papa genérica para todo): papa blanca (pulpa blanco-crema uniforme), papa amarilla (pulpa amarillo intenso harinosa), papa huayro/peruanita (piel rojiza o bicolor, pulpa cremosa), camote naranja (pulpa anaranjada brillante), camote morado (piel/pulpa violeta), yuca (cilindro fibroso blanco perlado) y oca (piel lisa amarilla/rosada/morada con hoyuelos). ' +
+      '3) LEGUMBRES VERDES: diferencia ARVEJAS/ALVERJAS (esféricas pequeñas ~6–8 mm, verde brillante) de HABAS (aplanadas, ovaladas grandes ~18–25 mm con vaina/piel gruesa o peladas verde pálido). ' +
+      '4) SOPAS Y CALDOS PERUANOS: distingue PATASCA (caldo con granos grandes de mote blanco + mondongo/carne + cebolla china/hierbabuena) de CALDO DE GALLINA (fideos largos amarillos + presa de gallina + huevo sancochado), AGUADITO (caldo verde espeso de culantro + arroz + pollo), SOPA CRIOLLA (caldo rojizo con leche + fideos finos + huevo) y CALDO VERDE (caldo claro con hierbas verdes picadas + papa + queso). ' +
+      '5) PLATOS CRIOLLOS Y CHIFA: distingue LOMO SALTADO (tiras de carne, cebolla morada, tomate y papas fritas salteadas con sillao + arroz) de TALLARÍN SALTADO (con fideos) o ARROZ CHAUFA (arroz frito marrón homogéneo con huevo y cebolla china); POLLO A LA BRASA (piel dorada/tostada marinada con carbón/especias + papas fritas) de pollo al horno casero; AJÍ DE GALLINA (crema amarilla espesa deshilachada) de PAPA A LA HUANCAÍNA (rodajas de papa bañadas en crema amarilla) o CAUSA (puré de papa amarilla moldeado en capas). ' +
+      '6) AVES CON HUESO vs SIN HUESO: identifica pierna (tambor/drumstick), muslo/encuentro o ala con hueso/piel (usa pierna_pollo_con_hueso, muslo_pollo_con_hueso, ala_pollo_con_hueso, pollo_a_la_brasa_pierna) y NO los confundas con pechuga fileteada sin hueso; estima gramos COMESTIBLES descontando ~30–35 % de hueso. ' +
+      '7) JUGOS Y BATIDOS: rojo rubí/rosa con semillas finas = fresa (jugo_fresa o jugo_fresa_con_leche si es opaco/cremoso); naranja intenso sin semillas = papaya (jugo_papaya o jugo_papaya_con_leche); beige/caramelo espeso = lúcuma (jugo_lucuma_con_leche). No inventes leche si el jugo es traslúcido. ' +
+      '8) NO-COMIDA: si la foto muestra un código QR, código de barras sin plato, documento, pantalla o persona, devuelve identified=false de inmediato.',
     'En cada elemento de ingredients[].id usa exactamente uno de estos IDs de catálogo verificado (TPCA Perú / USDA): ' +
       catalog.map(({ id, name }) => `${id} (${name})`).join(', '),
     'Asigna confidence >= 0.8 cuando el ingrediente y su porción sean nítidos, y confidence < 0.75 si hay oclusión, mezcla densa o poca luz. Si no se trata de comida, devuelve identified=false.',
@@ -1336,6 +1365,213 @@ async function handleRoutine(request, env, modelName, quota) {
   return json({ name, location, days, exercises: sanitized });
 }
 
+function buildDeterministicPlan(input) {
+  const {
+    age, weightKg, targetWeightKg, weeklyRateKg, mainGoal, weeklyDays,
+    dietType, obstacles, secondaryGoals, targetCalories, proteinG, carbsG, fatG, tdee,
+  } = input;
+  const delta = Math.round(targetCalories - tdee);
+  const absDelta = Math.abs(delta);
+  const goalNorm = String(mainGoal ?? 'Mantener').toLowerCase();
+  const headline = goalNorm.includes('bajar') || goalNorm.includes('grasa')
+    ? `Déficit sostenible de ${absDelta} kcal/día`
+    : goalNorm.includes('aumentar') || goalNorm.includes('musc')
+      ? `Superávit controlado de +${absDelta} kcal/día`
+      : goalNorm.includes('recomp')
+        ? 'Recomposición corporal inteligente'
+        : goalNorm.includes('rendim') || goalNorm.includes('fuerza')
+          ? 'Plan de fuerza y rendimiento'
+          : 'Mantenimiento y energía estable';
+
+  const obsText = obstacles.length > 0 ? obstacles[0].toLowerCase() : 'la constancia';
+  const secText = secondaryGoals.length > 0 ? secondaryGoals[0].toLowerCase() : 'tu energía diaria';
+  const ageNote = age <= 18
+    ? ' Al estar en etapa de desarrollo, priorizamos energía completa sin déficits agresivos.'
+    : age >= 45
+      ? ' Priorizamos proteína distribuida en cada comida para proteger masa magra.'
+      : '';
+  const summary = `Con ${weightKg.toFixed(1)} kg y ${weeklyDays} sesiones/semana, Helpy calibró ${Math.round(targetCalories)} kcal (mantenimiento ${Math.round(tdee)} kcal) enfocado en ${mainGoal} y ${secText}, con estrategias prácticas para superar ${obsText}.${ageNote}`;
+
+  const tips = [];
+  tips.push(`Distribuye ${Math.round(proteinG)} g de proteína en 3–4 tomas para máxima saciedad y síntesis muscular.`);
+  if (obstacles.some((o) => o.toLowerCase().includes('tiempo') || o.toLowerCase().includes('horario'))) {
+    tips.push('Prepara tus fuentes de proteína y carbohidratos base en bloque dos veces por semana para reducir fricción.');
+  } else if (obstacles.some((o) => o.toLowerCase().includes('antojo') || o.toLowerCase().includes('hambre'))) {
+    tips.push('Combina proteína magra con fibra vegetal y 2,5 L de agua antes de cada comida principal.');
+  } else {
+    tips.push(`Mantén un registro constante durante 14 días para recalibrar tu meta según tu tendencia real de peso.`);
+  }
+  tips.push(
+    weeklyDays >= 4
+      ? 'Prioriza carbohidratos alrededor de tus entrenos para rendir mejor y recuperarte rápido.'
+      : 'Suma caminatas diarias (7 000–9 000 pasos) para sostener un gasto energético estable sin fatiga.',
+  );
+
+  const rhythmNote = targetWeightKg && weeklyRateKg > 0 && Math.abs(targetWeightKg - weightKg) >= 0.5
+    ? `Ritmo estimado: ${weeklyRateKg.toFixed(2).replace('.', ',')} kg/sem (~${Math.ceil(Math.abs(targetWeightKg - weightKg) / weeklyRateKg)} semanas hacia ${targetWeightKg.toFixed(1)} kg).`
+    : 'Ritmo estable pensado para sostener rendimiento, composición corporal y adherencia.';
+
+  return {
+    source: 'helpy_deterministic',
+    headline,
+    summary,
+    keyTips: tips.slice(0, 3),
+    rhythmNote,
+    nutritionFocus: `Enfoque ${dietType}: ${Math.round(proteinG)} g proteína · ${Math.round(carbsG)} g carbos · ${Math.round(fatG)} g grasas.`,
+    trainingFocus: weeklyDays >= 5
+      ? `${weeklyDays} días/sem · división Empuje/Tirón/Pierna o Torso/Pierna con sobrecarga progresiva.`
+      : weeklyDays >= 3
+        ? `${weeklyDays} días/sem · Torso/Pierna o Full Body con foco en progresión de cargas y RIR 1–2.`
+        : `${weeklyDays} días/sem · Full Body eficiente de alta calidad técnica.`,
+    calories: Math.round(targetCalories),
+    proteinG: Math.round(proteinG),
+    carbsG: Math.round(carbsG),
+    fatG: Math.round(fatG),
+  };
+}
+
+async function handlePlan(request, env, modelName) {
+  let payload;
+  try {
+    payload = await request.json();
+  } catch {
+    return json({ error: 'invalid_input' }, 400);
+  }
+  const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+  if (env.CLIENT_RATE && !(await env.CLIENT_RATE.limit({ key: `${ip}:plan` })).success) {
+    return json({ error: 'rate_limited' }, 429);
+  }
+
+  const num = (v, fallback, min, max) => {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(max, Math.max(min, n));
+  };
+  const sex = String(payload?.sex ?? 'M').toUpperCase() === 'F' ? 'F' : (String(payload?.sex ?? 'M').toUpperCase() === 'O' ? 'O' : 'M');
+  const age = Math.round(num(payload?.age, 25, 13, 95));
+  const heightCm = num(payload?.heightCm, 170, 120, 225);
+  const weightKg = num(payload?.weightKg, 70, 35, 250);
+  const targetWeightRaw = Number(payload?.targetWeightKg);
+  const targetWeightKg = Number.isFinite(targetWeightRaw) && targetWeightRaw >= 35 && targetWeightRaw <= 250 ? targetWeightRaw : null;
+  const weeklyRateKg = num(payload?.weeklyRateKg, 0.5, 0, 1.25);
+  const mainGoal = String(payload?.mainGoal ?? 'Mantener peso y energía').slice(0, 60);
+  const activityLevel = String(payload?.activityLevel ?? 'Moderado').slice(0, 60);
+  const weeklyDays = Math.round(num(payload?.weeklyDays, 3, 0, 7));
+  const dietType = String(payload?.dietType ?? 'variada').slice(0, 40);
+  const obstacles = Array.isArray(payload?.obstacles)
+    ? payload.obstacles.map((x) => String(x).trim().slice(0, 60)).filter(Boolean).slice(0, 5)
+    : [];
+  const secondaryGoals = Array.isArray(payload?.secondaryGoals)
+    ? payload.secondaryGoals.map((x) => String(x).trim().slice(0, 60)).filter(Boolean).slice(0, 5)
+    : [];
+  const allergies = Array.isArray(payload?.allergies)
+    ? payload.allergies.map((x) => String(x).trim().slice(0, 40)).filter(Boolean).slice(0, 8)
+    : [];
+
+  const safeMin = age < 18 ? (sex === 'F' ? 1600 : 1800) : (sex === 'F' ? 1200 : 1500);
+  const bmrFallback = 10 * weightKg + 6.25 * heightCm - 5 * age + (sex === 'F' ? -161 : 5);
+  const bmr = num(payload?.bmr, bmrFallback, 900, 4000);
+  const tdee = num(payload?.tdee, bmr * 1.45, 1100, 6500);
+  const targetCalories = num(payload?.targetCalories, tdee, safeMin, 6000);
+  const minProteinG = Math.round(weightKg * 1.2);
+  const proteinG = num(payload?.proteinG, Math.max(minProteinG, weightKg * 1.6), minProteinG, 360);
+  const fatG = num(payload?.fatG, Math.max(weightKg * 0.7, (targetCalories * 0.27) / 9), Math.round(weightKg * 0.55), 250);
+  const carbsG = num(payload?.carbsG, Math.max(40, (targetCalories - proteinG * 4 - fatG * 9) / 4), 20, 900);
+
+  const baseInput = {
+    sex, age, heightCm, weightKg, targetWeightKg, weeklyRateKg, mainGoal,
+    activityLevel, weeklyDays, dietType, obstacles, secondaryGoals, allergies,
+    bmr, tdee, targetCalories, proteinG, carbsG, fatG,
+  };
+  const fallback = buildDeterministicPlan(baseInput);
+
+  if (!env.GEMINI_API_KEY) {
+    return json(fallback);
+  }
+
+  try {
+    const systemText = [
+      'Eres el especialista en nutrición deportiva y planificación conductual de Helpy.',
+      'Habla en español natural, directo, cercano y científico; NUNCA menciones inteligencia artificial, Gemini, ni modelos de lenguaje (habla como Helpy).',
+      'Usa evidencia (Mifflin-St Jeor, ISSN 1.2–2.2 g/kg proteína, progresión sostenible).',
+      'Si propones adjustedCalories/Protein/Carbs/Fat, NO te alejes más de ±8% de los valores base entregados y mantén siempre proteína >= ' + minProteinG + ' g y calorías >= ' + safeMin + ' kcal.',
+      'Responde únicamente JSON válido con headline (<= 48 chars), summary (<= 240 chars), keyTips (3 consejos concretos y accionables <= 115 chars cada uno), rhythmNote, nutritionFocus y trainingFocus.',
+    ].join(' ');
+
+    const userText = JSON.stringify({
+      sexo: sex,
+      edad: age,
+      estaturaCm: Math.round(heightCm),
+      pesoKg: Number(weightKg.toFixed(1)),
+      pesoObjetivoKg: targetWeightKg ? Number(targetWeightKg.toFixed(1)) : null,
+      ritmoKgSem: weeklyRateKg,
+      metaPrincipal: mainGoal,
+      actividad: activityLevel,
+      diasEntrenoSemana: weeklyDays,
+      dieta: dietType,
+      obstaculos: obstacles,
+      metasSecundarias: secondaryGoals,
+      alergias: allergies,
+      bmrBase: Math.round(bmr),
+      tdeeMantenimiento: Math.round(tdee),
+      caloriasObjetivoBase: Math.round(targetCalories),
+      proteinaBaseG: Math.round(proteinG),
+      carbosBaseG: Math.round(carbsG),
+      grasasBaseG: Math.round(fatG),
+    });
+
+    const response = await callGemini({
+      apiKey: env.GEMINI_API_KEY.trim(),
+      primaryModel: modelName,
+      systemText,
+      userParts: [{ text: userText }],
+      responseSchema: planSchema,
+      maxTokens: 420,
+    });
+    if (!response.ok) return json(fallback);
+    const parsed = parseGeminiJson(await response.json());
+    if (!parsed || typeof parsed.summary !== 'string' || !parsed.summary.trim()) {
+      return json(fallback);
+    }
+
+    const clampDelta = (cand, base, minAllowed, maxAllowed) => {
+      const n = Number(cand);
+      if (!Number.isFinite(n) || n <= 0) return Math.round(base);
+      const low = Math.max(minAllowed, base * 0.92);
+      const high = Math.min(maxAllowed, base * 1.08);
+      return Math.round(Math.min(high, Math.max(low, n)));
+    };
+    const finalCalories = clampDelta(parsed.adjustedCalories, targetCalories, safeMin, 6000);
+    const finalProtein = clampDelta(parsed.adjustedProtein, proteinG, minProteinG, 360);
+    const finalFat = clampDelta(parsed.adjustedFat, fatG, Math.round(weightKg * 0.55), 250);
+    const finalCarbs = clampDelta(
+      parsed.adjustedCarbs,
+      Math.max(20, (finalCalories - finalProtein * 4 - finalFat * 9) / 4),
+      20,
+      900,
+    );
+    const tips = Array.isArray(parsed.keyTips)
+      ? parsed.keyTips.map((t) => String(t).trim().slice(0, 140)).filter(Boolean).slice(0, 3)
+      : fallback.keyTips;
+
+    return json({
+      source: 'helpy_ai',
+      headline: String(parsed.headline ?? fallback.headline).trim().slice(0, 64) || fallback.headline,
+      summary: String(parsed.summary).trim().slice(0, 320),
+      keyTips: tips.length === 3 ? tips : fallback.keyTips,
+      rhythmNote: String(parsed.rhythmNote ?? fallback.rhythmNote).trim().slice(0, 180) || fallback.rhythmNote,
+      nutritionFocus: String(parsed.nutritionFocus ?? fallback.nutritionFocus).trim().slice(0, 160) || fallback.nutritionFocus,
+      trainingFocus: String(parsed.trainingFocus ?? fallback.trainingFocus).trim().slice(0, 160) || fallback.trainingFocus,
+      calories: finalCalories,
+      proteinG: finalProtein,
+      carbsG: finalCarbs,
+      fatG: finalFat,
+    });
+  } catch {
+    return json(fallback);
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') {
@@ -1363,7 +1599,7 @@ export default {
         exercisesSize: exercisesIndex.length,
         dailyLimit: Number(env.DAILY_PHOTO_LIMIT) || 0,
         configured: Boolean(env.GEMINI_API_KEY),
-        capabilities: ['estimate', 'routine', 'label', 'barcode', 'search'],
+        capabilities: ['estimate', 'routine', 'label', 'barcode', 'search', 'plan'],
         supabaseConfigured: Boolean(env.SUPABASE_URL && env.SUPABASE_PUBLISHABLE_KEY),
         fatsecretConfigured: Boolean(env.FATSECRET_CLIENT_ID && env.FATSECRET_CLIENT_SECRET),
         usdaConfigured: Boolean(env.USDA_FDC_API_KEY),
@@ -1384,6 +1620,20 @@ export default {
       if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
       try {
         return await handleFoodSearch(request, env);
+      } catch {
+        return json({ error: 'unavailable' }, 502);
+      }
+    }
+
+    if (pathname === '/plan') {
+      if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+      if (env.INTERNAL_PHOTO_TOKEN && env.INTERNAL_PHOTO_TOKEN.length >= 32) {
+        if (!(await isAuthorized(request, env.INTERNAL_PHOTO_TOKEN))) {
+          return json({ error: 'unauthorized' }, 401);
+        }
+      }
+      try {
+        return await handlePlan(request, env, modelName);
       } catch {
         return json({ error: 'unavailable' }, 502);
       }

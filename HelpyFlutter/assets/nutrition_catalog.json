@@ -649,7 +649,8 @@
     "fat": 30.74,
     "aliases": [
       "chía",
-      "semillas de chía"
+      "semillas de chía",
+      "chia"
     ]
   },
   {
@@ -1025,7 +1026,9 @@
     "fat": 29.8,
     "aliases": [
       "chicharrón",
-      "chancho frito"
+      "chancho frito",
+      "chicharron",
+      "chicharrón de cerdo"
     ]
   },
   {
@@ -1110,7 +1113,8 @@
     "fat": 0.5,
     "aliases": [
       "lúcuma",
-      "lucuma"
+      "lucuma",
+      "pulpa de lucuma"
     ]
   },
   {
@@ -1930,7 +1934,10 @@
     "aliases": [
       "arveja seca cocida",
       "alverja partida",
-      "arvejas partidas"
+      "arvejas partidas",
+      "arveja partida",
+      "alverjita partida",
+      "Arveja partida sancochada"
     ],
     "source": "USDA FoodData Central",
     "sourceUrl": "https://fdc.nal.usda.gov/food-details/172429/nutrients"
@@ -2234,7 +2241,8 @@
     "aliases": [
       "beterraga",
       "remolacha cocida",
-      "betarraga"
+      "betarraga",
+      "remolacha"
     ],
     "source": "USDA FoodData Central",
     "sourceUrl": "https://fdc.nal.usda.gov/food-details/169146/nutrients"
@@ -3673,18 +3681,6 @@
     ]
   },
   {
-    "id": "lucuma_fresca",
-    "name": "Lúcuma fresca",
-    "calories": 99,
-    "protein": 1.5,
-    "carbs": 25,
-    "fat": 0.5,
-    "aliases": [
-      "lucuma",
-      "pulpa de lucuma"
-    ]
-  },
-  {
     "id": "tuna_fresca",
     "name": "Tuna fresca",
     "calories": 41,
@@ -4155,20 +4151,6 @@
     "source": "INS/CENAN TPCA Perú"
   },
   {
-    "id": "beterraga_cocida",
-    "name": "Beterraga sancochada",
-    "calories": 44,
-    "protein": 1.7,
-    "carbs": 10,
-    "fiber": 2,
-    "fat": 0.2,
-    "aliases": [
-      "beterraga",
-      "remolacha"
-    ],
-    "source": "USDA FoodData Central"
-  },
-  {
     "id": "nabo_cocido",
     "name": "Nabo cocido",
     "calories": 22,
@@ -4438,20 +4420,6 @@
     "source": "USDA FoodData Central"
   },
   {
-    "id": "chicharron_prensa",
-    "name": "Chicharrón de cerdo",
-    "calories": 380,
-    "protein": 27,
-    "carbs": 0,
-    "fiber": 0,
-    "fat": 30,
-    "aliases": [
-      "chicharron",
-      "chicharrón de cerdo"
-    ],
-    "source": "INS/CENAN TPCA Perú"
-  },
-  {
     "id": "seco_de_pollo",
     "name": "Seco de pollo con arroz y papa",
     "calories": 560,
@@ -4631,19 +4599,6 @@
     "serving": "porción"
   },
   {
-    "id": "pera_fresca",
-    "name": "Pera fresca",
-    "calories": 57,
-    "protein": 0.4,
-    "carbs": 15.2,
-    "fiber": 3.1,
-    "fat": 0.1,
-    "aliases": [
-      "pera"
-    ],
-    "source": "USDA FoodData Central"
-  },
-  {
     "id": "melon_fresco",
     "name": "Melón fresco",
     "calories": 34,
@@ -4654,19 +4609,6 @@
     "aliases": [
       "melon",
       "melón"
-    ],
-    "source": "USDA FoodData Central"
-  },
-  {
-    "id": "ciruela_fresca",
-    "name": "Ciruela fresca",
-    "calories": 46,
-    "protein": 0.7,
-    "carbs": 11.4,
-    "fiber": 1.4,
-    "fat": 0.3,
-    "aliases": [
-      "ciruela"
     ],
     "source": "USDA FoodData Central"
   },
@@ -4720,45 +4662,6 @@
     "aliases": [
       "pepino",
       "pepinillo"
-    ],
-    "source": "USDA FoodData Central"
-  },
-  {
-    "id": "alcachofa_cocida",
-    "name": "Alcachofa cocida",
-    "calories": 53,
-    "protein": 2.9,
-    "carbs": 12,
-    "fiber": 5.7,
-    "fat": 0.3,
-    "aliases": [
-      "alcachofa"
-    ],
-    "source": "USDA FoodData Central"
-  },
-  {
-    "id": "coliflor_cocida",
-    "name": "Coliflor cocida",
-    "calories": 23,
-    "protein": 1.8,
-    "carbs": 4.1,
-    "fiber": 2.3,
-    "fat": 0.5,
-    "aliases": [
-      "coliflor"
-    ],
-    "source": "USDA FoodData Central"
-  },
-  {
-    "id": "apio_fresco",
-    "name": "Apio fresco",
-    "calories": 14,
-    "protein": 0.7,
-    "carbs": 3,
-    "fiber": 1.6,
-    "fat": 0.2,
-    "aliases": [
-      "apio"
     ],
     "source": "USDA FoodData Central"
   },
@@ -4832,20 +4735,6 @@
       "mantequilla de mani",
       "crema de cacahuate",
       "peanut butter"
-    ],
-    "source": "USDA FoodData Central"
-  },
-  {
-    "id": "semillas_chia",
-    "name": "Semillas de chía",
-    "calories": 486,
-    "protein": 16.5,
-    "carbs": 42.1,
-    "fiber": 34.4,
-    "fat": 30.7,
-    "aliases": [
-      "chia",
-      "chía"
     ],
     "source": "USDA FoodData Central"
   },
@@ -4944,20 +4833,6 @@
     "aliases": [
       "pallar",
       "pallares"
-    ],
-    "source": "INS/CENAN TPCA Perú"
-  },
-  {
-    "id": "alverja_partida",
-    "name": "Arveja partida sancochada",
-    "calories": 118,
-    "protein": 8.3,
-    "carbs": 21.1,
-    "fiber": 8.3,
-    "fat": 0.4,
-    "aliases": [
-      "arveja partida",
-      "alverjita partida"
     ],
     "source": "INS/CENAN TPCA Perú"
   },

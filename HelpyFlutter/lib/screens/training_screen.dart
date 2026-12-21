@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../models/training_set.dart';
-import '../models/user_profile.dart';
 import '../models/workout_routine.dart';
 import '../providers/app_provider.dart';
 import '../services/gemini_service.dart';
@@ -11,6 +10,7 @@ import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/exercise_character.dart';
 import '../widgets/muscle_map.dart';
+import 'create_routine_screen.dart';
 import 'exercise_library.dart';
 import 'workout_screen.dart';
 
@@ -20,14 +20,6 @@ const _routineIcons = <({String key, String label, IconData icon})>[
   (key: 'bolt', label: 'Potencia', icon: Icons.bolt_rounded),
   (key: 'run', label: 'Cardio', icon: Icons.directions_run_rounded),
   (key: 'stretch', label: 'Movilidad', icon: Icons.self_improvement_rounded),
-];
-
-const _routineColors = <int>[
-  0xFF19382D,
-  0xFF0A84FF,
-  0xFFE11D48,
-  0xFF10B981,
-  0xFFF59E0B,
 ];
 
 const _shortWeekdays = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
@@ -60,7 +52,6 @@ class TrainingScreen extends StatefulWidget {
 
 class _TrainingScreenState extends State<TrainingScreen> {
   final bool _showWeeklyIntensity = true;
-  final _atlas = AnatomyAtlas.load();
   bool _importingRoutine = false;
 
   Future<void> _importRoutineFromPhoto() async {
@@ -310,36 +301,8 @@ class _TrainingScreenState extends State<TrainingScreen> {
                               ),
                       ),
                       Divider(height: 1, color: c.border),
-                      ListTile(
-                        dense: true,
-                        leading: Icon(
-                          Icons.accessibility_new_rounded,
-                          size: 19,
-                          color: c.inkSoft,
-                        ),
-                        title: Text(
-                          'Detalle por músculo',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                            color: c.ink,
-                          ),
-                        ),
-                        trailing: Icon(
-                          Icons.chevron_right_rounded,
-                          size: 18,
-                          color: c.inkSoft,
-                        ),
-                        onTap: () {
-                          Navigator.of(dialog).pushReplacement<void, void>(
-                            MaterialPageRoute(
-                              builder: (_) => const _AtlasScreen(),
-                            ),
-                          );
-                        },
-                      ),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
+                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -387,7 +350,11 @@ class _TrainingScreenState extends State<TrainingScreen> {
     );
   }
 
-  void _launchGuided(WorkoutRoutine routine, {double? overrideLoadKg}) {
+  void _launchGuided(
+    WorkoutRoutine routine, {
+    double? overrideLoadKg,
+    int? overrideRestSeconds,
+  }) {
     final items = routine.resolvedExercises;
     Navigator.push<void>(
       context,
@@ -402,63 +369,25 @@ class _TrainingScreenState extends State<TrainingScreen> {
           targetReps: routine.defaultReps,
           defaultLoadKg:
               overrideLoadKg ?? (routine.location == 'En casa' ? 0.0 : 20.0),
-          restSeconds: routine.restSeconds,
+          restSeconds: overrideRestSeconds ?? routine.restSeconds,
         ),
       ),
     );
   }
 
-  Future<void> _openCreateRoutine({WorkoutRoutine? initialRoutine}) async {
-    final app = context.read<AppProvider>();
-    final result =
-        await showModalBottomSheet<
-          ({
-            String name,
-            String location,
-            List<String> warmupIds,
-            List<String> exerciseIds,
-            List<String> cooldownIds,
-            List<RoutineExerciseSpec> exerciseSpecs,
-            String iconKey,
-            int accentColorValue,
-            List<int> scheduledWeekdays,
-            String? scheduledTime,
-            int defaultSets,
-            int defaultReps,
-            int restSeconds,
-          })
-        >(
-          context: context,
-          isScrollControlled: true,
-          builder: (_) => _CreateRoutineSheet(
-            atlasFuture: _atlas,
-            profile: app.profile,
-            initialRoutine: initialRoutine,
-            onImportPhoto: _importRoutineFromPhoto,
-          ),
-        );
-    if (result == null || !mounted) return;
-    try {
-      await context.read<AppProvider>().addWorkoutRoutine(
-        name: result.name,
-        location: result.location,
-        warmupIds: result.warmupIds,
-        exerciseIds: result.exerciseIds,
-        cooldownIds: result.cooldownIds,
-        exerciseSpecs: result.exerciseSpecs,
-        iconKey: result.iconKey,
-        accentColorValue: result.accentColorValue,
-        scheduledWeekdays: result.scheduledWeekdays,
-        scheduledTime: result.scheduledTime,
-        defaultSets: result.defaultSets,
-        defaultReps: result.defaultReps,
-        restSeconds: result.restSeconds,
-      );
-    } catch (_) {
-      if (mounted) {
-        showToast(context, 'No se pudo guardar la rutina.', error: true);
-      }
-    }
+  Future<void> _openCreateRoutine({
+    WorkoutRoutine? initialRoutine,
+    bool saveAsNewCopy = false,
+  }) async {
+    await Navigator.push<WorkoutRoutine>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CreateRoutineScreen(
+          editing: initialRoutine,
+          saveAsNewCopy: saveAsNewCopy,
+        ),
+      ),
+    );
   }
 
   Future<void> _openSessionChooser(
@@ -472,181 +401,244 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final routines = templates
         ? app.allRoutines.where((routine) => routine.isBuiltIn).toList()
         : app.customRoutines;
+    var selectedRest = scheduledToday?.restSeconds ?? 60;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (sheet) {
-        final sc = HelpyTokens.of(sheet);
-        return SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        templates
-                            ? 'Plantillas de rutina'
-                            : routinesOnly
-                            ? 'Empezar rutina'
-                            : 'Elegir sesión',
-                        style: const TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Cerrar',
-                      onPressed: () => Navigator.pop(sheet),
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                if (scheduledToday != null) ...[
-                  AppCard(
-                    color: sc.tint,
-                    borderColor: sc.lime,
-                    onTap: () {
-                      Navigator.pop(sheet);
-                      _launchGuided(scheduledToday);
-                    },
-                    padding: const EdgeInsets.all(14),
-                    child: Row(
-                      children: [
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: sc.lime.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(9),
-                            child: Icon(
-                              _routineIcon(scheduledToday.iconKey),
-                              color: sc.lime,
-                              size: 20,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Programada hoy',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: sc.lime,
-                                ),
-                              ),
-                              Text(
-                                scheduledToday.name,
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Icon(Icons.play_arrow_rounded, color: sc.accent),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                ],
-                if (!routinesOnly && !templates)
-                  AppCard(
-                    onTap: () {
-                      Navigator.pop(sheet);
-                      Navigator.push<void>(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const WorkoutScreen(),
-                        ),
-                      );
-                    },
-                    padding: EdgeInsets.zero,
-                    child: ListTile(
-                      leading: Icon(Icons.edit_note_rounded, color: sc.accent),
-                      title: const Text(
-                        'Sesión libre',
-                        style: TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      subtitle: const Text(
-                        'Registra ejercicios y series a tu ritmo',
-                      ),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                    ),
-                  ),
-                if (!routinesOnly && !templates) ...[
-                  const SizedBox(height: 12),
-                  const SectionHeader('Rutinas guiadas'),
-                  const SizedBox(height: 6),
-                ],
-                if (routines.isEmpty)
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.add_rounded),
-                    label: const Text('Crear rutina'),
-                    onPressed: () {
-                      Navigator.pop(sheet);
-                      _openCreateRoutine();
-                    },
-                  )
-                else
-                  GroupedSurface(
+      showDragHandle: true,
+      builder: (sheet) => StatefulBuilder(
+        builder: (sheetCtx, setSheet) {
+          final sc = HelpyTokens.of(sheetCtx);
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(22, 6, 22, 26),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
                     children: [
-                      for (final routine in routines)
-                        ListTile(
-                          dense: true,
-                          leading: Icon(
-                            _routineIcon(routine.iconKey),
-                            color: Color(
-                              routine.accentColorValue ?? sc.accent.toARGB32(),
-                            ),
-                            size: 20,
+                      Expanded(
+                        child: Text(
+                          templates
+                              ? 'Plantillas de rutina'
+                              : 'Elige una rutina',
+                          style: TextStyle(
+                            fontFamily: 'Inter',
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.4,
+                            color: sc.ink,
                           ),
-                          title: Text(
-                            routine.name,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          subtitle: Text(
-                            '${routine.location} · ~${routine.estimatedMinutes} min',
-                          ),
-                          trailing: Icon(
-                            Icons.play_arrow_rounded,
-                            color: sc.accent,
-                          ),
-                          onTap: () {
-                            Navigator.pop(sheet);
-                            if (templates) {
-                              _openRoutinePreview(routine);
-                            } else {
-                              _launchGuided(routine);
-                            }
-                          },
                         ),
+                      ),
+                      IconButton(
+                        tooltip: 'Cerrar',
+                        onPressed: () => Navigator.pop(sheet),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
                     ],
                   ),
-                if (!templates)
-                  TextButton(
-                    onPressed: () {
-                      Navigator.pop(sheet);
-                      _openSessionChooser(app, templates: true);
-                    },
-                    child: const Text('Ver plantillas de rutina'),
+                  const SizedBox(height: 6),
+                  Text(
+                    templates
+                        ? 'Explora una plantilla y ajústala a tu medida.'
+                        : 'Selecciona tu rutina para empezar.',
+                    style: TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 13.5,
+                      color: sc.inkSoft,
+                    ),
                   ),
-              ],
+                  const SizedBox(height: 14),
+                  if (scheduledToday != null) ...[
+                    AppCard(
+                      color: sc.tint,
+                      borderColor: sc.accent.withValues(alpha: 0.45),
+                      borderRadius: 18,
+                      onTap: () {
+                        Navigator.pop(sheet);
+                        _launchGuided(
+                          scheduledToday,
+                          overrideRestSeconds: selectedRest,
+                        );
+                      },
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: sc.accent,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Icon(
+                              _routineIcon(scheduledToday.iconKey),
+                              color: sc.onAccent,
+                              size: 21,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Programada para hoy',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: sc.accent,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  scheduledToday.name,
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: sc.ink,
+                                  ),
+                                ),
+                                Text(
+                                  '${scheduledToday.resolvedExercises.length} ejercicios · ~${scheduledToday.estimatedMinutes} min',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 12.5,
+                                    color: sc.inkSoft,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.play_arrow_rounded,
+                            color: sc.accent,
+                            size: 24,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                  if (routines.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        'Aún no tienes rutinas guardadas. Crea una nueva o elige una plantilla.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 13, color: sc.inkSoft),
+                      ),
+                    )
+                  else ...[
+                    for (final routine in routines) ...[
+                      AppCard(
+                        borderRadius: 16,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        onTap: () {
+                          Navigator.pop(sheet);
+                          if (templates) {
+                            _openRoutinePreview(routine);
+                          } else {
+                            _launchGuided(
+                              routine,
+                              overrideRestSeconds: selectedRest,
+                            );
+                          }
+                        },
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: sc.tint,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(
+                                _routineIcon(routine.iconKey),
+                                color: Color(
+                                  routine.accentColorValue ??
+                                      sc.accent.toARGB32(),
+                                ),
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    routine.name,
+                                    style: TextStyle(
+                                      fontFamily: 'Inter',
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                      color: sc.ink,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${routine.location} · ${routine.resolvedExercises.length} ej. · ${routine.defaultSets} rondas · ~${routine.estimatedMinutes} min',
+                                    style: TextStyle(
+                                      fontFamily: 'Inter',
+                                      fontSize: 12,
+                                      color: sc.inkSoft,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Icon(
+                              templates
+                                  ? Icons.chevron_right_rounded
+                                  : Icons.play_arrow_rounded,
+                              color: sc.accent,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                  ],
+                  if (!templates) ...[
+                    const SizedBox(height: 4),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        TextButton.icon(
+                          onPressed: () {
+                            Navigator.pop(sheet);
+                            _openSessionChooser(app, templates: true);
+                          },
+                          icon: const Icon(Icons.layers_outlined, size: 17),
+                          label: const Text('Plantillas'),
+                        ),
+                        const SizedBox(width: 12),
+                        TextButton.icon(
+                          onPressed: () {
+                            Navigator.pop(sheet);
+                            _openCreateRoutine();
+                          },
+                          icon: const Icon(Icons.add_rounded, size: 17),
+                          label: const Text('Nueva rutina'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
@@ -887,25 +879,22 @@ class _TrainingScreenState extends State<TrainingScreen> {
           final phases = [
             if (warmup.isNotEmpty)
               (
-                title: 'Fase 1 · Calentamiento',
-                subtitle: '40 s por movimiento · activación previa',
+                title: 'Calentamiento',
+                subtitle: '40 s por movimiento',
                 items: warmup,
                 badge: '40 s',
               ),
             if (items.isNotEmpty)
               (
-                title: warmup.isEmpty
-                    ? 'Fase 1 · Bloque principal'
-                    : 'Fase 2 · Bloque principal',
-                subtitle: '$sets×$reps · ${rest}s descanso',
+                title: 'Bloque principal',
+                subtitle: '$sets×$reps · ${rest}s desc.',
                 items: items,
                 badge: '$sets×$reps',
               ),
             if (cooldown.isNotEmpty)
               (
-                title:
-                    'Fase ${(warmup.isEmpty ? 1 : 2) + 1} · Vuelta a la calma',
-                subtitle: '35 s por estiramiento',
+                title: 'Estiramiento',
+                subtitle: '35 s por postura',
                 items: cooldown,
                 badge: '35 s',
               ),
@@ -920,262 +909,324 @@ class _TrainingScreenState extends State<TrainingScreen> {
               ((warmup.length * 40 + mainSec + cooldown.length * 35) / 60)
                   .round()
                   .clamp(5, 180);
+          final estKcal = estimateRoutineKcal(
+            exercises: items,
+            weightKg: app.profile.weight,
+            setsPerExercise: sets,
+            repsPerSet: reps,
+          ).round();
           return SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(22, 6, 22, 24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 6, 20, 14),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
                           children: [
-                            Text(
-                              routine.name,
-                              style: const TextStyle(
-                                fontSize: 19,
-                                fontWeight: FontWeight.w800,
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    routine.name,
+                                    style: const TextStyle(
+                                      fontSize: 19,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${routine.objective} · ${routine.location}',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      color: c.inkSoft,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            Text(
-                              '${routine.objective} · ${routine.level} · ~$estMinutes min · ~${estimateRoutineKcal(exercises: items, weightKg: app.profile.weight, setsPerExercise: sets, repsPerSet: reps).round()} kcal',
-                              style: TextStyle(fontSize: 13, color: c.inkSoft),
+                            IconButton(
+                              tooltip: 'Cerrar',
+                              onPressed: () => Navigator.pop(sheet),
+                              icon: const Icon(Icons.close_rounded),
                             ),
                           ],
                         ),
-                      ),
-                      IconButton(
-                        tooltip: 'Cerrar',
-                        onPressed: () => Navigator.pop(sheet),
-                        icon: const Icon(Icons.close_rounded),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  BezelCard(
-                    color: c.surface,
-                    innerBorderColor: c.border,
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      children: [
-                        SizedBox(
-                          height: 152,
-                          child: FutureBuilder<AnatomyAtlas>(
-                            future: _atlas,
-                            builder: (_, snapshot) {
-                              final atlas = snapshot.data;
-                              if (atlas == null) {
-                                return const Center(
-                                  child: CircularProgressIndicator(),
-                                );
-                              }
-                              return IgnorePointer(
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    AspectRatio(
-                                      aspectRatio: 0.5,
-                                      child: RepaintBoundary(
-                                        child: MuscleMap(
-                                          view: atlas.front,
-                                          loads: previewLoads,
-                                          onSelected: (_) {},
-                                        ),
-                                      ),
+                        const SizedBox(height: 12),
+                        BezelCard(
+                          color: c.surface,
+                          innerBorderColor: c.border,
+                          padding: const EdgeInsets.all(14),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Expanded(
+                                flex: 6,
+                                child: SizedBox(
+                                  height: 196,
+                                  child: FutureBuilder<AnatomyAtlas>(
+                                    future: AnatomyAtlas.load(
+                                      sex: app.profile.sex,
                                     ),
-                                    const SizedBox(width: 14),
-                                    AspectRatio(
-                                      aspectRatio: 0.5,
-                                      child: RepaintBoundary(
-                                        child: MuscleMap(
-                                          view: atlas.back,
-                                          loads: previewLoads,
-                                          onSelected: (_) {},
+                                    builder: (_, snapshot) {
+                                      final atlas = snapshot.data;
+                                      if (atlas == null) {
+                                        return const Center(
+                                          child: CircularProgressIndicator(),
+                                        );
+                                      }
+                                      return IgnorePointer(
+                                        child: Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: [
+                                            Flexible(
+                                              child: AspectRatio(
+                                                aspectRatio: 0.5,
+                                                child: RepaintBoundary(
+                                                  child: MuscleMap(
+                                                    view: atlas.front,
+                                                    loads: previewLoads,
+                                                    onSelected: (_) {},
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Flexible(
+                                              child: AspectRatio(
+                                                aspectRatio: 0.5,
+                                                child: RepaintBoundary(
+                                                  child: MuscleMap(
+                                                    view: atlas.back,
+                                                    loads: previewLoads,
+                                                    onSelected: (_) {},
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
                                         ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                flex: 5,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    _PreviewMetricTile(
+                                      label: 'Series',
+                                      value: '$sets',
+                                      c: c,
+                                    ),
+                                    const SizedBox(height: 6),
+                                    _PreviewMetricTile(
+                                      label: 'Reps',
+                                      value: '$reps',
+                                      c: c,
+                                    ),
+                                    const SizedBox(height: 6),
+                                    _PreviewMetricTile(
+                                      label: 'Carga base',
+                                      value: loadKg <= 0
+                                          ? 'Corporal'
+                                          : '${loadKg.round()} kg',
+                                      c: c,
+                                    ),
+                                    const SizedBox(height: 6),
+                                    _PreviewMetricTile(
+                                      label: 'Descanso',
+                                      value: '$rest s',
+                                      c: c,
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      '~$estMinutes min · ~$estKcal kcal',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: c.accent,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
                                       ),
                                     ),
                                   ],
                                 ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        for (final phase in phases) ...[
+                          const SizedBox(height: 14),
+                          SectionHeader(phase.title, trailing: phase.subtitle),
+                          const SizedBox(height: 6),
+                          GroupedSurface(
+                            children: [
+                              for (final ex in phase.items)
+                                ListTile(
+                                  dense: true,
+                                  onTap: () =>
+                                      openExerciseDetail(sheetContext, ex),
+                                  leading: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: isDark
+                                          ? const Color(0xFF252A35)
+                                          : const Color(0xFFF2F4F8),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(color: c.border),
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(3),
+                                      child: helpyExerciseArtwork(
+                                        sheetContext,
+                                        ex,
+                                        1,
+                                        width: 48,
+                                        height: 40,
+                                        cacheWidth: 144,
+                                      ),
+                                    ),
+                                  ),
+                                  title: Text(
+                                    ex.name,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  subtitle: Row(
+                                    children: [
+                                      Container(
+                                        width: 6,
+                                        height: 6,
+                                        decoration: const BoxDecoration(
+                                          color: kMusclePrimaryHighlight,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Flexible(
+                                        child: Text(
+                                          '${ex.primary.label} · ${ex.equipment}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  trailing: PillBadge(
+                                    label:
+                                        phase.title == 'Bloque principal' &&
+                                            ex.isTimed
+                                        ? '$sets×${routine.specFor(ex.id).effectiveSeconds(ex)} s'
+                                        : phase.badge,
+                                    background: c.tint,
+                                    foreground: c.inkSoft,
+                                    borderColor: c.border,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+                  decoration: BoxDecoration(
+                    color: c.surface,
+                    border: Border(top: BorderSide(color: c.border)),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ActionPillButton(
+                              label: 'Comenzar rutina',
+                              icon: Icons.play_arrow_rounded,
+                              onPressed: () {
+                                Navigator.pop(sheet);
+                                Navigator.push<void>(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => GuidedWorkoutScreen(
+                                      routineName: routine.name,
+                                      exercises: items,
+                                      warmupExercises: warmup,
+                                      cooldownExercises: cooldown,
+                                      exerciseSpecs: [
+                                        for (final ex in items)
+                                          routine.specFor(ex.id),
+                                      ],
+                                      targetSets: sets,
+                                      targetReps: reps,
+                                      defaultLoadKg: loadKg,
+                                      restSeconds: rest,
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 52),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              side: BorderSide(color: c.border),
+                            ),
+                            onPressed: () {
+                              Navigator.pop(sheet);
+                              _openCreateRoutine(
+                                initialRoutine: routine,
+                                saveAsNewCopy: routine.isBuiltIn,
                               );
                             },
+                            icon: const Icon(Icons.edit_outlined, size: 18),
+                            label: const Text('Editar'),
                           ),
-                        ),
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          alignment: WrapAlignment.center,
-                          children: [
-                            _MiniStepper(
-                              label: 'Series',
-                              value: '$sets',
-                              onMinus: sets <= 1
-                                  ? null
-                                  : () => setModal(() => sets--),
-                              onPlus: sets >= 8
-                                  ? null
-                                  : () => setModal(() => sets++),
-                            ),
-                            _MiniStepper(
-                              label: 'Reps',
-                              value: '$reps',
-                              onMinus: reps <= 4
-                                  ? null
-                                  : () => setModal(() => reps -= 2),
-                              onPlus: reps >= 25
-                                  ? null
-                                  : () => setModal(() => reps += 2),
-                            ),
-                            _MiniStepper(
-                              label: 'Carga',
-                              value: '${loadKg.round()} kg',
-                              onMinus: loadKg <= 0
-                                  ? null
-                                  : () => setModal(
-                                      () => loadKg = (loadKg - 5).clamp(0, 150),
-                                    ),
-                              onPlus: loadKg >= 150
-                                  ? null
-                                  : () => setModal(
-                                      () => loadKg = (loadKg + 5).clamp(0, 150),
-                                    ),
-                            ),
-                            _MiniStepper(
-                              label: 'Descanso',
-                              value: '$rest s',
-                              onMinus: rest <= 15
-                                  ? null
-                                  : () => setModal(
-                                      () => rest = (rest - 15).clamp(15, 180),
-                                    ),
-                              onPlus: rest >= 180
-                                  ? null
-                                  : () => setModal(
-                                      () => rest = (rest + 15).clamp(15, 180),
-                                    ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  for (final phase in phases) ...[
-                    const SizedBox(height: 14),
-                    SectionHeader(phase.title, trailing: phase.subtitle),
-                    const SizedBox(height: 6),
-                    GroupedSurface(
-                      children: [
-                        for (final ex in phase.items)
-                          ListTile(
-                            dense: true,
-                            onTap: () => openExerciseDetail(sheetContext, ex),
-                            leading: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? const Color(0xFF252A35)
-                                    : const Color(0xFFF2F4F8),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: c.border),
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.all(3),
-                                child: helpyExerciseArtwork(
-                                  sheetContext,
-                                  ex,
-                                  1,
-                                  width: 52,
-                                  height: 44,
-                                  cacheWidth: 160,
-                                ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      TextButton.icon(
+                        onPressed: () {
+                          Navigator.pop(sheet);
+                          Navigator.push<void>(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => WorkoutScreen(
+                                routineName: routine.name,
+                                initialExercises: items,
+                                initialSpecs: routine.exerciseSpecs,
                               ),
                             ),
-                            title: Text(
-                              ex.name,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            subtitle: Row(
-                              children: [
-                                Container(
-                                  width: 6,
-                                  height: 6,
-                                  decoration: const BoxDecoration(
-                                    color: kMusclePrimaryHighlight,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                                const SizedBox(width: 5),
-                                Flexible(
-                                  child: Text(
-                                    '${ex.primary.label} · ${ex.equipment}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            trailing: PillBadge(
-                              label:
-                                  phase.title.contains('Bloque principal') &&
-                                      ex.isTimed
-                                  ? '$sets×${routine.specFor(ex.id).effectiveSeconds(ex)} s'
-                                  : phase.badge,
-                              background: c.tint,
-                              foreground: c.inkSoft,
-                              borderColor: c.border,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  ActionPillButton(
-                    label: 'Comenzar rutina guiada',
-                    icon: Icons.play_arrow_rounded,
-                    onPressed: () {
-                      Navigator.pop(sheet);
-                      Navigator.push<void>(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => GuidedWorkoutScreen(
-                            routineName: routine.name,
-                            exercises: items,
-                            warmupExercises: warmup,
-                            cooldownExercises: cooldown,
-                            exerciseSpecs: [
-                              for (final ex in items) routine.specFor(ex.id),
-                            ],
-                            targetSets: sets,
-                            targetReps: reps,
-                            defaultLoadKg: loadKg,
-                            restSeconds: rest,
-                          ),
-                        ),
-                      );
-                    },
+                          );
+                        },
+                        icon: const Icon(Icons.bolt_rounded, size: 16),
+                        label: const Text('Registro rápido'),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 8),
-                  OutlinedButton(
-                    onPressed: () {
-                      Navigator.pop(sheet);
-                      Navigator.push<void>(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => WorkoutScreen(
-                            routineName: routine.name,
-                            initialExercises: items,
-                          ),
-                        ),
-                      );
-                    },
-                    child: const Text('Registro rápido por series'),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           );
         },
@@ -1327,7 +1378,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                         children: [
                           Expanded(
                             child: FutureBuilder<AnatomyAtlas>(
-                              future: _atlas,
+                              future: AnatomyAtlas.load(sex: app.profile.sex),
                               builder: (context, snapshot) {
                                 final atlas = snapshot.data;
                                 if (atlas == null) {
@@ -2064,7 +2115,6 @@ class _AtlasScreen extends StatefulWidget {
 }
 
 class _AtlasScreenState extends State<_AtlasScreen> {
-  final _atlas = AnatomyAtlas.load();
   Muscle _selected = Muscle.chest;
 
   @override
@@ -2100,7 +2150,6 @@ class _AtlasScreenState extends State<_AtlasScreen> {
     };
     final zoneLoad = load[_selected] ?? 0;
     final recoveryPct = summary.recoveryPct;
-    final text = Theme.of(context).textTheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final intensityColor = Color(summary.intensity.colorValue);
 
@@ -2122,7 +2171,7 @@ class _AtlasScreenState extends State<_AtlasScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     FutureBuilder<AnatomyAtlas>(
-                      future: _atlas,
+                      future: AnatomyAtlas.load(sex: app.profile.sex),
                       builder: (context, snapshot) {
                         final atlas = snapshot.data;
                         if (atlas == null) {
@@ -2141,14 +2190,14 @@ class _AtlasScreenState extends State<_AtlasScreen> {
                         return Column(
                           children: [
                             SizedBox(
-                              height: 410,
+                              height: 460,
                               child: Row(
                                 children: [
                                   for (final view in [atlas.front, atlas.back])
                                     Expanded(
                                       child: Padding(
                                         padding: const EdgeInsets.symmetric(
-                                          horizontal: 4,
+                                          horizontal: 2,
                                         ),
                                         child: Center(
                                           child: AspectRatio(
@@ -2193,26 +2242,72 @@ class _AtlasScreenState extends State<_AtlasScreen> {
               ),
               const SizedBox(height: 14),
               AppCard(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
+                borderRadius: 22,
+                padding: const EdgeInsets.all(18),
+                child: Builder(
+                  builder: (_) {
+                    final dailyMuscleSets = <double>[
+                      for (var i = 6; i >= 0; i--)
+                        sets
+                            .where(
+                              (s) =>
+                                  isSameDay(
+                                    s.date,
+                                    DateTime(now.year, now.month, now.day - i),
+                                  ) &&
+                                  (selectedGroup.contains(
+                                        s.exercise?.primary,
+                                      ) ||
+                                      (s.exercise?.secondary.any(
+                                            selectedGroup.contains,
+                                          ) ??
+                                          false)),
+                            )
+                            .fold<double>(
+                              0,
+                              (acc, s) =>
+                                  acc +
+                                  (selectedGroup.contains(s.exercise?.primary)
+                                      ? 1.0
+                                      : 0.5),
+                            ),
+                    ];
+                    final maxDaySet = dailyMuscleSets.fold<double>(
+                      4,
+                      (m, v) => v > m ? v : m,
+                    );
+                    final targetWeekly = 12.0;
+                    final weeklyRatio = (summary.weeklySets / targetWeekly)
+                        .clamp(0.0, 1.0);
+                    final recoveryColor = recoveryPct >= 70
+                        ? c.success
+                        : recoveryPct >= 40
+                        ? c.warning
+                        : c.danger;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(_selected.label, style: text.titleLarge),
-                              const SizedBox(height: 4),
-                              Wrap(
-                                spacing: 6,
-                                runSpacing: 4,
-                                crossAxisAlignment: WrapCrossAlignment.center,
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
+                                  Text(
+                                    _selected.label,
+                                    style: TextStyle(
+                                      fontFamily: 'Inter',
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: -0.5,
+                                      color: c.ink,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
                                   PillBadge(
                                     label:
-                                        '${summary.intensity.label} · ${summary.intensity.rangeHint}',
+                                        '${summary.intensity.label} · ${summary.weeklySets} series (7 d)',
                                     background: intensityColor.withValues(
                                       alpha: isDark ? 0.22 : 0.14,
                                     ),
@@ -2225,93 +2320,213 @@ class _AtlasScreenState extends State<_AtlasScreen> {
                                       alpha: 0.45,
                                     ),
                                   ),
-                                  Text(
-                                    summary.totalSets == 0
-                                        ? 'Sin series recientes'
-                                        : '${summary.totalSets} ${summary.totalSets == 1 ? 'serie total' : 'series totales'} · carga ${zoneLoad.toStringAsFixed(1)}',
-                                    style: text.bodyMedium,
-                                  ),
                                 ],
                               ),
-                            ],
+                            ),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(
+                                  '$recoveryPct%',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 26,
+                                    fontWeight: FontWeight.w800,
+                                    color: recoveryColor,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                                Text(
+                                  'Recuperado',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: c.inkSoft,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: TweenAnimationBuilder<double>(
+                            tween: Tween(begin: 0, end: recoveryPct / 100.0),
+                            duration: const Duration(milliseconds: 520),
+                            curve: Curves.easeOutCubic,
+                            builder: (_, v, _) => LinearProgressIndicator(
+                              value: v,
+                              minHeight: 8,
+                              backgroundColor: c.tint,
+                              color: recoveryColor,
+                            ),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        CircularProgressRing(
-                          progress: recoveryPct / 100,
-                          size: 52,
-                          strokeWidth: 5,
-                          color: recoveryPct >= 70
-                              ? c.success
-                              : recoveryPct >= 40
-                              ? c.warning
-                              : c.danger,
-                          trackColor: c.tint,
-                          child: Padding(
-                            padding: const EdgeInsets.all(6),
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            Expanded(
                               child: Text(
-                                '$recoveryPct%',
+                                'Estímulo semanal (7 días)',
                                 style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800,
+                                  fontFamily: 'Inter',
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
                                   color: c.ink,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
                                 ),
                               ),
+                            ),
+                            Text(
+                              '${summary.weeklySets}/${targetWeekly.round()} series',
+                              style: TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: c.inkSoft,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            value: weeklyRatio,
+                            minHeight: 6,
+                            backgroundColor: c.tint,
+                            color: c.accent,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        SizedBox(
+                          height: 110,
+                          child: BarChart(
+                            BarChartData(
+                              maxY: maxDaySet + 1,
+                              gridData: const FlGridData(show: false),
+                              borderData: FlBorderData(show: false),
+                              barTouchData: BarTouchData(enabled: false),
+                              titlesData: FlTitlesData(
+                                topTitles: const AxisTitles(
+                                  sideTitles: SideTitles(showTitles: false),
+                                ),
+                                rightTitles: const AxisTitles(
+                                  sideTitles: SideTitles(showTitles: false),
+                                ),
+                                leftTitles: const AxisTitles(
+                                  sideTitles: SideTitles(showTitles: false),
+                                ),
+                                bottomTitles: AxisTitles(
+                                  sideTitles: SideTitles(
+                                    showTitles: true,
+                                    reservedSize: 22,
+                                    getTitlesWidget: (v, _) {
+                                      final i = v.toInt();
+                                      if (i < 0 || i > 6) {
+                                        return const SizedBox.shrink();
+                                      }
+                                      final d = DateTime(
+                                        now.year,
+                                        now.month,
+                                        now.day - (6 - i),
+                                      );
+                                      return Padding(
+                                        padding: const EdgeInsets.only(top: 4),
+                                        child: Text(
+                                          _shortWeekdays[d.weekday - 1],
+                                          style: TextStyle(
+                                            fontFamily: 'Inter',
+                                            fontSize: 11,
+                                            fontWeight: i == 6
+                                                ? FontWeight.w700
+                                                : FontWeight.w500,
+                                            color: i == 6 ? c.ink : c.inkSoft,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ),
+                              barGroups: [
+                                for (var i = 0; i < 7; i++)
+                                  BarChartGroupData(
+                                    x: i,
+                                    barRods: [
+                                      BarChartRodData(
+                                        toY: dailyMuscleSets[i] <= 0
+                                            ? 0.15
+                                            : dailyMuscleSets[i],
+                                        width: 18,
+                                        borderRadius: BorderRadius.circular(6),
+                                        color: dailyMuscleSets[i] <= 0
+                                            ? c.tint
+                                            : intensityColor,
+                                      ),
+                                    ],
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            _AtlasStatTile(
+                              label: 'Volumen 7 d',
+                              value: '${summary.weeklyVolumeKg.round()} kg',
+                              c: c,
+                            ),
+                            const SizedBox(width: 8),
+                            _AtlasStatTile(
+                              label: 'Carga zona',
+                              value: zoneLoad.toStringAsFixed(1),
+                              c: c,
+                            ),
+                            const SizedBox(width: 8),
+                            _AtlasStatTile(
+                              label: 'Mejor 1RM',
+                              value: summary.bestOneRepMax == null
+                                  ? '—'
+                                  : '${formatTrainingLoad(summary.bestOneRepMax!)} kg',
+                              c: c,
+                            ),
+                          ],
+                        ),
+                        if (summary.bestExerciseName != null &&
+                            summary.bestLoadKg != null) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            'Récord: ${summary.bestExerciseName} (${formatTrainingLoad(summary.bestLoadKg!)} kg × ${summary.bestReps})',
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 12,
+                              color: c.inkSoft,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 16),
+                        ActionPillButton(
+                          label: 'Ver ejercicios de ${_selected.label}',
+                          icon: Icons.grid_view_rounded,
+                          onPressed: () => Navigator.push<void>(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  ExerciseLibrary(muscles: selectedGroup),
                             ),
                           ),
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        _AtlasStatTile(
-                          label: 'Series (7 d)',
-                          value: '${summary.weeklySets}',
-                          c: c,
-                        ),
-                        const SizedBox(width: 8),
-                        _AtlasStatTile(
-                          label: 'Volumen (7 d)',
-                          value: '${summary.weeklyVolumeKg.round()} kg',
-                          c: c,
-                        ),
-                        const SizedBox(width: 8),
-                        _AtlasStatTile(
-                          label: 'Mejor 1RM',
-                          value: summary.bestOneRepMax == null
-                              ? '—'
-                              : '${formatTrainingLoad(summary.bestOneRepMax!)} kg',
-                          c: c,
-                        ),
-                      ],
-                    ),
-                    if (summary.bestExerciseName != null &&
-                        summary.bestLoadKg != null) ...[
-                      const SizedBox(height: 10),
-                      Text(
-                        'Mejor marca: ${summary.bestExerciseName} (${formatTrainingLoad(summary.bestLoadKg!)} kg × ${summary.bestReps})',
-                        style: TextStyle(fontSize: 12, color: c.inkSoft),
-                      ),
-                    ],
-                    const SizedBox(height: 14),
-                    ActionPillButton(
-                      label: 'Ver ejercicios de ${_selected.label}',
-                      icon: Icons.grid_view_rounded,
-                      onPressed: () => Navigator.push<void>(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) =>
-                              ExerciseLibrary(muscles: selectedGroup),
-                        ),
-                      ),
-                    ),
-                  ],
+                    );
+                  },
                 ),
               ),
             ],
@@ -2405,871 +2620,6 @@ class _AtlasLegendDot extends StatelessWidget {
   }
 }
 
-class _MiniStepper extends StatelessWidget {
-  const _MiniStepper({
-    required this.label,
-    required this.value,
-    required this.onMinus,
-    required this.onPlus,
-  });
-
-  final String label;
-  final String value;
-  final VoidCallback? onMinus;
-  final VoidCallback? onPlus;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = HelpyTokens.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: c.border),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              onPressed: onMinus,
-              visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints.tightFor(width: 28, height: 28),
-              padding: EdgeInsets.zero,
-              icon: const Icon(Icons.remove_rounded, size: 15),
-            ),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(label, style: TextStyle(fontSize: 9.5, color: c.inkFaint)),
-                Text(
-                  value,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                    color: c.ink,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ],
-            ),
-            IconButton(
-              onPressed: onPlus,
-              visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints.tightFor(width: 28, height: 28),
-              padding: EdgeInsets.zero,
-              icon: const Icon(Icons.add_rounded, size: 15),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _CreateRoutineSheet extends StatefulWidget {
-  const _CreateRoutineSheet({
-    required this.atlasFuture,
-    required this.profile,
-    this.initialRoutine,
-    this.onImportPhoto,
-  });
-
-  final Future<AnatomyAtlas> atlasFuture;
-  final UserProfile profile;
-  final WorkoutRoutine? initialRoutine;
-  final VoidCallback? onImportPhoto;
-
-  @override
-  State<_CreateRoutineSheet> createState() => _CreateRoutineSheetState();
-}
-
-class _CreateRoutineSheetState extends State<_CreateRoutineSheet> {
-  final _nameCtrl = TextEditingController();
-  String _location = 'En casa';
-  final String _iconKey = 'fitness';
-  int _colorValue = _routineColors.first;
-  int _phaseTab = 1; // 0: warmup, 1: main, 2: cooldown
-  final List<String> _warmupIds = [];
-  final List<String> _cooldownIds = [];
-  final List<
-    ({
-      Exercise exercise,
-      int sets,
-      int reps,
-      double? loadKg,
-      int? durationSeconds,
-    })
-  >
-  _mainSpecs = [];
-  bool _enableSchedule = false;
-  final Set<int> _days = {};
-  String _scheduledTime = '18:00';
-
-  @override
-  void initState() {
-    super.initState();
-    final seed = widget.initialRoutine;
-    if (seed != null) {
-      _nameCtrl.text = seed.name;
-      _location = seed.location;
-      _warmupIds.addAll(seed.warmupIds);
-      _cooldownIds.addAll(seed.cooldownIds);
-      for (final ex in seed.resolvedExercises) {
-        final spec = seed.specFor(ex.id);
-        _mainSpecs.add((
-          exercise: ex,
-          sets: spec.sets,
-          reps: spec.reps,
-          loadKg: spec.loadKg,
-          durationSeconds: spec.durationSeconds,
-        ));
-      }
-      if (seed.scheduledWeekdays.isNotEmpty) {
-        _enableSchedule = true;
-        _days.addAll(seed.scheduledWeekdays);
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _nameCtrl.dispose();
-    super.dispose();
-  }
-
-  bool _isBodyweight(Exercise ex) =>
-      ex.usesBodyweight ||
-      ex.equipment == 'Calentamiento' ||
-      ex.equipment == 'Estiramiento';
-
-  Future<void> _pickForPhase() async {
-    final excluded = switch (_phaseTab) {
-      0 => _warmupIds.toSet(),
-      2 => _cooldownIds.toSet(),
-      _ => _mainSpecs.map((e) => e.exercise.id).toSet(),
-    };
-    final picked = await Navigator.push<Exercise>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ExerciseLibrary(picking: true, excluded: excluded),
-      ),
-    );
-    if (!mounted || picked == null) return;
-    setState(() {
-      if (_phaseTab == 0) {
-        _warmupIds.add(picked.id);
-      } else if (_phaseTab == 2) {
-        _cooldownIds.add(picked.id);
-      } else {
-        final bw = _isBodyweight(picked);
-        final timed = picked.isTimed;
-        _mainSpecs.add((
-          exercise: picked,
-          sets: 3,
-          reps: timed ? picked.defaultHoldSeconds : 10,
-          loadKg: bw || timed ? null : (_location == 'En casa' ? 10.0 : 20.0),
-          durationSeconds: timed ? picked.defaultHoldSeconds : null,
-        ));
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = HelpyTokens.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final mainExercises = [for (final item in _mainSpecs) item.exercise];
-    final avgSets = _mainSpecs.isEmpty
-        ? 3
-        : (_mainSpecs.fold<int>(0, (s, e) => s + e.sets) / _mainSpecs.length)
-              .round();
-    final avgReps = _mainSpecs.isEmpty
-        ? 10
-        : (_mainSpecs.fold<int>(0, (s, e) => s + e.reps) / _mainSpecs.length)
-              .round();
-    final avgLoad = _mainSpecs.isEmpty
-        ? 0.0
-        : _mainSpecs.fold<double>(0, (s, e) => s + (e.loadKg ?? 0.0)) /
-              _mainSpecs.length;
-    final previewLoads = previewRoutineMuscleLoad(
-      routineExercises: mainExercises,
-      profile: widget.profile,
-      setsPerExercise: avgSets,
-      repsPerSet: avgReps,
-      externalLoadKg: avgLoad,
-    );
-    final estKcal = estimateRoutineKcal(
-      exercises: mainExercises,
-      weightKg: widget.profile.weight,
-      setsPerExercise: avgSets,
-      repsPerSet: avgReps,
-    ).round();
-
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          22,
-          6,
-          22,
-          MediaQuery.viewInsetsOf(context).bottom + 22,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Nueva rutina',
-                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Cerrar',
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close_rounded),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _nameCtrl,
-              maxLength: 45,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
-                labelText: 'Nombre de la rutina',
-                hintText: 'Ej. Fuerza superior en casa',
-                counterText: '',
-              ),
-            ),
-            const SizedBox(height: 10),
-            SegmentedButton<String>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: 'En casa', label: Text('En casa')),
-                ButtonSegment(value: 'Gimnasio', label: Text('Gimnasio')),
-              ],
-              selected: {_location},
-              onSelectionChanged: (v) => setState(() => _location = v.single),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: Color(_colorValue),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.fitness_center_rounded,
-                    size: 19,
-                    color: contrastOnColor(Color(_colorValue)),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      for (final hex in _routineColors)
-                        InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: () => setState(() => _colorValue = hex),
-                          child: Container(
-                            width: 26,
-                            height: 26,
-                            decoration: BoxDecoration(
-                              color: Color(hex),
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: _colorValue == hex
-                                    ? c.ink
-                                    : Colors.transparent,
-                                width: 2.2,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                if (widget.onImportPhoto != null)
-                  IconButton.outlined(
-                    tooltip: 'Importar desde foto',
-                    onPressed: () {
-                      Navigator.pop(context);
-                      widget.onImportPhoto!();
-                    },
-                    icon: const Icon(Icons.document_scanner_outlined, size: 19),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: () {
-                  showModalBottomSheet<void>(
-                    context: context,
-                    builder: (detailSheet) {
-                      final dc = HelpyTokens.of(detailSheet);
-                      return SafeArea(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              const Text(
-                                'Detalles técnicos',
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                '${widget.profile.weight.round()} kg · ${widget.profile.height.round()} cm · ~$estKcal kcal estimadas',
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  color: dc.inkSoft,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                '${_mainSpecs.length} principales · ${_warmupIds.length} calentamiento · ${_cooldownIds.length} estiramiento',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: dc.accent,
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-                              SizedBox(
-                                height: 220,
-                                child: FutureBuilder<AnatomyAtlas>(
-                                  future: widget.atlasFuture,
-                                  builder: (_, snapshot) {
-                                    final atlas = snapshot.data;
-                                    if (atlas == null) {
-                                      return const Center(
-                                        child: CircularProgressIndicator(),
-                                      );
-                                    }
-                                    return Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceEvenly,
-                                      children: [
-                                        for (final view in [
-                                          atlas.front,
-                                          atlas.back,
-                                        ])
-                                          Expanded(
-                                            child: Center(
-                                              child: AspectRatio(
-                                                aspectRatio:
-                                                    AnatomyView.width /
-                                                    AnatomyView.height,
-                                                child: MuscleMap(
-                                                  view: view,
-                                                  loads: previewLoads,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                      ],
-                                    );
-                                  },
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  );
-                },
-                icon: const Icon(Icons.analytics_outlined, size: 17),
-                label: const Text('Detalles técnicos'),
-              ),
-            ),
-            const SizedBox(height: 12),
-            SegmentedButton<int>(
-              showSelectedIcon: false,
-              style: SegmentedButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-              ),
-              segments: const [
-                ButtonSegment(
-                  value: 0,
-                  label: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text('Calent.'),
-                  ),
-                ),
-                ButtonSegment(
-                  value: 1,
-                  label: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text('Principal'),
-                  ),
-                ),
-                ButtonSegment(
-                  value: 2,
-                  label: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text('Estiram.'),
-                  ),
-                ),
-              ],
-              selected: {_phaseTab},
-              onSelectionChanged: (v) => setState(() => _phaseTab = v.single),
-            ),
-            const SizedBox(height: 10),
-            if (_phaseTab == 1) ...[
-              for (final (idx, spec) in _mainSpecs.indexed) ...[
-                AppCard(
-                  padding: const EdgeInsets.all(10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: isDark
-                                  ? const Color(0xFF1D222C)
-                                  : const Color(0xFFF2F4F8),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.all(3),
-                              child: helpyExerciseArtwork(
-                                context,
-                                spec.exercise,
-                                1,
-                                width: 46,
-                                height: 38,
-                                cacheWidth: 140,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  spec.exercise.name,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 13.5,
-                                  ),
-                                ),
-                                Text(
-                                  spec.exercise.equipment,
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: c.inkSoft,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'Quitar ejercicio',
-                            onPressed: () =>
-                                setState(() => _mainSpecs.removeAt(idx)),
-                            icon: Icon(
-                              Icons.close_rounded,
-                              size: 18,
-                              color: c.inkFaint,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: [
-                          _MiniStepper(
-                            label: 'Series',
-                            value: '${spec.sets}',
-                            onMinus: spec.sets <= 1
-                                ? null
-                                : () => setState(
-                                    () => _mainSpecs[idx] = (
-                                      exercise: spec.exercise,
-                                      sets: spec.sets - 1,
-                                      reps: spec.reps,
-                                      loadKg: spec.loadKg,
-                                      durationSeconds: spec.durationSeconds,
-                                    ),
-                                  ),
-                            onPlus: spec.sets >= 12
-                                ? null
-                                : () => setState(
-                                    () => _mainSpecs[idx] = (
-                                      exercise: spec.exercise,
-                                      sets: spec.sets + 1,
-                                      reps: spec.reps,
-                                      loadKg: spec.loadKg,
-                                      durationSeconds: spec.durationSeconds,
-                                    ),
-                                  ),
-                          ),
-                          if (spec.exercise.isTimed)
-                            _MiniStepper(
-                              label: 'Tiempo',
-                              value:
-                                  '${spec.durationSeconds ?? spec.exercise.defaultHoldSeconds} s',
-                              onMinus:
-                                  (spec.durationSeconds ??
-                                          spec.exercise.defaultHoldSeconds) <=
-                                      10
-                                  ? null
-                                  : () => setState(() {
-                                      final next =
-                                          ((spec.durationSeconds ??
-                                                      spec
-                                                          .exercise
-                                                          .defaultHoldSeconds) -
-                                                  5)
-                                              .clamp(10, 300);
-                                      _mainSpecs[idx] = (
-                                        exercise: spec.exercise,
-                                        sets: spec.sets,
-                                        reps: next,
-                                        loadKg: null,
-                                        durationSeconds: next,
-                                      );
-                                    }),
-                              onPlus:
-                                  (spec.durationSeconds ??
-                                          spec.exercise.defaultHoldSeconds) >=
-                                      300
-                                  ? null
-                                  : () => setState(() {
-                                      final next =
-                                          ((spec.durationSeconds ??
-                                                      spec
-                                                          .exercise
-                                                          .defaultHoldSeconds) +
-                                                  5)
-                                              .clamp(10, 300);
-                                      _mainSpecs[idx] = (
-                                        exercise: spec.exercise,
-                                        sets: spec.sets,
-                                        reps: next,
-                                        loadKg: null,
-                                        durationSeconds: next,
-                                      );
-                                    }),
-                            )
-                          else ...[
-                            _MiniStepper(
-                              label: 'Reps',
-                              value: '${spec.reps}',
-                              onMinus: spec.reps <= 1
-                                  ? null
-                                  : () => setState(
-                                      () => _mainSpecs[idx] = (
-                                        exercise: spec.exercise,
-                                        sets: spec.sets,
-                                        reps: spec.reps - 1,
-                                        loadKg: spec.loadKg,
-                                        durationSeconds: spec.durationSeconds,
-                                      ),
-                                    ),
-                              onPlus: spec.reps >= 50
-                                  ? null
-                                  : () => setState(
-                                      () => _mainSpecs[idx] = (
-                                        exercise: spec.exercise,
-                                        sets: spec.sets,
-                                        reps: spec.reps + 1,
-                                        loadKg: spec.loadKg,
-                                        durationSeconds: spec.durationSeconds,
-                                      ),
-                                    ),
-                            ),
-                            if (spec.loadKg != null)
-                              _MiniStepper(
-                                label: spec.exercise.usesAssistance
-                                    ? 'Asistencia'
-                                    : 'Carga',
-                                value: '${formatTrainingLoad(spec.loadKg!)} kg',
-                                onMinus: spec.loadKg! <= 0
-                                    ? null
-                                    : () => setState(
-                                        () => _mainSpecs[idx] = (
-                                          exercise: spec.exercise,
-                                          sets: spec.sets,
-                                          reps: spec.reps,
-                                          loadKg: (spec.loadKg! - 2.5).clamp(
-                                            0,
-                                            250,
-                                          ),
-                                          durationSeconds: spec.durationSeconds,
-                                        ),
-                                      ),
-                                onPlus: () => setState(
-                                  () => _mainSpecs[idx] = (
-                                    exercise: spec.exercise,
-                                    sets: spec.sets,
-                                    reps: spec.reps,
-                                    loadKg: (spec.loadKg! + 2.5).clamp(0, 250),
-                                    durationSeconds: spec.durationSeconds,
-                                  ),
-                                ),
-                              )
-                            else
-                              OutlinedButton(
-                                onPressed: () => setState(
-                                  () => _mainSpecs[idx] = (
-                                    exercise: spec.exercise,
-                                    sets: spec.sets,
-                                    reps: spec.reps,
-                                    loadKg: 5.0,
-                                    durationSeconds: spec.durationSeconds,
-                                  ),
-                                ),
-                                style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size(0, 38),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                  ),
-                                ),
-                                child: const Text(
-                                  'Peso corporal · + Lastre',
-                                  style: TextStyle(fontSize: 11.5),
-                                ),
-                              ),
-                          ],
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-              ],
-            ] else ...[
-              for (final (idx, exId)
-                  in (_phaseTab == 0 ? _warmupIds : _cooldownIds).indexed) ...[
-                if (exerciseById[exId] case final ex?) ...[
-                  AppCard(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
-                    ),
-                    child: Row(
-                      children: [
-                        helpyExerciseArtwork(
-                          context,
-                          ex,
-                          1,
-                          width: 44,
-                          height: 36,
-                          cacheWidth: 140,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            ex.name,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                        PillBadge(label: _phaseTab == 0 ? '40 s' : '35 s'),
-                        IconButton(
-                          onPressed: () => setState(() {
-                            if (_phaseTab == 0) {
-                              _warmupIds.removeAt(idx);
-                            } else {
-                              _cooldownIds.removeAt(idx);
-                            }
-                          }),
-                          icon: Icon(
-                            Icons.close_rounded,
-                            size: 18,
-                            color: c.inkFaint,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                ],
-              ],
-            ],
-            OutlinedButton.icon(
-              onPressed: _pickForPhase,
-              icon: const Icon(Icons.add_rounded),
-              label: Text(switch (_phaseTab) {
-                0 => 'Añadir al calentamiento',
-                2 => 'Añadir al estiramiento',
-                _ => 'Añadir ejercicio principal',
-              }),
-            ),
-            const SizedBox(height: 12),
-            AppCard(
-              color: c.tint,
-              padding: EdgeInsets.zero,
-              child: Column(
-                children: [
-                  SwitchListTile.adaptive(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                    title: const Text(
-                      'Programar días y hora',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    value: _enableSchedule,
-                    onChanged: (v) => setState(() => _enableSchedule = v),
-                  ),
-                  if (_enableSchedule)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                      child: Column(
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              for (var d = 1; d <= 7; d++)
-                                InkWell(
-                                  customBorder: const CircleBorder(),
-                                  onTap: () => setState(() {
-                                    if (_days.contains(d)) {
-                                      _days.remove(d);
-                                    } else {
-                                      _days.add(d);
-                                    }
-                                  }),
-                                  child: Container(
-                                    width: 32,
-                                    height: 32,
-                                    alignment: Alignment.center,
-                                    decoration: BoxDecoration(
-                                      color: _days.contains(d)
-                                          ? c.accent
-                                          : c.surface,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: _days.contains(d)
-                                            ? c.accent
-                                            : c.border,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      _shortWeekdays[d - 1],
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: _days.contains(d)
-                                            ? c.onAccent
-                                            : c.ink,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            leading: Icon(
-                              Icons.schedule_rounded,
-                              color: c.accent,
-                            ),
-                            title: const Text('Hora de entrenamiento'),
-                            trailing: PillBadge(
-                              label: _scheduledTime,
-                              background: c.surface,
-                              foreground: c.ink,
-                            ),
-                            onTap: () async {
-                              final t = await showTimePicker(
-                                context: context,
-                                initialTime: const TimeOfDay(
-                                  hour: 18,
-                                  minute: 0,
-                                ),
-                              );
-                              if (t == null || !mounted) return;
-                              setState(
-                                () => _scheduledTime =
-                                    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}',
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            ActionPillButton(
-              label: 'Guardar rutina',
-              icon: Icons.check_rounded,
-              onPressed: () {
-                final rawName = _nameCtrl.text.trim();
-                if (rawName.isEmpty || _mainSpecs.isEmpty) {
-                  showToast(
-                    context,
-                    'Escribe un nombre y agrega al menos un ejercicio principal.',
-                    error: true,
-                  );
-                  return;
-                }
-                Navigator.pop(context, (
-                  name: rawName,
-                  location: _location,
-                  warmupIds: List<String>.unmodifiable(_warmupIds),
-                  exerciseIds: List<String>.unmodifiable([
-                    for (final s in _mainSpecs) s.exercise.id,
-                  ]),
-                  cooldownIds: List<String>.unmodifiable(_cooldownIds),
-                  exerciseSpecs: List<RoutineExerciseSpec>.unmodifiable([
-                    for (final s in _mainSpecs)
-                      RoutineExerciseSpec(
-                        exerciseId: s.exercise.id,
-                        sets: s.sets,
-                        reps: s.reps,
-                        loadKg: s.loadKg,
-                        durationSeconds: s.durationSeconds,
-                      ),
-                  ]),
-                  iconKey: _iconKey,
-                  accentColorValue: _colorValue,
-                  scheduledWeekdays: _enableSchedule
-                      ? (List<int>.from(_days)..sort())
-                      : const <int>[],
-                  scheduledTime: _enableSchedule && _days.isNotEmpty
-                      ? _scheduledTime
-                      : null,
-                  defaultSets: avgSets,
-                  defaultReps: avgReps,
-                  restSeconds: 60,
-                ));
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _MiniTrainingStat extends StatelessWidget {
   const _MiniTrainingStat({
     required this.label,
@@ -3319,4 +2669,55 @@ class _MiniTrainingStat extends StatelessWidget {
       ],
     ),
   );
+}
+
+class _PreviewMetricTile extends StatelessWidget {
+  const _PreviewMetricTile({
+    required this.label,
+    required this.value,
+    required this.c,
+  });
+
+  final String label;
+  final String value;
+  final HelpyTokens c;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: c.tint,
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: c.border),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: c.inkSoft,
+            ),
+          ),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                value,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: c.ink,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

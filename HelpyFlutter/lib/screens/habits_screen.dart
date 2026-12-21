@@ -126,8 +126,21 @@ class _HabitsScreenState extends State<HabitsScreen> {
   }
 
   static bool _isReminderDue(Habit habit, DateTime now) {
-    final clock = habit.reminderClock;
+    final schedule = habit.schedule;
+    final clock = schedule.time;
     if (clock == null || !clock.contains(':')) return false;
+    final rDate = schedule.reminderDate;
+    if (rDate != null &&
+        (rDate.year != now.year ||
+            rDate.month != now.month ||
+            rDate.day != now.day)) {
+      return false;
+    }
+    if (rDate == null &&
+        schedule.weekdays.isNotEmpty &&
+        !schedule.weekdays.contains(now.weekday)) {
+      return false;
+    }
     final parts = clock.split(':');
     final h = int.tryParse(parts[0]);
     final m = int.tryParse(parts[1]);
@@ -898,6 +911,8 @@ class _CreateHabitSheetState extends State<_CreateHabitSheet> {
   late bool _reminderEnabled;
   String? _reminderClock;
   DateTime? _reminderDate;
+  String _reminderMode = 'daily'; // 'daily' | 'weekly' | 'date'
+  late Set<int> _reminderWeekdays;
 
   @override
   void initState() {
@@ -914,6 +929,14 @@ class _CreateHabitSheetState extends State<_CreateHabitSheet> {
         : {1, 2, 3, 4, 5};
     _reminderClock = schedule.time;
     _reminderDate = schedule.reminderDate;
+    _reminderWeekdays = schedule.weekdays.isNotEmpty
+        ? Set<int>.from(schedule.weekdays)
+        : Set<int>.from(_weekdays);
+    _reminderMode = _reminderDate != null
+        ? 'date'
+        : (_frequency == HabitFrequency.weekly || schedule.weekdays.isNotEmpty)
+        ? 'weekly'
+        : 'daily';
     _reminderEnabled = _reminderClock != null || _reminderDate != null;
   }
 
@@ -1294,7 +1317,7 @@ class _CreateHabitSheetState extends State<_CreateHabitSheet> {
                       ),
                     ),
                     subtitle: Text(
-                      'Define hora y fecha de aviso',
+                      'Define frecuencia y hora de aviso',
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                     value: _reminderEnabled,
@@ -1309,6 +1332,113 @@ class _CreateHabitSheetState extends State<_CreateHabitSheet> {
                     }),
                   ),
                   if (_reminderEnabled) ...[
+                    Divider(height: 1, color: c.border),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+                      child: Row(
+                        children: [
+                          for (final opt in const [
+                            ('daily', 'Diario'),
+                            ('weekly', 'Semanal'),
+                            ('date', 'Fecha'),
+                          ]) ...[
+                            if (opt.$1 != 'daily') const SizedBox(width: 6),
+                            Expanded(
+                              child: Material(
+                                color: _reminderMode == opt.$1
+                                    ? c.accent
+                                    : c.tint,
+                                borderRadius: BorderRadius.circular(10),
+                                clipBehavior: Clip.antiAlias,
+                                child: InkWell(
+                                  onTap: () => setState(() {
+                                    _reminderMode = opt.$1;
+                                    if (opt.$1 != 'date') _reminderDate = null;
+                                    if (opt.$1 == 'weekly' &&
+                                        _reminderWeekdays.isEmpty) {
+                                      _reminderWeekdays = {1, 2, 3, 4, 5};
+                                    }
+                                  }),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 8,
+                                    ),
+                                    child: Text(
+                                      opt.$2,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontFamily: 'Inter',
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: _reminderMode == opt.$1
+                                            ? c.onAccent
+                                            : c.ink,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (_reminderMode == 'weekly')
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            for (var i = 0; i < 7; i++)
+                              Builder(
+                                builder: (_) {
+                                  final dayNum = i + 1;
+                                  final active = _reminderWeekdays.contains(
+                                    dayNum,
+                                  );
+                                  return GestureDetector(
+                                    onTap: () => setState(() {
+                                      if (active &&
+                                          _reminderWeekdays.length > 1) {
+                                        _reminderWeekdays.remove(dayNum);
+                                      } else {
+                                        _reminderWeekdays.add(dayNum);
+                                      }
+                                    }),
+                                    child: AnimatedContainer(
+                                      duration: const Duration(
+                                        milliseconds: 160,
+                                      ),
+                                      width: 34,
+                                      height: 34,
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: active ? selectedColor : c.tint,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: active
+                                              ? selectedColor
+                                              : c.border,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        _weekdayLabels[i],
+                                        style: TextStyle(
+                                          fontFamily: 'Inter',
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: active
+                                              ? onSelectedColor
+                                              : c.inkSoft,
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                          ],
+                        ),
+                      ),
                     Divider(height: 1, color: c.border),
                     ListTile(
                       dense: true,
@@ -1332,50 +1462,55 @@ class _CreateHabitSheetState extends State<_CreateHabitSheet> {
                       ),
                       onTap: _pickTime,
                     ),
-                    Divider(height: 1, color: c.border),
-                    ListTile(
-                      dense: true,
-                      leading: Icon(Icons.event_rounded, color: selectedColor),
-                      title: Text(
-                        'Fecha para recordar',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: c.ink,
+                    if (_reminderMode == 'date') ...[
+                      Divider(height: 1, color: c.border),
+                      ListTile(
+                        dense: true,
+                        leading: Icon(
+                          Icons.event_rounded,
+                          color: selectedColor,
                         ),
-                      ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          PillBadge(
-                            label: _reminderDate == null
-                                ? 'Elegir fecha'
-                                : _formatDate(_reminderDate!),
-                            background: c.tint,
-                            foreground: c.ink,
-                            borderColor: c.border,
+                        title: Text(
+                          'Fecha para recordar',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: c.ink,
                           ),
-                          if (_reminderDate != null)
-                            IconButton(
-                              tooltip: 'Quitar fecha',
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints.tightFor(
-                                width: 28,
-                                height: 28,
-                              ),
-                              onPressed: () =>
-                                  setState(() => _reminderDate = null),
-                              icon: Icon(
-                                Icons.close_rounded,
-                                size: 16,
-                                color: c.inkSoft,
-                              ),
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            PillBadge(
+                              label: _reminderDate == null
+                                  ? 'Elegir fecha'
+                                  : _formatDate(_reminderDate!),
+                              background: c.tint,
+                              foreground: c.ink,
+                              borderColor: c.border,
                             ),
-                        ],
+                            if (_reminderDate != null)
+                              IconButton(
+                                tooltip: 'Quitar fecha',
+                                visualDensity: VisualDensity.compact,
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints.tightFor(
+                                  width: 28,
+                                  height: 28,
+                                ),
+                                onPressed: () =>
+                                    setState(() => _reminderDate = null),
+                                icon: Icon(
+                                  Icons.close_rounded,
+                                  size: 16,
+                                  color: c.inkSoft,
+                                ),
+                              ),
+                          ],
+                        ),
+                        onTap: _pickDate,
                       ),
-                      onTap: _pickDate,
-                    ),
+                    ],
                   ],
                 ],
               ),
@@ -1390,10 +1525,14 @@ class _CreateHabitSheetState extends State<_CreateHabitSheet> {
                 final encodedSchedule = encodeHabitSchedule(
                   frequency: _frequency,
                   time: _reminderEnabled ? (_reminderClock ?? '08:00') : null,
-                  reminderDate: _reminderEnabled ? _reminderDate : null,
-                  weekdays: _frequency == HabitFrequency.weekly
-                      ? _weekdays
-                      : const {},
+                  reminderDate: (_reminderEnabled && _reminderMode == 'date')
+                      ? _reminderDate
+                      : null,
+                  weekdays: (_reminderEnabled && _reminderMode == 'weekly')
+                      ? _reminderWeekdays
+                      : (_frequency == HabitFrequency.weekly
+                            ? _weekdays
+                            : const {}),
                 );
                 Navigator.pop(context, (
                   title: title,

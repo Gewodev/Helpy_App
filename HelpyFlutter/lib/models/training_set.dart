@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'exercise_catalog_extra.dart';
 import 'user_profile.dart';
 
 const keptTrainingSessions = 12;
@@ -191,6 +192,7 @@ class Exercise {
 
   bool get hasAnimatedPreview =>
       !_textOnlyExerciseIds.contains(id) &&
+      !extraNoImageExerciseIds.contains(id) &&
       !usesAssistance &&
       id != 'Captains_Chair_Knee_Raise' &&
       id != 'Hanging_Knee_Raise' &&
@@ -208,114 +210,163 @@ class Exercise {
       equipment == 'Estiramiento';
 
   /// Effective bodyweight fraction mobilized on bodyweight movements.
-  double get bodyweightFactor => switch (id) {
-    'Pullups' || 'Chinups' || 'Assisted_Chinups' => 0.95,
-    'Single_Leg_Calf_Raise' => 0.85,
-    'Burpee' => 0.72,
-    'Pike_Pushups' || 'Bench_Dips' => 0.68,
-    'Pushups' || 'Decline_Pushups' || 'Diamond_Pushups' => 0.65,
-    'Bodyweight_Squat' || 'Reverse_Lunges' => 0.62,
-    'Dumbbell_Lunges' ||
-    'Bulgarian_Split_Squat' ||
-    'Goblet_Squat' ||
-    'Barbell_Squat' ||
-    'Front_Squat' => 0.60,
-    'Inverted_Row' => 0.58,
-    'Hanging_Leg_Raise' ||
-    'Hanging_Knee_Raise' ||
-    'Captains_Chair_Knee_Raise' => 0.55,
-    'Glute_Bridge' => 0.48,
-    'Jumping_Jacks' || 'High_Knees' => 0.45,
-    'Plank_Hold' || 'Side_Plank' || 'Mountain_Climbers' => 0.42,
-    'Inchworm' || 'Bird_Dog' => 0.40,
-    'Chair_Dips' || 'Parallel_Bar_Dips' || 'Assisted_Dips' => 0.70,
-    'Handstand_Pushups' || 'Elevated_Pike_Pushups' => 0.72,
-    'Incline_Pushups' ||
-    'Wide_Pushups' ||
-    'Archer_Pushups' ||
-    'Explosive_Pushups' ||
-    'Hindu_Pushups' ||
-    'Pushup_Shoulder_Tap' ||
-    'Typewriter_Pushups' => 0.64,
-    'Knee_Pushups' || 'Scapular_Pushups' => 0.50,
-    'Wall_Pushups' => 0.35,
-    'Jump_Squats' => 0.65,
-    'Ab_Wheel_Rollout' || 'L_Sit_Hold' => 0.52,
-    'Wall_Sit' ||
-    'Hollow_Body_Hold' ||
-    'Bear_Plank' ||
-    'Plank_Shoulder_Tap' ||
-    'Plank_Jacks' ||
-    'V_Ups' => 0.44,
-    'Superman_Hold' || 'Flutter_Kicks' => 0.36,
-    'Crunches' || 'Bicycle_Crunch' || 'Russian_Twist' || 'Dead_Bug' => 0.35,
-    'Arm_Circles' ||
-    'Cat_Cow_Stretch' ||
-    'Childs_Pose' ||
-    'Hamstring_Stretch' ||
-    'Standing_Quad_Stretch' ||
-    'Kneeling_Hip_Flexor_Stretch' ||
-    'Worlds_Greatest_Stretch' => 0.25,
-    _ => 0.0,
-  };
+  double get bodyweightFactor =>
+      extraBodyweightFactorById[id] ??
+      switch (id) {
+        'Pullups' || 'Chinups' || 'Assisted_Chinups' => 0.95,
+        'Single_Leg_Calf_Raise' => 0.85,
+        'Burpee' => 0.72,
+        'Pike_Pushups' || 'Bench_Dips' => 0.68,
+        'Pushups' || 'Decline_Pushups' || 'Diamond_Pushups' => 0.65,
+        'Bodyweight_Squat' || 'Reverse_Lunges' => 0.62,
+        'Dumbbell_Lunges' ||
+        'Bulgarian_Split_Squat' ||
+        'Goblet_Squat' ||
+        'Barbell_Squat' ||
+        'Front_Squat' => 0.60,
+        'Inverted_Row' => 0.58,
+        'Hanging_Leg_Raise' ||
+        'Hanging_Knee_Raise' ||
+        'Captains_Chair_Knee_Raise' => 0.55,
+        'Glute_Bridge' => 0.48,
+        'Jumping_Jacks' || 'High_Knees' => 0.45,
+        'Plank_Hold' || 'Side_Plank' || 'Mountain_Climbers' => 0.42,
+        'Inchworm' || 'Bird_Dog' => 0.40,
+        'Chair_Dips' || 'Parallel_Bar_Dips' || 'Assisted_Dips' => 0.70,
+        'Handstand_Pushups' || 'Elevated_Pike_Pushups' => 0.72,
+        'Incline_Pushups' ||
+        'Wide_Pushups' ||
+        'Archer_Pushups' ||
+        'Explosive_Pushups' ||
+        'Hindu_Pushups' ||
+        'Pushup_Shoulder_Tap' ||
+        'Typewriter_Pushups' => 0.64,
+        'Knee_Pushups' || 'Scapular_Pushups' => 0.50,
+        'Wall_Pushups' => 0.35,
+        'Jump_Squats' => 0.65,
+        'Ab_Wheel_Rollout' || 'L_Sit_Hold' => 0.52,
+        'Wall_Sit' ||
+        'Hollow_Body_Hold' ||
+        'Bear_Plank' ||
+        'Plank_Shoulder_Tap' ||
+        'Plank_Jacks' ||
+        'V_Ups' => 0.44,
+        'Superman_Hold' || 'Flutter_Kicks' => 0.36,
+        'Crunches' || 'Bicycle_Crunch' || 'Russian_Twist' || 'Dead_Bug' => 0.35,
+        'Arm_Circles' ||
+        'Cat_Cow_Stretch' ||
+        'Childs_Pose' ||
+        'Hamstring_Stretch' ||
+        'Standing_Quad_Stretch' ||
+        'Kneeling_Hip_Flexor_Stretch' ||
+        'Worlds_Greatest_Stretch' => 0.25,
+        _ => 0.0,
+      };
 
-  bool get isTimed => switch (id) {
-    'Plank_Hold' ||
-    'Side_Plank' ||
-    'Wall_Sit' ||
-    'Hollow_Body_Hold' ||
-    'Superman_Hold' ||
-    'Bear_Plank' ||
-    'Plank_Shoulder_Tap' ||
-    'Plank_Jacks' ||
-    'Flutter_Kicks' ||
-    'L_Sit_Hold' ||
-    'Mountain_Climbers' ||
-    'Jumping_Jacks' ||
-    'High_Knees' ||
-    'Arm_Circles' ||
-    'Cat_Cow_Stretch' ||
-    'Childs_Pose' ||
-    'Hamstring_Stretch' ||
-    'Standing_Quad_Stretch' ||
-    'Kneeling_Hip_Flexor_Stretch' ||
-    'Worlds_Greatest_Stretch' => true,
-    _ => false,
-  };
+  bool get isTimed =>
+      extraTimedSecondsById.containsKey(id) ||
+      switch (id) {
+        'Plank_Hold' ||
+        'Side_Plank' ||
+        'Wall_Sit' ||
+        'Hollow_Body_Hold' ||
+        'Superman_Hold' ||
+        'Bear_Plank' ||
+        'Plank_Shoulder_Tap' ||
+        'Plank_Jacks' ||
+        'Flutter_Kicks' ||
+        'L_Sit_Hold' ||
+        'Mountain_Climbers' ||
+        'Jumping_Jacks' ||
+        'High_Knees' ||
+        'Arm_Circles' ||
+        'Cat_Cow_Stretch' ||
+        'Childs_Pose' ||
+        'Hamstring_Stretch' ||
+        'Standing_Quad_Stretch' ||
+        'Kneeling_Hip_Flexor_Stretch' ||
+        'Worlds_Greatest_Stretch' ||
+        'Dead_Hang' ||
+        'Doorway_Chest_Fly_Hold' ||
+        'Pigeon_Stretch' ||
+        'Cobra_Stretch' ||
+        'Glute_Figure_Four_Stretch' ||
+        'Burpee' ||
+        'Burpee_No_Pushup' ||
+        'Jump_Rope' => true,
+        _ => false,
+      };
 
-  int get defaultHoldSeconds => switch (id) {
-    'Plank_Hold' || 'Wall_Sit' => 45,
-    'Bear_Plank' || 'Plank_Shoulder_Tap' => 40,
-    'Side_Plank' ||
-    'Hollow_Body_Hold' ||
-    'Superman_Hold' ||
-    'Plank_Jacks' ||
-    'Flutter_Kicks' => 35,
-    'Mountain_Climbers' || 'Jumping_Jacks' || 'High_Knees' => 30,
-    'L_Sit_Hold' => 25,
-    'Arm_Circles' ||
-    'Cat_Cow_Stretch' ||
-    'Childs_Pose' ||
-    'Hamstring_Stretch' ||
-    'Standing_Quad_Stretch' ||
-    'Kneeling_Hip_Flexor_Stretch' ||
-    'Worlds_Greatest_Stretch' => 35,
-    _ => 40,
-  };
+  int get defaultHoldSeconds =>
+      extraTimedSecondsById[id] ??
+      switch (id) {
+        'Jump_Rope' => 60,
+        'Plank_Hold' || 'Wall_Sit' || 'Burpee' || 'Burpee_No_Pushup' => 45,
+        'Bear_Plank' ||
+        'Plank_Shoulder_Tap' ||
+        'Dead_Hang' ||
+        'Pigeon_Stretch' ||
+        'Doorway_Chest_Fly_Hold' ||
+        'Glute_Figure_Four_Stretch' => 40,
+        'Side_Plank' ||
+        'Hollow_Body_Hold' ||
+        'Superman_Hold' ||
+        'Plank_Jacks' ||
+        'Flutter_Kicks' ||
+        'Cobra_Stretch' => 35,
+        'Mountain_Climbers' || 'Jumping_Jacks' || 'High_Knees' => 30,
+        'L_Sit_Hold' => 25,
+        'Arm_Circles' ||
+        'Cat_Cow_Stretch' ||
+        'Childs_Pose' ||
+        'Hamstring_Stretch' ||
+        'Standing_Quad_Stretch' ||
+        'Kneeling_Hip_Flexor_Stretch' ||
+        'Worlds_Greatest_Stretch' => 35,
+        _ => 40,
+      };
 
   String photo(int position) => 'assets/exercises/$id-$position.webp';
 
-  double get met => _biomechanicsById[id]?.met ?? 4.5;
-  String get tempo => _biomechanicsById[id]?.tempo ?? '2-1-2';
+  double get met =>
+      _biomechanicsById[id]?.met ?? extraBiomechanicsById[id]?.met ?? 4.5;
+  String get tempo =>
+      _biomechanicsById[id]?.tempo ??
+      extraBiomechanicsById[id]?.tempo ??
+      '2-1-2';
   String get breathing =>
       _biomechanicsById[id]?.breathing ??
+      extraBiomechanicsById[id]?.breathing ??
       'Inhala en la bajada controlada y exhala al impulsar.';
   List<String> get commonMistakes =>
       _biomechanicsById[id]?.commonMistakes ??
+      extraBiomechanicsById[id]?.commonMistakes ??
       _defaultCommonMistakesFor(primary);
 
   List<ExerciseVariant> get variants =>
       _variantsById[id] ?? _defaultVariantsFor(primary);
+
+  /// Real clickable variant exercises resolved from [exerciseById].
+  List<Exercise> get resolvedVariantExercises {
+    final out = <Exercise>[];
+    final seen = <String>{id};
+    final explicitIds = extraVariantIdsById[id];
+    if (explicitIds != null) {
+      for (final vid in explicitIds) {
+        if (!seen.add(vid)) continue;
+        final ex = exerciseById[vid];
+        if (ex != null) out.add(ex);
+        if (out.length >= 4) return out;
+      }
+    }
+    for (final ex in exercises) {
+      if (out.length >= 4) break;
+      if (ex.primary == primary && seen.add(ex.id)) {
+        out.add(ex);
+      }
+    }
+    return out;
+  }
 }
 
 class ExerciseVariant {
@@ -3817,6 +3868,7 @@ const exercises = [
       'Mantén cuello relajado y cambia de pierna al completar el tiempo.',
     ],
   ),
+  ...extraExercises,
 ];
 
 class TrainingSet {

@@ -299,6 +299,10 @@ class AuthProvider extends ChangeNotifier {
           'Este correo ya está registrado. Inicia sesión.',
         'weak_password' => 'La contraseña debe tener al menos 6 caracteres.',
         'invalid_credentials' => 'Correo o contraseña incorrectos.',
+        'over_email_send_rate_limit' =>
+          'Demasiados intentos recientes. Espera unos segundos e inténtalo de nuevo.',
+        'email_address_invalid' => 'El correo electrónico no es válido.',
+        'signup_disabled' => 'El registro no está disponible temporalmente.',
         _ => 'No se pudo crear la cuenta. Inténtalo de nuevo.',
       };
     } catch (error) {
