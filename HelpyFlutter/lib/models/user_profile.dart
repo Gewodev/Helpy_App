@@ -150,6 +150,7 @@ class UserProfile {
   final List<String> allergies;
   final bool includeBurnedCalories;
   final bool calorieRollover;
+  final bool syncWaterWithHealth;
   final bool showHeightTracking;
   final String? lastGenderChangeIso;
   final List<String> obstacles;
@@ -173,6 +174,7 @@ class UserProfile {
     this.allergies = const [],
     this.includeBurnedCalories = true,
     this.calorieRollover = false,
+    this.syncWaterWithHealth = true,
     this.showHeightTracking = false,
     this.lastGenderChangeIso,
     this.obstacles = const [],
@@ -214,6 +216,7 @@ class UserProfile {
     List<String>? allergies,
     bool? includeBurnedCalories,
     bool? calorieRollover,
+    bool? syncWaterWithHealth,
     bool? showHeightTracking,
     Object? lastGenderChangeIso = _keepGenderChange,
     List<String>? obstacles,
@@ -242,6 +245,7 @@ class UserProfile {
     allergies: allergies ?? this.allergies,
     includeBurnedCalories: includeBurnedCalories ?? this.includeBurnedCalories,
     calorieRollover: calorieRollover ?? this.calorieRollover,
+    syncWaterWithHealth: syncWaterWithHealth ?? this.syncWaterWithHealth,
     showHeightTracking: showHeightTracking ?? this.showHeightTracking,
     lastGenderChangeIso: identical(lastGenderChangeIso, _keepGenderChange)
         ? this.lastGenderChangeIso
@@ -271,6 +275,7 @@ class UserProfile {
     'allergies': allergies.isEmpty ? null : allergies.join(','),
     'include_burned_calories': includeBurnedCalories ? 1 : 0,
     'calorie_rollover': calorieRollover ? 1 : 0,
+    'sync_water_health': syncWaterWithHealth ? 1 : 0,
     'show_height_tracking': showHeightTracking ? 1 : 0,
     'last_gender_change': lastGenderChangeIso,
     'obstacles': obstacles.isEmpty ? null : obstacles.join('|'),
@@ -319,6 +324,7 @@ class UserProfile {
                 .toList(growable: false),
       includeBurnedCalories: (m['include_burned_calories'] as int? ?? 1) != 0,
       calorieRollover: (m['calorie_rollover'] as int? ?? 0) != 0,
+      syncWaterWithHealth: (m['sync_water_health'] as int? ?? 1) != 0,
       showHeightTracking: (m['show_height_tracking'] as int? ?? 0) != 0,
       lastGenderChangeIso: m['last_gender_change'] as String?,
       obstacles: splitPipe(rawObs),

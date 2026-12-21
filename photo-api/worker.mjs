@@ -2,9 +2,9 @@ import { DurableObject } from 'cloudflare:workers';
 import catalog from '../HelpyFlutter/assets/nutrition_catalog.json';
 import exercisesIndex from './exercises_index.json';
 
-const maxImageBytes = 1_500_000;
+const maxImageBytes = 3_000_000;
 const maxRoutineTextChars = 4_000;
-const supportedImages = new Set(['image/jpeg', 'image/png']);
+const supportedImages = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const catalogIds = new Set(catalog.map(({ id }) => id));
 const exerciseIds = new Set(exercisesIndex.map(({ id }) => id));
 const corsHeaders = {
@@ -215,12 +215,19 @@ function formatLocalCatalogItem(item) {
 
 // --- Gemini JSON Schemas ---
 
-function openFoodFactsImageUrl(code) {
-  const digits = String(code ?? '').replace(/\D+/g, '');
-  if (!/^\d{8,14}$/.test(digits)) return null;
-  const padded = digits.length === 13 ? digits : digits.padStart(13, '0');
-  if (padded.length !== 13) return null;
-  return `https://images.openfoodfacts.org/images/products/${padded.slice(0, 3)}/${padded.slice(3, 6)}/${padded.slice(6, 9)}/${padded.slice(9)}/front_es.400.jpg`;
+function sanitizeOffImageUrl(raw) {
+  const s = String(raw ?? '').trim();
+  return s.startsWith('https://images.openfoodfacts.org/') ? s : null;
+}
+
+function extractOffImageUrl(prod) {
+  if (!prod || typeof prod !== 'object') return null;
+  return (
+    sanitizeOffImageUrl(prod.image_front_small_url) ??
+    sanitizeOffImageUrl(prod.image_front_thumb_url) ??
+    sanitizeOffImageUrl(prod.image_small_url) ??
+    sanitizeOffImageUrl(prod.image_front_url)
+  );
 }
 
 const foodSchema = {
@@ -357,6 +364,14 @@ function validImage(bytes, mime) {
   if (mime === 'image/jpeg') {
     return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
   }
+  if (mime === 'image/webp') {
+    // RIFF....WEBP
+    return (
+      bytes.length >= 12 &&
+      bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+      bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50
+    );
+  }
   const pngSig = [137, 80, 78, 71, 13, 10, 26, 10];
   return bytes.length >= pngSig.length && pngSig.every((value, index) => bytes[index] === value);
 }
@@ -437,17 +452,48 @@ function resolveCatalogId(rawId) {
   return bestSim >= 0.50 ? bestId : null;
 }
 
+const exerciseTrigrams = exercisesIndex.map((item) => ({
+  id: item.id,
+  termGrams: [trigramsOf(item.id), trigramsOf(item.name)].filter((s) => s.size > 0),
+}));
+
 function resolveExerciseId(rawId) {
   const direct = String(rawId ?? '').trim();
+  if (!direct) return null;
   if (exerciseIds.has(direct)) return direct;
-  return (
+  const exact =
     exerciseLookup.get(direct.toLowerCase()) ??
-    exerciseLookup.get(normalizeKey(direct)) ??
-    null
-  );
+    exerciseLookup.get(normalizeKey(direct));
+  if (exact) return exact;
+  // Fuzzy trigram Jaccard fallback (>= 0.48) so near-miss exercise names map safely.
+  const q = trigramsOf(direct);
+  if (q.size === 0) return null;
+  let bestId = null;
+  let bestSim = 0;
+  for (const entry of exerciseTrigrams) {
+    for (const grams of entry.termGrams) {
+      let hit = 0;
+      for (const g of q) if (grams.has(g)) hit++;
+      if (hit === 0) continue;
+      const sim = hit / (q.size + grams.size - hit);
+      if (sim > bestSim) {
+        bestSim = sim;
+        bestId = entry.id;
+      }
+    }
+  }
+  return bestSim >= 0.48 ? bestId : null;
 }
 
-async function callGemini({ apiKey, primaryModel, systemText, userParts, responseSchema, maxTokens }) {
+async function callGemini({
+  apiKey,
+  primaryModel,
+  systemText,
+  userParts,
+  responseSchema,
+  maxTokens,
+  thinkingMode = 'minimal',
+}) {
   const chain = [
     ...new Set([
       primaryModel,
@@ -471,8 +517,8 @@ async function callGemini({ apiKey, primaryModel, systemText, userParts, respons
           temperature: 0.15,
           maxOutputTokens: maxTokens,
           thinkingConfig: mdl.startsWith('gemini-3.')
-            ? { thinkingLevel: 'MINIMAL' }
-            : { thinkingBudget: 0 },
+            ? { thinkingLevel: thinkingMode === 'low' ? 'LOW' : 'MINIMAL' }
+            : { thinkingBudget: thinkingMode === 'low' ? 512 : 0 },
           responseMimeType: 'application/json',
           responseSchema,
         },
@@ -568,6 +614,7 @@ export function extractOffProduct(prod, gtin13) {
     found: true,
     productName: name,
     brandName: typeof prod.brands === 'string' ? prod.brands.split(',')[0].trim() || null : null,
+    imageUrl: extractOffImageUrl(prod),
     servingSize: servingText || `100 ${baseUnit}`,
     baseUnit,
     per100g: {
@@ -685,7 +732,7 @@ async function lookupSupabaseL2(gtin13, env) {
 }
 
 async function lookupOffL3(gtin13) {
-  const fields = 'code,product_name,product_name_es,generic_name,generic_name_es,brands,quantity,product_quantity,product_quantity_unit,nutriments,serving_size,serving_quantity';
+  const fields = 'code,product_name,product_name_es,generic_name,generic_name_es,brands,quantity,product_quantity,product_quantity_unit,image_front_small_url,image_front_thumb_url,nutriments,serving_size,serving_quantity';
   const hosts = ['world.openfoodfacts.org', 'pe.openfoodfacts.org', 'es.openfoodfacts.org'];
   const codes = gtin13.startsWith('0') ? [gtin13, gtin13.slice(1)] : [gtin13];
   for (const host of hosts) {
@@ -986,6 +1033,45 @@ async function handleBarcode(request, env, ctx, rawCode) {
   );
 }
 
+async function handleProductImage(request, ctx, rawCode) {
+  const digits = String(rawCode ?? '').replace(/\D+/g, '');
+  if (!/^\d{8,14}$/.test(digits)) return json({ error: 'invalid_barcode' }, 422);
+  const gtin = digits.length === 12 ? `0${digits}` : digits;
+  const url = new URL(request.url);
+  const cache = typeof caches !== 'undefined' ? caches.default : null;
+  const cacheKey = new Request(`${url.origin}/__cache/product-image/${gtin}`, { method: 'GET' });
+  if (cache) {
+    const cached = await cache.match(cacheKey);
+    if (cached) return cached;
+  }
+  const candidates = gtin.startsWith('0') && gtin.length === 13 ? [gtin, gtin.slice(1)] : [gtin];
+  let imageUrl = null;
+  for (const code of candidates) {
+    try {
+      const res = await fetch(
+        `https://world.openfoodfacts.org/api/v2/product/${code}?fields=image_front_small_url,image_front_thumb_url`,
+        {
+          headers: { 'User-Agent': 'HelpyEdge/1.0 (https://github.com/Gewodev/Helpy_App)' },
+          signal: AbortSignal.timeout(2500),
+        },
+      );
+      if (!res.ok) continue;
+      const body = await res.json();
+      imageUrl = extractOffImageUrl(body?.product);
+      if (imageUrl) break;
+    } catch {
+      // Keep moving on transient network error.
+    }
+  }
+  const response = json(
+    { code: gtin, imageUrl },
+    200,
+    { 'Cache-Control': imageUrl ? 'public, max-age=2592000' : 'public, max-age=86400' },
+  );
+  if (cache && ctx?.waitUntil) ctx.waitUntil(cache.put(cacheKey, response.clone()));
+  return response;
+}
+
 async function handleFoodSearch(request, env) {
   const url = new URL(request.url);
   const q = String(url.searchParams.get('q') ?? '').trim();
@@ -1033,7 +1119,7 @@ async function handleFoodSearch(request, env) {
               imageUrl:
                 typeof r.image_url === 'string' && r.image_url.startsWith('https://')
                   ? r.image_url
-                  : openFoodFactsImageUrl(r.barcode ?? r.gtin13 ?? r.food_id),
+                  : null,
               per100g: {
                 energyKcal: Number(r.energy_kcal ?? 0),
                 proteinG: Number(r.protein_g ?? 0),
@@ -1212,6 +1298,8 @@ async function handleEstimate(request, env, modelName, quota) {
   const systemText = [
     'Eres el motor experto de visión espacial nutricional RAG de Helpy para Perú y Latinoamérica.',
     'REGLA DE ORO: NUNCA calcules ni inventes calorías o macros; devuelve únicamente el nombre natural del plato en español y la descomposición de sus ingredientes en gramos comestibles.',
+    'COCCIÓN Y CERO DOBLE CONTEO: Para platos servidos cocidos usa SIEMPRE IDs cocidos (rice para arroz blanco cocido, brown_rice, pasta, fideos_integrales, chicken para pollo asado/plancha, beef_lean, white_fish, potato, papa_amarilla, papa_huayro, lentil o lenteja_cocida, egg o huevo_sancochado). Para avena cocida usa oats indicando su equivalente EN SECO (~35–50 g por taza servida). NO dupliques ingredientes ya incluidos en un plato compuesto (ej. si usas seco_de_pollo, NO agregues además pollo ni arroz por separado; o descompón cada ingrediente individual y omite el plato compuesto).',
+    'ANCLAS REALISTAS DE PORCIÓN COCIDA: filete de pollo/res/pescado cocido 100–140 g, porción estándar de arroz blanco cocido (rice) 140–180 g, 1 huevo 55 g, 1 pan francés (pan_frances) 35–40 g, 1 papa mediana sancochada 130–160 g, aceite visible de salteado (olive_oil/aceite_canola/aceite_girasol) 8–12 g.',
     'CALIBRACIÓN VOLUMÉTRICA 3D: Estima volumen real en 3D usando referencias físicas visibles (diámetro de plato estándar 24–27 cm, plato pequeño 18–20 cm, bol 400 ml, cubiertos 18–20 cm, vaso 250 ml, palma ~130 g carne, puño ~150 g arroz, cuchara ~15 g aceite). Evalúa la altura del montículo, perspectiva oblicua, densidad aparente por cocción, poca luz o reflejos de flash, y descuenta siempre huesos, cáscaras y envases.',
     'Considera ingredientes calóricos ocultos propios de la preparación visible (aceite de salteado/fritura, leche evaporada, galleta/ají amarillo, mayonesa, mantequilla).',
     'REGLA DE CONTEO Y UNIDADES: Cuenta TODOS los elementos contables visibles (ej. 2 panes con palta -> servingCount=2, servingUnit="unidad"; 3 huevos fritos -> servingCount=3, servingUnit="unidad"; 2 rebanadas de pizza -> servingCount=2, servingUnit="rebanada"; 1 vaso de jugo -> servingCount=1, servingUnit="vaso"). NUNCA uses "unidad" para arroz, sopas, guisos o platos mezclados (usa "plato" o "porcion" con servingCount=1). Los gramos de ingredients[] deben sumar la TOTALIDAD de la comida visible en la foto.',
@@ -1239,7 +1327,8 @@ async function handleEstimate(request, env, modelName, quota) {
       { text: 'Analiza el plato visible y devuelve únicamente JSON válido según el esquema.' },
     ],
     responseSchema: foodSchema,
-    maxTokens: 420,
+    maxTokens: 520,
+    thinkingMode: 'low',
   });
 
   if (response.status === 429) return json({ error: 'provider_rate_limit' }, 429);
@@ -1366,7 +1455,8 @@ async function handleRoutine(request, env, modelName, quota) {
     systemText,
     userParts,
     responseSchema: routineSchema,
-    maxTokens: 560,
+    maxTokens: 700,
+    thinkingMode: 'low',
   });
 
   if (response.status === 429) return json({ error: 'provider_rate_limit' }, 429);
@@ -1665,11 +1755,21 @@ export default {
         exercisesSize: exercisesIndex.length,
         dailyLimit: Number(env.DAILY_PHOTO_LIMIT) || 0,
         configured: Boolean(env.GEMINI_API_KEY),
-        capabilities: ['estimate', 'routine', 'label', 'barcode', 'search', 'plan'],
+        capabilities: ['estimate', 'routine', 'label', 'barcode', 'search', 'plan', 'product-image'],
         supabaseConfigured: Boolean(env.SUPABASE_URL && env.SUPABASE_PUBLISHABLE_KEY),
         fatsecretConfigured: Boolean(env.FATSECRET_CLIENT_ID && env.FATSECRET_CLIENT_SECRET),
         usdaConfigured: Boolean(env.USDA_FDC_API_KEY),
       });
+    }
+
+    if (pathname.startsWith('/product-image/')) {
+      if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
+      const rawCode = decodeURIComponent(pathname.slice('/product-image/'.length));
+      try {
+        return await handleProductImage(request, ctx, rawCode);
+      } catch {
+        return json({ error: 'unavailable' }, 502);
+      }
     }
 
     if (pathname.startsWith('/barcode/')) {

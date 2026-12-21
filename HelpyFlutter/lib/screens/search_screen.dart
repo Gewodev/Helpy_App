@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/food_log.dart';
@@ -7,6 +8,7 @@ import '../services/food_rag_engine.dart';
 import '../services/food_search_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/food_icons.dart';
 import 'food_editor.dart';
 import 'scan_screen.dart';
 
@@ -42,10 +44,14 @@ class SearchScreen extends StatefulWidget {
 
 class _SearchScreenState extends State<SearchScreen> {
   final _search = TextEditingController();
+  Timer? _debounce;
   Iterable<({FoodResult food, List<String> aliases})> _staples = const [];
   List<({FoodResult food, List<String> aliases})> _dishes = const [];
   Map<String, FoodResult> _barcodes = const {};
   List<FoodResult> _products = const [];
+  List<FoodResult> _cachedMatches = const [];
+  String _lastMatchSig = '';
+  String _debouncedQuery = '';
   _SearchScope _scope = _SearchScope.all;
   String? _notice;
   bool _loading = false;
@@ -81,16 +87,33 @@ class _SearchScreenState extends State<SearchScreen> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _search.dispose();
     super.dispose();
   }
 
-  void _edited() => setState(() {
+  void _edited() {
+    _debounce?.cancel();
+    final raw = _search.text.trim();
     _request++;
     _products = const [];
     _loading = false;
     _notice = null;
-  });
+    if (raw.isEmpty) {
+      _debouncedQuery = '';
+      _lastMatchSig = '';
+      setState(() {});
+      return;
+    }
+    setState(() {});
+    _debounce = Timer(const Duration(milliseconds: 120), () {
+      if (!mounted) return;
+      setState(() {
+        _debouncedQuery = _search.text.trim();
+        _lastMatchSig = '';
+      });
+    });
+  }
 
   Future<void> _submit() async {
     final query = _search.text.trim();
@@ -303,17 +326,16 @@ class _SearchScreenState extends State<SearchScreen> {
     if (saved == true && mounted) Navigator.pop(context, true);
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final query = _search.text.trim();
-    final isPicker = widget.selectIngredient;
+  List<FoodResult> _computeMatches({
+    required String query,
+    required bool isPicker,
+    required List<FoodLog> recentLogs,
+  }) {
+    final sig =
+        '$query|${_scope.index}|$isPicker|${_staples.length}|${_dishes.length}|${_barcodes.length}|${_products.length}|${recentLogs.length}';
+    if (sig == _lastMatchSig) return _cachedMatches;
     final seenRecent = <String>{};
     final recent = <FoodResult>[];
-    final recentLogs = isPicker
-        ? const <FoodLog>[]
-        : context.select<AppProvider, List<FoodLog>>(
-            (app) => app.recentFoods.take(80).toList(),
-          );
     for (final log in recentLogs) {
       final key = FoodSearchService.normalizeQuery(log.name);
       if (key.isEmpty || !seenRecent.add(key)) continue;
@@ -408,6 +430,27 @@ class _SearchScreenState extends State<SearchScreen> {
         matches[dedupeKey] = food;
       }
     }
+    _lastMatchSig = sig;
+    return _cachedMatches = matches.values.toList(growable: false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final query = _search.text.trim();
+    final filterQuery = _debouncedQuery.isEmpty && query.isEmpty
+        ? ''
+        : (_debouncedQuery.isNotEmpty ? _debouncedQuery : query);
+    final isPicker = widget.selectIngredient;
+    final recentLogs = isPicker
+        ? const <FoodLog>[]
+        : context.select<AppProvider, List<FoodLog>>(
+            (app) => app.recentFoods.take(80).toList(),
+          );
+    final matchList = _computeMatches(
+      query: filterQuery,
+      isPicker: isPicker,
+      recentLogs: recentLogs,
+    );
     final c = HelpyTokens.of(context);
     final text = Theme.of(context).textTheme;
     final canShowSuggestions = query.isEmpty && _scope == _SearchScope.all;
@@ -615,15 +658,15 @@ class _SearchScreenState extends State<SearchScreen> {
                   semanticsLabel: 'Buscando alimentos',
                 ),
               Expanded(
-                child: ListView(
+                child: CustomScrollView(
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
-                  children: [
-                    if (matches.isNotEmpty) ...[
-                      if (canShowSuggestions || query.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
+                  slivers: [
+                    if (matchList.isNotEmpty &&
+                        (canShowSuggestions || query.isNotEmpty))
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+                        sliver: SliverToBoxAdapter(
                           child: SectionHeader(
                             canShowSuggestions
                                 ? (isPicker
@@ -632,10 +675,19 @@ class _SearchScreenState extends State<SearchScreen> {
                                 : 'Resultados',
                           ),
                         ),
-                      GroupedSurface(
-                        children: [
-                          for (final food in matches.values)
-                            _FoodSearchRow(
+                      ),
+                    if (matchList.isNotEmpty)
+                      SliverPadding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        sliver: SliverList.builder(
+                          itemCount: matchList.length,
+                          itemBuilder: (_, idx) {
+                            final food = matchList[idx];
+                            return _FoodSearchRow(
+                              key: ValueKey(
+                                food.barcode ??
+                                    '${food.name}|${food.brand ?? ''}|${food.serving ?? ''}',
+                              ),
                               food: food,
                               busy: _quickAdding,
                               onTap: () => isPicker
@@ -644,68 +696,77 @@ class _SearchScreenState extends State<SearchScreen> {
                               onQuickAdd: () => isPicker
                                   ? Navigator.pop(context, food)
                                   : _quickAdd(food),
-                            ),
-                        ],
+                            );
+                          },
+                        ),
                       ),
-                      const SizedBox(height: 12),
-                    ],
                     if (_notice case final notice?)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        child: Semantics(
-                          liveRegion: true,
-                          child: AppCard(
-                            color: c.warningFill,
-                            borderColor: c.warning.withValues(alpha: 0.35),
-                            padding: const EdgeInsets.all(14),
-                            child: Text(
-                              notice,
-                              style: TextStyle(color: c.warning),
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
+                        sliver: SliverToBoxAdapter(
+                          child: Semantics(
+                            liveRegion: true,
+                            child: AppCard(
+                              color: c.warningFill,
+                              borderColor: c.warning.withValues(alpha: 0.35),
+                              padding: const EdgeInsets.all(14),
+                              child: Text(
+                                notice,
+                                style: TextStyle(color: c.warning),
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    const SizedBox(height: 4),
-                    if (!isPicker) ...[
-                      AppCard(
-                        color: c.tint,
-                        onTap: _edit,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 12,
-                        ),
-                        child: Row(
-                          children: [
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: c.surface,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.all(8),
-                                child: Icon(
-                                  Icons.edit_outlined,
-                                  color: c.accent,
-                                  size: 20,
+                    if (!isPicker)
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(20, 6, 20, 28),
+                        sliver: SliverToBoxAdapter(
+                          child: AppCard(
+                            color: c.tint,
+                            onTap: _edit,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
+                            child: Row(
+                              children: [
+                                DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: c.surface,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(8),
+                                    child: Icon(
+                                      Icons.edit_outlined,
+                                      color: c.accent,
+                                      size: 20,
+                                    ),
+                                  ),
                                 ),
-                              ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    query.isEmpty
+                                        ? 'Crear alimento'
+                                        : 'Crear «$query»',
+                                    style: text.titleMedium,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: c.accent,
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                query.isEmpty
-                                    ? 'Crear alimento'
-                                    : 'Crear «$query»',
-                                style: text.titleMedium,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            Icon(Icons.chevron_right_rounded, color: c.accent),
-                          ],
+                          ),
                         ),
-                      ),
-                    ],
+                      )
+                    else
+                      const SliverToBoxAdapter(child: SizedBox(height: 28)),
                   ],
                 ),
               ),
@@ -717,8 +778,90 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 }
 
+class _FoodLeadingVisual extends StatefulWidget {
+  const _FoodLeadingVisual({required this.food});
+
+  final FoodResult food;
+
+  @override
+  State<_FoodLeadingVisual> createState() => _FoodLeadingVisualState();
+}
+
+class _FoodLeadingVisualState extends State<_FoodLeadingVisual> {
+  String? _resolvedUrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _maybeResolve();
+  }
+
+  @override
+  void didUpdateWidget(covariant _FoodLeadingVisual oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.food.barcode != widget.food.barcode ||
+        oldWidget.food.imageUrl != widget.food.imageUrl) {
+      _resolvedUrl = null;
+      _maybeResolve();
+    }
+  }
+
+  void _maybeResolve() {
+    final direct = widget.food.imageUrl;
+    if (direct != null && direct.startsWith('https://')) return;
+    final code = widget.food.barcode;
+    if (code == null || code.isEmpty) return;
+    FoodSearchService.resolveProductImageUrl(code).then((url) {
+      if (mounted && url != null && _resolvedUrl != url) {
+        setState(() => _resolvedUrl = url);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    final imgUrl =
+        (widget.food.imageUrl != null &&
+            widget.food.imageUrl!.startsWith('https://'))
+        ? widget.food.imageUrl
+        : _resolvedUrl;
+    final exactIcon = buildExactFoodIcon(widget.food.name, size: 46);
+    if (imgUrl != null) {
+      return Padding(
+        padding: const EdgeInsets.only(right: 12),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: SizedBox.square(
+            dimension: 46,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: c.tint,
+                border: Border.all(color: c.border.withValues(alpha: 0.7)),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Image.network(
+                imgUrl,
+                width: 46,
+                height: 46,
+                cacheWidth: 120,
+                fit: BoxFit.cover,
+                headers: const {'User-Agent': 'HelpyApp/1.0'},
+                errorBuilder: (_, _, _) => exactIcon ?? const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    if (exactIcon == null) return const SizedBox.shrink();
+    return Padding(padding: const EdgeInsets.only(right: 12), child: exactIcon);
+  }
+}
+
 class _FoodSearchRow extends StatelessWidget {
   const _FoodSearchRow({
+    super.key,
     required this.food,
     required this.onTap,
     required this.onQuickAdd,
@@ -742,7 +885,6 @@ class _FoodSearchRow extends StatelessWidget {
               ? '${food.brand} · ${primaryUnit.label}'
               : '${food.serving ?? primaryUnit.label} · ${primaryUnit.label}');
     final isCustom = food.isCustom;
-    final imgUrl = food.imageUrl;
     final goldBorder = const Color(0xFFD97706).withValues(alpha: 0.45);
     final goldFill = const Color(0xFFF59E0B).withValues(alpha: 0.06);
     return Padding(
@@ -751,40 +893,11 @@ class _FoodSearchRow extends StatelessWidget {
         borderRadius: 16,
         color: isCustom ? Color.alphaBlend(goldFill, c.surface) : c.surface,
         borderColor: isCustom ? goldBorder : null,
-        padding: const EdgeInsets.fromLTRB(12, 12, 16, 12),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
         onTap: onTap,
         child: Row(
           children: [
-            if (imgUrl != null && imgUrl.startsWith('https://')) ...[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(11),
-                child: SizedBox.square(
-                  dimension: 48,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: c.tint,
-                      border: Border.all(
-                        color: c.border.withValues(alpha: 0.7),
-                      ),
-                      borderRadius: BorderRadius.circular(11),
-                    ),
-                    child: Image.network(
-                      imgUrl,
-                      width: 48,
-                      height: 48,
-                      cacheWidth: 120,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => Icon(
-                        Icons.inventory_2_outlined,
-                        size: 20,
-                        color: c.inkFaint,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 11),
-            ],
+            _FoodLeadingVisual(food: food),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -828,15 +941,19 @@ class _FoodSearchRow extends StatelessWidget {
                         children: [
                           MacroFlameIcon(size: 13.5, color: c.ink),
                           const SizedBox(width: 3),
-                          Text(
-                            '${food.calories.round()} kcal',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w800,
-                              color: c.ink,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
+                          Flexible(
+                            child: Text(
+                              '${food.calories.round()} kcal',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w800,
+                                color: c.ink,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
                             ),
                           ),
                         ],

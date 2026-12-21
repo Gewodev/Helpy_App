@@ -12,6 +12,7 @@ class StepsReading {
   final int activeCalories;
   final int waterMl;
   final int distanceMeters;
+  final bool waterConnected;
   double get distanceKm => distanceMeters / 1000.0;
   const StepsReading(
     this.status, [
@@ -19,6 +20,7 @@ class StepsReading {
     this.activeCalories = 0,
     this.waterMl = 0,
     this.distanceMeters = 0,
+    this.waterConnected = false,
   ]);
 }
 
@@ -212,8 +214,13 @@ class HealthService {
           .getHealthDataFromTypes(types: types, startTime: start, endTime: now)
           .timeout(_timeout);
       final points = _health.removeDuplicates(rawPoints);
+      final tomorrowStart = DateTime(start.year, start.month, start.day + 1);
       var total = 0.0;
       for (final point in points) {
+        final localEnd = point.dateTo.toLocal();
+        if (localEnd.isBefore(start) || !localEnd.isBefore(tomorrowStart)) {
+          continue;
+        }
         _recordSource(point);
         final value = point.value;
         if (value is NumericHealthValue) {
@@ -378,50 +385,56 @@ class HealthService {
             msg.contains('unauthorized');
       }
 
-      // On Android 14+ / Honor MagicOS, hasPermissions() can report false even
-      // when permissions are granted in Health Connect settings. Always attempt
-      // guarded optimistic reads before declaring notGranted.
+      // Always read BOTH aggregated total AND deduplicated raw points filtered
+      // strictly to the local day [start, tomorrowStart), taking the max so
+      // recent steps from vendor apps (Honor/Samsung/Wear OS) aren't delayed.
+      final tomorrowStart = DateTime(start.year, start.month, start.day + 1);
       var safeSteps = 0;
+      var aggSteps = 0;
       try {
         final agg = await _health
             .getTotalStepsInInterval(start, now)
             .timeout(_timeout);
         if (agg != null && agg >= 0) {
           readSucceededWithoutPermError = true;
-          if (agg > safeSteps) safeSteps = agg;
+          aggSteps = agg;
         }
       } on TimeoutException {
         rethrow;
       } catch (e) {
         if (isPermissionFailure(e)) hitPermissionError = true;
       }
-      if (safeSteps <= 0) {
-        try {
-          final rawStepPoints = await _health
-              .getHealthDataFromTypes(
-                types: _stepsTypes,
-                startTime: start,
-                endTime: now,
-              )
-              .timeout(_timeout);
-          readSucceededWithoutPermError = true;
-          final deduped = _health.removeDuplicates(rawStepPoints);
-          var sum = 0.0;
-          for (final point in deduped) {
-            _recordSource(point);
-            final val = point.value;
-            if (val is NumericHealthValue) {
-              final raw = val.numericValue.toDouble();
-              if (raw.isFinite && raw > 0 && raw <= 200000) sum += raw;
-            }
+      var rawSumSteps = 0;
+      try {
+        final rawStepPoints = await _health
+            .getHealthDataFromTypes(
+              types: _stepsTypes,
+              startTime: start,
+              endTime: now,
+            )
+            .timeout(_timeout);
+        readSucceededWithoutPermError = true;
+        final deduped = _health.removeDuplicates(rawStepPoints);
+        var sum = 0.0;
+        for (final point in deduped) {
+          final localEnd = point.dateTo.toLocal();
+          if (localEnd.isBefore(start) || !localEnd.isBefore(tomorrowStart)) {
+            continue;
           }
-          if (sum.round() > safeSteps) safeSteps = sum.round();
-        } on TimeoutException {
-          rethrow;
-        } catch (e) {
-          if (isPermissionFailure(e)) hitPermissionError = true;
+          _recordSource(point);
+          final val = point.value;
+          if (val is NumericHealthValue) {
+            final raw = val.numericValue.toDouble();
+            if (raw.isFinite && raw > 0 && raw <= 200000) sum += raw;
+          }
         }
+        rawSumSteps = sum.round();
+      } on TimeoutException {
+        rethrow;
+      } catch (e) {
+        if (isPermissionFailure(e)) hitPermissionError = true;
       }
+      safeSteps = aggSteps >= rawSumSteps ? aggSteps : rawSumSteps;
 
       var activeCalories = 0;
       if (energyGranted || !hitPermissionError) {
@@ -473,6 +486,9 @@ class HealthService {
             )
           : 0;
 
+      final waterConnected =
+          !hitPermissionError && (waterGranted || waterMl > 0);
+
       if (!anyReportedGranted &&
           !readSucceededWithoutPermError &&
           safeSteps == 0 &&
@@ -488,7 +504,7 @@ class HealthService {
           activeCalories <= 0 &&
           waterMl <= 0 &&
           distanceMeters <= 0) {
-        return const StepsReading(StepsStatus.noData);
+        return StepsReading(StepsStatus.noData, 0, 0, 0, 0, waterConnected);
       }
       final effectiveCalories = activeCalories > 0
           ? activeCalories
@@ -499,6 +515,7 @@ class HealthService {
         effectiveCalories,
         waterMl,
         distanceMeters,
+        waterConnected,
       );
     } catch (_) {
       _configured = null;

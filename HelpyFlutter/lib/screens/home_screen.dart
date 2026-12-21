@@ -312,7 +312,6 @@ class HomeScreen extends StatelessWidget {
     final protein = logs.fold(0, (total, food) => total + food.protein);
     final carbs = logs.fold(0, (total, food) => total + food.carbs);
     final fat = logs.fold(0, (total, food) => total + food.fat);
-    final water = summary.water;
     final isToday = isSameDay(day, today);
     final oldest = DateTime(2000);
     final text = Theme.of(context).textTheme;
@@ -322,7 +321,7 @@ class HomeScreen extends StatelessWidget {
         child: RefreshIndicator(
           onRefresh: () async {
             try {
-              await app.refreshAll(day: day);
+              await Future.wait([app.refreshAll(day: day), app.syncSteps()]);
             } catch (_) {
               if (context.mounted) {
                 showToast(
@@ -510,14 +509,33 @@ class HomeScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Expanded(
-                      child: _WaterBentoCard(
-                        water: water,
-                        goal: AppProvider.waterGoal,
-                        onAdd: () => _changeWater(context, true),
-                        onRemove: water == 0
-                            ? null
-                            : () => _changeWater(context, false),
-                      ),
+                      child:
+                          Selector<
+                            AppProvider,
+                            ({int ml, bool synced, bool loading})
+                          >(
+                            selector: (_, a) => (
+                              ml: a.waterMlForDay(day),
+                              synced: isToday && a.isHealthWaterAutoSynced,
+                              loading: a.stepsLoading,
+                            ),
+                            builder: (_, w, _) {
+                              final glasses = (w.ml / AppProvider.waterStepMl)
+                                  .round();
+                              return _WaterBentoCard(
+                                water: glasses,
+                                waterMl: w.ml,
+                                goal: AppProvider.waterGoal,
+                                syncedFromHealth: w.synced,
+                                syncLoading: w.loading,
+                                onRefreshHealth: app.syncSteps,
+                                onAdd: () => _changeWater(context, true),
+                                onRemove: w.ml <= 0
+                                    ? null
+                                    : () => _changeWater(context, false),
+                              );
+                            },
+                          ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -1000,22 +1018,31 @@ class _StepsBentoCard extends StatelessWidget {
 class _WaterBentoCard extends StatelessWidget {
   const _WaterBentoCard({
     required this.water,
+    required this.waterMl,
     required this.goal,
+    required this.syncedFromHealth,
+    required this.syncLoading,
+    required this.onRefreshHealth,
     required this.onAdd,
     required this.onRemove,
   });
 
   final int water;
+  final int waterMl;
   final int goal;
+  final bool syncedFromHealth;
+  final bool syncLoading;
+  final VoidCallback onRefreshHealth;
   final VoidCallback onAdd;
   final VoidCallback? onRemove;
 
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
-    final progress = goal <= 0 ? 0.0 : (water / goal).clamp(0.0, 1.0);
+    final goalMl = goal * AppProvider.waterStepMl;
+    final progress = goalMl <= 0 ? 0.0 : (waterMl / goalMl).clamp(0.0, 1.0);
     final pct = (progress * 100).round();
-    final waveFill = water == 0 ? 0.0 : progress.clamp(0.14, 1.0);
+    final waveFill = waterMl <= 0 ? 0.0 : progress.clamp(0.14, 1.0);
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final segments = goal.clamp(4, 10);
     return AppCard(
@@ -1083,7 +1110,7 @@ class _WaterBentoCard extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    '${water * AppProvider.waterStepMl} ml',
+                    '$waterMl ml',
                     style: TextStyle(
                       fontSize: 21,
                       height: 1.05,
@@ -1095,7 +1122,9 @@ class _WaterBentoCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Meta ${AppProvider.waterGoalMl} ml · +200 ml',
+                  syncedFromHealth
+                      ? 'Meta ${AppProvider.waterGoalMl} ml · auto'
+                      : 'Meta ${AppProvider.waterGoalMl} ml · +200 ml',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -1125,45 +1154,88 @@ class _WaterBentoCard extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: onRemove,
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(0, 36),
-                          padding: EdgeInsets.zero,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                        child: const Tooltip(
-                          message: 'Quitar vaso',
-                          child: Icon(Icons.remove_rounded, size: 18),
+                if (syncedFromHealth)
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton(
+                      onPressed: syncLoading ? null : onRefreshHealth,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 36),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: onAdd,
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(0, 36),
-                          padding: EdgeInsets.zero,
-                          backgroundColor: c.water,
-                          foregroundColor: contrastOnColor(c.water),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          if (syncLoading)
+                            const SizedBox.square(
+                              dimension: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                semanticsLabel: 'Sincronizando agua',
+                              ),
+                            )
+                          else
+                            const HealthConnectMark(size: 16),
+                          const SizedBox(width: 6),
+                          const Flexible(
+                            child: Text(
+                              'Sincronizado',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 12),
+                            ),
                           ),
-                        ),
-                        child: const Tooltip(
-                          message: 'Agregar vaso',
-                          child: Icon(Icons.add_rounded, size: 18),
-                        ),
+                          if (!syncLoading) ...[
+                            const SizedBox(width: 4),
+                            const Icon(Icons.refresh_rounded, size: 14),
+                          ],
+                        ],
                       ),
                     ),
-                  ],
-                ),
+                  )
+                else
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: onRemove,
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 36),
+                            padding: EdgeInsets.zero,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          child: const Tooltip(
+                            message: 'Quitar vaso',
+                            child: Icon(Icons.remove_rounded, size: 18),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: onAdd,
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(0, 36),
+                            padding: EdgeInsets.zero,
+                            backgroundColor: c.water,
+                            foregroundColor: contrastOnColor(c.water),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          child: const Tooltip(
+                            message: 'Agregar vaso',
+                            child: Icon(Icons.add_rounded, size: 18),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
               ],
             ),
           ),

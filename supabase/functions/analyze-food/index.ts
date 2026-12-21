@@ -70,8 +70,8 @@ const catalogPromptList = catalog
   .map(({ id, name }) => `${id} (${name})`)
   .join(', ');
 
-const MAX_IMAGE_BYTES = 1_500_000;
-const SUPPORTED_MIMES = new Set(['image/jpeg', 'image/png']);
+const MAX_IMAGE_BYTES = 3_000_000;
+const SUPPORTED_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const ALLOWED_MODELS = new Set([
   'gemini-3.5-flash-lite',
   'gemini-3.1-flash-lite',
@@ -125,6 +125,13 @@ function hasValidMagicBytes(bytes: Uint8Array, mime: string): boolean {
       bytes[0] === 0xff &&
       bytes[1] === 0xd8 &&
       bytes[2] === 0xff
+    );
+  }
+  if (mime === 'image/webp') {
+    return (
+      bytes.length >= 12 &&
+      bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+      bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50
     );
   }
   const pngSig = [137, 80, 78, 71, 13, 10, 26, 10];
@@ -196,6 +203,8 @@ const RESPONSE_SCHEMA = {
 const SYSTEM_PROMPT = [
   'Eres el motor experto de visión espacial nutricional RAG de Helpy para Perú y Latinoamérica.',
   'REGLA DE ORO: NUNCA calcules ni inventes calorías o macros; devuelve únicamente el nombre natural del plato en español y la descomposición de sus ingredientes en gramos comestibles usando EXCLUSIVAMENTE IDs del catálogo verificado.',
+  'COCCIÓN Y CERO DOBLE CONTEO: Para platos servidos cocidos usa SIEMPRE IDs cocidos (rice para arroz blanco cocido, brown_rice, pasta, fideos_integrales, chicken para pollo asado/plancha, beef_lean, white_fish, potato, papa_amarilla, papa_huayro, lentil o lenteja_cocida, egg o huevo_sancochado). Para avena cocida usa oats indicando su equivalente EN SECO (~35–50 g por taza servida). NO dupliques ingredientes ya incluidos en un plato compuesto (ej. si usas seco_de_pollo, NO agregues además pollo ni arroz por separado).',
+  'ANCLAS REALISTAS DE PORCIÓN COCIDA: filete de pollo/res/pescado cocido 100–140 g, porción estándar de arroz blanco cocido (rice) 140–180 g, 1 huevo 55 g, 1 pan francés (pan_frances) 35–40 g, 1 papa mediana sancochada 130–160 g, aceite visible de salteado (olive_oil/aceite_canola/aceite_girasol) 8–12 g.',
   'CALIBRACIÓN ESPACIAL Y VOLUMÉTRICA 3D: Estima el volumen real en 3D usando referencias físicas visibles en la escena: plato estándar 24–27 cm, plato pequeño 18–20 cm, bol 400 ml, palma 130 g carne, puño 150 g arroz, cuchara 15 g aceite, tenedor/cuchara 18–20 cm, vaso 250 ml o mano/dedos. Evalúa altura del montículo, ángulo oblicuo, densidad aparente por cocción y descuenta huesos, cáscaras o envases.',
   'MANEJO DE PERCANCES FOTOGRÁFICOS: Compensa automáticamente iluminación cálida de restaurante, poca luz, sombras duras, reflejos de flash, desenfoque leve, platos parcialmente comidos o ingredientes apilados/mezclados. Si un componente está parcialmente oculto o borroso, estímelo con prudencia y asigna confidence < 0.75 para que el usuario lo confirme.',
   'INGREDIENTES OCLUIDOS PERÚ/LATAM: Incluye ingredientes calóricos ocultos cuando sean propios de la preparación visible (ej. aceite de salteado/fritura en lomo saltado, arroz chaufa o papas fritas; leche evaporada, galleta y ají amarillo en ají de gallina; mayonesa en causa o ensalada rusa; mantequilla o brillo de aceite en carnes/guisos).',
@@ -280,7 +289,8 @@ async function callGemini({
   systemPrompt = SYSTEM_PROMPT,
   userPrompt = 'Analiza esta fotografía de comida aplicando calibración espacial 3D y devuelve el JSON estructurado.',
   responseSchema = RESPONSE_SCHEMA,
-  maxOutputTokens = 512,
+  maxOutputTokens = 520,
+  thinkingMode = 'minimal',
 }: {
   apiKey: string;
   model: string;
@@ -290,6 +300,7 @@ async function callGemini({
   userPrompt?: string;
   responseSchema?: Record<string, unknown>;
   maxOutputTokens?: number;
+  thinkingMode?: 'minimal' | 'low';
 }): Promise<Response> {
   return await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
@@ -314,6 +325,9 @@ async function callGemini({
           candidateCount: 1,
           temperature: 0.15,
           maxOutputTokens,
+          thinkingConfig: model.startsWith('gemini-3.')
+            ? { thinkingLevel: thinkingMode === 'low' ? 'LOW' : 'MINIMAL' }
+            : { thinkingBudget: thinkingMode === 'low' ? 512 : 0 },
           responseMimeType: 'application/json',
           responseJsonSchema: responseSchema,
         },
@@ -406,19 +420,22 @@ Deno.serve(async (request: Request) => {
       userPrompt: 'Extrae la información nutricional de esta etiqueta en JSON válido.',
       responseSchema: LABEL_SCHEMA,
       maxOutputTokens: 320,
+      thinkingMode: 'minimal' as const,
     }
     : task === 'routine'
     ? {
       systemPrompt: ROUTINE_SYSTEM_PROMPT,
       userPrompt: 'Extrae la rutina de entrenamiento visible en esta imagen en JSON válido.',
       responseSchema: ROUTINE_SCHEMA,
-      maxOutputTokens: 560,
+      maxOutputTokens: 700,
+      thinkingMode: 'low' as const,
     }
     : {
       systemPrompt: SYSTEM_PROMPT,
       userPrompt: 'Analiza esta fotografía de comida aplicando calibración espacial 3D y devuelve el JSON estructurado.',
       responseSchema: RESPONSE_SCHEMA,
-      maxOutputTokens: 512,
+      maxOutputTokens: 520,
+      thinkingMode: 'low' as const,
     };
 
   try {

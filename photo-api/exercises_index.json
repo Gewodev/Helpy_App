@@ -3143,5 +3143,255 @@
     "id": "Thoracic_Open_Book_Stretch",
     "name": "Apertura torácica (Open Book)",
     "equipment": "Estiramiento"
+  },
+  {
+    "id": "Converging_Chest_Press_Machine",
+    "name": "Press de pecho convergente en máquina",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Decline_Dumbbell_Press",
+    "name": "Press declinado con mancuernas",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Low_To_High_Cable_Fly",
+    "name": "Cruces de polea de abajo hacia arriba",
+    "equipment": "Polea"
+  },
+  {
+    "id": "High_To_Low_Cable_Fly",
+    "name": "Cruces de polea de arriba hacia abajo",
+    "equipment": "Polea"
+  },
+  {
+    "id": "Weighted_Parallel_Dips_Chest",
+    "name": "Fondos lastrados para pecho",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Pec_Deck_Butterfly_Pause",
+    "name": "Aperturas en pec deck con pausa",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Neutral_Grip_Lat_Pulldown",
+    "name": "Jalón al pecho agarre neutro",
+    "equipment": "Polea"
+  },
+  {
+    "id": "Single_Arm_Cable_Lat_Pulldown",
+    "name": "Jalón unilateral en polea",
+    "equipment": "Polea"
+  },
+  {
+    "id": "Chest_Supported_T_Bar_Row",
+    "name": "Remo en T con apoyo de pecho",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Kroc_Row_Heavy_DB",
+    "name": "Remo Kroc pesado unilateral",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Straight_Arm_Rope_Pulldown",
+    "name": "Pull-over en polea con cuerda",
+    "equipment": "Polea"
+  },
+  {
+    "id": "Cable_Seated_Single_Arm_Row",
+    "name": "Remo sentado unilateral en polea",
+    "equipment": "Polea"
+  },
+  {
+    "id": "Machine_Seal_Row",
+    "name": "Remo en máquina con pecho apoyado",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Lean_Away_Cable_Lateral_Raise",
+    "name": "Elevación lateral inclinado en polea",
+    "equipment": "Polea"
+  },
+  {
+    "id": "Behind_Back_Cable_Lateral_Raise",
+    "name": "Elevación lateral en polea por detrás",
+    "equipment": "Polea"
+  },
+  {
+    "id": "Half_Kneeling_Landmine_Shoulder_Press",
+    "name": "Press unilateral en landmine",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Bayesian_Cable_Curl",
+    "name": "Curl bayesiano en polea",
+    "equipment": "Polea"
+  },
+  {
+    "id": "Reverse_EZ_Bar_Curl",
+    "name": "Curl inverso con barra Z",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Spider_Curl_Dumbbell",
+    "name": "Curl araña con mancuernas",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Cross_Body_Cable_Triceps_Ext",
+    "name": "Extensión de tríceps cruzada en polea",
+    "equipment": "Polea"
+  },
+  {
+    "id": "Cyclist_Squat_Plate_Elevated",
+    "name": "Sentadilla goblet con talones elevados",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Landmine_Hack_Squat",
+    "name": "Sentadilla hack en landmine",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Eccentric_Swiss_Ball_Leg_Curl",
+    "name": "Curl femoral deslizante en suelo",
+    "equipment": "En casa"
+  },
+  {
+    "id": "Single_Leg_RDL_Dumbbell",
+    "name": "Peso muerto rumano unilateral con mancuerna",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Reverse_Lunge_Smith_Machine",
+    "name": "Zancada atrás en máquina Smith",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Kas_Glute_Bridge_Barbell",
+    "name": "Puente de glúteo Kas con barra",
+    "equipment": "Barra"
+  },
+  {
+    "id": "Step_Up_Glute_Bias_DB",
+    "name": "Subida a cajón enfocada en glúteo",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Seated_Calf_Raise_Pause",
+    "name": "Elevación de gemelos sentado con pausa",
+    "equipment": "Máquina"
+  },
+  {
+    "id": "Cossack_Squat_Loaded",
+    "name": "Sentadilla cosaca con mancuerna",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Hanging_Leg_Raise_Controlled",
+    "name": "Elevación de piernas colgado controlada",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Side_Plank_Hip_Dip",
+    "name": "Plancha lateral con toque de cadera",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Dead_Bug_Alternating",
+    "name": "Dead bug alternado controlado",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Farmer_Walk_Heavy",
+    "name": "Paseo del granjero pesado",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Suitcase_Carry_Unilateral",
+    "name": "Camino maleta unilateral",
+    "equipment": "Mancuernas"
+  },
+  {
+    "id": "Tempo_Pushup_3110",
+    "name": "Flexiones con tempo lento (3-1-1)",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Elevated_Pike_Pushup",
+    "name": "Flexiones pica con pies elevados",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Australian_Pullup_Ring",
+    "name": "Remo invertido en anillas",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Ring_Dips_Control",
+    "name": "Fondos en anillas controlados",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Backpack_Split_Squat",
+    "name": "Sentadilla búlgara en casa con mochila",
+    "equipment": "En casa"
+  },
+  {
+    "id": "Glute_Bridge_Single_Leg",
+    "name": "Puente de glúteo unilateral en suelo",
+    "equipment": "Peso corporal"
+  },
+  {
+    "id": "Cat_Cow_Spine_Mobility",
+    "name": "Gato-vaca de movilidad espinal",
+    "equipment": "Movilidad"
+  },
+  {
+    "id": "Scapular_Wall_Slide_Band",
+    "name": "Deslizamientos en pared para escápulas",
+    "equipment": "Movilidad"
+  },
+  {
+    "id": "World_Greatest_Stretch_Flow",
+    "name": "El mejor estiramiento del mundo (flujo)",
+    "equipment": "Movilidad"
+  },
+  {
+    "id": "Arm_Circles_Shoulder_Warmup",
+    "name": "Círculos articulares de hombro",
+    "equipment": "Movilidad"
+  },
+  {
+    "id": "Hip_90_90_Transitions",
+    "name": "Transiciones de cadera 90/90",
+    "equipment": "Movilidad"
+  },
+  {
+    "id": "Child_Pose_Lat_Stretch",
+    "name": "Postura del niño con alcance lateral",
+    "equipment": "Estiramiento"
+  },
+  {
+    "id": "Doorway_Pec_Stretch",
+    "name": "Estiramiento de pectoral en marco",
+    "equipment": "Estiramiento"
+  },
+  {
+    "id": "Figure_Four_Glute_Stretch",
+    "name": "Estiramiento figura 4 de glúteo",
+    "equipment": "Estiramiento"
+  },
+  {
+    "id": "Half_Kneeling_Hip_Flexor_Stretch",
+    "name": "Estiramiento de psoas en media rodilla",
+    "equipment": "Estiramiento"
+  },
+  {
+    "id": "Standing_Hamstring_Reach_Stretch",
+    "name": "Estiramiento de isquiotibiales controlado",
+    "equipment": "Estiramiento"
   }
 ]

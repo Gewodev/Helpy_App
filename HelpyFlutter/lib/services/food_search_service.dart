@@ -310,7 +310,7 @@ class FoodSearchService {
     'User-Agent': 'Helpy/1.0 (https://github.com/Gewodev/Helpy_App)',
   };
   static const _fields =
-      'product_name,product_name_es,generic_name,generic_name_es,brands,quantity,product_quantity,nutriments,product_quantity_unit,serving_size,serving_quantity';
+      'code,product_name,product_name_es,generic_name,generic_name_es,brands,quantity,product_quantity,nutriments,product_quantity_unit,serving_size,serving_quantity,image_front_small_url,image_front_thumb_url';
 
   static const _supabaseUrl = String.fromEnvironment(
     'SUPABASE_URL',
@@ -323,9 +323,15 @@ class FoodSearchService {
 
   static Future<Map<String, FoodResult>>? _barcodesFuture;
   static Map<String, FoodResult>? _barcodesData;
+  static List<_BarcodeIndexEntry>? _barcodeIndex;
+  static final Map<String, List<String>> _catalogNormCache = {};
+  static final Map<String, String?> _productImageCache = {};
+  static final Map<String, Future<String?>> _productImageInFlight = {};
+  static int _activeImageRequests = 0;
+  static final List<Completer<void>> _imageWaiters = [];
 
-  /// Loads 770+ verified offline barcodes (`assets/barcodes_pe.json`) merged
-  /// over the inline core map, cached in memory for O(1) 0 ms lookups.
+  /// Loads 10,500+ verified offline barcodes (`assets/barcodes_pe.json`) in a
+  /// background isolate and builds a pre-normalized search index (< 2 ms queries).
   static Future<Map<String, FoodResult>> loadVerifiedBarcodes() {
     final cached = _barcodesData;
     if (cached != null) return SynchronousFuture(cached);
@@ -333,38 +339,78 @@ class FoodSearchService {
   }
 
   static Future<Map<String, FoodResult>> _readVerifiedBarcodes() async {
-    final merged = <String, FoodResult>{..._verifiedLocalBarcodes};
     try {
       final asset = await rootBundle.load('assets/barcodes_pe.json');
       final bytes = asset.buffer.asUint8List(
         asset.offsetInBytes,
         asset.lengthInBytes,
       );
-      final rows = (jsonDecode(utf8.decode(bytes)) as List)
-          .cast<Map<String, dynamic>>();
-      for (final row in rows) {
-        final code = row['code'] as String?;
-        final name = row['name'] as String?;
-        if (code == null || name == null || name.isEmpty) continue;
-        final brand = (row['brand'] as String?)?.trim();
-        final unit = row['unit'] == 'ml' ? 'ml' : 'g';
-        merged[code] = FoodResult(
-          name: name,
-          brand: (brand == null || brand.isEmpty) ? null : brand,
-          serving: '100 $unit',
-          imageUrl: openFoodFactsImageUrl(code),
-          calories: (row['kcal'] as num).toDouble(),
-          protein: (row['p'] as num).toDouble(),
-          carbs: (row['c'] as num).toDouble(),
-          fat: (row['f'] as num).toDouble(),
-          source: row['src'] as String? ?? 'Catálogo verificado PE',
-        );
-      }
+      final parsed = await compute(_parseBarcodesIsolate, bytes);
+      final merged = <String, FoodResult>{
+        ..._verifiedLocalBarcodes,
+        ...parsed.map,
+      };
+      final coreIndex = <_BarcodeIndexEntry>[
+        for (final entry in _verifiedLocalBarcodes.entries)
+          if (!parsed.map.containsKey(entry.key))
+            _buildBarcodeIndexEntry(entry.key, entry.value),
+      ];
+      _barcodeIndex = [...coreIndex, ...parsed.index];
       return _barcodesData = merged;
     } catch (_) {
       // Pure unit tests without asset bundle still get the inline core map.
       _barcodesFuture = null;
-      return merged;
+      return <String, FoodResult>{..._verifiedLocalBarcodes};
+    }
+  }
+
+  /// Lazily resolves a verified OpenFoodFacts product image URL via our cached
+  /// Cloudflare Worker route (TTL 30 d) with memory caching and concurrency limit 4.
+  static Future<String?> resolveProductImageUrl(String rawBarcode) {
+    final code = rawBarcode.replaceAll(RegExp(r'\D+'), '');
+    if (code.length < 8) return SynchronousFuture(null);
+    if (_productImageCache.containsKey(code)) {
+      return SynchronousFuture(_productImageCache[code]);
+    }
+    return _productImageInFlight[code] ??= _fetchProductImageUrl(code);
+  }
+
+  static Future<String?> _fetchProductImageUrl(String code) async {
+    if (_activeImageRequests >= 4) {
+      final waiter = Completer<void>();
+      _imageWaiters.add(waiter);
+      await waiter.future;
+    }
+    _activeImageRequests++;
+    try {
+      final uri = Uri.https(
+        'helpy-photo.maxcerronbarrial.workers.dev',
+        '/product-image/$code',
+      );
+      final res = await http
+          .get(uri, headers: const {'Accept': 'application/json'})
+          .timeout(const Duration(seconds: 4));
+      String? url;
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+        if (decoded is Map) {
+          final rawUrl = decoded['imageUrl']?.toString().trim();
+          if (rawUrl != null && rawUrl.startsWith('https://')) {
+            url = rawUrl;
+          }
+        }
+      }
+      _productImageCache[code] = url;
+      return url;
+    } catch (_) {
+      _productImageCache[code] = null;
+      return null;
+    } finally {
+      _productImageInFlight.remove(code);
+      _activeImageRequests--;
+      if (_imageWaiters.isNotEmpty) {
+        _imageWaiters.removeAt(0).complete();
+      }
     }
   }
 
@@ -389,7 +435,7 @@ class FoodSearchService {
       );
       final rows = (jsonDecode(utf8.decode(bytes)) as List)
           .cast<Map<String, dynamic>>();
-      return _catalogData = {
+      final data = {
         for (final row in rows)
           row['id'] as String: (
             food: FoodResult(
@@ -405,6 +451,14 @@ class FoodSearchService {
             aliases: (row['aliases'] as List).cast<String>(),
           ),
       };
+      _catalogNormCache.clear();
+      for (final entry in data.values) {
+        _catalogNormCache[entry.food.name] = [
+          normalizeQuery(entry.food.name),
+          ...entry.aliases.map(normalizeQuery),
+        ];
+      }
+      return _catalogData = data;
     } catch (_) {
       _catalog = null;
       rethrow;
@@ -421,10 +475,9 @@ class FoodSearchService {
     final matches = <({FoodResult food, int rank, int position})>[];
     var position = 0;
     for (final row in catalog) {
-      final names = [
-        row.food.name,
-        ...row.aliases,
-      ].map(normalizeQuery).toList();
+      final names =
+          _catalogNormCache[row.food.name] ??
+          [row.food.name, ...row.aliases].map(normalizeQuery).toList();
       final rank = names.contains(input)
           ? 0
           : names.any((name) => name.startsWith(input))
@@ -515,42 +568,60 @@ class FoodSearchService {
     final terms = input.split(' ').where((t) => t.isNotEmpty).toList();
     if (terms.isEmpty) return const [];
     final scored = <({FoodResult food, int score, int len})>[];
-    for (final entry in barcodes.entries) {
-      final food = entry.value;
-      final brand = normalizeQuery(food.brand ?? '');
-      final name = normalizeQuery(food.name);
-      final combined = brand.isEmpty ? name : '$brand $name';
-      final reverse = brand.isEmpty ? name : '$name $brand';
-      int score;
-      if (entry.key == input) {
-        score = 120;
-      } else if (name == input || combined == input || reverse == input) {
-        score = 100;
-      } else if (combined.startsWith(input) || reverse.startsWith(input)) {
-        score = 82;
-      } else if (combined.contains(input) || reverse.contains(input)) {
-        score = 68;
-      } else if (terms.every(combined.contains)) {
-        score = 52;
-      } else {
-        continue;
+    final preIndex = identical(barcodes, _barcodesData) ? _barcodeIndex : null;
+    if (preIndex != null) {
+      for (final item in preIndex) {
+        int score;
+        if (item.code == input) {
+          score = 120;
+        } else if (item.name == input ||
+            item.combined == input ||
+            item.reverse == input) {
+          score = 100;
+        } else if (item.combined.startsWith(input) ||
+            item.reverse.startsWith(input)) {
+          score = 82;
+        } else if (item.combined.contains(input) ||
+            item.reverse.contains(input)) {
+          score = 68;
+        } else if (terms.every(item.combined.contains)) {
+          score = 52;
+        } else {
+          continue;
+        }
+        scored.add((
+          food: item.food,
+          score: score + item.boost,
+          len: item.food.name.length,
+        ));
       }
-      if (entry.key.startsWith('775')) {
-        score += 14;
-      } else if (const [
-        '750',
-        '770',
-        '780',
-        '779',
-        '786',
-      ].any(entry.key.startsWith)) {
-        score += 6;
+    } else {
+      for (final entry in barcodes.entries) {
+        final item = _buildBarcodeIndexEntry(entry.key, entry.value);
+        int score;
+        if (item.code == input) {
+          score = 120;
+        } else if (item.name == input ||
+            item.combined == input ||
+            item.reverse == input) {
+          score = 100;
+        } else if (item.combined.startsWith(input) ||
+            item.reverse.startsWith(input)) {
+          score = 82;
+        } else if (item.combined.contains(input) ||
+            item.reverse.contains(input)) {
+          score = 68;
+        } else if (terms.every(item.combined.contains)) {
+          score = 52;
+        } else {
+          continue;
+        }
+        scored.add((
+          food: item.food,
+          score: score + item.boost,
+          len: item.food.name.length,
+        ));
       }
-      final src = food.source ?? '';
-      if (src.contains('PE') || src.contains('verificado')) {
-        score += 4;
-      }
-      scored.add((food: food, score: score, len: food.name.length));
     }
     scored.sort((a, b) {
       final cmp = b.score.compareTo(a.score);
@@ -583,14 +654,16 @@ class FoodSearchService {
         final brand = raw['brand']?.toString().trim();
         final img = raw['imageUrl']?.toString().trim();
         final idStr = raw['id']?.toString();
+        final barcode = (idStr != null && RegExp(r'^\d{8,14}$').hasMatch(idStr))
+            ? idStr
+            : null;
         out.add(
           FoodResult(
             name: name,
             brand: (brand == null || brand.isEmpty) ? null : brand,
             serving: '100 $unit',
-            imageUrl: (img != null && img.startsWith('https://'))
-                ? img
-                : openFoodFactsImageUrl(idStr),
+            barcode: barcode,
+            imageUrl: (img != null && img.startsWith('https://')) ? img : null,
             calories: (per['energyKcal'] as num?)?.toDouble() ?? 0,
             protein: (per['proteinG'] as num?)?.toDouble() ?? 0,
             carbs: (per['carbsG'] as num?)?.toDouble() ?? 0,
@@ -2400,11 +2473,25 @@ class FoodSearchService {
       if (servingText.trim().isNotEmpty)
         'Porción sugerida: ${servingText.trim()}',
     ];
+    final rawCode = raw['code']?.toString().replaceAll(RegExp(r'\D+'), '');
+    final barcode =
+        (rawCode != null && rawCode.length >= 8 && rawCode.length <= 14)
+        ? rawCode
+        : null;
+    final imgSmall = raw['image_front_small_url']?.toString().trim();
+    final imgThumb = raw['image_front_thumb_url']?.toString().trim();
+    final imgUrl = (imgSmall != null && imgSmall.startsWith('https://'))
+        ? imgSmall
+        : (imgThumb != null && imgThumb.startsWith('https://'))
+        ? imgThumb
+        : null;
     return FoodResult(
       name: displayName,
       brand: brand,
       serving: '100 $unit',
       source: 'Open Food Facts',
+      barcode: barcode,
+      imageUrl: imgUrl,
       description: descParts.isEmpty
           ? null
           : 'Producto empaquetado · ${descParts.join(' · ')}',
@@ -2414,4 +2501,83 @@ class FoodSearchService {
       fat: f,
     );
   }
+}
+
+class _BarcodeIndexEntry {
+  const _BarcodeIndexEntry({
+    required this.code,
+    required this.food,
+    required this.brand,
+    required this.name,
+    required this.combined,
+    required this.reverse,
+    required this.boost,
+  });
+
+  final String code;
+  final FoodResult food;
+  final String brand;
+  final String name;
+  final String combined;
+  final String reverse;
+  final int boost;
+}
+
+_BarcodeIndexEntry _buildBarcodeIndexEntry(String code, FoodResult food) {
+  final brand = FoodSearchService.normalizeQuery(food.brand ?? '');
+  final name = FoodSearchService.normalizeQuery(food.name);
+  final combined = brand.isEmpty ? name : '$brand $name';
+  final reverse = brand.isEmpty ? name : '$name $brand';
+  var boost = 0;
+  if (code.startsWith('775')) {
+    boost += 14;
+  } else if (const ['750', '770', '780', '779', '786'].any(code.startsWith)) {
+    boost += 6;
+  }
+  final src = food.source ?? '';
+  if (src.contains('PE') || src.contains('verificado')) {
+    boost += 4;
+  }
+  return _BarcodeIndexEntry(
+    code: code,
+    food: food,
+    brand: brand,
+    name: name,
+    combined: combined,
+    reverse: reverse,
+    boost: boost,
+  );
+}
+
+({Map<String, FoodResult> map, List<_BarcodeIndexEntry> index})
+_parseBarcodesIsolate(Uint8List bytes) {
+  final rows = (jsonDecode(utf8.decode(bytes)) as List)
+      .cast<Map<String, dynamic>>();
+  final map = <String, FoodResult>{};
+  final index = <_BarcodeIndexEntry>[];
+  for (final row in rows) {
+    final code = row['code'] as String?;
+    final name = row['name'] as String?;
+    if (code == null || name == null || name.isEmpty) continue;
+    final brand = (row['brand'] as String?)?.trim();
+    final unit = row['unit'] == 'ml' ? 'ml' : 'g';
+    final rawImg = row['img']?.toString().trim();
+    final food = FoodResult(
+      name: name,
+      brand: (brand == null || brand.isEmpty) ? null : brand,
+      serving: '100 $unit',
+      barcode: code,
+      imageUrl: (rawImg != null && rawImg.startsWith('https://'))
+          ? rawImg
+          : null,
+      calories: (row['kcal'] as num).toDouble(),
+      protein: (row['p'] as num).toDouble(),
+      carbs: (row['c'] as num).toDouble(),
+      fat: (row['f'] as num).toDouble(),
+      source: row['src'] as String? ?? 'Catálogo verificado PE',
+    );
+    map[code] = food;
+    index.add(_buildBarcodeIndexEntry(code, food));
+  }
+  return (map: map, index: index);
 }

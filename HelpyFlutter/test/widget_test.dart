@@ -603,12 +603,16 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Cambiar calorías y macros'), findsOneWidget);
-      expect(find.text('Atajos científicos'), findsOneWidget);
-      final presetChip = find.text('Corte suave (−15%)');
-      await tester.ensureVisible(presetChip);
+      expect(find.text('Ritmo calórico'), findsOneWidget);
+      expect(find.text('Estilo de alimentación'), findsOneWidget);
+      expect(find.textContaining('Mifflin'), findsNothing);
+      expect(find.textContaining('TDEE'), findsNothing);
+      final rateDropdown = find.byType(DropdownButtonFormField<String>).first;
+      await tester.ensureVisible(rateDropdown);
       await tester.pumpAndSettle();
-      expect(presetChip, findsOneWidget);
-      await tester.tap(presetChip);
+      await tester.tap(rateDropdown);
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Déficit suave (−15%)').last);
       await tester.pumpAndSettle();
       final saveBtn = find.text('Guardar desde hoy');
       await tester.ensureVisible(saveBtn);

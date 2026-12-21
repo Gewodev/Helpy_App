@@ -22,7 +22,7 @@ class DatabaseHelper {
 
   static const int maxPhotoBytes = 512 * 1024;
   static const int maxAvatarBytes = 256 * 1024;
-  static const int schemaVersion = 13;
+  static const int schemaVersion = 14;
   static const int _dbVersion = schemaVersion;
   Future<Database>? _dbFuture;
 
@@ -111,6 +111,7 @@ class DatabaseHelper {
     _createCloudIdentity(b);
     _createV11ProfileColumns(b);
     _createV13ProfileColumns(b);
+    _createV14ProfileColumns(b);
     await b.commit(noResult: true);
   }
 
@@ -273,6 +274,19 @@ class DatabaseHelper {
     if (oldVersion < 13) {
       await _migrateV13ProfileColumns(db);
     }
+    if (oldVersion < 14) {
+      if (!await _hasColumn(db, 'profiles', 'sync_water_health')) {
+        await db.execute(
+          'ALTER TABLE profiles ADD COLUMN sync_water_health INTEGER NOT NULL DEFAULT 1',
+        );
+      }
+    }
+  }
+
+  void _createV14ProfileColumns(Batch batch) {
+    batch.execute(
+      'ALTER TABLE profiles ADD COLUMN sync_water_health INTEGER NOT NULL DEFAULT 1',
+    );
   }
 
   void _createV13ProfileColumns(Batch batch) {

@@ -1029,7 +1029,9 @@ class _HealthConnectMarkPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final s = size.width;
-    final sw = s * 0.21;
+    // Official Google Health Connect 4-color intertwined rounded heart ribbon
+    // tilted at 45°, built from capsule arms with crisp over/under weave.
+    final sw = s * 0.19;
     Paint ribbon(Color color) => Paint()
       ..color = color
       ..style = PaintingStyle.stroke
@@ -1037,38 +1039,78 @@ class _HealthConnectMarkPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
-    // Faithful Google Health Connect 4-color intertwined rounded heart ribbons.
-    final redArm = Path()
-      ..moveTo(s * 0.50, s * 0.42)
-      ..lineTo(s * 0.65, s * 0.27)
-      ..arcToPoint(
-        Offset(s * 0.78, s * 0.50),
-        radius: Radius.circular(s * 0.16),
-      );
-    final greenArm = Path()
-      ..moveTo(s * 0.50, s * 0.78)
-      ..lineTo(s * 0.22, s * 0.50);
-    final yellowArm = Path()
-      ..moveTo(s * 0.22, s * 0.50)
-      ..arcToPoint(
-        Offset(s * 0.35, s * 0.27),
-        radius: Radius.circular(s * 0.16),
-      )
-      ..lineTo(s * 0.50, s * 0.42);
-    final blueArm = Path()
-      ..moveTo(s * 0.78, s * 0.50)
-      ..lineTo(s * 0.50, s * 0.78);
+    const red = Color(0xFFEA4335);
+    const yellow = Color(0xFFFBBC04);
+    const green = Color(0xFF34A853);
+    const blue = Color(0xFF4285F4);
 
-    // Draw back-to-front for crisp interlaced overlap matching official icon.
-    canvas.drawPath(greenArm, ribbon(const Color(0xFF34A853)));
-    canvas.drawPath(blueArm, ribbon(const Color(0xFF4285F4)));
-    canvas.drawPath(yellowArm, ribbon(const Color(0xFFFBBC04)));
-    canvas.drawPath(redArm, ribbon(const Color(0xFFEA4335)));
-    // Short over-pass of blue tipping over green at bottom point for weave depth.
+    // Coordinates form a symmetric heart: two rounded top arches meeting at
+    // (0.50, 0.39) descending into a clean bottom apex at (0.50, 0.80).
+    final leftArch = Path()
+      ..moveTo(s * 0.21, s * 0.48)
+      ..arcToPoint(
+        Offset(s * 0.42, s * 0.26),
+        radius: Radius.circular(s * 0.155),
+        clockwise: true,
+      )
+      ..lineTo(s * 0.50, s * 0.34);
+    final yellowLeg = Path()
+      ..moveTo(s * 0.21, s * 0.48)
+      ..lineTo(s * 0.38, s * 0.66);
+    final greenLeg = Path()
+      ..moveTo(s * 0.38, s * 0.66)
+      ..lineTo(s * 0.50, s * 0.78)
+      ..lineTo(s * 0.62, s * 0.66);
+    final blueLeg = Path()
+      ..moveTo(s * 0.79, s * 0.48)
+      ..lineTo(s * 0.62, s * 0.66);
+    final rightArch = Path()
+      ..moveTo(s * 0.50, s * 0.34)
+      ..lineTo(s * 0.58, s * 0.26)
+      ..arcToPoint(
+        Offset(s * 0.79, s * 0.48),
+        radius: Radius.circular(s * 0.155),
+        clockwise: true,
+      );
+    // Inner crossing loop (blue diving left-down, red crossing over right-down).
+    final innerBlue = Path()
+      ..moveTo(s * 0.50, s * 0.34)
+      ..lineTo(s * 0.34, s * 0.50);
+    final innerRed = Path()
+      ..moveTo(s * 0.50, s * 0.34)
+      ..lineTo(s * 0.66, s * 0.50);
+
+    // Paint back-to-front so weave overlaps read sharply even at 16–26 dp.
+    canvas.drawPath(yellowLeg, ribbon(yellow));
+    canvas.drawPath(greenLeg, ribbon(green));
+    canvas.drawPath(blueLeg, ribbon(blue));
+    canvas.drawPath(innerBlue, ribbon(blue));
+    canvas.drawPath(leftArch, ribbon(red));
+    canvas.drawPath(innerRed, ribbon(red));
+    canvas.drawPath(rightArch, ribbon(blue));
+    // Clean yellow shoulder over red at the upper-left curve.
     canvas.drawLine(
-      Offset(s * 0.60, s * 0.68),
+      Offset(s * 0.21, s * 0.48),
+      Offset(s * 0.28, s * 0.55),
+      ribbon(yellow),
+    );
+    // Re-tip blue crest at top-center crossing over inner red arm.
+    canvas.drawLine(
+      Offset(s * 0.50, s * 0.34),
+      Offset(s * 0.58, s * 0.26),
+      ribbon(blue),
+    );
+    // Re-tip red upper-center crossing cleanly.
+    canvas.drawLine(
+      Offset(s * 0.42, s * 0.26),
+      Offset(s * 0.50, s * 0.34),
+      ribbon(red),
+    );
+    // Crisp green apex point.
+    canvas.drawLine(
+      Offset(s * 0.42, s * 0.70),
       Offset(s * 0.50, s * 0.78),
-      ribbon(const Color(0xFF4285F4)),
+      ribbon(green),
     );
   }
 
@@ -1134,12 +1176,16 @@ Future<bool?> showHelpyConfirmDialog(
               ),
             ),
             const SizedBox(height: 20),
-            LayoutBuilder(
-              builder: (_, box) {
+            Builder(
+              builder: (btnCtx) {
                 final cancelBtn = OutlinedButton(
                   onPressed: () => Navigator.pop(dialog, false),
                   style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 46),
+                    minimumSize: const Size(0, 48),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 13,
+                    ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
                     ),
@@ -1151,7 +1197,11 @@ Future<bool?> showHelpyConfirmDialog(
                 final confirmBtn = FilledButton(
                   onPressed: () => Navigator.pop(dialog, true),
                   style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 46),
+                    minimumSize: const Size(0, 48),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 13,
+                    ),
                     backgroundColor: destructive ? c.danger : c.accent,
                     foregroundColor: destructive ? Colors.white : c.onAccent,
                     shape: RoundedRectangleBorder(
@@ -1160,12 +1210,17 @@ Future<bool?> showHelpyConfirmDialog(
                   ),
                   child: Text(confirmLabel, textAlign: TextAlign.center),
                 );
-                if (box.maxWidth < 220) {
+                final stack =
+                    MediaQuery.sizeOf(btnCtx).width < 360 ||
+                    MediaQuery.textScalerOf(btnCtx).scale(14) > 17 ||
+                    (cancelLabel.length + confirmLabel.length > 22);
+                if (stack) {
                   return Column(
+                    mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       confirmBtn,
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 10),
                       cancelBtn,
                     ],
                   );

@@ -36,7 +36,7 @@ jobs:
             test -n "$SUPABASE_URL" && test -n "$SUPABASE_PUBLISHABLE_KEY"
           fi
           flutter build ios --release --no-codesign --no-pub \
-            --build-number=4020 \
+            --build-number=4021 \
             --dart-define="SUPABASE_URL=$SUPABASE_URL" \
             --dart-define="SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY" \
             --dart-define="HELPY_PHOTO_API=$HELPY_PHOTO_API"

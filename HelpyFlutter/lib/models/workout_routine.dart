@@ -51,6 +51,35 @@ class RoutineExerciseSpec {
       );
 }
 
+class RoutineSeriesGroup {
+  const RoutineSeriesGroup({required this.exercises, this.repeatCount = 1});
+
+  final List<RoutineExerciseSpec> exercises;
+  final int repeatCount;
+
+  Map<String, Object?> toJson() => {
+    'repeat': repeatCount.clamp(1, 6),
+    'items': [for (final e in exercises) e.toJson()],
+  };
+
+  factory RoutineSeriesGroup.fromJson(Map<String, dynamic> map) {
+    final rawItems = map['items'];
+    return RoutineSeriesGroup(
+      repeatCount: ((map['repeat'] as num?)?.toInt() ?? 1).clamp(1, 6),
+      exercises: rawItems is List
+          ? rawItems
+                .whereType<Map>()
+                .map(
+                  (e) => RoutineExerciseSpec.fromJson(
+                    Map<String, dynamic>.from(e),
+                  ),
+                )
+                .toList()
+          : const [],
+    );
+  }
+}
+
 class WorkoutRoutine {
   const WorkoutRoutine({
     this.id,
@@ -66,6 +95,9 @@ class WorkoutRoutine {
     this.restSeconds = 60,
     this.warmupIds = const [],
     this.cooldownIds = const [],
+    this.warmupSeconds = const {},
+    this.cooldownSeconds = const {},
+    this.seriesGroups = const [],
     this.exerciseSpecs = const [],
     this.iconKey = 'fitness',
     this.accentColorValue,
@@ -86,11 +118,32 @@ class WorkoutRoutine {
   final int restSeconds;
   final List<String> warmupIds;
   final List<String> cooldownIds;
+  final Map<String, int> warmupSeconds;
+  final Map<String, int> cooldownSeconds;
+  final List<RoutineSeriesGroup> seriesGroups;
   final List<RoutineExerciseSpec> exerciseSpecs;
   final String iconKey;
   final int? accentColorValue;
   final List<int> scheduledWeekdays;
   final String? scheduledTime;
+
+  int warmupSecondsFor(Exercise ex) =>
+      (warmupSeconds[ex.id] ?? 40).clamp(15, 180);
+
+  int cooldownSecondsFor(Exercise ex) =>
+      (cooldownSeconds[ex.id] ?? 35).clamp(15, 180);
+
+  List<RoutineSeriesGroup> get effectiveSeriesGroups {
+    if (seriesGroups.isNotEmpty) return seriesGroups;
+    final items = resolvedExercises;
+    if (items.isEmpty) return const [];
+    return [
+      RoutineSeriesGroup(
+        repeatCount: defaultSets.clamp(1, 6),
+        exercises: [for (final ex in items) specFor(ex.id)],
+      ),
+    ];
+  }
 
   String get scheduleKey =>
       id != null ? 'custom_$id' : 'builtin_${name.toLowerCase()}';
@@ -138,6 +191,9 @@ class WorkoutRoutine {
     int? restSeconds,
     List<String>? warmupIds,
     List<String>? cooldownIds,
+    Map<String, int>? warmupSeconds,
+    Map<String, int>? cooldownSeconds,
+    List<RoutineSeriesGroup>? seriesGroups,
     List<RoutineExerciseSpec>? exerciseSpecs,
     String? iconKey,
     int? accentColorValue,
@@ -158,6 +214,9 @@ class WorkoutRoutine {
     restSeconds: restSeconds ?? this.restSeconds,
     warmupIds: warmupIds ?? this.warmupIds,
     cooldownIds: cooldownIds ?? this.cooldownIds,
+    warmupSeconds: warmupSeconds ?? this.warmupSeconds,
+    cooldownSeconds: cooldownSeconds ?? this.cooldownSeconds,
+    seriesGroups: seriesGroups ?? this.seriesGroups,
     exerciseSpecs: exerciseSpecs ?? this.exerciseSpecs,
     iconKey: iconKey ?? this.iconKey,
     accentColorValue: accentColorValue ?? this.accentColorValue,
@@ -264,6 +323,9 @@ class WorkoutRoutine {
     final useV2 =
         warmupIds.isNotEmpty ||
         cooldownIds.isNotEmpty ||
+        warmupSeconds.isNotEmpty ||
+        cooldownSeconds.isNotEmpty ||
+        seriesGroups.isNotEmpty ||
         exerciseSpecs.isNotEmpty ||
         iconKey != 'fitness' ||
         accentColorValue != null ||
@@ -278,6 +340,10 @@ class WorkoutRoutine {
             'ids': exerciseIds,
             if (warmupIds.isNotEmpty) 'warmup': warmupIds,
             if (cooldownIds.isNotEmpty) 'cooldown': cooldownIds,
+            if (warmupSeconds.isNotEmpty) 'wSec': warmupSeconds,
+            if (cooldownSeconds.isNotEmpty) 'cSec': cooldownSeconds,
+            if (seriesGroups.isNotEmpty)
+              'series': [for (final g in seriesGroups) g.toJson()],
             if (exerciseSpecs.isNotEmpty)
               'specs': [for (final s in exerciseSpecs) s.toJson()],
             if (iconKey != 'fitness') 'icon': iconKey,
@@ -305,8 +371,20 @@ class WorkoutRoutine {
       final rawIds = map['ids'];
       final rawWarmup = map['warmup'];
       final rawCooldown = map['cooldown'];
+      final rawWSec = map['wSec'];
+      final rawCSec = map['cSec'];
+      final rawSeries = map['series'];
       final rawSpecs = map['specs'];
       final rawDays = map['days'];
+      Map<String, int> parseSecMap(Object? raw) {
+        if (raw is! Map) return const {};
+        return {
+          for (final entry in raw.entries)
+            if (entry.value is num)
+              entry.key.toString(): (entry.value as num).toInt().clamp(15, 180),
+        };
+      }
+
       return WorkoutRoutine(
         id: row['id'] as int?,
         name: row['name']! as String,
@@ -315,6 +393,18 @@ class WorkoutRoutine {
         warmupIds: rawWarmup is List ? rawWarmup.cast<String>() : const [],
         cooldownIds: rawCooldown is List
             ? rawCooldown.cast<String>()
+            : const [],
+        warmupSeconds: parseSecMap(rawWSec),
+        cooldownSeconds: parseSecMap(rawCSec),
+        seriesGroups: rawSeries is List
+            ? rawSeries
+                  .whereType<Map>()
+                  .map(
+                    (g) => RoutineSeriesGroup.fromJson(
+                      Map<String, dynamic>.from(g),
+                    ),
+                  )
+                  .toList()
             : const [],
         exerciseSpecs: rawSpecs is List
             ? rawSpecs

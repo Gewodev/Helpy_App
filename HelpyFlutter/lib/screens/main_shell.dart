@@ -52,7 +52,7 @@ class _MainShellState extends State<MainShell> {
 
   void _startHealthSyncTimer() {
     _healthSyncTimer?.cancel();
-    _healthSyncTimer = Timer.periodic(const Duration(minutes: 3), (_) {
+    _healthSyncTimer = Timer.periodic(const Duration(seconds: 60), (_) {
       if (!mounted) return;
       unawaited(context.read<AppProvider>().syncStepsIfStale());
     });

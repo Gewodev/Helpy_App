@@ -93,9 +93,9 @@ void main() {
   });
 
   test(
-    'DatabaseHelper exposes schema v13 and rejects oversized avatars before DB access',
+    'DatabaseHelper exposes schema v14 and rejects oversized avatars before DB access',
     () {
-      expect(DatabaseHelper.schemaVersion, 13);
+      expect(DatabaseHelper.schemaVersion, 14);
       final db = DatabaseHelper.forTest();
       final oversizedAvatar = Uint8List(DatabaseHelper.maxAvatarBytes + 1);
       expect(

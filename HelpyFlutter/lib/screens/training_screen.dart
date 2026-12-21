@@ -96,9 +96,9 @@ class _TrainingScreenState extends State<TrainingScreen> {
     try {
       final file = await ImagePicker().pickImage(
         source: source,
-        maxWidth: 1800,
-        maxHeight: 1800,
-        imageQuality: 90,
+        maxWidth: 2200,
+        maxHeight: 2200,
+        imageQuality: 95,
         requestFullMetadata: false,
       );
       if (file == null || !mounted) return;
@@ -120,11 +120,58 @@ class _TrainingScreenState extends State<TrainingScreen> {
                 bytes[11] == 0x50)
           ? 'image/webp'
           : 'image/png';
-      final routine = await GeminiService.instance.analyzeRoutineFromImage(
-        bytes,
-        mime,
-        weightKg: app.profile.weight,
-      );
+      var dialogOpen = false;
+      if (mounted) {
+        dialogOpen = true;
+        showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (dCtx) {
+            final dc = HelpyTokens.of(dCtx);
+            return PopScope(
+              canPop: false,
+              child: AlertDialog(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                content: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const LogoMark(size: 40),
+                      const SizedBox(height: 16),
+                      const LinearProgressIndicator(minHeight: 4),
+                      const SizedBox(height: 14),
+                      Text(
+                        'Helpy está analizando tu rutina…',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: dc.ink,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      }
+      final WorkoutRoutine? routine;
+      try {
+        routine = await GeminiService.instance.analyzeRoutineFromImage(
+          bytes,
+          mime,
+          weightKg: app.profile.weight,
+        );
+      } finally {
+        if (dialogOpen && mounted) {
+          Navigator.of(context, rootNavigator: true).pop();
+        }
+      }
       if (!mounted) return;
       if (routine == null) {
         showToast(
@@ -374,6 +421,9 @@ class _TrainingScreenState extends State<TrainingScreen> {
           exercises: items,
           warmupExercises: routine.resolvedWarmup,
           cooldownExercises: routine.resolvedCooldown,
+          warmupSeconds: routine.warmupSeconds,
+          cooldownSeconds: routine.cooldownSeconds,
+          seriesGroups: routine.seriesGroups,
           exerciseSpecs: [for (final ex in items) routine.specFor(ex.id)],
           targetSets: routine.defaultSets,
           targetReps: routine.defaultReps,
@@ -1009,9 +1059,9 @@ class _TrainingScreenState extends State<TrainingScreen> {
                             crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
                               Expanded(
-                                flex: 6,
+                                flex: 7,
                                 child: SizedBox(
-                                  height: 196,
+                                  height: 224,
                                   child: FutureBuilder<AnatomyAtlas>(
                                     future: AnatomyAtlas.load(
                                       sex: app.profile.sex,

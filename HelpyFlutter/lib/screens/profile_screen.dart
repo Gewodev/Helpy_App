@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -175,21 +176,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
       setCaloriesAndMacros(setModal, profile.targetCalories);
     }
 
-    final presets = <({String label, int kcal})>[
+    final presets = <({String id, String label, int kcal})>[
       (
-        label: 'Corte suave (−15%)',
+        id: 'soft_cut',
+        label: 'Déficit suave (−15%)',
         kcal: (profile.tdee * 0.85).round().clamp(safeMin, 6000),
       ),
       (
-        label: 'Corte óptimo (−20%)',
+        id: 'opt_cut',
+        label: 'Déficit moderado (−20%)',
         kcal: (profile.tdee * 0.80).round().clamp(safeMin, 6000),
       ),
       (
-        label: 'Mantener (TDEE)',
+        id: 'maintain',
+        label: 'Mantener peso',
         kcal: profile.tdee.round().clamp(safeMin, 6000),
       ),
       (
-        label: 'Volumen (+10%)',
+        id: 'lean_bulk',
+        label: 'Subida gradual (+10%)',
         kcal: (profile.tdee * 1.10).round().clamp(safeMin, 6000),
       ),
     ];
@@ -212,9 +217,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             MacroEditStatus.caution => c.warning,
             MacroEditStatus.risk => c.danger,
           };
-          final bmrMethod = profile.usesKatchMcArdle
-              ? 'Katch-McArdle'
-              : 'Mifflin-St Jeor (1990)';
           final deltaPct = profile.tdee > 0
               ? ((calories - profile.tdee) / profile.tdee) * 100
               : 0.0;
@@ -222,6 +224,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
           final paceText = estPaceKgWeek.abs() < 0.05
               ? 'Mantenimiento'
               : '${estPaceKgWeek > 0 ? '+' : ''}${estPaceKgWeek.toStringAsFixed(2).replaceAll('.', ',')} kg/sem';
+          String? selectedPresetId;
+          for (final preset in presets) {
+            if ((calories - preset.kcal).abs() <= 20) {
+              selectedPresetId = preset.id;
+              break;
+            }
+          }
           final targetW = profile.targetWeight;
           int? projectedWeeks;
           if (targetW != null && estPaceKgWeek.abs() >= 0.05) {
@@ -280,27 +289,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   AppCard(
                     color: c.tint,
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(14),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          '$bmrMethod · BMR ${profile.bmr.round()} · TDEE ${profile.tdee.round()} kcal',
+                          'Tu gasto diario estimado: ${profile.tdee.round()} kcal',
                           style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: 13,
                             fontWeight: FontWeight.w700,
                             color: c.ink,
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 6),
                         Wrap(
                           spacing: 6,
-                          runSpacing: 4,
+                          runSpacing: 6,
                           children: [
                             PillBadge(
-                              label:
-                                  '${deltaPct >= 0 ? '+' : ''}${deltaPct.toStringAsFixed(0)}% vs TDEE',
+                              label: deltaPct.abs() < 2
+                                  ? 'En equilibrio'
+                                  : '${deltaPct >= 0 ? '+' : ''}${deltaPct.toStringAsFixed(0)}% vs tu gasto',
                               background: c.surface,
                               foreground: c.ink,
                               borderColor: c.border,
@@ -320,49 +330,59 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ),
                           ],
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Piso proteico ISSN: 1,2–2,2 g/kg · Grasa esencial ≥ 0,7 g/kg',
-                          style: TextStyle(fontSize: 11.5, color: c.inkSoft),
-                        ),
-                        const SizedBox(height: 4),
-                        TextButton.icon(
-                          onPressed: () => applyRecommended(setModal),
-                          icon: const Icon(Icons.restart_alt_rounded, size: 16),
-                          label: Text(
-                            'Restaurar recomendado (${profile.targetCalories} kcal)',
-                          ),
-                          style: TextButton.styleFrom(
-                            padding: EdgeInsets.zero,
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: () => applyRecommended(setModal),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 44),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              backgroundColor: c.surface,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            icon: const Icon(
+                              Icons.restart_alt_rounded,
+                              size: 18,
+                            ),
+                            label: Text(
+                              'Restaurar recomendado (${profile.targetCalories} kcal)',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Atajos científicos',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: c.inkSoft,
+                  const SizedBox(height: 14),
+                  DropdownButtonFormField<String>(
+                    initialValue: selectedPresetId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Ritmo calórico',
+                      hintText: 'Personalizado',
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
+                    items: [
                       for (final preset in presets)
-                        ChoiceChip(
-                          label: Text(preset.label),
-                          selected: (calories - preset.kcal).abs() <= 20,
-                          onSelected: (_) =>
-                              setCaloriesAndMacros(setModal, preset.kcal),
+                        DropdownMenuItem<String>(
+                          value: preset.id,
+                          child: Text(
+                            '${preset.label} · ${preset.kcal} kcal',
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                     ],
+                    onChanged: (id) {
+                      if (id == null) return;
+                      final match = presets.firstWhere((p) => p.id == id);
+                      setCaloriesAndMacros(setModal, match.kcal);
+                    },
                   ),
                   const SizedBox(height: 12),
                   AppCard(
@@ -462,31 +482,38 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
+                  const SizedBox(height: 14),
+                  DropdownButtonFormField<DietType>(
+                    initialValue: diet,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Estilo de alimentación',
+                    ),
+                    items: [
                       for (final item in DietType.values)
-                        ChoiceChip(
-                          label: Text(item.label.split(' ').first),
-                          selected: diet == item,
-                          onSelected: (_) {
-                            final next = profile.macrosForDiet(
-                              item,
-                              caloriesOverride: calories,
-                            );
-                            setModal(() {
-                              diet = item;
-                              protein = next.protein;
-                              carbs = next.carbs;
-                              fat = next.fat;
-                            });
-                          },
+                        DropdownMenuItem<DietType>(
+                          value: item,
+                          child: Text(
+                            item.label,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                     ],
+                    onChanged: (item) {
+                      if (item == null) return;
+                      final next = profile.macrosForDiet(
+                        item,
+                        caloriesOverride: calories,
+                      );
+                      setModal(() {
+                        diet = item;
+                        protein = next.protein;
+                        carbs = next.carbs;
+                        fat = next.fat;
+                      });
+                    },
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(999),
                     child: SizedBox(
@@ -936,7 +963,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 child: Text(
                                   bodyFat == null
                                       ? '% grasa corporal (opcional)'
-                                      : 'Grasa corporal: ${bodyFat!.toStringAsFixed(0)}% (Katch-McArdle)',
+                                      : 'Grasa corporal: ${bodyFat!.toStringAsFixed(0)}% (estimación precisa)',
                                   style: TextStyle(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w700,
@@ -966,7 +993,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ),
                           ] else
                             Text(
-                              'Actívalo si conoces tu % de grasa para calcular tu BMR con Katch-McArdle.',
+                              'Actívalo si conoces tu % de grasa para afinar tu cálculo diario.',
                               style: TextStyle(
                                 fontSize: 11.5,
                                 color: c.inkSoft,
@@ -1430,9 +1457,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       context,
       title: 'Cambiar sexo biológico',
       message:
-          'Pasar de $currentLabel a $nextLabel actualiza tus ecuaciones metabólicas y tu atlas anatómico. Luego deberás esperar 30 días para cambiarlo nuevamente.',
+          'Pasar de $currentLabel a $nextLabel actualiza tus metas diarias y tu mapa muscular. Luego deberás esperar 30 días para cambiarlo nuevamente.',
       confirmLabel: 'Cambiar a $nextLabel',
-      icon: Icons.tune_rounded,
     );
     if (confirm != true || !context.mounted) return;
     final updated = profile.copyWith(
@@ -1445,10 +1471,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       context,
       title: '¿Reformular tu plan nutricional?',
       message:
-          'Helpy puede recalcular tus calorías y macronutrientes desde hoy con el nuevo parámetro biológico.',
+          'Helpy puede recalcular tus calorías y macros desde hoy con el nuevo ajuste.',
       confirmLabel: 'Reformular plan',
       cancelLabel: 'Ahora no',
-      icon: Icons.refresh_rounded,
     );
     if (reformulate == true && context.mounted) {
       final macros = updated.macrosForDiet(app.dietType);
@@ -1462,6 +1487,195 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (context.mounted) {
         showToast(context, 'Plan nutricional actualizado.');
       }
+    }
+  }
+
+  Future<void> _openPersonalDataModal(
+    BuildContext context,
+    AppProvider app,
+  ) async {
+    final profile = app.profile;
+    final ageCtrl = TextEditingController(text: profile.age.round().toString());
+    final heightCtrl = TextEditingController(
+      text: profile.height.round().toString(),
+    );
+    const activities = [
+      'Sedentario',
+      'Ligeramente Activo',
+      'Moderadamente Activo',
+      'Muy Activo',
+    ];
+    const goals = [
+      'Bajar Grasa',
+      'Aumentar Masa Muscular',
+      'Recomposición corporal',
+      'Mantener Peso',
+      'Rendimiento y fuerza',
+    ];
+    var activity = activities.contains(profile.activityLevel)
+        ? profile.activityLevel
+        : activities[1];
+    var goal = goals.contains(profile.mainGoal) ? profile.mainGoal : goals[0];
+    var saving = false;
+
+    try {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (sheet) => StatefulBuilder(
+          builder: (sheetCtx, setModal) {
+            final c = HelpyTokens.of(sheetCtx);
+            return SafeArea(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  10,
+                  20,
+                  24 + MediaQuery.viewInsetsOf(sheetCtx).bottom,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Datos personales',
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 19,
+                              fontWeight: FontWeight.w800,
+                              color: c.ink,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Cerrar',
+                          onPressed: () => Navigator.pop(sheet),
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: ageCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Edad (años)',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: TextField(
+                            controller: heightCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Estatura (cm)',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    DropdownButtonFormField<String>(
+                      initialValue: activity,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Actividad diaria',
+                      ),
+                      items: [
+                        for (final item in activities)
+                          DropdownMenuItem<String>(
+                            value: item,
+                            child: Text(item, overflow: TextOverflow.ellipsis),
+                          ),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setModal(() => activity = v);
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    DropdownButtonFormField<String>(
+                      initialValue: goal,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Objetivo principal',
+                      ),
+                      items: [
+                        for (final item in goals)
+                          DropdownMenuItem<String>(
+                            value: item,
+                            child: Text(item, overflow: TextOverflow.ellipsis),
+                          ),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setModal(() => goal = v);
+                      },
+                    ),
+                    const SizedBox(height: 20),
+                    FilledButton(
+                      onPressed: saving
+                          ? null
+                          : () async {
+                              final parsedAge =
+                                  double.tryParse(ageCtrl.text.trim()) ??
+                                  profile.age;
+                              final parsedHeight =
+                                  double.tryParse(heightCtrl.text.trim()) ??
+                                  profile.height;
+                              if (parsedAge < 12 ||
+                                  parsedAge > 100 ||
+                                  parsedHeight < 120 ||
+                                  parsedHeight > 235) {
+                                showToast(
+                                  sheetCtx,
+                                  'Revisa tu edad (12–100) y estatura (120–235 cm).',
+                                  error: true,
+                                );
+                                return;
+                              }
+                              setModal(() => saving = true);
+                              final updated = profile.copyWith(
+                                age: parsedAge,
+                                height: parsedHeight,
+                                activityLevel: activity,
+                                mainGoal: goal,
+                              );
+                              await app.saveProfile(updated);
+                              if (!sheet.mounted) return;
+                              Navigator.pop(sheet);
+                              if (context.mounted) {
+                                showToast(
+                                  context,
+                                  'Datos personales actualizados.',
+                                );
+                              }
+                            },
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                      ),
+                      child: saving
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Guardar datos'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      );
+    } finally {
+      ageCtrl.dispose();
+      heightCtrl.dispose();
     }
   }
 
@@ -1733,191 +1947,43 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              // 2. Plan nutricional con anillos circulares y estado dinámico
+              // 2. Plan nutricional al estilo Diario (kcal + llama + 3 tarjetas macro)
               const SectionHeader('Plan nutricional'),
               const SizedBox(height: 10),
-              AppCard(
-                borderRadius: 20,
-                padding: const EdgeInsets.all(16),
-                child: Builder(
-                  builder: (_) {
-                    final eval = profile.evaluateMacroEdit(
-                      diet: app.dietType,
-                      calories: app.targetCalories,
-                      protein: app.proteinGoal,
-                      carbs: app.carbsGoal,
-                      fat: app.fatGoal,
-                    );
-                    final delta = app.targetCalories - profile.tdee.round();
-                    final statusLabel = delta <= -550
-                        ? 'Déficit exigente'
-                        : (delta <= -120
-                              ? 'Déficit moderado'
-                              : (delta >= 450
-                                    ? 'Superávit alto'
-                                    : (delta >= 120
-                                          ? 'Superávit limpio'
-                                          : 'Equilibrio')));
-                    final statusColor = switch (eval.status) {
-                      MacroEditStatus.optimal => c.success,
-                      MacroEditStatus.caution => c.warning,
-                      MacroEditStatus.risk => c.danger,
-                    };
-                    final macroKcal =
-                        (app.proteinGoal * 4 +
-                                app.carbsGoal * 4 +
-                                app.fatGoal * 9)
-                            .clamp(1, 20000);
-                    return LayoutBuilder(
-                      builder: (_, box) {
-                        final compact = box.maxWidth < 290;
-                        final kcalRing = CircularProgressRing(
-                          progress:
-                              (app.targetCalories /
-                                      (profile.tdee > 0
-                                          ? profile.tdee * 1.15
-                                          : 2400))
-                                  .clamp(0.15, 1.0),
-                          size: compact ? 76 : 84,
-                          strokeWidth: 7.5,
-                          color: c.accent,
-                          trackColor: c.tint,
-                          semanticsLabel: 'Calorías diarias',
-                          child: Padding(
-                            padding: const EdgeInsets.all(10),
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    '${app.targetCalories}',
-                                    style: TextStyle(
-                                      fontFamily: 'Inter',
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.w800,
-                                      color: c.ink,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                  ),
-                                  Text(
-                                    'kcal',
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: c.inkSoft,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                        final macroRingsRow = Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                          children: [
-                            Flexible(
-                              child: _ProfileMacroRing(
-                                label: 'Prot.',
-                                grams: app.proteinGoal,
-                                progress: ((app.proteinGoal * 4) / macroKcal)
-                                    .clamp(0.08, 1.0),
-                                color: c.protein,
-                              ),
-                            ),
-                            Flexible(
-                              child: _ProfileMacroRing(
-                                label: 'Carb.',
-                                grams: app.carbsGoal,
-                                progress: ((app.carbsGoal * 4) / macroKcal)
-                                    .clamp(0.08, 1.0),
-                                color: c.carbs,
-                              ),
-                            ),
-                            Flexible(
-                              child: _ProfileMacroRing(
-                                label: 'Grasas',
-                                grams: app.fatGoal,
-                                progress: ((app.fatGoal * 9) / macroKcal).clamp(
-                                  0.08,
-                                  1.0,
-                                ),
-                                color: c.fat,
-                              ),
-                            ),
-                          ],
-                        );
-                        final statusCard = Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            color: statusColor.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: statusColor.withValues(alpha: 0.35),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 8,
-                                height: 8,
-                                decoration: BoxDecoration(
-                                  color: statusColor,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  statusLabel,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: statusColor,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Flexible(
-                                fit: FlexFit.loose,
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(
-                                    delta.abs() < 40
-                                        ? 'TDEE'
-                                        : '${delta > 0 ? '+' : '−'}${delta.abs()}',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: statusColor,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                        final editBtn = OutlinedButton.icon(
-                          onPressed: () =>
-                              _openNutritionGoalsModal(context, app),
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 44),
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
-                          ),
-                          icon: const Icon(Icons.edit_outlined, size: 17),
-                          label: const Text('Editar'),
-                        );
-                        return Column(
+              Builder(
+                builder: (_) {
+                  final eval = profile.evaluateMacroEdit(
+                    diet: app.dietType,
+                    calories: app.targetCalories,
+                    protein: app.proteinGoal,
+                    carbs: app.carbsGoal,
+                    fat: app.fatGoal,
+                  );
+                  final delta = app.targetCalories - profile.tdee.round();
+                  final statusLabel = delta <= -550
+                      ? 'Déficit exigente'
+                      : (delta <= -120
+                            ? 'Déficit moderado'
+                            : (delta >= 450
+                                  ? 'Superávit alto'
+                                  : (delta >= 120
+                                        ? 'Superávit limpio'
+                                        : 'En equilibrio')));
+                  final statusColor = switch (eval.status) {
+                    MacroEditStatus.optimal => c.success,
+                    MacroEditStatus.caution => c.warning,
+                    MacroEditStatus.risk => c.danger,
+                  };
+                  final deltaText = delta.abs() < 40
+                      ? 'Equilibrio'
+                      : '${delta > 0 ? '+' : '−'}${delta.abs()} kcal';
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      AppCard(
+                        borderRadius: 20,
+                        padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+                        child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Wrap(
@@ -1932,9 +1998,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       : 'Meta diaria',
                                   style: TextStyle(
                                     fontFamily: 'Inter',
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w800,
-                                    color: c.ink,
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: c.inkSoft,
                                   ),
                                 ),
                                 PillBadge(
@@ -1945,67 +2011,271 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 ),
                               ],
                             ),
-                            if (profile.isTeenPlan) ...[
-                              const SizedBox(height: 4),
-                              Text(
-                                'Calibrado con pisos seguros para etapa de crecimiento',
-                                style: TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontSize: 12,
-                                  color: c.inkSoft,
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          '${app.targetCalories}',
+                                          style: TextStyle(
+                                            fontFamily: 'Inter',
+                                            fontSize: 38,
+                                            height: 1.0,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: -1.1,
+                                            color: c.ink,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        'Calorías objetivo por día',
+                                        style: TextStyle(
+                                          fontFamily: 'Inter',
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w500,
+                                          color: c.inkSoft,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                            ],
+                                const SizedBox(width: 12),
+                                CircularProgressRing(
+                                  progress:
+                                      (app.targetCalories /
+                                              (profile.tdee > 0
+                                                  ? profile.tdee * 1.15
+                                                  : 2400))
+                                          .clamp(0.18, 1.0),
+                                  size: 74,
+                                  strokeWidth: 7,
+                                  color: c.accent,
+                                  trackColor: c.tint,
+                                  semanticsLabel: 'Calorías diarias',
+                                  child: MacroFlameIcon(
+                                    size: 26,
+                                    color: c.accent,
+                                  ),
+                                ),
+                              ],
+                            ),
                             const SizedBox(height: 14),
-                            if (compact) ...[
-                              Center(child: kcalRing),
-                              const SizedBox(height: 12),
-                              macroRingsRow,
-                            ] else
-                              Row(
-                                children: [
-                                  kcalRing,
-                                  const SizedBox(width: 12),
-                                  Expanded(child: macroRingsRow),
-                                ],
-                              ),
-                            const SizedBox(height: 14),
-                            if (compact) ...[
-                              statusCard,
-                              const SizedBox(height: 8),
-                              editBtn,
-                            ] else
-                              Row(
-                                children: [
-                                  editBtn,
-                                  const SizedBox(width: 10),
-                                  Expanded(child: statusCard),
-                                ],
-                              ),
+                            LayoutBuilder(
+                              builder: (_, box) {
+                                final compact =
+                                    box.maxWidth < 290 ||
+                                    MediaQuery.textScalerOf(context).scale(14) >
+                                        17;
+                                final editBtn = OutlinedButton.icon(
+                                  onPressed: () =>
+                                      _openNutritionGoalsModal(context, app),
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(0, 44),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 10,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.edit_outlined,
+                                    size: 17,
+                                  ),
+                                  label: const Text('Editar'),
+                                );
+                                final statusCard = Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: statusColor.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: statusColor.withValues(
+                                        alpha: 0.35,
+                                      ),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 8,
+                                        height: 8,
+                                        decoration: BoxDecoration(
+                                          color: statusColor,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 7),
+                                      Expanded(
+                                        child: Text(
+                                          statusLabel,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: statusColor,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Flexible(
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Text(
+                                            deltaText,
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: statusColor,
+                                              fontFeatures: const [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                                if (compact) {
+                                  return Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      statusCard,
+                                      const SizedBox(height: 8),
+                                      editBtn,
+                                    ],
+                                  );
+                                }
+                                return Row(
+                                  children: [
+                                    editBtn,
+                                    const SizedBox(width: 10),
+                                    Expanded(child: statusCard),
+                                  ],
+                                );
+                              },
+                            ),
                           ],
-                        );
-                      },
-                    );
-                  },
-                ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _ProfileMacroMiniCard(
+                              label: 'Proteína',
+                              grams: app.proteinGoal,
+                              color: c.protein,
+                              icon: MacroDrumstickIcon(
+                                size: 15,
+                                color: c.protein,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _ProfileMacroMiniCard(
+                              label: 'Carbos',
+                              grams: app.carbsGoal,
+                              color: c.carbs,
+                              icon: MacroWheatIcon(size: 15, color: c.carbs),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _ProfileMacroMiniCard(
+                              label: 'Grasas',
+                              grams: app.fatGoal,
+                              color: c.fat,
+                              icon: MacroAvocadoIcon(size: 15, color: c.fat),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: 16),
-              // Datos personales controlados
+              // Datos personales independientes del plan nutricional
               const SectionHeader('Datos personales'),
               const SizedBox(height: 10),
               GroupedSurface(
                 children: [
                   ListTile(
+                    leading: Icon(Icons.cake_outlined, color: c.accent),
+                    title: const Text('Edad'),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '${profile.effectiveAge.round()} años',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: c.inkSoft,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        const Icon(Icons.chevron_right_rounded),
+                      ],
+                    ),
+                    onTap: () => _openPersonalDataModal(context, app),
+                  ),
+                  ListTile(
+                    leading: Icon(Icons.straighten_rounded, color: c.accent),
+                    title: const Text('Estatura'),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '${profile.height.round()} cm',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: c.inkSoft,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        const Icon(Icons.chevron_right_rounded),
+                      ],
+                    ),
+                    onTap: () => _openPersonalDataModal(context, app),
+                  ),
+                  ListTile(
                     leading: Icon(
-                      Icons.person_outline_rounded,
+                      Icons.directions_run_rounded,
                       color: c.accent,
                     ),
-                    title: const Text('Resumen personal'),
-                    subtitle: Text(
-                      '${profile.sex == 'F' ? 'Femenino' : 'Masculino'} · ${profile.age} años · ${profile.height.round()} cm · ${profile.mainGoal} · ${profile.activityLevel}',
-                    ),
+                    title: const Text('Actividad diaria'),
+                    subtitle: Text(profile.activityLevel),
                     trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => _openNutritionGoalsModal(context, app),
+                    onTap: () => _openPersonalDataModal(context, app),
+                  ),
+                  ListTile(
+                    leading: Icon(Icons.track_changes_rounded, color: c.accent),
+                    title: const Text('Objetivo principal'),
+                    subtitle: Text(profile.mainGoal),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => _openPersonalDataModal(context, app),
                   ),
                   ListTile(
                     leading: Icon(
@@ -2070,6 +2340,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           : () => app.syncSteps(requestPermission: true),
                       icon: const Icon(Icons.sync_rounded),
                     ),
+                  ),
+                  SwitchListTile.adaptive(
+                    title: const Text('Sincronizar agua con Health Connect'),
+                    subtitle: Text(
+                      profile.syncWaterWithHealth
+                          ? 'El agua de hoy se lee y guarda automáticamente'
+                          : 'Modo manual: usa los botones − / + en Diario',
+                    ),
+                    value: profile.syncWaterWithHealth,
+                    onChanged: (v) async {
+                      await app.saveProfile(
+                        profile.copyWith(syncWaterWithHealth: v),
+                      );
+                      if (v) unawaited(app.syncSteps());
+                    },
                   ),
                   ListenableBuilder(
                     listenable: HelpyThemeController.instance,
@@ -2188,59 +2473,76 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 }
 
-class _ProfileMacroRing extends StatelessWidget {
-  const _ProfileMacroRing({
+class _ProfileMacroMiniCard extends StatelessWidget {
+  const _ProfileMacroMiniCard({
     required this.label,
     required this.grams,
-    required this.progress,
     required this.color,
+    required this.icon,
   });
 
   final String label;
   final int grams;
-  final double progress;
   final Color color;
+  final Widget icon;
 
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        CircularProgressRing(
-          progress: progress,
-          size: 56,
-          strokeWidth: 5,
-          color: color,
-          trackColor: c.tint,
-          semanticsLabel: '$label $grams gramos',
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Padding(
-              padding: const EdgeInsets.all(6),
-              child: Text(
-                '${grams}g',
-                style: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: c.ink,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+    return AppCard(
+      color: c.surface,
+      borderRadius: 18,
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
                 ),
+                child: Center(child: icon),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: c.inkSoft,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              '${grams}g',
+              style: TextStyle(
+                fontFamily: 'Inter',
+                fontSize: 19,
+                height: 1.05,
+                fontWeight: FontWeight.w800,
+                color: c.ink,
+                letterSpacing: -0.4,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ),
-        ),
-        const SizedBox(height: 5),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            color: c.inkSoft,
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

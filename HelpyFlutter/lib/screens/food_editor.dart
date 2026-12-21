@@ -11,6 +11,7 @@ import '../services/food_rag_engine.dart';
 import '../services/food_search_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/food_icons.dart';
 import 'search_screen.dart';
 
 Future<bool> openFoodEditor(
@@ -1285,6 +1286,10 @@ class _ExpandableIngredientTile extends StatelessWidget {
           children: [
             Row(
               children: [
+                if (buildExactFoodIcon(name, size: 32) case final icon?) ...[
+                  icon,
+                  const SizedBox(width: 10),
+                ],
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

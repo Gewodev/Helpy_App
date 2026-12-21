@@ -116,7 +116,7 @@ test('rejects invalid path, method, media type, magic bytes, and payload limits'
   res = await worker.fetch(
     internalRequest('https://example.com/estimate', {
       method: 'POST',
-      headers: { 'Content-Type': 'image/jpeg', 'Content-Length': '1500001' },
+      headers: { 'Content-Type': 'image/jpeg', 'Content-Length': '3000001' },
       body: jpegBytes,
     }),
     env,
@@ -124,11 +124,11 @@ test('rejects invalid path, method, media type, magic bytes, and payload limits'
   assert.equal(res.status, 413);
   assert.deepEqual(await res.json(), { error: 'image_too_large' });
 
-  // Stream larger than 1.5 MB without Content-Length header.
+  // Stream larger than 3 MB without Content-Length header.
   const oversizedStream = new ReadableStream({
     start(controller) {
-      controller.enqueue(new Uint8Array(900_000));
-      controller.enqueue(new Uint8Array(700_000));
+      controller.enqueue(new Uint8Array(1_600_000));
+      controller.enqueue(new Uint8Array(1_500_000));
       controller.close();
     },
   });

@@ -394,16 +394,23 @@ class AppProvider extends ChangeNotifier {
 
   int caloriesForDay(DateTime day) =>
       logsForDay(day).fold(0, (sum, log) => sum + log.calories);
-  int waterForDay(DateTime day) {
+  bool get isHealthWaterAutoSynced =>
+      profile.syncWaterWithHealth &&
+      (steps.status == StepsStatus.ok || steps.status == StepsStatus.noData) &&
+      steps.waterConnected;
+
+  int waterMlForDay(DateTime day) {
     final key = dayKey(day);
-    final local = _waterByDay[key] ?? 0;
-    if (key == dayKey(DateTime.now()) &&
-        steps.status == StepsStatus.ok &&
-        steps.waterMl > 0) {
-      final healthGlasses = (steps.waterMl / waterStepMl).round();
-      if (healthGlasses > local) return healthGlasses;
+    if (key == dayKey(DateTime.now()) && isHealthWaterAutoSynced) {
+      return steps.waterMl;
     }
-    return local;
+    return (_waterByDay[key] ?? 0) * waterStepMl;
+  }
+
+  int waterForDay(DateTime day) {
+    final ml = waterMlForDay(day);
+    if (ml <= 0) return 0;
+    return (ml / waterStepMl).round();
   }
 
   Set<int> habitDaysFor(int habitId) => _habitDays[habitId] ?? const {};
@@ -1075,7 +1082,7 @@ class AppProvider extends ChangeNotifier {
   }
 
   Future<void> syncStepsIfStale({
-    Duration maxAge = const Duration(minutes: 3),
+    Duration maxAge = const Duration(seconds: 45),
   }) async {
     final last = _lastStepsSyncAt;
     if (last != null && DateTime.now().difference(last) < maxAge) return;
@@ -1089,24 +1096,37 @@ class AppProvider extends ChangeNotifier {
     }
     final session = _session;
     final requestedDay = dayKey(DateTime.now());
+    final prev = _steps;
+    final shouldShowSpinner =
+        requestPermission || _steps.status == StepsStatus.unknown;
     _stepsLoading = true;
-    _notify();
+    if (shouldShowSpinner) _notify();
+    var changed = shouldShowSpinner;
     var retryWithPermission = false;
     try {
       final result = await _readSteps(requestPermission: requestPermission);
       if (!_active(session)) return;
       _steps = result;
       _lastStepsSyncAt = DateTime.now();
+      if (result.status != prev.status ||
+          result.steps != prev.steps ||
+          result.activeCalories != prev.activeCalories ||
+          result.waterMl != prev.waterMl ||
+          result.distanceMeters != prev.distanceMeters ||
+          result.waterConnected != prev.waterConnected) {
+        changed = true;
+      }
     } catch (_) {
       if (!_active(session)) return;
       _steps = const StepsReading(StepsStatus.unavailable);
+      if (prev.status != StepsStatus.unavailable) changed = true;
     } finally {
       if (_active(session)) {
         _stepsDay = requestedDay;
         _stepsLoading = false;
         retryWithPermission = _pendingStepsPermission && !requestPermission;
         _pendingStepsPermission = false;
-        _notify();
+        if (changed) _notify();
       }
     }
     if (_active(session) &&
@@ -1237,7 +1257,7 @@ class AppProvider extends ChangeNotifier {
         final isToday = dayKey(now) == key;
         final at = isToday ? now : DateTime(day.year, day.month, day.day, 12);
         await _db.addWater(userId, 1, at);
-        if (isToday) {
+        if (isToday && profile.syncWaterWithHealth) {
           unawaited(HealthService.instance.writeWaterMl(waterStepMl, at: at));
         }
       } else {
