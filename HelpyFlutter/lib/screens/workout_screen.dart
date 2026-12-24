@@ -500,7 +500,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                                           Icons.chevron_left_rounded,
                                           size: 18,
                                         ),
-                                        label: const Text('Anterior'),
+                                        label: const FitLabel('Anterior'),
                                       ),
                                     ),
                                     const SizedBox(width: 10),
@@ -515,7 +515,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                                           Icons.chevron_right_rounded,
                                           size: 18,
                                         ),
-                                        label: const Text('Siguiente'),
+                                        label: const FitLabel('Siguiente'),
                                       ),
                                     ),
                                   ],
@@ -2365,7 +2365,7 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
           Expanded(
             child: FilledButton(
               onPressed: _advanceTimedPhase,
-              child: const Text('Siguiente paso'),
+              child: const FitLabel('Siguiente paso'),
             ),
           ),
           const SizedBox(width: 8),
