@@ -1,6 +1,13 @@
 import 'dart:math' as math;
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:path_drawing/path_drawing.dart';
 import '../theme/app_colors.dart';
+import 'motion.dart';
+
+export 'ios_widgets.dart';
+export 'motion.dart';
 
 /// Max content width so layouts don't stretch on tablets / landscape.
 const double kMaxContentWidth = 560;
@@ -71,20 +78,22 @@ class _TactileTapState extends State<TactileTap> {
     onPointerUp: (_) => _setPressed(false),
     onPointerCancel: (_) => _setPressed(false),
     child: AnimatedScale(
-      scale: widget.enabled && _pressed ? 0.982 : 1.0,
-      duration: const Duration(milliseconds: 110),
-      curve: Curves.easeOutCubic,
+      scale: widget.enabled && _pressed ? 0.97 : 1.0,
+      duration: HelpyMotion.press,
+      curve: HelpyMotion.easeOut,
       child: widget.child,
     ),
   );
 }
 
-/// Elevated-flat card with hairline border and Helpy rounded corners.
+/// Tarjeta opaca de esquina continua. Sin borde: la separa el fondo agrupado.
 class AppCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final VoidCallback? onTap;
   final Color? color;
+
+  /// Solo para marcar un estado (selección, aviso). Por defecto no hay borde.
   final Color? borderColor;
   final double borderRadius;
   final bool elevated;
@@ -96,20 +105,24 @@ class AppCard extends StatelessWidget {
     this.onTap,
     this.color,
     this.borderColor,
-    this.borderRadius = 20,
+    this.borderRadius = AppRadius.lg,
     this.elevated = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(borderRadius),
-      side: BorderSide(color: borderColor ?? c.border),
-    );
+    final outline = borderColor;
     final card = Material(
       color: color ?? c.surface,
-      shape: shape,
+      elevation: elevated ? 10 : 0,
+      shadowColor: Colors.black.withValues(alpha: 0.24),
+      shape: AppRadius.shape(
+        borderRadius,
+        side: outline == null || outline == c.border
+            ? BorderSide.none
+            : BorderSide(color: outline),
+      ),
       clipBehavior: Clip.antiAlias,
       child: onTap == null
           ? Padding(padding: padding, child: child)
@@ -122,17 +135,17 @@ class AppCard extends StatelessWidget {
   }
 }
 
-/// Architectural Apple flat inset container with crisp hairline borders (zero gradients).
+/// Tarjeta principal de una pantalla. Igual que [AppCard], con más aire.
 class BezelCard extends StatelessWidget {
   const BezelCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(18),
+    this.padding = const EdgeInsets.all(20),
     this.color,
     this.outerColor,
     this.outerBorderColor,
     this.innerBorderColor,
-    this.outerRadius = 24,
+    this.outerRadius = AppRadius.xl,
     this.onTap,
   });
 
@@ -146,41 +159,22 @@ class BezelCard extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final c = HelpyTokens.of(context);
-    final innerRadius = math.max(8.0, outerRadius - 4);
-    final coreShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(innerRadius),
-      side: BorderSide(color: innerBorderColor ?? c.border),
-    );
-    final innerBody = Padding(padding: padding, child: child);
-    final core = Material(
-      color: color ?? c.surface,
-      shape: coreShape,
-      clipBehavior: Clip.antiAlias,
-      child: onTap == null
-          ? innerBody
-          : InkWell(onTap: onTap, child: innerBody),
-    );
-    final framed = DecoratedBox(
-      decoration: BoxDecoration(
-        color: outerColor ?? c.bezelOuter,
-        borderRadius: BorderRadius.circular(outerRadius),
-        border: Border.all(color: outerBorderColor ?? c.border),
-      ),
-      child: Padding(padding: const EdgeInsets.all(4), child: core),
-    );
-    return onTap == null ? framed : TactileTap(child: framed);
-  }
+  Widget build(BuildContext context) => AppCard(
+    padding: padding,
+    color: color ?? HelpyTokens.of(context).surface,
+    borderRadius: outerRadius,
+    onTap: onTap,
+    child: child,
+  );
 }
 
-/// Executive pill CTA with Button-in-Button trailing circular icon disc.
+/// Botón principal de iOS: cápsula a todo el ancho con la etiqueta centrada.
 class ActionPillButton extends StatelessWidget {
   const ActionPillButton({
     super.key,
     required this.label,
     required this.onPressed,
-    this.icon = Icons.arrow_forward_rounded,
+    this.icon,
     this.busy = false,
     this.backgroundColor,
     this.foregroundColor,
@@ -188,7 +182,9 @@ class ActionPillButton extends StatelessWidget {
 
   final String label;
   final VoidCallback? onPressed;
-  final IconData icon;
+
+  /// Símbolo opcional delante de la etiqueta.
+  final IconData? icon;
   final bool busy;
   final Color? backgroundColor;
   final Color? foregroundColor;
@@ -196,77 +192,55 @@ class ActionPillButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final disabled = onPressed == null;
-    final bgColor = disabled
-        ? c.ink.withValues(alpha: 0.14)
-        : (backgroundColor ?? c.accent);
-    final fgColor = disabled ? c.inkFaint : (foregroundColor ?? c.onAccent);
+    final disabled = onPressed == null && !busy;
+    final bg = disabled ? c.tint : (backgroundColor ?? c.accent);
+    final fg = disabled ? c.inkFaint : (foregroundColor ?? c.onAccent);
+    final tap = busy || onPressed == null
+        ? null
+        : () {
+            HapticFeedback.lightImpact();
+            onPressed!();
+          };
 
-    return TactileTap(
-      enabled: !disabled,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: [
-            if (!disabled && !isDark)
-              BoxShadow(
-                color: bgColor.withValues(alpha: 0.12),
-                blurRadius: 10,
-                offset: const Offset(0, 3),
-              ),
-          ],
-        ),
+    return Semantics(
+      button: true,
+      enabled: tap != null,
+      child: TactileTap(
+        enabled: tap != null,
         child: Material(
-          color: bgColor,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: isDark && !disabled
-                ? BorderSide(color: c.border.withValues(alpha: 0.45), width: 1)
-                : BorderSide.none,
-          ),
+          color: bg,
+          shape: const StadiumBorder(),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: busy ? null : onPressed,
+            onTap: tap,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 52),
+              constraints: const BoxConstraints(
+                minHeight: 54,
+                minWidth: double.infinity,
+              ),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 10, 12, 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 22,
+                  vertical: 10,
+                ),
                 child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Expanded(
+                    if (busy) ...[
+                      CupertinoActivityIndicator(color: fg, radius: 9),
+                      const SizedBox(width: 10),
+                    ] else if (icon != null) ...[
+                      Icon(icon, size: 19, color: fg),
+                      const SizedBox(width: 8),
+                    ],
+                    Flexible(
                       child: Text(
                         label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: 'Inter',
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: -0.1,
-                          color: fgColor,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: fgColor.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: SizedBox.square(
-                        dimension: 32,
-                        child: Center(
-                          child: busy
-                              ? SizedBox.square(
-                                  dimension: 15,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: fgColor,
-                                  ),
-                                )
-                              : Icon(icon, size: 17, color: fgColor),
-                        ),
+                        style: Theme.of(
+                          context,
+                        ).textTheme.titleLarge?.copyWith(color: fg),
                       ),
                     ),
                   ],
@@ -280,7 +254,7 @@ class ActionPillButton extends StatelessWidget {
   }
 }
 
-/// Consistent editorial section header with optional count or trailing action.
+/// Título de sección con contador o acción al final.
 class SectionHeader extends StatelessWidget {
   const SectionHeader(this.title, {super.key, this.trailing, this.action});
 
@@ -290,39 +264,42 @@ class SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = HelpyTokens.of(context);
     final t = Theme.of(context).textTheme;
-    return Row(
-      children: [
-        Expanded(
-          child: Text(title, style: t.headlineSmall?.copyWith(color: c.ink)),
-        ),
-        if (action case final widget?)
-          widget
-        else if (trailing case final label?)
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: c.inkSoft,
-              fontFeatures: const [FontFeature.tabularFigures()],
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: LetterReveal(title, style: t.headlineSmall),
             ),
           ),
-      ],
+          if (action case final widget?)
+            widget
+          else if (trailing case final label?)
+            Text(
+              label,
+              style: t.bodyMedium?.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
 
-/// Clean hairline-separated grouped container adhering to Helpy card tokens.
+/// Lista agrupada de iOS: una sola superficie y separadores con sangría.
 class GroupedSurface extends StatelessWidget {
   const GroupedSurface({
     super.key,
     required this.children,
     this.color,
     this.borderColor,
-    this.borderRadius = 20,
+    this.borderRadius = AppRadius.lg,
     this.elevated = false,
+    this.dividerIndent = 16,
   });
 
   final List<Widget> children;
@@ -331,12 +308,15 @@ class GroupedSurface extends StatelessWidget {
   final double borderRadius;
   final bool elevated;
 
+  /// Usa 60 cuando las filas llevan icono, para alinear con el texto.
+  final double dividerIndent;
+
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
     return AppCard(
-      color: color ?? c.surface,
-      borderColor: borderColor ?? c.border,
+      color: color,
+      borderColor: borderColor,
       borderRadius: borderRadius,
       elevated: elevated,
       padding: EdgeInsets.zero,
@@ -345,12 +325,7 @@ class GroupedSurface extends StatelessWidget {
         children: [
           for (var i = 0; i < children.length; i++) ...[
             if (i > 0)
-              Divider(
-                height: 1,
-                indent: 16,
-                endIndent: 16,
-                color: c.border.withValues(alpha: 0.75),
-              ),
+              Divider(height: 0.7, indent: dividerIndent, color: c.border),
             children[i],
           ],
         ],
@@ -375,7 +350,7 @@ class PageTitle extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: t.headlineLarge),
+              LetterReveal(title, style: t.headlineLarge),
               if (subtitle != null) ...[
                 const SizedBox(height: 3),
                 Text(subtitle!, style: t.bodyMedium),
@@ -390,17 +365,31 @@ class PageTitle extends StatelessWidget {
 }
 
 void showToast(BuildContext context, String message, {bool error = false}) {
+  final isDark = Theme.of(context).brightness == Brightness.dark;
   final c = HelpyTokens.of(context);
+  if (error) HapticFeedback.heavyImpact();
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
-        content: Text(
-          message,
-          style: TextStyle(color: error ? Colors.white : c.onAccent),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        content: Row(
+          children: [
+            Icon(
+              error
+                  ? CupertinoIcons.exclamationmark_circle_fill
+                  : CupertinoIcons.checkmark_circle_fill,
+              size: 21,
+              color: error ? const Color(0xFFFF6961) : const Color(0xFF30D158),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(message, style: const TextStyle(color: Colors.white)),
+            ),
+          ],
         ),
-        backgroundColor: error ? c.danger : c.accent,
-        duration: const Duration(seconds: 3),
+        backgroundColor: isDark ? c.tint : const Color(0xFF1C1C1E),
+        duration: Duration(seconds: error ? 4 : 3),
       ),
     );
 }
@@ -528,9 +517,11 @@ class CircularProgressRing extends StatelessWidget {
         width: size,
         height: size,
         child: TweenAnimationBuilder<double>(
-          tween: Tween(begin: clamped, end: clamped),
-          duration: const Duration(milliseconds: 360),
-          curve: Curves.easeOutQuart,
+          tween: Tween(begin: 0, end: clamped),
+          duration: HelpyMotion.reduced(context)
+              ? Duration.zero
+              : HelpyMotion.data,
+          curve: HelpyMotion.easeOut,
           builder: (context, animatedProgress, childWidget) => CustomPaint(
             painter: _RingPainter(
               progress: animatedProgress,
@@ -620,10 +611,12 @@ class PillBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: background ?? c.tint,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: borderColor ?? c.border),
+        border: borderColor == null || borderColor == c.border
+            ? null
+            : Border.all(color: borderColor!),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -637,8 +630,9 @@ class PillBadge extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -0.05,
                   color: fg,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
@@ -881,7 +875,7 @@ class MacroFlameIcon extends StatelessWidget {
   }
 }
 
-/// Shared centered streak + 7-day weekday indicator pill used across tabs.
+/// Racha y últimos siete días. Va centrada en la barra de las pestañas.
 class HelpyStreakHeaderPill extends StatelessWidget {
   const HelpyStreakHeaderPill({
     super.key,
@@ -894,231 +888,171 @@ class HelpyStreakHeaderPill extends StatelessWidget {
   final List<bool> activeDays;
   final String? tooltip;
 
-  static ({Color primary, Color fill, Color glow}) _flamePalette(
-    int days,
-    HelpyTokens c,
-  ) {
-    if (days >= 90) {
-      return (
-        primary: const Color(0xFF7C3AED),
-        fill: const Color(0xFF8B5CF6),
-        glow: const Color(0xFF7C3AED).withValues(alpha: 0.32),
-      );
-    }
-    if (days >= 30) {
-      return (
-        primary: const Color(0xFF2563EB),
-        fill: const Color(0xFF3B82F6),
-        glow: const Color(0xFF2563EB).withValues(alpha: 0.30),
-      );
-    }
-    if (days >= 7) {
-      return (
-        primary: const Color(0xFFEA580C),
-        fill: const Color(0xFFEF4444),
-        glow: const Color(0xFFEA580C).withValues(alpha: 0.22),
-      );
-    }
-    if (days > 0) {
-      return (
-        primary: const Color(0xFFD97706),
-        fill: const Color(0xFFF59E0B),
-        glow: Colors.transparent,
-      );
-    }
-    return (primary: c.inkFaint, fill: c.border, glow: Colors.transparent);
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
-    final palette = _flamePalette(days, c);
+    final flame = days > 0 ? c.carbs : c.inkFaint;
     final dots = List<bool>.generate(
       7,
       (i) => i < activeDays.length && activeDays[i],
     );
-    final hasGlow = days >= 7;
     final content = DecoratedBox(
       decoration: BoxDecoration(
         color: c.surface,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: days >= 30
-              ? palette.primary.withValues(alpha: 0.38)
-              : c.border,
-        ),
-        boxShadow: hasGlow
-            ? [
-                BoxShadow(
-                  color: palette.glow,
-                  blurRadius: days >= 30 ? 10 : 6,
-                  offset: const Offset(0, 1),
-                ),
-              ]
-            : null,
       ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7.5),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.local_fire_department_rounded,
-                size: 16,
-                color: palette.primary,
-              ),
-              const SizedBox(width: 5),
-              Text(
-                '$days',
-                style: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w800,
-                  color: days > 0 ? palette.primary : c.ink,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-              const SizedBox(width: 11),
-              for (var i = 0; i < dots.length; i++)
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 240),
-                  curve: Curves.easeOutCubic,
-                  width: 14,
-                  height: 8,
-                  margin: EdgeInsets.only(right: i < 6 ? 4 : 0),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(999),
-                    color: dots[i] ? palette.fill : c.tint,
-                    border: Border.all(
-                      color: dots[i] ? palette.fill : c.border,
-                      width: 0.9,
-                    ),
+      child: SizedBox(
+        height: 38,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(CupertinoIcons.flame_fill, size: 16, color: flame),
+                const SizedBox(width: 5),
+                Text(
+                  '$days',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
-            ],
+                const SizedBox(width: 10),
+                for (var i = 0; i < dots.length; i++)
+                  AnimatedContainer(
+                    duration: HelpyMotion.standard,
+                    curve: HelpyMotion.easeOut,
+                    width: 7,
+                    height: 7,
+                    margin: EdgeInsets.only(right: i < 6 ? 5 : 0),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: dots[i] ? c.carbs : c.border,
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
     );
     return Semantics(
       label: tooltip ?? 'Racha actual: $days días',
+      excludeSemantics: true,
       child: tooltip == null
           ? content
-          : Tooltip(message: tooltip, child: content),
+          : Tooltip(
+              message: tooltip,
+              excludeFromSemantics: true,
+              child: content,
+            ),
     );
   }
 }
 
-/// Official-style geometric Health Connect four-color heart mark.
+/// Logotipo oficial de Health Connect sobre su fondo blanco de icono.
+///
+/// Trazados de `health_connect_logo.xml` (Android Open Source Project,
+/// packages/modules/HealthFitness, licencia Apache 2.0), sin modificar.
 class HealthConnectMark extends StatelessWidget {
-  const HealthConnectMark({super.key, this.size = 28});
+  const HealthConnectMark({super.key, this.size = 30});
   final double size;
 
   @override
-  Widget build(BuildContext context) {
-    return SizedBox.square(
+  Widget build(BuildContext context) => Semantics(
+    label: 'Health Connect',
+    image: true,
+    child: SizedBox.square(
       dimension: size,
-      child: CustomPaint(painter: _HealthConnectMarkPainter()),
-    );
-  }
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: Colors.white,
+          shape: AppRadius.shape(
+            size * 0.27,
+            side: Theme.of(context).brightness == Brightness.light
+                ? BorderSide(color: HelpyTokens.of(context).border, width: 0.8)
+                : BorderSide.none,
+          ),
+        ),
+        child: const CustomPaint(painter: _HealthConnectMarkPainter()),
+      ),
+    ),
+  );
+}
+
+/// Origen de los datos de salud: Apple Salud en iPhone, Health Connect en
+/// Android.
+class HealthSourceMark extends StatelessWidget {
+  const HealthSourceMark({super.key, this.size = 30, required this.isIos});
+
+  final double size;
+  final bool isIos;
+
+  @override
+  Widget build(BuildContext context) => isIos
+      ? DecoratedBox(
+          decoration: ShapeDecoration(
+            color: Colors.white,
+            shape: AppRadius.shape(
+              size * 0.27,
+              side: BorderSide(color: HelpyTokens.of(context).border),
+            ),
+          ),
+          child: SizedBox.square(
+            dimension: size,
+            child: Icon(
+              CupertinoIcons.heart_fill,
+              size: size * 0.6,
+              color: const Color(0xFFFF2D55),
+            ),
+          ),
+        )
+      : HealthConnectMark(size: size);
 }
 
 class _HealthConnectMarkPainter extends CustomPainter {
+  const _HealthConnectMarkPainter();
+
+  static final _navy = parseSvgPathData(
+    'M96,163c-13,0 -26.1,-4.9 -36,-14.8l-33,-32.8c-9.6,-9.6 -15,-22.3 '
+    '-15,-35.8s5.3,-26.3 15,-35.8c19.8,-19.7 52.1,-19.7 72,0L82,60.8c-10.5,'
+    '-10.4 -27.7,-10.4 -38.2,0c-5.1,5 -7.9,11.7 -7.9,18.8s2.8,13.8 7.9,'
+    '18.8l33.1,32.8c10.5,10.4 27.7,10.4 38.2,0l16.9,17C122.1,158.1 109,163 '
+    '96,163z',
+  );
+  static final _blue =
+      parseSvgPathData(
+        'M96,163c-13,0 -26.1,-4.9 -36,-14.8l0,0c-9.6,-9.6 -15,-22.3 '
+        '-15,-35.8s5.3,-26.3 15,-35.8l33,-32.8c19.8,-19.7 52.1,-19.7 72,'
+        '0c9.6,9.6 15,22.3 15,35.8s-5.3,26.3 -15,35.8L132,148.2C122.1,158.1 '
+        '109,163 96,163zM129.1,53c-6.9,0 -13.8,2.6 -19.1,7.8L76.9,93.6c-5.1,'
+        '5 -7.9,11.7 -7.9,18.8c0,7.1 2.8,13.8 7.9,18.8l0,0c10.5,10.4 27.7,'
+        '10.4 38.2,0l33.1,-32.8c5.1,-5 7.9,-11.7 7.9,-18.8s-2.8,-13.8 -7.9,'
+        '-18.8C142.9,55.6 136,53 129.1,53z',
+      )..addOval(
+        Rect.fromCenter(
+          center: const Offset(128.2, 80.6),
+          width: 38,
+          height: 37.8,
+        ),
+      );
+
   @override
   void paint(Canvas canvas, Size size) {
-    final s = size.width;
-    // Official Google Health Connect 4-color intertwined rounded heart ribbon
-    // tilted at 45°, built from capsule arms with crisp over/under weave.
-    final sw = s * 0.19;
-    Paint ribbon(Color color) => Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = sw
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    const red = Color(0xFFEA4335);
-    const yellow = Color(0xFFFBBC04);
-    const green = Color(0xFF34A853);
-    const blue = Color(0xFF4285F4);
-
-    // Coordinates form a symmetric heart: two rounded top arches meeting at
-    // (0.50, 0.39) descending into a clean bottom apex at (0.50, 0.80).
-    final leftArch = Path()
-      ..moveTo(s * 0.21, s * 0.48)
-      ..arcToPoint(
-        Offset(s * 0.42, s * 0.26),
-        radius: Radius.circular(s * 0.155),
-        clockwise: true,
-      )
-      ..lineTo(s * 0.50, s * 0.34);
-    final yellowLeg = Path()
-      ..moveTo(s * 0.21, s * 0.48)
-      ..lineTo(s * 0.38, s * 0.66);
-    final greenLeg = Path()
-      ..moveTo(s * 0.38, s * 0.66)
-      ..lineTo(s * 0.50, s * 0.78)
-      ..lineTo(s * 0.62, s * 0.66);
-    final blueLeg = Path()
-      ..moveTo(s * 0.79, s * 0.48)
-      ..lineTo(s * 0.62, s * 0.66);
-    final rightArch = Path()
-      ..moveTo(s * 0.50, s * 0.34)
-      ..lineTo(s * 0.58, s * 0.26)
-      ..arcToPoint(
-        Offset(s * 0.79, s * 0.48),
-        radius: Radius.circular(s * 0.155),
-        clockwise: true,
-      );
-    // Inner crossing loop (blue diving left-down, red crossing over right-down).
-    final innerBlue = Path()
-      ..moveTo(s * 0.50, s * 0.34)
-      ..lineTo(s * 0.34, s * 0.50);
-    final innerRed = Path()
-      ..moveTo(s * 0.50, s * 0.34)
-      ..lineTo(s * 0.66, s * 0.50);
-
-    // Paint back-to-front so weave overlaps read sharply even at 16–26 dp.
-    canvas.drawPath(yellowLeg, ribbon(yellow));
-    canvas.drawPath(greenLeg, ribbon(green));
-    canvas.drawPath(blueLeg, ribbon(blue));
-    canvas.drawPath(innerBlue, ribbon(blue));
-    canvas.drawPath(leftArch, ribbon(red));
-    canvas.drawPath(innerRed, ribbon(red));
-    canvas.drawPath(rightArch, ribbon(blue));
-    // Clean yellow shoulder over red at the upper-left curve.
-    canvas.drawLine(
-      Offset(s * 0.21, s * 0.48),
-      Offset(s * 0.28, s * 0.55),
-      ribbon(yellow),
-    );
-    // Re-tip blue crest at top-center crossing over inner red arm.
-    canvas.drawLine(
-      Offset(s * 0.50, s * 0.34),
-      Offset(s * 0.58, s * 0.26),
-      ribbon(blue),
-    );
-    // Re-tip red upper-center crossing cleanly.
-    canvas.drawLine(
-      Offset(s * 0.42, s * 0.26),
-      Offset(s * 0.50, s * 0.34),
-      ribbon(red),
-    );
-    // Crisp green apex point.
-    canvas.drawLine(
-      Offset(s * 0.42, s * 0.70),
-      Offset(s * 0.50, s * 0.78),
-      ribbon(green),
-    );
+    canvas
+      ..translate(size.width * 0.13, size.height * 0.13)
+      ..scale(size.width * 0.74 / 192)
+      ..drawPath(_navy, Paint()..color = const Color(0xFF003144))
+      ..drawPath(_blue, Paint()..color = const Color(0xFF4285F4));
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _HealthConnectMarkPainter old) => false;
 }
 
-/// Shared clean confirmation dialog with balanced Cancel / Confirm buttons.
+/// Alerta de iOS con dos acciones. Devuelve `true` al confirmar.
 Future<bool?> showHelpyConfirmDialog(
   BuildContext context, {
   required String title,
@@ -1127,119 +1061,44 @@ Future<bool?> showHelpyConfirmDialog(
   String cancelLabel = 'Cancelar',
   bool destructive = false,
   IconData? icon,
-}) {
-  return showDialog<bool>(
-    context: context,
-    builder: (dialog) {
-      final c = HelpyTokens.of(dialog);
-      final tone = destructive ? c.danger : c.accent;
-      return AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        contentPadding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
-        content: Column(
+}) => showDialog<bool>(
+  context: context,
+  builder: (dialog) {
+    final c = HelpyTokens.of(dialog);
+    final text = Theme.of(dialog).textTheme;
+    return Dialog(
+      constraints: const BoxConstraints(maxWidth: 340),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 18),
+        child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (icon != null) ...[
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: tone.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(13),
-                  ),
-                  child: Icon(icon, size: 22, color: tone),
-                ),
-              ),
-              const SizedBox(height: 14),
-            ],
-            Text(
-              title,
-              style: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.3,
-                color: c.ink,
-              ),
-            ),
+            Text(title, textAlign: TextAlign.center, style: text.titleLarge),
             const SizedBox(height: 6),
-            Text(
-              message,
-              style: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 13.5,
-                height: 1.42,
-                color: c.inkSoft,
-              ),
-            ),
+            Text(message, textAlign: TextAlign.center, style: text.bodyMedium),
             const SizedBox(height: 20),
-            Builder(
-              builder: (btnCtx) {
-                final cancelBtn = OutlinedButton(
-                  onPressed: () => Navigator.pop(dialog, false),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 48),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 13,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    side: BorderSide(color: c.border),
-                    foregroundColor: c.ink,
-                  ),
-                  child: Text(cancelLabel, textAlign: TextAlign.center),
-                );
-                final confirmBtn = FilledButton(
-                  onPressed: () => Navigator.pop(dialog, true),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 48),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 13,
-                    ),
-                    backgroundColor: destructive ? c.danger : c.accent,
-                    foregroundColor: destructive ? Colors.white : c.onAccent,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  child: Text(confirmLabel, textAlign: TextAlign.center),
-                );
-                final stack =
-                    MediaQuery.sizeOf(btnCtx).width < 360 ||
-                    MediaQuery.textScalerOf(btnCtx).scale(14) > 17 ||
-                    (cancelLabel.length + confirmLabel.length > 22);
-                if (stack) {
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      confirmBtn,
-                      const SizedBox(height: 10),
-                      cancelBtn,
-                    ],
-                  );
-                }
-                return Row(
-                  children: [
-                    Expanded(child: cancelBtn),
-                    const SizedBox(width: 10),
-                    Expanded(child: confirmBtn),
-                  ],
-                );
-              },
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 48),
+                backgroundColor: destructive ? c.danger : null,
+                foregroundColor: destructive ? Colors.white : null,
+              ),
+              child: Text(confirmLabel, textAlign: TextAlign.center),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+              child: Text(cancelLabel, textAlign: TextAlign.center),
             ),
           ],
         ),
-      );
-    },
-  );
-}
+      ),
+    );
+  },
+);
 
 /// Shared subtle editorial backdrop rings + progression bars (~5% opacity).
 class HelpySubtleAuthBackdrop extends StatelessWidget {

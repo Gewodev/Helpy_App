@@ -1,0 +1,373 @@
+// Capturas de las pantallas con datos de ejemplo, sin teléfono ni emulador.
+//
+//   NO_PROXY=localhost,127.0.0.1 flutter test --no-pub tool/capturas_test.dart
+//
+// Variables opcionales: CAPTURAS_DIR (carpeta de salida, build/capturas por
+// defecto) y CAPTURAS (nombres separados por coma, por ejemplo "inicio,perfil").
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:helpy_flutter/models/focus_session.dart';
+import 'package:helpy_flutter/models/food_log.dart';
+import 'package:helpy_flutter/models/habit.dart';
+import 'package:helpy_flutter/models/training_set.dart';
+import 'package:helpy_flutter/models/user_profile.dart';
+import 'package:helpy_flutter/providers/app_provider.dart';
+import 'package:helpy_flutter/providers/auth_provider.dart';
+import 'package:helpy_flutter/screens/exercise_library.dart';
+import 'package:helpy_flutter/screens/main_shell.dart';
+import 'package:helpy_flutter/screens/onboarding_screen.dart';
+import 'package:helpy_flutter/screens/progress_screen.dart';
+import 'package:helpy_flutter/screens/search_screen.dart';
+import 'package:helpy_flutter/screens/welcome_screen.dart';
+import 'package:helpy_flutter/services/food_search_service.dart';
+import 'package:helpy_flutter/services/health_service.dart';
+import 'package:helpy_flutter/theme/app_theme.dart';
+import 'package:helpy_flutter/widgets/muscle_map.dart';
+import 'package:provider/provider.dart';
+
+typedef _Shot = ({
+  String name,
+  Widget home,
+  bool empty,
+  Future<void> Function(WidgetTester tester)? act,
+});
+
+final _frame = GlobalKey();
+final _now = DateTime.now();
+
+Future<void> _tapText(WidgetTester t, String text) async {
+  await t.ensureVisible(find.text(text).first);
+  await t.pump();
+  await t.tap(find.text(text).first);
+}
+
+Future<void> _tab(WidgetTester t, String label) =>
+    t.tap(find.text(label).last);
+
+Future<void> _scroll(WidgetTester t, double dy) =>
+    t.drag(find.byType(Scrollable).hitTestable().first, Offset(0, -dy));
+
+final List<_Shot> _shots = [
+  (name: 'inicio', home: const MainShell(), empty: false, act: null),
+  (name: 'inicio-vacio', home: const MainShell(), empty: true, act: null),
+  (
+    name: 'inicio-abajo',
+    home: const MainShell(),
+    empty: false,
+    act: (t) => _scroll(t, 620),
+  ),
+  (
+    name: 'comida',
+    home: const MainShell(),
+    empty: false,
+    act: (t) => _tapText(t, 'Lomo saltado'),
+  ),
+  (
+    name: 'habitos',
+    home: const MainShell(),
+    empty: false,
+    act: (t) => _tab(t, 'Hábitos'),
+  ),
+  (
+    name: 'entreno',
+    home: const MainShell(),
+    empty: false,
+    act: (t) => _tab(t, 'Entreno'),
+  ),
+  (
+    name: 'perfil',
+    home: const MainShell(),
+    empty: false,
+    act: (t) => _tab(t, 'Perfil'),
+  ),
+  for (final (i, dy) in const [700.0, 1400.0, 2200.0].indexed)
+    (
+      name: 'perfil-${i + 2}',
+      home: const MainShell(),
+      empty: false,
+      act: (t) async {
+        await _tab(t, 'Perfil');
+        await t.pump(const Duration(milliseconds: 600));
+        await _scroll(t, dy);
+      },
+    ),
+  (name: 'progreso', home: const ProgressScreen(), empty: false, act: null),
+  (
+    name: 'buscar',
+    home: SearchScreen(day: DateTime.now()),
+    empty: false,
+    act: null,
+  ),
+  (name: 'bienvenida', home: const WelcomeScreen(), empty: true, act: null),
+  (name: 'alta', home: const OnboardingScreen(), empty: true, act: null),
+  (name: 'ejercicios', home: const ExerciseLibrary(), empty: false, act: null),
+];
+
+void main() {
+  final out = Directory(
+    Platform.environment['CAPTURAS_DIR'] ?? 'build/capturas',
+  );
+  final only = Platform.environment['CAPTURAS']?.split(',').toSet();
+
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    out.createSync(recursive: true);
+    await FoodSearchService.loadCatalog();
+    await _loadFonts();
+  });
+
+  for (final shot in _shots) {
+    if (only != null && !only.contains(shot.name)) continue;
+    for (final mode in const [ThemeMode.light, ThemeMode.dark]) {
+      final file = '${shot.name}-${mode.name}';
+      testWidgets(file, (tester) async {
+        tester.view.devicePixelRatio = 2;
+        tester.view.physicalSize = const Size(780, 1688);
+        tester.view.padding = const FakeViewPadding(top: 94, bottom: 48);
+        tester.view.viewPadding = const FakeViewPadding(top: 94, bottom: 48);
+        addTearDown(tester.view.reset);
+        // Las pruebas pintan las sombras como manchas duras; aquí interesan.
+        debugDisableShadows = false;
+        await tester.runAsync(AnatomyAtlas.load);
+        await tester.pumpWidget(
+          RepaintBoundary(
+            key: _frame,
+            child: MultiProvider(
+              providers: [
+                ChangeNotifierProvider<AppProvider>(
+                  create: (_) => DemoDiary(empty: shot.empty),
+                ),
+                ChangeNotifierProvider<AuthProvider>(
+                  create: (_) => _DemoAuth(),
+                ),
+              ],
+              child: MaterialApp(
+                debugShowCheckedModeBanner: false,
+                locale: const Locale('es'),
+                supportedLocales: const [Locale('es')],
+                localizationsDelegates: GlobalMaterialLocalizations.delegates,
+                theme: AppTheme.light.copyWith(platform: TargetPlatform.android),
+                darkTheme: AppTheme.dark.copyWith(
+                  platform: TargetPlatform.android,
+                ),
+                scrollBehavior: const HelpyScrollBehavior(),
+                themeMode: mode,
+                home: shot.home,
+              ),
+            ),
+          ),
+        );
+        await _settle(tester);
+        if (shot.act case final act?) {
+          await act(tester);
+          await _settle(tester);
+        }
+        await tester.runAsync(() async {
+          final boundary =
+              _frame.currentContext!.findRenderObject()!
+                  as RenderRepaintBoundary;
+          final image = await boundary.toImage(pixelRatio: 2);
+          final data = await image.toByteData(format: ui.ImageByteFormat.png);
+          File(
+            '${out.path}/$file.png',
+          ).writeAsBytesSync(data!.buffer.asUint8List());
+          image.dispose();
+        });
+        debugDisableShadows = true;
+      });
+    }
+  }
+}
+
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 3; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 60)),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+  }
+}
+
+Future<void> _loadFonts() async {
+  Future<ByteData> read(String path) async =>
+      ByteData.sublistView(await File(path).readAsBytes());
+  final inter = FontLoader('Inter');
+  for (final w in const ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+    inter.addFont(read('assets/fonts/Inter-$w.ttf'));
+  }
+  await inter.load();
+  final flutterRoot = Platform.environment['FLUTTER_ROOT']!;
+  await (FontLoader('MaterialIcons')..addFont(
+        read(
+          '$flutterRoot/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+        ),
+      ))
+      .load();
+  final icons = CupertinoIcons.add;
+  await (FontLoader('packages/${icons.fontPackage}/${icons.fontFamily}')
+        ..addFont(
+          rootBundle.load(
+            'packages/cupertino_icons/assets/CupertinoIcons.ttf',
+          ),
+        ))
+      .load();
+}
+
+class _DemoAuth extends AuthProvider {
+  @override
+  String get userName => 'Gus';
+  @override
+  String get userEmail => 'gus@ejemplo.com';
+}
+
+/// Diario de ejemplo en memoria: no toca la base de datos ni la red.
+class DemoDiary extends AppProvider {
+  DemoDiary({this.empty = false}) {
+    if (empty) return;
+    final base = DateTime(_now.year, _now.month, _now.day);
+    int at(int h, int m) =>
+        base.add(Duration(hours: h, minutes: m)).millisecondsSinceEpoch;
+    _logs.addAll([
+      FoodLog(
+        id: 1,
+        name: 'Avena con plátano',
+        calories: 352,
+        protein: 12,
+        carbs: 58,
+        fat: 8,
+        mealType: 'desayuno',
+        timestamp: at(7, 40),
+      ),
+      FoodLog(
+        id: 2,
+        name: 'Lomo saltado',
+        calories: 640,
+        protein: 38,
+        carbs: 72,
+        fat: 21,
+        timestamp: at(13, 15),
+      ),
+      FoodLog(
+        id: 3,
+        name: 'Yogur griego con fresas',
+        calories: 180,
+        protein: 17,
+        carbs: 16,
+        fat: 5,
+        mealType: 'merienda',
+        timestamp: at(17, 5),
+      ),
+    ]);
+  }
+
+  final bool empty;
+  final _logs = <FoodLog>[];
+  int _water = 5;
+  UserProfile? _saved;
+
+  @override
+  bool get ready => true;
+  @override
+  UserProfile get profile => _saved ?? super.profile;
+  @override
+  Future<void> saveProfile(UserProfile profile, {DateTime? weightDate}) async {
+    _saved = profile;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> syncSteps({bool requestPermission = false}) async {}
+  @override
+  StepsReading get steps => empty
+      ? const StepsReading(StepsStatus.notGranted)
+      : const StepsReading(StepsStatus.ok, 7420, 286, 0, 5480);
+  @override
+  int burnedCaloriesForDay(DateTime day) => empty ? 0 : 286;
+  @override
+  int waterMlForDay(DateTime day) => empty ? 0 : _water * 200;
+  @override
+  int waterForDay(DateTime day) => empty ? 0 : _water;
+  @override
+  Future<void> addWater(DateTime day) async {
+    _water++;
+    notifyListeners();
+  }
+
+  @override
+  int activityStreakDays(DateTime today) => empty ? 0 : 12;
+  @override
+  Future<bool> loadDay(DateTime day) async => true;
+  @override
+  Future<void> refreshAll({DateTime? day}) async {}
+  @override
+  List<FoodLog> logsForDay(DateTime day) =>
+      _now.difference(day).inDays < 6 ? _logs : const [];
+  @override
+  Iterable<FoodLog> get recentFoods => _logs;
+  @override
+  List<({DateTime date, double weight})> get weightHistory => empty
+      ? const []
+      : [
+          for (var i = 8; i >= 0; i--)
+            (
+              date: _now.subtract(Duration(days: i * 7)),
+              weight: 78.6 - (8 - i) * 0.45 + (i.isEven ? 0.2 : 0),
+            ),
+        ];
+  @override
+  List<Habit> get habits => empty
+      ? const []
+      : [
+          for (final (i, h) in const [
+            ('Leer 20 minutos', 'book', 0xFF5856D6),
+            ('Meditar', 'mind', 0xFF34C759),
+            ('Dormir 8 horas', 'sleep', 0xFF007AFF),
+          ].indexed)
+            Habit(
+              id: i + 1,
+              title: h.$1,
+              iconKey: h.$2,
+              colorValue: h.$3,
+              targetDaysPerWeek: 7,
+              createdAt: _now
+                  .subtract(const Duration(days: 30))
+                  .millisecondsSinceEpoch,
+              reminderTime: i == 0 ? '21:00' : null,
+            ),
+        ];
+  @override
+  Set<int> habitDaysFor(int habitId) => {
+    for (var i = habitId - 1; i < 12; i++)
+      AppProvider.dayKey(_now.subtract(Duration(days: i))),
+  };
+  @override
+  bool isHabitDoneOn(int habitId, DateTime day) =>
+      habitDaysFor(habitId).contains(AppProvider.dayKey(day));
+  @override
+  int habitsDoneCountOn(DateTime day) =>
+      habits.where((h) => isHabitDoneOn(h.id!, day)).length;
+  @override
+  List<FocusSession> get focusSessions => const [];
+  @override
+  List<TrainingSet> get training => empty
+      ? const []
+      : [
+          for (final (i, e) in exercises.take(6).indexed)
+            for (var s = 0; s < 3; s++)
+              TrainingSet(
+                exerciseId: e.id,
+                load: 40.0 + i * 5,
+                reps: 10,
+                date: _now.subtract(Duration(days: i ~/ 2 * 2, hours: 3)),
+                sessionId: 100 + i ~/ 2,
+              ),
+        ];
+}

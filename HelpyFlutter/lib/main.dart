@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -77,6 +78,7 @@ class HelpyApp extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light,
           darkTheme: AppTheme.dark,
+          scrollBehavior: const HelpyScrollBehavior(),
           themeMode: HelpyThemeController.instance.mode,
           home: const AppEntry(),
         ),
@@ -105,18 +107,12 @@ class AppEntry extends StatelessWidget {
     } else if (failed) {
       page = Scaffold(
         body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text('No se pudo abrir tu diario.'),
-                TextButton(
-                  onPressed: context.read<AppProvider>().retryLoad,
-                  child: const Text('Reintentar'),
-                ),
-              ],
-            ),
+          child: HelpyEmptyState(
+            icon: CupertinoIcons.exclamationmark_triangle,
+            title: 'No se pudo abrir tu diario.',
+            message: 'Tus registros siguen guardados en este teléfono.',
+            actionLabel: 'Reintentar',
+            onAction: context.read<AppProvider>().retryLoad,
           ),
         ),
       );
@@ -129,25 +125,12 @@ class AppEntry extends StatelessWidget {
             children: [
               const LogoMark(size: 72),
               const SizedBox(height: 16),
-              Text(
+              LetterReveal(
                 'Helpy',
-                style: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 30,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -1.1,
-                  color: c.ink,
-                ),
+                style: Theme.of(context).textTheme.headlineLarge,
               ),
               const SizedBox(height: 22),
-              SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.4,
-                  color: c.accent,
-                ),
-              ),
+              const CupertinoActivityIndicator(radius: 12),
             ],
           ),
         ),
@@ -159,7 +142,7 @@ class AppEntry extends StatelessWidget {
     }
 
     return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 250),
+      duration: HelpyMotion.standard,
       child: KeyedSubtree(key: ValueKey(page.runtimeType), child: page),
     );
   }
