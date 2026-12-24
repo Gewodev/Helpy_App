@@ -1830,7 +1830,7 @@ class _AtlasScreenState extends State<_AtlasScreen> {
                                       'Mapa no disponible.',
                                       style: TextStyle(color: c.heroInk),
                                     )
-                                  : CircularProgressIndicator(color: c.accent),
+                                  : const CupertinoActivityIndicator(),
                             ),
                           );
                         }

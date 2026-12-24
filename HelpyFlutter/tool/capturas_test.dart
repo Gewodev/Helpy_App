@@ -237,6 +237,42 @@ final List<_Shot> _shots = [
     empty: false,
     act: null,
   ),
+  for (final (name, steps) in const [('sesion-serie', 3), ('sesion-pausa', 4)])
+    (
+      name: name,
+      home: GuidedWorkoutScreen(
+        routineName: 'Pecho y espalda',
+        exercises: exerciseById.values.take(3).toList(),
+        showCountdown: false,
+      ),
+      empty: false,
+      act: (t) async {
+        for (var i = 0; i < steps; i++) {
+          final next = i < 3 ? 'Siguiente paso' : 'Serie lista';
+          if (find.text(next).evaluate().isEmpty) break;
+          await t.tap(find.text(next));
+          for (var j = 0; j < 4; j++) {
+            await t.pump(const Duration(milliseconds: 300));
+          }
+        }
+      },
+    ),
+  (
+    name: 'mapa',
+    home: const MainShell(),
+    empty: false,
+    act: (t) async {
+      await _tab(t, 'Entreno');
+      await t.pump(const Duration(milliseconds: 600));
+      await _tapText(t, 'Mapa muscular y recuperación');
+    },
+  ),
+  (
+    name: 'ejercicio',
+    home: const ExerciseLibrary(),
+    empty: false,
+    act: (t) => _tapText(t, 'Press de banca'),
+  ),
   (
     name: 'sesion-libre',
     home: WorkoutScreen(initialExercises: exerciseById.values.take(2).toList()),
