@@ -56,6 +56,29 @@ Future<void> _tab(WidgetTester t, String label) => t.tap(find.text(label).last);
 Future<void> _scroll(WidgetTester t, double dy) =>
     t.drag(find.byType(Scrollable).hitTestable().first, Offset(0, -dy));
 
+/// Avanza el alta hasta [step]; 11 es el plan terminado.
+Future<void> _onboardingTo(WidgetTester t, int step) async {
+  for (var i = 0; i < step; i++) {
+    if (i == 0) await _tapText(t, 'Masculino');
+    if (i == 4) await _tapText(t, 'Bajar grasa corporal');
+    await t.pump(const Duration(milliseconds: 300));
+    final next = switch (i) {
+      9 => 'Ahora no',
+      10 => 'Crear mi plan',
+      _ => 'Continuar',
+    };
+    await t.tap(find.text(next));
+    await t.pump(const Duration(milliseconds: 1000));
+  }
+  if (step == 11) {
+    for (var i = 0; i < 12; i++) {
+      await t.pump(const Duration(milliseconds: 330));
+    }
+  } else if (step == 0) {
+    await _tapText(t, 'Femenino');
+  }
+}
+
 final List<_Shot> _shots = [
   (name: 'inicio', home: const MainShell(), empty: false, act: null),
   (name: 'inicio-vacio', home: const MainShell(), empty: true, act: null),
@@ -155,7 +178,13 @@ final List<_Shot> _shots = [
     empty: true,
     act: (t) => t.enterText(find.byType(TextField).first, '4821'),
   ),
-  (name: 'alta', home: const OnboardingScreen(), empty: true, act: null),
+  for (var step = 0; step <= 11; step++)
+    (
+      name: 'alta-$step',
+      home: const OnboardingScreen(),
+      empty: true,
+      act: (t) => _onboardingTo(t, step),
+    ),
   (name: 'ejercicios', home: const ExerciseLibrary(), empty: false, act: null),
 ];
 

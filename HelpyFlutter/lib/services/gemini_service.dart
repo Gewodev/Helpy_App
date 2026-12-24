@@ -935,25 +935,25 @@ extension GeminiPersonalizedPlanExt on GeminiService {
         ? ' En tu etapa de desarrollo cuidamos tu energía sin déficits agresivos.'
         : '';
     final summary =
-        'Con ${profile.weight.toStringAsFixed(1)} kg y $weeklyDays sesiones/sem, Helpy calibró $baseCalories kcal (mantenimiento $tdee kcal) para ${profile.mainGoal.toLowerCase()}${sec != null ? ' y $sec' : ''}${obs != null ? ', priorizando soluciones para $obs' : ''}.$ageNote';
+        'Gastas unas $tdee kcal al día. Para ${goalLower == 'mantener peso' ? 'mantener tu peso' : goalLower}${sec != null ? ' y $sec' : ''} te proponemos $baseCalories kcal con $weeklyDays ${weeklyDays == 1 ? 'entreno' : 'entrenos'} por semana.${obs != null ? ' Tuvimos en cuenta lo que más te frena: $obs.' : ''}$ageNote';
     final rhythmNote =
         (profile.targetWeight != null &&
             profile.weeklyRate > 0 &&
             (profile.targetWeight! - profile.weight).abs() >= 0.5)
-        ? 'Ritmo estimado: ${profile.weeklyRate.toStringAsFixed(2).replaceAll('.', ',')} kg/sem (~${((profile.targetWeight! - profile.weight).abs() / profile.weeklyRate).ceil()} sem hacia ${profile.targetWeight!.toStringAsFixed(1)} kg).'
-        : 'Ritmo equilibrado para sostener energía, fuerza y constancia real.';
+        ? 'A ${profile.weeklyRate.toStringAsFixed(1).replaceAll('.', ',')} kg por semana llegarías a tu peso en unas ${((profile.targetWeight! - profile.weight).abs() / profile.weeklyRate).ceil()} semanas.'
+        : 'Un ritmo que puedes sostener todos los días.';
     return PersonalizedPlanInsight(
       source: 'helpy_deterministic',
       headline: headline,
       summary: summary,
       keyTips: [
-        'Reparte $baseProtein g de proteína en 3–4 comidas para mayor saciedad y recuperación.',
+        'Reparte tus $baseProtein g de proteína en tres o cuatro comidas.',
         obs != null && (obs.contains('tiempo') || obs.contains('horario'))
-            ? 'Prepara tus proteínas y carbohidratos base en bloque 2 veces por semana.'
-            : 'Registra tus comidas y peso al menos 14 días para que Helpy recalibre tu gasto real.',
+            ? 'Cocina tus proteínas y carbohidratos dos veces por semana y repártelos en porciones.'
+            : 'Registra tus comidas y tu peso durante 14 días para que Helpy calcule tu gasto real.',
         weeklyDays >= 4
-            ? 'Concentra carbohidratos antes y después de entrenar para sostener intensidad.'
-            : 'Suma caminatas diarias (7 000–9 000 pasos) para mejorar tu gasto sin fatiga.',
+            ? 'Come la mayor parte de tus carbohidratos antes y después de entrenar.'
+            : 'Camina entre 7000 y 9000 pasos al día para gastar más sin cansarte.',
       ],
       rhythmNote: rhythmNote,
       nutritionFocus:
