@@ -1,5 +1,6 @@
 class FoodIngredient {
   const FoodIngredient({
+    this.foodId,
     required this.name,
     required this.grams,
     required this.caloriesPer100g,
@@ -10,6 +11,8 @@ class FoodIngredient {
     this.needsConfirmation = false,
   });
 
+  /// Identificador del catálogo, cuando el ingrediente viene de él.
+  final String? foodId;
   final String name;
   final double grams;
   final double caloriesPer100g;
@@ -24,7 +27,20 @@ class FoodIngredient {
   double carbsFor(double g) => carbsPer100g * (g / 100.0);
   double fatFor(double g) => fatPer100g * (g / 100.0);
 
+  FoodIngredient withGrams(double value) => FoodIngredient(
+    foodId: foodId,
+    name: name,
+    grams: value,
+    caloriesPer100g: caloriesPer100g,
+    proteinPer100g: proteinPer100g,
+    carbsPer100g: carbsPer100g,
+    fatPer100g: fatPer100g,
+    role: role,
+    needsConfirmation: needsConfirmation,
+  );
+
   Map<String, Object?> toJson() => {
+    if (foodId != null) 'id': foodId,
     'name': name,
     'grams': grams,
     'kcal100': caloriesPer100g,
@@ -53,6 +69,7 @@ class FoodIngredient {
       return null;
     }
     return FoodIngredient(
+      foodId: raw['id'] is String ? raw['id'] as String : null,
       name: name.trim(),
       grams: grams.toDouble().clamp(0.1, 10000),
       caloriesPer100g: kcal.toDouble().clamp(0, 1000),
@@ -88,6 +105,20 @@ class FoodServingUnit {
 String? openFoodFactsImageUrl(String? rawBarcode) => null;
 
 class FoodResult {
+  /// Identificador del catálogo (`rice`) o del plato (`dish:lomo_saltado`).
+  final String? id;
+
+  /// Grupo del catálogo: frutas, carnes, bebidas…
+  final String? group;
+
+  /// Medidas caseras en gramos (o ml), de la más habitual a la menos.
+  final Map<String, double> portions;
+
+  /// Alimento principal cuando esta fila es un repetido que no se muestra.
+  final String? sameAs;
+
+  /// Palabras de la descripción que no se pudieron identificar.
+  final List<String> unresolved;
   final String name;
   final String? brand;
   final String? serving;
@@ -106,6 +137,11 @@ class FoodResult {
   final double fat;
 
   const FoodResult({
+    this.id,
+    this.group,
+    this.portions = const {},
+    this.sameAs,
+    this.unresolved = const [],
     required this.name,
     this.brand,
     this.serving,
@@ -176,11 +212,22 @@ String _unitNorm(String raw) => raw
     .replaceAll('ú', 'u')
     .replaceAll('ñ', 'n');
 
-/// Resolves coherent measurement units per food item:
-/// - Eggs, bread, whole fruits, crackers, chicken pieces -> `unidad` + `gramos`
-/// - Juices, milk, beverages, yogurts (liquid) -> `vaso (250 ml)` + `ml`
-/// - Oils, butter, honey, sugar -> `cucharada` + `gramos`
-/// - Rice, oats, quinoa, stews, compound dishes -> `porción` + `gramos` (NEVER `unidad`)
+const _unitIds = {'cucharada': 'cda', 'cucharadita': 'cdta'};
+
+FoodServingUnit _unitFromPortion(String key, double grams) => FoodServingUnit(
+  id: _unitIds[key] ?? _unitNorm(key).replaceAll(' ', '_'),
+  label: '${key[0].toUpperCase()}${key.substring(1)}',
+  grams: grams,
+  step: const {'taza', 'plato', 'porción', 'vaso', 'unidad'}.contains(key)
+      ? 0.5
+      : 1,
+);
+
+/// Medidas para registrar un alimento, con la casera más habitual primero y
+/// los gramos (o ml) al final.
+///
+/// Los alimentos del catálogo traen sus propias medidas; el resto (productos
+/// con código de barras, registros antiguos) usa medidas según su nombre.
 List<FoodServingUnit> resolveCoherentUnits(FoodResult? food) {
   if (food == null) {
     return const [
@@ -190,6 +237,20 @@ List<FoodServingUnit> resolveCoherentUnits(FoodResult? food) {
         label: 'Gramos',
         grams: 1,
         step: 25,
+        isWeight: true,
+      ),
+    ];
+  }
+  if (food.portions.isNotEmpty && food.ingredients.isEmpty) {
+    final liquid = food.serving == '100 ml';
+    final first = food.portions.values.first;
+    return [
+      for (final p in food.portions.entries) _unitFromPortion(p.key, p.value),
+      FoodServingUnit(
+        id: liquid ? 'ml' : 'g',
+        label: liquid ? 'ml' : 'Gramos',
+        grams: 1,
+        step: first < 40 ? 5 : (liquid ? 50 : 25),
         isWeight: true,
       ),
     ];
@@ -350,7 +411,7 @@ List<FoodServingUnit> resolveCoherentUnits(FoodResult? food) {
     FoodServingUnit(
       id: 'porcion',
       label: 'Porción',
-      grams: food.serving == '100 g' ? 100 : 100,
+      grams: 100,
       step: 0.5,
     ),
     const FoodServingUnit(

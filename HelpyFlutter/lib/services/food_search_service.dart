@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../database/database_helper.dart';
 import '../models/food_result.dart';
+import 'dish_book.dart';
+import 'food_text_parser.dart' show isTypoOf;
 import 'gemini_service.dart';
 
 String? normalizeRetailBarcode(String value, {bool upce = false}) {
@@ -435,10 +437,18 @@ class FoodSearchService {
       );
       final rows = (jsonDecode(utf8.decode(bytes)) as List)
           .cast<Map<String, dynamic>>();
+      await DishBook.load();
       final data = {
         for (final row in rows)
           row['id'] as String: (
             food: FoodResult(
+              id: row['id'] as String,
+              group: row['group'] as String?,
+              sameAs: row['same'] as String?,
+              portions: {
+                for (final p in (row['portions'] as Map? ?? const {}).entries)
+                  p.key as String: (p.value as num).toDouble(),
+              },
               name: row['name'] as String,
               source: row['source'] as String? ?? 'Catálogo local',
               serving: row['serving'] as String? ?? '100 g',
@@ -465,36 +475,73 @@ class FoodSearchService {
     }
   }
 
+  /// Busca por nombre y alias sin conexión, del parecido más exacto al menos.
   static List<FoodResult> localSearch(
     String query,
     Iterable<({FoodResult food, List<String> aliases})> catalog,
   ) {
+    final visible = catalog.where((row) => row.food.sameAs == null);
     final input = normalizeQuery(query);
-    if (input.isEmpty) return catalog.map((row) => row.food).toList();
+    if (input.isEmpty) return visible.map((row) => row.food).toList();
     final terms = input.split(' ');
     final matches = <({FoodResult food, int rank, int position})>[];
+    final rest = <({FoodResult food, List<String> names, int position})>[];
     var position = 0;
-    for (final row in catalog) {
+    for (final row in visible) {
       final names =
           _catalogNormCache[row.food.name] ??
           [row.food.name, ...row.aliases].map(normalizeQuery).toList();
-      final rank = names.contains(input)
-          ? 0
-          : names.any((name) => name.startsWith(input))
-          ? 1
-          : terms.every((term) => names.any((name) => name.contains(term)))
-          ? 2
-          : null;
+      final rank = _nameRank(input, terms, names);
       if (rank != null) {
         matches.add((food: row.food, rank: rank, position: position));
+      } else {
+        rest.add((food: row.food, names: names, position: position));
       }
       position++;
+    }
+    if (matches.isEmpty) {
+      // Sin coincidencias: tolera errores de tipeo ("brocli", "pachamanka").
+      for (final row in rest) {
+        final close = row.names.any((name) {
+          final words = name.split(' ');
+          return terms.every((t) => words.any((w) => isTypoOf(t, w)));
+        });
+        if (close) {
+          matches.add((food: row.food, rank: 9, position: row.position));
+        }
+      }
     }
     matches.sort((a, b) {
       final order = a.rank.compareTo(b.rank);
       return order == 0 ? a.position.compareTo(b.position) : order;
     });
     return matches.map((row) => row.food).toList();
+  }
+
+  static int? _nameRank(String input, List<String> terms, List<String> names) {
+    if (names.contains(input)) return 0;
+    int? best;
+    for (var i = 0; i < names.length; i++) {
+      final name = names[i];
+      final int rank;
+      if (name.startsWith(input)) {
+        rank = i == 0 ? 1 : 2;
+      } else {
+        final words = name.split(' ');
+        if (terms.every((t) => words.any((w) => w.startsWith(t)))) {
+          rank = i == 0 ? 3 : 4;
+        } else if (terms.every((t) => t.length > 3 && name.contains(t))) {
+          rank = 5;
+        } else {
+          continue;
+        }
+      }
+      if (best == null || rank < best) best = rank;
+    }
+    if (best != null) return best;
+    // Términos repartidos entre el nombre y sus alias ("palta aguacate").
+    final words = {for (final name in names) ...name.split(' ')};
+    return terms.every((t) => words.any((w) => w.startsWith(t))) ? 6 : null;
   }
 
   static String normalizeQuery(String value) {
