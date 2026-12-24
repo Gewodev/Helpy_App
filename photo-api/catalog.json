@@ -274,7 +274,7 @@
   {"id":"platano_verde_cocido","name":"Plátano verde (bellaco) cocido","group":"tubérculos","calories":116,"protein":0.8,"carbs":31.2,"fat":0.2,"portions":{"unidad":180},"aliases":["platano bellaco","inguiri","platano verde"]},
   {"id":"platano_maduro_frito","name":"Plátano maduro frito","group":"tubérculos","calories":252,"protein":1.4,"carbs":41.2,"fat":9.2,"portions":{"porción":100,"tajada":20,"unidad":120},"aliases":["platano frito","maduro frito","tajadas"]},
   {"id":"kiwicha_cruda","name":"Kiwicha grano","group":"cereales","calories":371,"protein":13.56,"carbs":65.25,"fat":7.02,"portions":{"cucharada":12},"aliases":[],"same":"kiwicha_seca","source":"USDA FoodData Central","sourceUrl":"https://fdc.nal.usda.gov/food-details/170682/nutrients"},
-  {"id":"canihua_grano","name":"Cañihua grano","group":"cereales","calories":381,"protein":15.7,"carbs":62.5,"fat":7.5,"portions":{"cucharada":10},"aliases":["canihua","kaniwa"]},
+  {"id":"canihua_grano","name":"Cañihua grano","group":"cereales","calories":381,"protein":15.7,"carbs":62.5,"fat":7.5,"portions":{"cucharada":10},"aliases":[]},
   {"id":"trigo_mote_cocido","name":"Trigo mote cocido","group":"cereales","calories":115,"protein":3.6,"carbs":24.5,"fat":0.4,"portions":{"taza":160},"aliases":["trigo mote","trigo guisado","mote de trigo","trigo"]},
   {"id":"pan_ciabatta","name":"Pan ciabatta","group":"panes","calories":271,"protein":8.7,"carbs":50.2,"fat":3.9,"portions":{"unidad":80},"aliases":["ciabatta","chapata"]},
   {"id":"aji_panca","name":"Ají panca en pasta","group":"condimentos","calories":42,"protein":2,"carbs":8,"fat":0.5,"portions":{"cucharada":15},"aliases":["aji panca","aji colorado","pasta de aji panca"]},
