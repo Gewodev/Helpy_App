@@ -85,7 +85,7 @@ class AppTheme {
       labelSmall: type(12, FontWeight.w500, 0, color: c.inkFaint),
     );
 
-    final fieldBorder = OutlineInputBorder(
+    final fieldBorder = _FieldBorder(
       borderRadius: BorderRadius.circular(AppRadius.md),
       borderSide: BorderSide.none,
     );
@@ -450,4 +450,56 @@ class HelpySliderThumb extends SliderComponentShape {
     );
     canvas.drawCircle(center, radius, Paint()..color = Colors.white);
   }
+}
+
+/// Campo relleno con esquinas redondeadas. La etiqueta flota dentro del relleno
+/// y no encima del borde, porque el campo no dibuja una caja.
+class _FieldBorder extends OutlineInputBorder {
+  const _FieldBorder({super.borderSide, super.borderRadius});
+
+  @override
+  bool get isOutline => false;
+
+  @override
+  _FieldBorder copyWith({
+    BorderSide? borderSide,
+    BorderRadius? borderRadius,
+    double? gapPadding,
+  }) => _FieldBorder(
+    borderSide: borderSide ?? this.borderSide,
+    borderRadius: borderRadius ?? this.borderRadius,
+  );
+
+  @override
+  _FieldBorder scale(double t) => _FieldBorder(
+    borderSide: borderSide.scale(t),
+    borderRadius: borderRadius * t,
+  );
+
+  @override
+  ShapeBorder? lerpFrom(ShapeBorder? a, double t) => a is _FieldBorder
+      ? _FieldBorder(
+          borderSide: BorderSide.lerp(a.borderSide, borderSide, t),
+          borderRadius: BorderRadius.lerp(a.borderRadius, borderRadius, t)!,
+        )
+      : super.lerpFrom(a, t);
+
+  @override
+  ShapeBorder? lerpTo(ShapeBorder? b, double t) => b is _FieldBorder
+      ? _FieldBorder(
+          borderSide: BorderSide.lerp(borderSide, b.borderSide, t),
+          borderRadius: BorderRadius.lerp(borderRadius, b.borderRadius, t)!,
+        )
+      : super.lerpTo(b, t);
+
+  // Sin hueco para la etiqueta: el contorno del foco se dibuja completo.
+  @override
+  void paint(
+    Canvas canvas,
+    Rect rect, {
+    double? gapStart,
+    double gapExtent = 0.0,
+    double gapPercentage = 0.0,
+    TextDirection? textDirection,
+  }) => super.paint(canvas, rect, textDirection: textDirection);
 }
