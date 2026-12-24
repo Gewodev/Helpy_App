@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_bg">#FFFFFF</color>
+    <color name="widget_ink">#111114</color>
+    <color name="widget_muted">#6B6B73</color>
+    <color name="widget_tint">#F2F2F7</color>
+    <color name="widget_track">#E5E5EA</color>
+    <color name="widget_protein">#F0305A</color>
+    <color name="widget_carbs">#F28A0C</color>
+    <color name="widget_fat">#2F7CF6</color>
+    <color name="widget_water">#1C9FE0</color>
+    <color name="widget_flame">#FF7A00</color>
+    <color name="widget_on_ink">#FFFFFF</color>
+</resources>

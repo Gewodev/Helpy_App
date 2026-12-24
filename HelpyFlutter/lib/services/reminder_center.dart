@@ -126,7 +126,8 @@ class ReminderCenter extends ChangeNotifier {
     _userId = userId;
     final raw = await _db.getAppSetting(_key(userId, 'reminders'));
     final next = ReminderSettings.parse(raw);
-    final changed = _saved != (raw != null) || next.encode() != _settings.encode();
+    final changed =
+        _saved != (raw != null) || next.encode() != _settings.encode();
     _saved = raw != null;
     _settings = next;
     if (changed) notifyListeners();

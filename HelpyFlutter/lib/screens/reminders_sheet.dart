@@ -36,19 +36,22 @@ class _Reminders extends StatelessWidget {
       }
     }
 
-    Widget meal(String title, int minutes, ReminderSettings Function(int) set) =>
-        HelpyRow(
-          title: title,
-          value: formatClock12(DateTime(2024, 1, 1, 0, minutes)),
-          onTap: () async {
-            final time = await showHelpyTimePicker(
-              context,
-              title: 'Hora del ${title.toLowerCase()}',
-              initialTime: TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60),
-            );
-            if (time != null) await save(set(time.hour * 60 + time.minute));
-          },
+    Widget meal(
+      String title,
+      int minutes,
+      ReminderSettings Function(int) set,
+    ) => HelpyRow(
+      title: title,
+      value: formatClock12(DateTime(2024, 1, 1, 0, minutes)),
+      onTap: () async {
+        final time = await showHelpyTimePicker(
+          context,
+          title: 'Hora del ${title.toLowerCase()}',
+          initialTime: TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60),
         );
+        if (time != null) await save(set(time.hour * 60 + time.minute));
+      },
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -93,11 +96,7 @@ class _Reminders extends StatelessWidget {
                 onChanged: (v) => save(s.copyWith(meals: v)),
               ),
               if (s.meals) ...[
-                meal(
-                  'Desayuno',
-                  s.breakfast,
-                  (m) => s.copyWith(breakfast: m),
-                ),
+                meal('Desayuno', s.breakfast, (m) => s.copyWith(breakfast: m)),
                 meal('Almuerzo', s.lunch, (m) => s.copyWith(lunch: m)),
                 HelpyRow(
                   title: 'Cena',

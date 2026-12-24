@@ -54,13 +54,12 @@ Future<void> main() async {
     HelpyThemeController.instance.load(),
   ]);
 
-  runApp(
-    HelpyApp(authProvider: auth, reminders: ReminderCenter.forDevice()),
-  );
+  runApp(HelpyApp(authProvider: auth, reminders: ReminderCenter.forDevice()));
 }
 
 class HelpyApp extends StatelessWidget {
   final AuthProvider authProvider;
+
   /// Avisos y widgets. Nulo en la web y en las pruebas.
   final ReminderCenter? reminders;
   const HelpyApp({super.key, required this.authProvider, this.reminders});

@@ -48,10 +48,7 @@ class NotificationService {
             DarwinNotificationCategory(
               addWaterAction,
               actions: [
-                DarwinNotificationAction.plain(
-                  addWaterAction,
-                  'Sumar un vaso',
-                ),
+                DarwinNotificationAction.plain(addWaterAction, 'Sumar un vaso'),
               ],
             ),
             DarwinNotificationCategory(
