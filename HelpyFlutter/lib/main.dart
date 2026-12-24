@@ -10,6 +10,7 @@ import 'theme/app_colors.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_controller.dart';
 import 'widgets/common_widgets.dart';
+import 'screens/backup_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/main_shell.dart';
 import 'screens/welcome_screen.dart';
@@ -136,7 +137,7 @@ class AppEntry extends StatelessWidget {
         ),
       );
     } else if (!onboarded) {
-      page = const OnboardingScreen();
+      page = const BackupGate(child: OnboardingScreen());
     } else {
       page = const MainShell();
     }

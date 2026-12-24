@@ -62,15 +62,23 @@ class _MainShellState extends State<MainShell> {
     _lastTodayKey = AppProvider.dayKey(now);
     _scheduleMidnight(now);
     _startHealthSyncTimer();
+    _saveBackupIfDue();
     _lifecycle = AppLifecycleListener(
       onResume: () {
         _startHealthSyncTimer();
         _updateCalendarDay();
         unawaited(context.read<AuthProvider>().refreshCloudSilently());
+        _saveBackupIfDue();
       },
       onPause: () => _healthSyncTimer?.cancel(),
       onInactive: () => _healthSyncTimer?.cancel(),
     );
+  }
+
+  void _saveBackupIfDue() {
+    final backup = context.read<AuthProvider>().backup;
+    // Sin conexión o sin sesión se reintenta la próxima vez que se abra.
+    unawaited(backup?.saveIfDue().catchError((Object _) {}));
   }
 
   void _startHealthSyncTimer() {

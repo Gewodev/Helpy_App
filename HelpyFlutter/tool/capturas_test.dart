@@ -21,6 +21,7 @@ import 'package:helpy_flutter/models/training_set.dart';
 import 'package:helpy_flutter/models/user_profile.dart';
 import 'package:helpy_flutter/providers/app_provider.dart';
 import 'package:helpy_flutter/providers/auth_provider.dart';
+import 'package:helpy_flutter/screens/backup_screen.dart';
 import 'package:helpy_flutter/screens/email_code_screen.dart';
 import 'package:helpy_flutter/screens/exercise_library.dart';
 import 'package:helpy_flutter/screens/login_screen.dart';
@@ -30,6 +31,7 @@ import 'package:helpy_flutter/screens/progress_screen.dart';
 import 'package:helpy_flutter/screens/register_screen.dart';
 import 'package:helpy_flutter/screens/search_screen.dart';
 import 'package:helpy_flutter/screens/welcome_screen.dart';
+import 'package:helpy_flutter/services/cloud_backup.dart';
 import 'package:helpy_flutter/services/food_search_service.dart';
 import 'package:helpy_flutter/services/health_service.dart';
 import 'package:helpy_flutter/theme/app_theme.dart';
@@ -186,6 +188,23 @@ final List<_Shot> _shots = [
       empty: true,
       act: (t) => _onboardingTo(t, step),
     ),
+  (
+    name: 'copia-encontrada',
+    home: const BackupGate(child: SizedBox()),
+    empty: true,
+    act: null,
+  ),
+  (
+    name: 'copia-hoja',
+    home: Builder(
+      builder: (context) => TextButton(
+        onPressed: () => showBackupSheet(context),
+        child: const Text('Abrir'),
+      ),
+    ),
+    empty: false,
+    act: (t) => _tapText(t, 'Abrir'),
+  ),
   (name: 'ejercicios', home: const ExerciseLibrary(), empty: false, act: null),
 ];
 
@@ -314,6 +333,24 @@ class _DemoAuth extends AuthProvider {
   String get userName => 'Gus';
   @override
   String get userEmail => 'gus@ejemplo.com';
+  @override
+  CloudBackup? get backup => _DemoBackup();
+}
+
+class _DemoBackup extends Fake implements CloudBackup {
+  @override
+  Future<BackupInfo?> info() async => BackupInfo(
+    savedAt: _now.subtract(const Duration(days: 4)),
+    foods: 418,
+    habits: 5,
+    workouts: 32,
+  );
+  @override
+  Future<DateTime?> lastSavedAt() async => null;
+  @override
+  Future<bool> get automatic async => true;
+  @override
+  Future<void> saveIfDue({DateTime? now}) async {}
 }
 
 /// Diario de ejemplo en memoria: no toca la base de datos ni la red.
