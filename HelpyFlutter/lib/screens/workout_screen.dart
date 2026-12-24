@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -1522,10 +1523,12 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
       : (_specFor(ex)?.reps ?? widget.targetReps);
 
   void _prepareExerciseState(Exercise ex, {bool repeat = false}) {
-    if (!repeat || ex.isTimed) {
-      _loadKg = _initialLoadFor(ex);
-      _reps = _initialRepsFor(ex);
-    }
+    // Al repetir un ejercicio se conserva lo que ajustaste en su serie anterior.
+    final last = repeat && !ex.isTimed
+        ? _loggedSets.where((s) => s.exercise.id == ex.id).lastOrNull
+        : null;
+    _loadKg = last?.loadKg ?? _initialLoadFor(ex);
+    _reps = last?.reps ?? _initialRepsFor(ex);
     _exerciseSeconds = 0;
     _paused = false;
     if (ex.isTimed) {
@@ -1605,6 +1608,9 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
       }
       if (_stage == GuidedStage.summary || _stage == GuidedStage.countdown) {
         return;
+      }
+      if (_secondsLeft <= 4 && _secondsLeft > 1) {
+        HapticFeedback.selectionClick();
       }
       if (_secondsLeft <= 1) {
         if (_stage == GuidedStage.warmup || _stage == GuidedStage.cooldown) {
@@ -2147,7 +2153,7 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
     final first = _warmups.isNotEmpty
         ? _warmups.first
         : (widget.exercises.isNotEmpty ? widget.exercises.first : null);
-    final ratio = (_countdownValue / 10.0).clamp(0.0, 1.0);
+    final ratio = (_countdownValue / 5.0).clamp(0.0, 1.0);
     final phaseAccent = c.accent;
 
     final figureArea = first == null
@@ -2480,6 +2486,39 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
     );
   }
 
+  /// Serie más reciente de este ejercicio guardada en sesiones anteriores.
+  TrainingSet? _previousSet(Exercise ex) => context
+      .read<AppProvider>()
+      .training
+      .where((s) => s.exerciseId == ex.id)
+      .firstOrNull;
+
+  Widget _setValue(
+    HelpyTokens c,
+    String value, {
+    required VoidCallback? onMinus,
+    required VoidCallback? onPlus,
+    required String minusTooltip,
+    required String plusTooltip,
+  }) => Row(
+    children: [
+      Expanded(
+        child: Text(
+          value,
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ),
+      HelpyStepper(
+        onMinus: onMinus,
+        onPlus: onPlus,
+        minusTooltip: minusTooltip,
+        plusTooltip: plusTooltip,
+      ),
+    ],
+  );
+
   Widget _buildExercise(HelpyTokens c, Exercise exercise) {
     final planStep = _hasSeriesPlan
         ? _seriesPlan[_planIndex.clamp(0, _seriesPlan.length - 1)]
@@ -2587,52 +2626,42 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
             ),
             const SizedBox(height: 10),
           ] else ...[
-            Center(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      '$_reps reps',
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.2,
-                        color: c.ink,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    if (!exercise.usesBodyweight && _loadKg > 0) ...[
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: Text(
-                          '·',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: c.inkFaint,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        exercise.usesAssistance
-                            ? 'Asist. ${formatTrainingLoad(_loadKg)} kg'
-                            : '${formatTrainingLoad(_loadKg)} kg',
-                        style: TextStyle(
-                          fontFamily: 'Inter',
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w700,
-                          color: c.accent,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
+            _setValue(
+              c,
+              '$_reps reps',
+              onMinus: _reps > 1 ? () => setState(() => _reps--) : null,
+              onPlus: _reps < 300 ? () => setState(() => _reps++) : null,
+              minusTooltip: 'Una repetición menos',
+              plusTooltip: 'Una repetición más',
             ),
+            if (!exercise.usesBodyweight || _loadKg > 0) ...[
+              const SizedBox(height: 8),
+              _setValue(
+                c,
+                exercise.usesAssistance
+                    ? 'Asist. ${formatTrainingLoad(_loadKg)} kg'
+                    : '${formatTrainingLoad(_loadKg)} kg',
+                onMinus: _loadKg > 0
+                    ? () => setState(() => _loadKg = math.max(0, _loadKg - 2.5))
+                    : null,
+                onPlus: _loadKg < 500
+                    ? () => setState(() => _loadKg += 2.5)
+                    : null,
+                minusTooltip: 'Bajar peso',
+                plusTooltip: 'Subir peso',
+              ),
+            ],
+            if (_previousSet(exercise) case final previous?) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Última vez: ${previous.reps} reps'
+                '${previous.load > 0 ? ' · ${formatTrainingLoad(previous.load)} kg' : ''}',
+                textAlign: TextAlign.center,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: c.inkSoft),
+              ),
+            ],
             const SizedBox(height: 14),
           ],
           ActionPillButton(
