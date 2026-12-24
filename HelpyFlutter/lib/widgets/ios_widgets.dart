@@ -875,6 +875,17 @@ class HelpyStepper extends StatelessWidget {
   }
 }
 
+/// Texto de botón en una línea: se encoge antes que partir una palabra.
+class FitLabel extends StatelessWidget {
+  const FitLabel(this.label, {super.key});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) =>
+      FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1));
+}
+
 /// Cabecera de hoja: título centrado y botón de cierre circular.
 class SheetHeader extends StatelessWidget {
   const SheetHeader(this.title, {super.key, this.subtitle, this.onClose});

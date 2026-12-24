@@ -174,14 +174,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     final safeMin = profile.safeMinCalories;
     final maxKcal = (profile.tdee + 1000).round().clamp(2600, 6000);
-    int preset(double factor) =>
-        (profile.tdee * factor).round().clamp(safeMin, 6000);
-    final presets = <int, String>{
-      preset(0.80): 'Déficit moderado (−20%)',
-      preset(0.85): 'Déficit suave (−15%)',
-      preset(1): 'Mantener peso',
-      preset(1.10): 'Subida gradual (+10%)',
-    };
+    // Si el mínimo seguro recorta una opción, se llama por lo que es.
+    final presets = <int, String>{};
+    for (final (factor, label) in const [
+      (0.80, 'Déficit moderado (−20%)'),
+      (0.85, 'Déficit suave (−15%)'),
+      (1.0, 'Mantener peso'),
+      (1.10, 'Subida gradual (+10%)'),
+    ]) {
+      final raw = (profile.tdee * factor).round();
+      presets.putIfAbsent(
+        raw.clamp(safeMin, 6000),
+        () => raw < safeMin ? 'Mínimo recomendado' : label,
+      );
+    }
 
     await showHelpySheet<void>(
       context,

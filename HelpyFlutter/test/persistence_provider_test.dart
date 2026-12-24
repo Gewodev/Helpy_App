@@ -14,6 +14,8 @@ import 'package:helpy_flutter/providers/auth_provider.dart';
 import 'package:helpy_flutter/screens/home_screen.dart';
 import 'package:helpy_flutter/screens/onboarding_screen.dart';
 import 'package:helpy_flutter/screens/profile_screen.dart';
+import 'package:helpy_flutter/screens/training_screen.dart';
+import 'package:helpy_flutter/screens/workout_screen.dart';
 import 'package:helpy_flutter/services/health_service.dart';
 import 'package:helpy_flutter/theme/app_theme.dart';
 import 'package:provider/provider.dart';
@@ -211,6 +213,51 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.textContaining('6500'), findsOneWidget);
+  });
+
+  testWidgets('Starting from the preview keeps rounds and stage times', (
+    tester,
+  ) async {
+    final ids = exerciseById.keys.take(2).toList();
+    final db = _FakeDatabase()..profiles[1] = UserProfile.defaults;
+    db.routines[1] = [
+      WorkoutRoutine(
+        id: 7,
+        name: 'Rondas',
+        location: 'Gimnasio',
+        exerciseIds: ids,
+        createdAt: 1,
+        warmupIds: ids,
+        warmupSeconds: {ids.first: 25},
+        seriesGroups: [
+          RoutineSeriesGroup(
+            repeatCount: 4,
+            exercises: [RoutineExerciseSpec(exerciseId: ids.first)],
+          ),
+        ],
+      ),
+    ];
+    final app = AppProvider(db: db, readSteps: noSteps)..bindUser(1);
+    addTearDown(app.dispose);
+    await app.retryLoad();
+    await pumpScreen(tester, app, const TrainingScreen());
+    await tester.tap(find.byTooltip('Opciones y rutinas'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rondas').hitTestable().last);
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    await tester.tap(find.text('Comenzar rutina'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    final session = tester.widget<GuidedWorkoutScreen>(
+      find.byType(GuidedWorkoutScreen),
+    );
+    expect(session.seriesGroups.single.repeatCount, 4);
+    expect(session.warmupSeconds, {ids.first: 25});
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('Goal weight ruler moves one kilogram every ten marks', (
