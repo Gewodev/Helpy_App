@@ -1184,7 +1184,6 @@ class DatabaseHelper {
 
   // ---------------- Water ----------------
 
-  /// Returns glasses per day keyed by local midnight (ms).
   /// Calorías sumadas por día local, sin cargar los registros completos.
   Future<Map<int, int>> getCaloriesByDay(
     int userId, {
@@ -1209,6 +1208,7 @@ class DatabaseHelper {
     return out;
   }
 
+  /// Returns glasses per day keyed by local midnight (ms).
   Future<Map<int, int>> getWaterByDay(
     int userId, {
     required int fromMs,

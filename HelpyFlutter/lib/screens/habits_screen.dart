@@ -455,7 +455,7 @@ class _DailyIntensityBarsCard extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    'Intensidad',
+                    'Semana',
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w800,

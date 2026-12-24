@@ -21,6 +21,7 @@ import 'package:helpy_flutter/models/training_set.dart';
 import 'package:helpy_flutter/models/user_profile.dart';
 import 'package:helpy_flutter/providers/app_provider.dart';
 import 'package:helpy_flutter/providers/auth_provider.dart';
+import 'package:helpy_flutter/screens/create_routine_screen.dart';
 import 'package:helpy_flutter/screens/email_code_screen.dart';
 import 'package:helpy_flutter/screens/exercise_library.dart';
 import 'package:helpy_flutter/screens/login_screen.dart';
@@ -30,6 +31,7 @@ import 'package:helpy_flutter/screens/progress_screen.dart';
 import 'package:helpy_flutter/screens/register_screen.dart';
 import 'package:helpy_flutter/screens/search_screen.dart';
 import 'package:helpy_flutter/screens/welcome_screen.dart';
+import 'package:helpy_flutter/screens/workout_screen.dart';
 import 'package:helpy_flutter/services/food_search_service.dart';
 import 'package:helpy_flutter/services/health_service.dart';
 import 'package:helpy_flutter/theme/app_theme.dart';
@@ -148,6 +150,60 @@ final List<_Shot> _shots = [
         await _tapText(t, row);
       },
     ),
+  for (final (name, tab, tooltip) in const [
+    ('calendario', 'Diario', 'Elegir fecha'),
+    ('habito-nuevo', 'Hábitos', 'Agregar hábito'),
+    ('habito-opciones', 'Hábitos', 'Opciones de Leer 20 minutos'),
+    ('entreno-opciones', 'Entreno', 'Opciones y rutinas'),
+  ])
+    (
+      name: name,
+      home: const MainShell(),
+      empty: false,
+      act: (t) async {
+        await _tab(t, tab);
+        await t.pump(const Duration(milliseconds: 600));
+        await t.tap(find.byTooltip(tooltip).hitTestable().first);
+      },
+    ),
+  for (final (i, dy) in const [700.0, 1500.0].indexed)
+    (
+      name: 'entreno-${i + 2}',
+      home: const MainShell(),
+      empty: false,
+      act: (t) async {
+        await _tab(t, 'Entreno');
+        await t.pump(const Duration(milliseconds: 600));
+        await _scroll(t, dy);
+      },
+    ),
+  (
+    name: 'entreno-empezar',
+    home: const MainShell(),
+    empty: false,
+    act: (t) async {
+      await _tab(t, 'Entreno');
+      await t.pump(const Duration(milliseconds: 600));
+      await t.tap(find.text('Empezar sesión').hitTestable());
+    },
+  ),
+  (
+    name: 'sesion',
+    home: GuidedWorkoutScreen(
+      routineName: 'Pecho y espalda',
+      exercises: exerciseById.values.take(3).toList(),
+      showCountdown: false,
+    ),
+    empty: false,
+    act: null,
+  ),
+  (
+    name: 'sesion-libre',
+    home: WorkoutScreen(initialExercises: exerciseById.values.take(2).toList()),
+    empty: false,
+    act: null,
+  ),
+  (name: 'rutina', home: const CreateRoutineScreen(), empty: false, act: null),
   (name: 'progreso', home: const ProgressScreen(), empty: false, act: null),
   (
     name: 'progreso-meses',
