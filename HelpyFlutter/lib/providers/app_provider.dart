@@ -949,6 +949,23 @@ class AppProvider extends ChangeNotifier {
     _notify();
   }
 
+  String? get _workoutDraftKey =>
+      _userId == null ? null : 'user_${_userId}_workout_draft';
+
+  /// Entrenamiento a medias guardado en el dispositivo, si hay alguno.
+  Future<String?> loadWorkoutDraft() async {
+    final key = _workoutDraftKey;
+    return key == null ? null : _db.getAppSetting(key);
+  }
+
+  /// Escritor fijado a la cuenta actual; la cadena vacía borra el borrador.
+  Future<void> Function(String) workoutDraftWriter() {
+    final key = _workoutDraftKey;
+    return (value) async {
+      if (key != null) await _db.setAppSetting(key, value);
+    };
+  }
+
   Future<void> addTrainingSession(List<TrainingSet> sets) async {
     if (sets.isEmpty) return;
     final userId = _userId;

@@ -66,6 +66,40 @@ class TrainingScreen extends StatefulWidget {
 class _TrainingScreenState extends State<TrainingScreen> {
   final bool _showWeeklyIntensity = true;
   bool _importingRoutine = false;
+  GuidedWorkoutScreen? _pending;
+
+  Future<void> _loadPending() async {
+    try {
+      final raw = await context.read<AppProvider>().loadWorkoutDraft();
+      if (!mounted) return;
+      setState(() => _pending = GuidedWorkoutScreen.fromDraft(raw));
+    } catch (_) {
+      // Sin borrador legible no hay nada que ofrecer.
+    }
+  }
+
+  Future<void> _openGuided(GuidedWorkoutScreen screen) async {
+    setState(() => _pending = null);
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => screen),
+    );
+    if (mounted) await _loadPending();
+  }
+
+  Future<void> _discardPending() async {
+    final ok = await showHelpyConfirmDialog(
+      context,
+      title: '¿Descartar el entrenamiento?',
+      message: 'Se perderá el avance que tenías guardado.',
+      confirmLabel: 'Descartar',
+      destructive: true,
+      icon: Icons.delete_outline_rounded,
+    );
+    if (!mounted || ok != true) return;
+    await context.read<AppProvider>().workoutDraftWriter()('');
+    if (mounted) setState(() => _pending = null);
+  }
 
   Future<void> _importRoutineFromPhoto() async {
     if (_importingRoutine) return;
@@ -80,12 +114,12 @@ class _TrainingScreenState extends State<TrainingScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text(
-                'Importar rutina con foto',
+                'Crear rutina con foto',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 6),
               Text(
-                'Sube una captura o foto de tu plan y la convertiremos automáticamente.',
+                'Fotografía tu plan escrito, o una máquina o equipo del gimnasio.',
                 style: TextStyle(color: HelpyTokens.of(sheet).inkSoft),
               ),
               const SizedBox(height: 12),
@@ -109,29 +143,16 @@ class _TrainingScreenState extends State<TrainingScreen> {
     try {
       final file = await ImagePicker().pickImage(
         source: source,
-        maxWidth: 2200,
-        maxHeight: 2200,
-        imageQuality: 95,
+        // El servidor rechaza más de 1,5 MB.
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 80,
         requestFullMetadata: false,
       );
       if (file == null || !mounted) return;
       final bytes = await file.readAsBytes();
-      final mime =
-          bytes.length >= 3 &&
-              bytes[0] == 0xff &&
-              bytes[1] == 0xd8 &&
-              bytes[2] == 0xff
+      final mime = bytes.length >= 2 && bytes[0] == 0xff && bytes[1] == 0xd8
           ? 'image/jpeg'
-          : (bytes.length >= 12 &&
-                bytes[0] == 0x52 &&
-                bytes[1] == 0x49 &&
-                bytes[2] == 0x46 &&
-                bytes[3] == 0x46 &&
-                bytes[8] == 0x57 &&
-                bytes[9] == 0x45 &&
-                bytes[10] == 0x42 &&
-                bytes[11] == 0x50)
-          ? 'image/webp'
           : 'image/png';
       var dialogOpen = false;
       if (mounted) {
@@ -157,7 +178,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                       const LinearProgressIndicator(minHeight: 4),
                       const SizedBox(height: 14),
                       Text(
-                        'Helpy está analizando tu rutina…',
+                        'Helpy está analizando tu foto…',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 14.5,
@@ -189,7 +210,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
       if (routine == null) {
         showToast(
           context,
-          'No pudimos detectar ejercicios claros en la imagen.',
+          'No reconocimos ejercicios. Acerca la cámara y usa buena luz.',
           error: true,
         );
         return;
@@ -209,6 +230,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
   @override
   void initState() {
     super.initState();
+    _loadPending();
     if (widget.routineRequest > 0) _openRequestedPicker();
   }
 
@@ -246,7 +268,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
               const HelpyEmptyState(
                 icon: Icons.fitness_center_rounded,
                 title: 'Sin rutinas todavía',
-                message: 'Crea la tuya, o toma una foto de una que ya tengas.',
+                message: 'Crea la tuya, o fotografía tu plan o una máquina.',
               )
             else
               GroupedSurface(
@@ -277,7 +299,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
             OutlinedButton.icon(
               onPressed: () => close(_importRoutineFromPhoto),
               icon: const Icon(CupertinoIcons.camera),
-              label: const Text('Importar rutina con foto'),
+              label: const Text('Crear rutina con foto'),
             ),
           ],
         );
@@ -285,30 +307,38 @@ class _TrainingScreenState extends State<TrainingScreen> {
     );
   }
 
-  void _launchGuided(
+  Future<void> _launchGuided(
     WorkoutRoutine routine, {
     double? overrideLoadKg,
     int? overrideRestSeconds,
-  }) {
+  }) async {
+    if (_pending != null) {
+      final ok = await showHelpyConfirmDialog(
+        context,
+        title: 'Tienes un entrenamiento a medias',
+        message:
+            'Si empiezas «${routine.name}», se descartará «${_pending!.routineName}».',
+        confirmLabel: 'Empezar',
+        destructive: true,
+      );
+      if (!mounted || ok != true) return;
+    }
     final items = routine.resolvedExercises;
-    Navigator.push<void>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => GuidedWorkoutScreen(
-          routineName: routine.name,
-          exercises: items,
-          warmupExercises: routine.resolvedWarmup,
-          cooldownExercises: routine.resolvedCooldown,
-          warmupSeconds: routine.warmupSeconds,
-          cooldownSeconds: routine.cooldownSeconds,
-          seriesGroups: routine.seriesGroups,
-          exerciseSpecs: [for (final ex in items) routine.specFor(ex.id)],
-          targetSets: routine.defaultSets,
-          targetReps: routine.defaultReps,
-          defaultLoadKg:
-              overrideLoadKg ?? (routine.location == 'En casa' ? 0.0 : 20.0),
-          restSeconds: overrideRestSeconds ?? routine.restSeconds,
-        ),
+    await _openGuided(
+      GuidedWorkoutScreen(
+        routineName: routine.name,
+        exercises: items,
+        warmupExercises: routine.resolvedWarmup,
+        cooldownExercises: routine.resolvedCooldown,
+        warmupSeconds: routine.warmupSeconds,
+        cooldownSeconds: routine.cooldownSeconds,
+        seriesGroups: routine.seriesGroups,
+        exerciseSpecs: [for (final ex in items) routine.specFor(ex.id)],
+        targetSets: routine.defaultSets,
+        targetReps: routine.defaultReps,
+        defaultLoadKg:
+            overrideLoadKg ?? (routine.location == 'En casa' ? 0.0 : 20.0),
+        restSeconds: overrideRestSeconds ?? routine.restSeconds,
       ),
     );
   }
@@ -1024,6 +1054,31 @@ class _TrainingScreenState extends State<TrainingScreen> {
               onPressed: _openRoutinesSheet,
             ),
             children: [
+              if (_pending case final pending?) ...[
+                GroupedSurface(
+                  dividerIndent: 60,
+                  children: [
+                    HelpyRow(
+                      leading: SettingsIcon(
+                        Icons.play_arrow_rounded,
+                        color: c.accent,
+                      ),
+                      title: 'Continuar entrenamiento',
+                      subtitle: pending.routineName,
+                      onTap: () => _openGuided(pending),
+                    ),
+                    HelpyRow(
+                      leading: SettingsIcon(
+                        Icons.delete_outline_rounded,
+                        color: c.danger,
+                      ),
+                      title: 'Descartar avance',
+                      onTap: _discardPending,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+              ],
               BezelCard(
                 outerColor: c.bezelOuter,
                 outerBorderColor: c.border,

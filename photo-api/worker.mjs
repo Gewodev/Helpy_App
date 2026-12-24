@@ -1446,7 +1446,8 @@ async function handleRoutine(request, env, modelName, quota) {
     'Separa claramente warmupIds (calentamiento/movilidad), exercises (bloque principal) y cooldownIds (estiramiento/vuelta a la calma) usando EXCLUSIVAMENTE IDs exactos de este catálogo de Helpy: ' +
       exercisesIndex.map(({ id, name, equipment }) => `${id} (${name} · ${equipment})`).join(', '),
     'Para location responde únicamente "En casa" o "Gimnasio". Para days devuelve enteros de lunes=1 a domingo=7 si el texto o imagen indica días (o [] si no aplica). Para restSeconds indica el descanso entre rondas (30..180, default 60). Si un ejercicio es por tiempo/isométrico indica durationSeconds (15..180) además de reps.',
-    'Para ejercicios de peso corporal deja loadKg en 0. Si no contiene ninguna rutina ni ejercicios reconocibles, responde identified=false.',
+    'Si la imagen no es un plan escrito pero muestra una máquina o equipo de gimnasio (o a alguien usándolo), responde identified=true, nombra la rutina según el equipo y propone de 3 a 5 ejercicios del catálogo que se hacen con ese equipo, el principal primero.',
+    'Para ejercicios de peso corporal deja loadKg en 0. Si no hay rutina, ejercicios ni equipo reconocible, responde identified=false.',
   ].join(' ');
 
   const response = await callGemini({
@@ -1455,7 +1456,7 @@ async function handleRoutine(request, env, modelName, quota) {
     systemText,
     userParts,
     responseSchema: routineSchema,
-    maxTokens: 700,
+    maxTokens: 2048,
     thinkingMode: 'low',
   });
 

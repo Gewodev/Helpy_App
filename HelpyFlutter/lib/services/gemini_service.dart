@@ -374,7 +374,7 @@ class GeminiService {
       contentType: mimeType,
       body: bytes,
       task: 'routine',
-      timeout: const Duration(seconds: 22),
+      timeout: const Duration(seconds: 40),
     );
     if (response.statusCode == 422) return null;
     if (response.statusCode == 429) {
@@ -623,7 +623,7 @@ WorkoutRoutine? parseAiRoutine(
             : null,
       ),
     );
-    if (ids.length >= 12) break;
+    if (ids.length >= 20) break;
   }
   if (ids.isEmpty) return null;
 
