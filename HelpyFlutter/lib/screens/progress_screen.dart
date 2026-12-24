@@ -49,13 +49,16 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
       final older = await context.read<AppProvider>().loadOlderTotals(
         DateTime(now.year, now.month, now.day - days + 1),
       );
-      if (!mounted) return;
+      // Solo vale la respuesta del periodo que sigue elegido.
+      if (!mounted || _days != days) return;
       setState(() {
         _olderCalories = older.calories;
         _olderWater = older.water;
       });
     } catch (_) {
-      if (mounted) {
+      if (mounted && _days == days) {
+        // 30 días siempre están en memoria: así no salen ceros falsos.
+        setState(() => _days = 30);
         showToast(
           context,
           'No se pudo cargar tu historial completo.',

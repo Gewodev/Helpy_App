@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../models/training_set.dart';
@@ -614,68 +613,13 @@ class _CreateRoutineScreenState extends State<CreateRoutineScreen> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: c.tint,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: c.border),
-                      ),
-                      child: Row(
-                        children: [
-                          for (final loc in const ['En casa', 'Gimnasio'])
-                            Expanded(
-                              child: GestureDetector(
-                                onTap: () {
-                                  HapticFeedback.selectionClick();
-                                  setState(() => _location = loc);
-                                },
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 180),
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 10,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: _location == loc
-                                        ? c.surface
-                                        : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: _location == loc
-                                        ? Border.all(color: c.border)
-                                        : null,
-                                  ),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(
-                                        loc == 'En casa'
-                                            ? Icons.home_outlined
-                                            : Icons.fitness_center_rounded,
-                                        size: 17,
-                                        color: _location == loc
-                                            ? c.ink
-                                            : c.inkSoft,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        loc,
-                                        style: TextStyle(
-                                          fontSize: 13.5,
-                                          fontWeight: _location == loc
-                                              ? FontWeight.w800
-                                              : FontWeight.w600,
-                                          color: _location == loc
-                                              ? c.ink
-                                              : c.inkSoft,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
+                    HelpySegmented<String>(
+                      options: const {
+                        'En casa': 'En casa',
+                        'Gimnasio': 'Gimnasio',
+                      },
+                      value: _location,
+                      onChanged: (next) => setState(() => _location = next),
                     ),
                     const SizedBox(height: 16),
                     AppCard(

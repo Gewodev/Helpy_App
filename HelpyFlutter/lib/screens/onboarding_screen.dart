@@ -316,12 +316,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       setState(() => _stepError = 'Selecciona una opción para continuar.');
       return;
     }
-    if (_step == 4 && _isLoseGoal) {
-      final desired = (_weightKg - 5).clamp(_minWeightKg, _weightKg - 1);
-      _targetWeight = desired.toDouble();
-    } else if (_step == 4 && _isGainGoal) {
-      final desired = (_weightKg + 4).clamp(_weightKg + 1, _maxWeightKg);
-      _targetWeight = desired.toDouble();
+    if (_step == 4 && (_isLoseGoal || _isGainGoal)) {
+      // En los extremos de la rueda (35 y 200 kg) no queda margen.
+      final desired = _isLoseGoal ? _weightKg - 5 : _weightKg + 4;
+      _targetWeight = desired.clamp(_minWeightKg, _maxWeightKg).toDouble();
     }
 
     var nextStep = _step + 1;
