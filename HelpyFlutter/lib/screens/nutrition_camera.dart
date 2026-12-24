@@ -73,14 +73,9 @@ class _NutritionCameraState extends State<NutritionCamera>
     BarcodeFormat.upcA,
     BarcodeFormat.upcE,
     BarcodeFormat.code128,
-    BarcodeFormat.code39,
-    BarcodeFormat.code93,
     BarcodeFormat.itf14,
-    BarcodeFormat.itf2of5,
-    BarcodeFormat.codabar,
     BarcodeFormat.qrCode,
     BarcodeFormat.dataMatrix,
-    BarcodeFormat.pdf417,
   ];
 
   final _picker = ImagePicker();
@@ -185,6 +180,9 @@ class _NutritionCameraState extends State<NutritionCamera>
             autoStart: true,
             formats: _formats,
             detectionSpeed: DetectionSpeed.unrestricted,
+            // En Android, más píxeles y acercamiento solo para códigos chicos.
+            cameraResolution: const Size(1920, 1080),
+            autoZoom: true,
           );
           _pendingCode = null;
           _pendingHits = 0;
@@ -434,7 +432,7 @@ class _NutritionCameraState extends State<NutritionCamera>
                       if (!_isGs1Mod10Valid(code)) return;
                       if (_lastScannedCode == code &&
                           _lastScanAt != null &&
-                          now.difference(_lastScanAt!).inMilliseconds < 1800) {
+                          now.difference(_lastScanAt!).inSeconds < 8) {
                         return;
                       }
                       // Require 2 consistent reads within 800 ms to suppress blurry false triggers.

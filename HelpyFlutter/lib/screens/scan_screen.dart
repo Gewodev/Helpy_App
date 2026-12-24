@@ -132,7 +132,6 @@ String? _extractPrintedBarcodeFromOcr(String rawText) {
     RegExp(r'(?<!\d)(\d{13})(?!\d)'),
     RegExp(r'(?<!\d)(\d{12})(?!\d)'),
     RegExp(r'(?<!\d)(\d{1}\s?\d{6}\s?\d{6})(?!\d)'),
-    RegExp(r'(?<!\d)(\d{8})(?!\d)'),
   ];
   for (final re in patterns) {
     for (final m in re.allMatches(compact)) {
@@ -449,7 +448,6 @@ class _ScanScreenState extends State<ScanScreen> {
       // a dedicated temporary controller: 1) original full-res path, 2) 1800px PNG,
       // 3) 72% center crop, 4) 90°-rotated PNG.
       String? detectedCode;
-      bool sawNonFoodQr = false;
       MobileScannerController? tempScanner;
       Future<bool> probePath(
         String path, {
@@ -466,11 +464,6 @@ class _ScanScreenState extends State<ScanScreen> {
           if (code != null) {
             detectedCode = code;
             return true;
-          }
-          if ((capture?.barcodes ?? const <Barcode>[]).any(
-            (b) => (b.rawValue ?? '').trim().isNotEmpty,
-          )) {
-            sawNonFoodQr = true;
           }
         } catch (_) {}
         return false;
@@ -494,29 +487,29 @@ class _ScanScreenState extends State<ScanScreen> {
           for (final path in candidatePaths) {
             if (await probePath(path, formats: _autoBarcodeFormats)) break;
           }
-          if (detectedCode == null && !sawNonFoodQr) {
+          if (detectedCode == null) {
             final hiPng = await _boundedFoodPng(rawBytes, 1800);
             highResFile = await _writeTempImage(hiPng, 'png');
             if (highResFile != null) {
               await probePath(highResFile.path, formats: _autoBarcodeFormats);
-              if (detectedCode == null && !sawNonFoodQr) {
+              if (detectedCode == null) {
                 await probePath(highResFile.path);
               }
             }
           }
-          if (detectedCode == null && !sawNonFoodQr) {
+          if (detectedCode == null) {
             final cropped = await _centerCropPng(rawBytes, ratio: 0.72);
             if (cropped != null) {
               cropFile = await _writeTempImage(cropped, 'png');
               if (cropFile != null) {
                 await probePath(cropFile.path, formats: _autoBarcodeFormats);
-                if (detectedCode == null && !sawNonFoodQr) {
+                if (detectedCode == null) {
                   await probePath(cropFile.path);
                 }
               }
             }
           }
-          if (detectedCode == null && !sawNonFoodQr) {
+          if (detectedCode == null) {
             final rotated = await _rotate90Png(rawBytes);
             if (rotated != null) {
               rotFile = await _writeTempImage(rotated, 'png');
@@ -549,16 +542,6 @@ class _ScanScreenState extends State<ScanScreen> {
         await _findCode(foundCode);
         return;
       }
-      if (sawNonFoodQr) {
-        setState(() {
-          _busy = false;
-          _busyMessage = null;
-          _status =
-              'Detectamos un código QR que no corresponde a un producto alimenticio. Prueba con el código de barras del envase o una foto del plato.';
-        });
-        return;
-      }
-
       // Step B: Try on-device nutrition label OCR (native only).
       LabelReadOutcome? outcome;
       var looksLikeLabel = false;
@@ -573,15 +556,15 @@ class _ScanScreenState extends State<ScanScreen> {
             );
             final ocrCode = _extractPrintedBarcodeFromOcr(recognized.text);
             if (ocrCode != null) {
-              if (mounted) {
-                setState(() {
-                  _busy = false;
-                  _busyMessage = null;
-                });
+              final known = await FoodSearchService.instance.byBarcode(ocrCode);
+              if (!mounted) return;
+              if (known != null) {
                 _code.text = ocrCode;
-                await _findCode(ocrCode);
+                await _confirm(food: known, photo: thumb);
                 return;
               }
+              // Se recordará con lo que se lea en la etiqueta.
+              _lastMissedBarcode = ocrCode;
             }
             final rawText = recognized.text.toLowerCase();
             outcome = parseFoodLabelDetailed(recognized.text);

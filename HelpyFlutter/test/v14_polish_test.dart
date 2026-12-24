@@ -18,7 +18,7 @@ import 'package:helpy_flutter/screens/workout_screen.dart';
 import 'package:helpy_flutter/services/health_service.dart';
 import 'package:helpy_flutter/theme/app_theme.dart';
 import 'package:helpy_flutter/widgets/common_widgets.dart';
-import 'package:helpy_flutter/widgets/food_icons.dart';
+import 'package:helpy_flutter/widgets/food_image.dart';
 import 'package:helpy_flutter/widgets/muscle_map.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -385,11 +385,13 @@ void main() {
   });
 
   group('Build 4021 — Fluidity, icons, Health Connect, atlas, series & profile', () {
-    test('buildExactFoodIcon hits exact foods and returns null on unknown', () {
-      expect(buildExactFoodIcon('Huevo sancochado'), isNotNull);
-      expect(buildExactFoodIcon('Pan francés'), isNotNull);
-      expect(buildExactFoodIcon('Pechuga de pollo'), isNotNull);
-      expect(buildExactFoodIcon('Producto genérico XYZ'), isNull);
+    test('las comidas conocidas tienen foto y las desconocidas no', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      await FoodPhotos.load();
+      for (final name in ['Huevo duro', 'Pan francés', 'Palta (aguacate)']) {
+        expect(FoodPhotos.find(name: name), isNotNull, reason: name);
+      }
+      expect(FoodPhotos.find(name: 'Producto genérico XYZ'), isNull);
     });
 
     testWidgets('SearchScreen does not wrap food rows in GroupedSurface', (

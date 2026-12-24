@@ -8,7 +8,7 @@ import '../providers/app_provider.dart';
 import '../services/health_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
-import '../widgets/food_icons.dart';
+import '../widgets/food_image.dart';
 import 'food_editor.dart';
 import 'search_screen.dart';
 
@@ -1109,37 +1109,15 @@ class _FoodThumbState extends State<_FoodThumb> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final c = HelpyTokens.of(context);
-    final fallback =
-        buildExactFoodIcon(widget.food.name, size: _size) ??
-        ColoredBox(
-          color: c.tint,
-          child: Icon(Icons.restaurant_rounded, color: c.inkSoft, size: 22),
-        );
-    return ClipRSuperellipse(
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      child: SizedBox.square(
-        dimension: _size,
-        child: _photo == null
-            ? fallback
-            : FutureBuilder<Uint8List?>(
-                future: _photo,
-                builder: (_, snapshot) => snapshot.data == null
-                    ? fallback
-                    : Image.memory(
-                        snapshot.data!,
-                        fit: BoxFit.cover,
-                        cacheWidth: 180,
-                        filterQuality: FilterQuality.medium,
-                        gaplessPlayback: true,
-                        semanticLabel: 'Foto de ${widget.food.name}',
-                        errorBuilder: (_, _, _) => fallback,
-                      ),
-              ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => FutureBuilder<Uint8List?>(
+    future: _photo,
+    builder: (_, snapshot) => FoodImage.log(
+      widget.food,
+      photo: snapshot.data,
+      size: _size,
+      radius: AppRadius.md,
+    ),
+  );
 }
 
 /// Fila del diario. Se toca para ver el detalle y se desliza para quitar.
