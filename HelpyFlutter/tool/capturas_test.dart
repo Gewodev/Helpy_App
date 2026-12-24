@@ -20,10 +20,13 @@ import 'package:helpy_flutter/models/training_set.dart';
 import 'package:helpy_flutter/models/user_profile.dart';
 import 'package:helpy_flutter/providers/app_provider.dart';
 import 'package:helpy_flutter/providers/auth_provider.dart';
+import 'package:helpy_flutter/screens/email_code_screen.dart';
 import 'package:helpy_flutter/screens/exercise_library.dart';
+import 'package:helpy_flutter/screens/login_screen.dart';
 import 'package:helpy_flutter/screens/main_shell.dart';
 import 'package:helpy_flutter/screens/onboarding_screen.dart';
 import 'package:helpy_flutter/screens/progress_screen.dart';
+import 'package:helpy_flutter/screens/register_screen.dart';
 import 'package:helpy_flutter/screens/search_screen.dart';
 import 'package:helpy_flutter/screens/welcome_screen.dart';
 import 'package:helpy_flutter/services/food_search_service.dart';
@@ -141,6 +144,17 @@ final List<_Shot> _shots = [
     act: null,
   ),
   (name: 'bienvenida', home: const WelcomeScreen(), empty: true, act: null),
+  (name: 'entrar', home: const LoginScreen(), empty: true, act: null),
+  (name: 'registro', home: const RegisterScreen(), empty: true, act: null),
+  (
+    name: 'codigo',
+    home: const EmailCodeScreen(
+      email: 'gus@ejemplo.com',
+      flow: AuthCodeFlow.recovery,
+    ),
+    empty: true,
+    act: (t) => t.enterText(find.byType(TextField).first, '4821'),
+  ),
   (name: 'alta', home: const OnboardingScreen(), empty: true, act: null),
   (name: 'ejercicios', home: const ExerciseLibrary(), empty: false, act: null),
 ];
