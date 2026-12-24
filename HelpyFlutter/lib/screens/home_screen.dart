@@ -371,12 +371,16 @@ class HomeScreen extends StatelessWidget {
                   child:
                       Selector<
                         AppProvider,
-                        ({StepsReading value, bool loading})
+                        ({StepsReading value, bool loading, int goal})
                       >(
-                        selector: (_, app) =>
-                            (value: app.steps, loading: app.stepsLoading),
+                        selector: (_, app) => (
+                          value: app.steps,
+                          loading: app.stepsLoading,
+                          goal: app.profile.stepGoal,
+                        ),
                         builder: (_, steps, _) => _StepsCard(
                           isToday: isToday,
+                          goal: steps.goal,
                           reading: steps.value,
                           loading: steps.loading,
                           onConnect: () =>
@@ -718,15 +722,15 @@ class _MetricHeader extends StatelessWidget {
 class _StepsCard extends StatelessWidget {
   const _StepsCard({
     required this.isToday,
+    required this.goal,
     required this.reading,
     required this.loading,
     required this.onConnect,
     required this.onRefresh,
   });
 
-  static const _goal = 10000;
-
   final bool isToday;
+  final int goal;
   final StepsReading reading;
   final bool loading;
   final VoidCallback onConnect;
@@ -740,7 +744,7 @@ class _StepsCard extends StatelessWidget {
     final healthName = isIos ? 'Apple Salud' : 'Health Connect';
     final connected = reading.status == StepsStatus.ok;
     final count = connected && isToday ? reading.steps : 0;
-    final progress = (count / _goal).clamp(0.0, 1.0);
+    final progress = (goal <= 0 ? 0.0 : count / goal).clamp(0.0, 1.0);
     final km = reading.distanceMeters > 0
         ? reading.distanceKm
         : count * 0.00075;
@@ -782,8 +786,8 @@ class _StepsCard extends StatelessWidget {
           const SizedBox(height: 1),
           Text(
             count > 0
-                ? 'de 10\u202F000 · ${km.toStringAsFixed(1).replaceAll('.', ',')} km'
-                : 'Meta 10\u202F000',
+                ? 'de ${_thousands(goal)} · ${km.toStringAsFixed(1).replaceAll('.', ',')} km'
+                : 'Meta ${_thousands(goal)}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: text.bodySmall,

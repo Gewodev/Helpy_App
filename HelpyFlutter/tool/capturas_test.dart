@@ -5,7 +5,6 @@
 // Variables opcionales: CAPTURAS_DIR (carpeta de salida, build/capturas por
 // defecto) y CAPTURAS (nombres separados por coma, por ejemplo "inicio,perfil").
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/cupertino.dart';
@@ -49,8 +48,7 @@ Future<void> _tapText(WidgetTester t, String text) async {
   await t.tap(find.text(text).first);
 }
 
-Future<void> _tab(WidgetTester t, String label) =>
-    t.tap(find.text(label).last);
+Future<void> _tab(WidgetTester t, String label) => t.tap(find.text(label).last);
 
 Future<void> _scroll(WidgetTester t, double dy) =>
     t.drag(find.byType(Scrollable).hitTestable().first, Offset(0, -dy));
@@ -97,6 +95,30 @@ final List<_Shot> _shots = [
         await _tab(t, 'Perfil');
         await t.pump(const Duration(milliseconds: 600));
         await _scroll(t, dy);
+      },
+    ),
+  for (final (name, row) in const [
+    ('perfil-meta', 'Editar'),
+    ('perfil-peso', 'Registrar peso'),
+    ('perfil-edad', 'Edad'),
+    ('perfil-objetivo', 'Objetivo principal'),
+    ('perfil-salud', 'Health Connect'),
+    ('perfil-pasos', 'Meta de pasos'),
+    ('perfil-acerca', 'Acerca de Helpy'),
+  ])
+    (
+      name: name,
+      home: const MainShell(),
+      empty: false,
+      act: (t) async {
+        await _tab(t, 'Perfil');
+        await t.pump(const Duration(milliseconds: 600));
+        await t.scrollUntilVisible(
+          find.text(row),
+          180,
+          scrollable: find.byType(Scrollable).hitTestable().first,
+        );
+        await _tapText(t, row);
       },
     ),
   (name: 'progreso', home: const ProgressScreen(), empty: false, act: null),
@@ -154,7 +176,9 @@ void main() {
                 locale: const Locale('es'),
                 supportedLocales: const [Locale('es')],
                 localizationsDelegates: GlobalMaterialLocalizations.delegates,
-                theme: AppTheme.light.copyWith(platform: TargetPlatform.android),
+                theme: AppTheme.light.copyWith(
+                  platform: TargetPlatform.android,
+                ),
                 darkTheme: AppTheme.dark.copyWith(
                   platform: TargetPlatform.android,
                 ),
@@ -214,9 +238,7 @@ Future<void> _loadFonts() async {
   final icons = CupertinoIcons.add;
   await (FontLoader('packages/${icons.fontPackage}/${icons.fontFamily}')
         ..addFont(
-          rootBundle.load(
-            'packages/cupertino_icons/assets/CupertinoIcons.ttf',
-          ),
+          rootBundle.load('packages/cupertino_icons/assets/CupertinoIcons.ttf'),
         ))
       .load();
 }

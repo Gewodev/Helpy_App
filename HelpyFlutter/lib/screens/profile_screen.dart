@@ -1,6 +1,7 @@
 import 'dart:async';
-import 'dart:typed_data';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../database/database_helper.dart';
@@ -13,6 +14,41 @@ import '../theme/theme_controller.dart';
 import '../widgets/common_widgets.dart';
 import 'progress_screen.dart';
 import 'register_screen.dart';
+
+/// Colores de los símbolos de lista, los mismos que usa Ajustes de iOS.
+abstract final class _Tone {
+  static const blue = Color(0xFF007AFF);
+  static const green = Color(0xFF34C759);
+  static const orange = Color(0xFFFF9500);
+  static const red = Color(0xFFFF3B30);
+  static const purple = Color(0xFFAF52DE);
+  static const teal = Color(0xFF30B0C7);
+  static const gray = Color(0xFF8E8E93);
+}
+
+const _activities = [
+  'Sedentario',
+  'Ligeramente Activo',
+  'Moderadamente Activo',
+  'Muy Activo',
+];
+
+const _goals = [
+  'Bajar Grasa',
+  'Aumentar Masa Muscular',
+  'Recomposición corporal',
+  'Mantener Peso',
+  'Rendimiento y fuerza',
+];
+
+/// Los valores guardados llevan mayúsculas internas; en pantalla se leen como
+/// una frase.
+String _sentence(String value) => value.isEmpty
+    ? value
+    : '${value[0].toUpperCase()}${value.substring(1).toLowerCase()}';
+
+String _kg(double value) =>
+    '${value.toStringAsFixed(1).replaceAll('.', ',')} kg';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -55,63 +91,53 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _pickAvatarPhoto(BuildContext context, AppProvider app) async {
-    final choice =
-        await showModalBottomSheet<({ImageSource? source, bool remove})>(
-          context: context,
-          builder: (sheet) => SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'Foto de perfil',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 10),
-                  ListTile(
-                    leading: const Icon(Icons.photo_camera_outlined),
-                    title: const Text('Tomar foto'),
-                    onTap: () => Navigator.pop(sheet, (
-                      source: ImageSource.camera,
-                      remove: false,
-                    )),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.photo_library_outlined),
-                    title: const Text('Elegir de la galería'),
-                    onTap: () => Navigator.pop(sheet, (
-                      source: ImageSource.gallery,
-                      remove: false,
-                    )),
-                  ),
-                  if (app.profilePhoto != null)
-                    ListTile(
-                      leading: Icon(
-                        Icons.delete_outline_rounded,
-                        color: HelpyTokens.of(sheet).danger,
-                      ),
-                      title: Text(
-                        'Quitar foto',
-                        style: TextStyle(color: HelpyTokens.of(sheet).danger),
-                      ),
-                      onTap: () =>
-                          Navigator.pop(sheet, (source: null, remove: true)),
-                    ),
-                ],
-              ),
+    final choice = await showHelpySheet<({ImageSource? source, bool remove})>(
+      context,
+      title: 'Foto de perfil',
+      builder: (sheet) {
+        final c = HelpyTokens.of(sheet);
+        return GroupedSurface(
+          color: c.tint,
+          dividerIndent: 54,
+          children: [
+            HelpyRow(
+              leading: const Icon(CupertinoIcons.camera, size: 22),
+              title: 'Tomar foto',
+              chevron: false,
+              onTap: () => Navigator.pop(sheet, (
+                source: ImageSource.camera,
+                remove: false,
+              )),
             ),
-          ),
+            HelpyRow(
+              leading: const Icon(CupertinoIcons.photo, size: 22),
+              title: 'Elegir de la galería',
+              chevron: false,
+              onTap: () => Navigator.pop(sheet, (
+                source: ImageSource.gallery,
+                remove: false,
+              )),
+            ),
+            if (app.profilePhoto != null)
+              HelpyRow(
+                leading: Icon(CupertinoIcons.trash, size: 22, color: c.danger),
+                title: 'Quitar foto',
+                titleColor: c.danger,
+                chevron: false,
+                onTap: () => Navigator.pop(sheet, (source: null, remove: true)),
+              ),
+          ],
         );
+      },
+    );
     if (choice == null || !context.mounted) return;
-    if (choice.remove) {
-      await app.saveProfilePhoto(null);
-      return;
-    }
-    final src = choice.source;
-    if (src == null) return;
     try {
+      if (choice.remove) {
+        await app.saveProfilePhoto(null);
+        return;
+      }
+      final src = choice.source;
+      if (src == null) return;
       final picked = await ImagePicker().pickImage(
         source: src,
         maxWidth: 320,
@@ -155,56 +181,46 @@ class _ProfileScreenState extends State<ProfileScreen> {
     var saving = false;
 
     final safeMin = profile.safeMinCalories;
-    final sliderMax = (profile.tdee + 1000).round().clamp(2600, 6000);
-    final maxKcal = sliderMax > 6000 ? 6000 : sliderMax;
+    final maxKcal = (profile.tdee + 1000).round().clamp(2600, 6000);
+    int preset(double factor) =>
+        (profile.tdee * factor).round().clamp(safeMin, 6000);
+    final presets = <int, String>{
+      preset(0.80): 'Déficit moderado (−20%)',
+      preset(0.85): 'Déficit suave (−15%)',
+      preset(1): 'Mantener peso',
+      preset(1.10): 'Subida gradual (+10%)',
+    };
 
-    void setCaloriesAndMacros(
-      void Function(void Function()) setModal,
-      int nextKcal,
-    ) {
-      final clamped = nextKcal.clamp(safeMin, 6000);
-      final next = profile.macrosForDiet(diet, caloriesOverride: clamped);
-      setModal(() {
-        calories = clamped;
-        protein = next.protein;
-        carbs = next.carbs;
-        fat = next.fat;
-      });
-    }
-
-    void applyRecommended(void Function(void Function()) setModal) {
-      setCaloriesAndMacros(setModal, profile.targetCalories);
-    }
-
-    final presets = <({String id, String label, int kcal})>[
-      (
-        id: 'soft_cut',
-        label: 'Déficit suave (−15%)',
-        kcal: (profile.tdee * 0.85).round().clamp(safeMin, 6000),
-      ),
-      (
-        id: 'opt_cut',
-        label: 'Déficit moderado (−20%)',
-        kcal: (profile.tdee * 0.80).round().clamp(safeMin, 6000),
-      ),
-      (
-        id: 'maintain',
-        label: 'Mantener peso',
-        kcal: profile.tdee.round().clamp(safeMin, 6000),
-      ),
-      (
-        id: 'lean_bulk',
-        label: 'Subida gradual (+10%)',
-        kcal: (profile.tdee * 1.10).round().clamp(safeMin, 6000),
-      ),
-    ];
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
+    await showHelpySheet<void>(
+      context,
+      title: 'Cambiar calorías y macros',
       builder: (sheet) => StatefulBuilder(
         builder: (sheetContext, setModal) {
           final c = HelpyTokens.of(sheetContext);
+          final text = Theme.of(sheetContext).textTheme;
+
+          void setCalories(int next) {
+            final clamped = next.clamp(safeMin, 6000);
+            final macros = profile.macrosForDiet(
+              diet,
+              caloriesOverride: clamped,
+            );
+            setModal(() {
+              calories = clamped;
+              protein = macros.protein;
+              carbs = macros.carbs;
+              fat = macros.fat;
+            });
+          }
+
+          void rebalanceCarbs() {
+            if (!autoBalanceCarbs) return;
+            carbs = ((calories - protein * 4 - fat * 9) / 4).round().clamp(
+              0,
+              700,
+            );
+          }
+
           final eval = profile.evaluateMacroEdit(
             diet: diet,
             calories: calories,
@@ -213,42 +229,37 @@ class _ProfileScreenState extends State<ProfileScreen> {
             fat: fat,
           );
           final statusColor = switch (eval.status) {
-            MacroEditStatus.optimal => c.lime,
+            MacroEditStatus.optimal => c.success,
             MacroEditStatus.caution => c.warning,
             MacroEditStatus.risk => c.danger,
           };
-          final deltaPct = profile.tdee > 0
-              ? ((calories - profile.tdee) / profile.tdee) * 100
-              : 0.0;
-          final estPaceKgWeek = ((calories - profile.tdee) * 7) / 7700;
-          final paceText = estPaceKgWeek.abs() < 0.05
-              ? 'Mantenimiento'
-              : '${estPaceKgWeek > 0 ? '+' : ''}${estPaceKgWeek.toStringAsFixed(2).replaceAll('.', ',')} kg/sem';
-          String? selectedPresetId;
-          for (final preset in presets) {
-            if ((calories - preset.kcal).abs() <= 20) {
-              selectedPresetId = preset.id;
+          final paceKgWeek = ((calories - profile.tdee) * 7) / 7700;
+          final pace = paceKgWeek.abs() < 0.05
+              ? 'mantienes tu peso'
+              : '${paceKgWeek > 0 ? 'subes' : 'bajas'} cerca de ${paceKgWeek.abs().toStringAsFixed(2).replaceAll('.', ',')} kg por semana';
+          final targetWeight = profile.targetWeight;
+          int? weeks;
+          if (targetWeight != null && paceKgWeek.abs() >= 0.05) {
+            final gap = targetWeight - profile.weight;
+            if (gap != 0 && gap.sign == paceKgWeek.sign) {
+              weeks = (gap.abs() / paceKgWeek.abs()).ceil();
+            }
+          }
+          String? presetLabel;
+          for (final MapEntry(:key, :value) in presets.entries) {
+            if ((calories - key).abs() <= 20) {
+              presetLabel = value;
               break;
             }
           }
-          final targetW = profile.targetWeight;
-          int? projectedWeeks;
-          if (targetW != null && estPaceKgWeek.abs() >= 0.05) {
-            final gap = targetW - profile.weight;
-            if ((gap > 0 && estPaceKgWeek > 0) ||
-                (gap < 0 && estPaceKgWeek < 0)) {
-              projectedWeeks = (gap.abs() / estPaceKgWeek.abs()).ceil();
-            }
-          }
-          final macroKcalTotal = (protein * 4 + carbs * 4 + fat * 9).clamp(
+          final kcalFromMacros = (protein * 4 + carbs * 4 + fat * 9).clamp(
             1,
             20000,
           );
-          final pShare = (protein * 4) / macroKcalTotal;
-          final cShare = (carbs * 4) / macroKcalTotal;
-          final fShare = (fat * 9) / macroKcalTotal;
-          final pPerKg = profile.weight > 0 ? protein / profile.weight : 0.0;
-          final fPerKg = profile.weight > 0 ? fat / profile.weight : 0.0;
+          String share(int kcal) => '${(kcal / kcalFromMacros * 100).round()}%';
+          String perKg(int grams) => profile.weight <= 0
+              ? ''
+              : ' · ${(grams / profile.weight).toStringAsFixed(1).replaceAll('.', ',')} g/kg';
           final periodized =
               app.weeklyTrainingDays >= 1 && app.weeklyTrainingDays <= 6
               ? profile.periodizedDayTargets(
@@ -257,457 +268,196 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 )
               : null;
 
-          return SafeArea(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                8,
-                20,
-                24 + MediaQuery.viewInsetsOf(sheetContext).bottom,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
                 children: [
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Cambiar calorías y macros',
-                          style: TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Cerrar',
-                        onPressed: () => Navigator.pop(sheet),
-                        icon: const Icon(Icons.close_rounded),
-                      ),
-                    ],
-                  ),
-                  AppCard(
-                    color: c.tint,
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          'Tu gasto diario estimado: ${profile.tdee.round()} kcal',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: c.ink,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            PillBadge(
-                              label: deltaPct.abs() < 2
-                                  ? 'En equilibrio'
-                                  : '${deltaPct >= 0 ? '+' : ''}${deltaPct.toStringAsFixed(0)}% vs tu gasto',
-                              background: c.surface,
-                              foreground: c.ink,
-                              borderColor: c.border,
-                            ),
-                            PillBadge(
-                              label: paceText,
-                              background: c.surface,
-                              foreground: c.accent,
-                              borderColor: c.border,
-                            ),
-                            if (projectedWeeks != null)
-                              PillBadge(
-                                label: '~$projectedWeeks sem a meta',
-                                background: c.surface,
-                                foreground: c.inkSoft,
-                                borderColor: c.border,
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            onPressed: () => applyRecommended(setModal),
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(0, 44),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 10,
-                              ),
-                              backgroundColor: c.surface,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            icon: const Icon(
-                              Icons.restart_alt_rounded,
-                              size: 18,
-                            ),
-                            label: Text(
-                              'Restaurar recomendado (${profile.targetCalories} kcal)',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedPresetId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Ritmo calórico',
-                      hintText: 'Personalizado',
-                    ),
-                    items: [
-                      for (final preset in presets)
-                        DropdownMenuItem<String>(
-                          value: preset.id,
-                          child: Text(
-                            '${preset.label} · ${preset.kcal} kcal',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                    ],
-                    onChanged: (id) {
-                      if (id == null) return;
-                      final match = presets.firstWhere((p) => p.id == id);
-                      setCaloriesAndMacros(setModal, match.kcal);
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  AppCard(
-                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Meta diaria',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: c.inkSoft,
-                                    ),
-                                  ),
-                                  Text(
-                                    '$calories kcal',
-                                    style: TextStyle(
-                                      fontSize: 22,
-                                      fontWeight: FontWeight.w800,
-                                      color: c.ink,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            IconButton.outlined(
-                              tooltip: 'Bajar 25 kcal',
-                              onPressed: calories <= safeMin
-                                  ? null
-                                  : () => setCaloriesAndMacros(
-                                      setModal,
-                                      calories - 25,
-                                    ),
-                              icon: const Icon(Icons.remove_rounded, size: 18),
-                              style: IconButton.styleFrom(
-                                minimumSize: const Size.square(36),
-                                padding: EdgeInsets.zero,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            IconButton.outlined(
-                              tooltip: 'Subir 25 kcal',
-                              onPressed: calories >= 6000
-                                  ? null
-                                  : () => setCaloriesAndMacros(
-                                      setModal,
-                                      calories + 25,
-                                    ),
-                              icon: const Icon(Icons.add_rounded, size: 18),
-                              style: IconButton.styleFrom(
-                                minimumSize: const Size.square(36),
-                                padding: EdgeInsets.zero,
-                              ),
-                            ),
-                          ],
-                        ),
-                        Slider(
-                          value: calories.toDouble().clamp(
-                            safeMin.toDouble(),
-                            maxKcal.toDouble(),
-                          ),
-                          min: safeMin.toDouble(),
-                          max: maxKcal.toDouble(),
-                          divisions: ((maxKcal - safeMin) / 25).round().clamp(
-                            1,
-                            200,
-                          ),
-                          label: '$calories kcal',
-                          onChanged: (v) => setCaloriesAndMacros(
-                            setModal,
-                            (v / 25).round() * 25,
-                          ),
-                        ),
-                        if (periodized != null)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 4),
-                            child: Text(
-                              'Periodización (${app.weeklyTrainingDays}d): Entreno ${periodized.trainingKcal} kcal · Descanso ${periodized.restKcal} kcal (±${periodized.carbDeltaG} g carbs)',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: c.inkSoft,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  DropdownButtonFormField<DietType>(
-                    initialValue: diet,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Estilo de alimentación',
-                    ),
-                    items: [
-                      for (final item in DietType.values)
-                        DropdownMenuItem<DietType>(
-                          value: item,
-                          child: Text(
-                            item.label,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                    ],
-                    onChanged: (item) {
-                      if (item == null) return;
-                      final next = profile.macrosForDiet(
-                        item,
-                        caloriesOverride: calories,
-                      );
-                      setModal(() {
-                        diet = item;
-                        protein = next.protein;
-                        carbs = next.carbs;
-                        fat = next.fat;
-                      });
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(999),
-                    child: SizedBox(
-                      height: 8,
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
                       child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
                         children: [
-                          Expanded(
-                            flex: (pShare * 1000).round().clamp(1, 1000),
-                            child: ColoredBox(color: c.protein),
+                          Text(
+                            '$calories',
+                            style: text.displayMedium?.copyWith(
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
                           ),
-                          Expanded(
-                            flex: (cShare * 1000).round().clamp(1, 1000),
-                            child: ColoredBox(color: c.carbs),
-                          ),
-                          Expanded(
-                            flex: (fShare * 1000).round().clamp(1, 1000),
-                            child: ColoredBox(color: c.fat),
+                          Text(
+                            ' kcal al día',
+                            style: text.bodyLarge?.copyWith(color: c.inkSoft),
                           ),
                         ],
                       ),
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 4,
-                    children: [
-                      Text(
-                        'P ${(pShare * 100).round()}% (${pPerKg.toStringAsFixed(1)} g/kg)',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: c.protein,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      Text(
-                        'C ${(cShare * 100).round()}%',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: c.carbs,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      Text(
-                        'G ${(fShare * 100).round()}% (${fPerKg.toStringAsFixed(1)} g/kg)',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: c.fat,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
+                  const SizedBox(width: 12),
+                  HelpyStepper(
+                    minusTooltip: 'Bajar 25 kcal',
+                    plusTooltip: 'Subir 25 kcal',
+                    onMinus: calories <= safeMin
+                        ? null
+                        : () => setCalories(calories - 25),
+                    onPlus: calories >= 6000
+                        ? null
+                        : () => setCalories(calories + 25),
                   ),
-                  const SizedBox(height: 10),
-                  SwitchListTile.adaptive(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    title: const Text('Autoajustar carbohidratos'),
-                    subtitle: const Text(
-                      'Mantiene 4P + 4C + 9G alineado a tu meta',
+                ],
+              ),
+              const SizedBox(height: 6),
+              Slider(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                value: calories.toDouble().clamp(
+                  safeMin.toDouble(),
+                  maxKcal.toDouble(),
+                ),
+                min: safeMin.toDouble(),
+                max: maxKcal.toDouble(),
+                semanticFormatterCallback: (v) => '${v.round()} kcal',
+                onChanged: (v) => setCalories((v / 25).round() * 25),
+              ),
+              Text(
+                'Gastas unas ${profile.tdee.round()} kcal al día. Con esta meta $pace${weeks == null ? '' : ' y llegarías a tu peso en unas $weeks semanas'}.',
+                style: text.bodyMedium,
+              ),
+              if (periodized != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Días de entreno ${periodized.trainingKcal} kcal, días de descanso ${periodized.restKcal} kcal.',
+                  style: text.bodyMedium,
+                ),
+              ],
+              const SizedBox(height: 18),
+              GroupedSurface(
+                color: c.tint,
+                children: [
+                  HelpyRow(
+                    title: 'Ritmo calórico',
+                    value: presetLabel ?? 'Personalizado',
+                    onTap: () async {
+                      final next = await showHelpyOptions<int>(
+                        sheetContext,
+                        title: 'Ritmo calórico',
+                        options: presets,
+                        details: {
+                          for (final kcal in presets.keys)
+                            kcal: '$kcal kcal al día',
+                        },
+                        selected: calories,
+                      );
+                      if (next != null) setCalories(next);
+                    },
+                  ),
+                  HelpyRow(
+                    title: 'Estilo de alimentación',
+                    value: diet.label,
+                    onTap: () async {
+                      final next = await showHelpyOptions<DietType>(
+                        sheetContext,
+                        title: 'Estilo de alimentación',
+                        options: {
+                          for (final item in DietType.values) item: item.label,
+                        },
+                        details: {
+                          for (final item in DietType.values)
+                            item: item.description,
+                        },
+                        selected: diet,
+                      );
+                      if (next == null) return;
+                      diet = next;
+                      setCalories(calories);
+                    },
+                  ),
+                  if (calories != profile.targetCalories)
+                    HelpyRow(
+                      title: 'Volver a lo recomendado',
+                      value: '${profile.targetCalories} kcal',
+                      onTap: () => setCalories(profile.targetCalories),
                     ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              const SectionHeader('Macros'),
+              const SizedBox(height: 10),
+              _MacroSplitBar(protein: protein, carbs: carbs, fat: fat),
+              const SizedBox(height: 10),
+              GroupedSurface(
+                color: c.tint,
+                children: [
+                  _MacroStepperRow(
+                    label: 'Proteína',
+                    grams: protein,
+                    detail: '${share(protein * 4)}${perKg(protein)}',
+                    color: c.protein,
+                    min: 30,
+                    max: 360,
+                    onChanged: (v) => setModal(() {
+                      protein = v;
+                      rebalanceCarbs();
+                    }),
+                  ),
+                  _MacroStepperRow(
+                    label: 'Carbos',
+                    grams: carbs,
+                    detail: share(carbs * 4),
+                    color: c.carbs,
+                    min: 0,
+                    max: 700,
+                    onChanged: (v) => setModal(() {
+                      autoBalanceCarbs = false;
+                      carbs = v;
+                    }),
+                  ),
+                  _MacroStepperRow(
+                    label: 'Grasas',
+                    grams: fat,
+                    detail: '${share(fat * 9)}${perKg(fat)}',
+                    color: c.fat,
+                    min: 20,
+                    max: 220,
+                    onChanged: (v) => setModal(() {
+                      fat = v;
+                      rebalanceCarbs();
+                    }),
+                  ),
+                  HelpySwitchRow(
+                    title: 'Ajustar carbos solos',
+                    subtitle: 'Para que los macros sumen tu meta',
                     value: autoBalanceCarbs,
                     onChanged: (v) => setModal(() {
                       autoBalanceCarbs = v;
-                      if (v) {
-                        carbs = ((calories - protein * 4 - fat * 9) / 4)
-                            .round()
-                            .clamp(0, 700);
-                      }
+                      rebalanceCarbs();
                     }),
                   ),
-                  const SizedBox(height: 6),
-                  LayoutBuilder(
-                    builder: (context, box) {
-                      final tight = box.maxWidth < 300;
-                      final pTile = _MetricStepperTile(
-                        label: 'Prot. (g)',
-                        value: '$protein',
-                        c: c,
-                        onMinus: protein <= 30
-                            ? null
-                            : () => setModal(() {
-                                protein = (protein - 5).clamp(30, 360);
-                                if (autoBalanceCarbs) {
-                                  carbs =
-                                      ((calories - protein * 4 - fat * 9) / 4)
-                                          .round()
-                                          .clamp(0, 700);
-                                }
-                              }),
-                        onPlus: protein >= 360
-                            ? null
-                            : () => setModal(() {
-                                protein = (protein + 5).clamp(30, 360);
-                                if (autoBalanceCarbs) {
-                                  carbs =
-                                      ((calories - protein * 4 - fat * 9) / 4)
-                                          .round()
-                                          .clamp(0, 700);
-                                }
-                              }),
-                      );
-                      final cTile = _MetricStepperTile(
-                        label: 'Carbs (g)',
-                        value: '$carbs',
-                        c: c,
-                        onMinus: carbs <= 0
-                            ? null
-                            : () => setModal(() {
-                                autoBalanceCarbs = false;
-                                carbs = (carbs - 5).clamp(0, 700);
-                              }),
-                        onPlus: carbs >= 700
-                            ? null
-                            : () => setModal(() {
-                                autoBalanceCarbs = false;
-                                carbs = (carbs + 5).clamp(0, 700);
-                              }),
-                      );
-                      final fTile = _MetricStepperTile(
-                        label: 'Grasa (g)',
-                        value: '$fat',
-                        c: c,
-                        onMinus: fat <= 20
-                            ? null
-                            : () => setModal(() {
-                                fat = (fat - 5).clamp(20, 220);
-                                if (autoBalanceCarbs) {
-                                  carbs =
-                                      ((calories - protein * 4 - fat * 9) / 4)
-                                          .round()
-                                          .clamp(0, 700);
-                                }
-                              }),
-                        onPlus: fat >= 220
-                            ? null
-                            : () => setModal(() {
-                                fat = (fat + 5).clamp(20, 220);
-                                if (autoBalanceCarbs) {
-                                  carbs =
-                                      ((calories - protein * 4 - fat * 9) / 4)
-                                          .round()
-                                          .clamp(0, 700);
-                                }
-                              }),
-                      );
-                      if (tight) {
-                        return Column(
-                          children: [
-                            pTile,
-                            const SizedBox(height: 8),
-                            cTile,
-                            const SizedBox(height: 8),
-                            fTile,
-                          ],
-                        );
-                      }
-                      return Row(
-                        children: [
-                          Expanded(child: pTile),
-                          const SizedBox(width: 8),
-                          Expanded(child: cTile),
-                          const SizedBox(width: 8),
-                          Expanded(child: fTile),
-                        ],
-                      );
-                    },
+                ],
+              ),
+              const SizedBox(height: 14),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    eval.status == MacroEditStatus.optimal
+                        ? CupertinoIcons.checkmark_circle_fill
+                        : CupertinoIcons.exclamationmark_circle_fill,
+                    size: 21,
+                    color: statusColor,
                   ),
-                  const SizedBox(height: 12),
-                  AppCard(
-                    color: statusColor.withValues(alpha: 0.1),
-                    borderColor: statusColor.withValues(alpha: 0.35),
-                    padding: const EdgeInsets.all(12),
+                  const SizedBox(width: 10),
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          eval.title,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 13,
-                            color: statusColor,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          eval.message,
-                          style: TextStyle(fontSize: 12, color: c.ink),
-                        ),
-                        if (eval.status != MacroEditStatus.optimal) ...[
-                          const SizedBox(height: 6),
+                        Text(eval.title, style: text.titleSmall),
+                        const SizedBox(height: 1),
+                        Text(eval.message, style: text.bodySmall),
+                        if (eval.status != MacroEditStatus.optimal)
                           TextButton(
                             onPressed: () => setModal(() {
                               protein = eval.suggestedProtein;
@@ -717,82 +467,80 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             }),
                             style: TextButton.styleFrom(
                               padding: EdgeInsets.zero,
-                              minimumSize: Size.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             ),
                             child: const Text('Aplicar sugerencia'),
                           ),
-                        ],
                       ],
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  SwitchListTile.adaptive(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Sumar calorías quemadas'),
+                ],
+              ),
+              const SizedBox(height: 18),
+              GroupedSurface(
+                color: c.tint,
+                children: [
+                  HelpySwitchRow(
+                    title: 'Sumar calorías quemadas',
+                    subtitle: 'La actividad del día amplía tu meta',
                     value: includeBurned,
                     onChanged: (v) => setModal(() => includeBurned = v),
                   ),
-                  SwitchListTile.adaptive(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Calorías acumulables (rollover)'),
+                  HelpySwitchRow(
+                    title: 'Pasar calorías al día siguiente',
+                    subtitle: 'Suma o resta hasta 250 kcal de ayer',
                     value: rollover,
                     onChanged: (v) => setModal(() => rollover = v),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Text(
-                      'Estos cambios se aplican desde hoy en adelante. Los días anteriores conservan su meta original.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: c.inkSoft,
-                      ),
-                    ),
-                  ),
-                  ActionPillButton(
-                    label: saving ? 'Guardando…' : 'Guardar desde hoy',
-                    busy: saving,
-                    icon: Icons.check_rounded,
-                    onPressed: saving
-                        ? null
-                        : () async {
-                            setModal(() => saving = true);
-                            try {
-                              if (includeBurned !=
-                                      profile.includeBurnedCalories ||
-                                  rollover != profile.calorieRollover) {
-                                await app.saveProfile(
-                                  profile.copyWith(
-                                    includeBurnedCalories: includeBurned,
-                                    calorieRollover: rollover,
-                                  ),
-                                );
-                              }
-                              await app.saveNutritionPlan(
-                                dietType: diet,
-                                customCalories: calories,
-                                customProtein: protein,
-                                customCarbs: carbs,
-                                customFat: fat,
-                                effectiveFrom: DateTime.now(),
-                              );
-                              if (sheetContext.mounted) Navigator.pop(sheet);
-                            } catch (_) {
-                              setModal(() => saving = false);
-                              if (sheetContext.mounted) {
-                                showToast(
-                                  sheetContext,
-                                  'No se pudo guardar la meta.',
-                                  error: true,
-                                );
-                              }
-                            }
-                          },
-                  ),
                 ],
               ),
-            ),
+              const SizedBox(height: 10),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Text(
+                  'Se aplica desde hoy. Los días anteriores conservan su meta.',
+                  style: text.bodySmall,
+                ),
+              ),
+              const SizedBox(height: 18),
+              ActionPillButton(
+                label: saving ? 'Guardando…' : 'Guardar desde hoy',
+                busy: saving,
+                onPressed: saving
+                    ? null
+                    : () async {
+                        setModal(() => saving = true);
+                        try {
+                          if (includeBurned != profile.includeBurnedCalories ||
+                              rollover != profile.calorieRollover) {
+                            await app.saveProfile(
+                              profile.copyWith(
+                                includeBurnedCalories: includeBurned,
+                                calorieRollover: rollover,
+                              ),
+                            );
+                          }
+                          await app.saveNutritionPlan(
+                            dietType: diet,
+                            customCalories: calories,
+                            customProtein: protein,
+                            customCarbs: carbs,
+                            customFat: fat,
+                            effectiveFrom: DateTime.now(),
+                          );
+                          if (sheetContext.mounted) Navigator.pop(sheet);
+                        } catch (_) {
+                          if (sheetContext.mounted) {
+                            setModal(() => saving = false);
+                            showToast(
+                              sheetContext,
+                              'No se pudo guardar la meta.',
+                              error: true,
+                            );
+                          }
+                        }
+                      },
+              ),
+            ],
           );
         },
       ),
@@ -813,332 +561,213 @@ class _ProfileScreenState extends State<ProfileScreen> {
     BuildContext context,
     AppProvider app,
   ) async {
+    final showHeight = app.profile.shouldShowHeightTracking;
+    final last = app.weightHistory.isNotEmpty ? app.weightHistory.last : null;
     var weight = app.profile.weight;
     var height = app.profile.height;
     var bodyFat = app.profile.bodyFatPct;
     var pickedDate = DateTime.now();
     var saving = false;
-    final lastEntry = app.weightHistory.isNotEmpty
-        ? app.weightHistory.last
-        : null;
 
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
+    await showHelpySheet<void>(
+      context,
+      title: showHeight ? 'Registrar peso y estatura' : 'Registrar peso',
+      subtitle: last == null
+          ? null
+          : 'Último: ${_kg(last.weight)} · ${_relativeDateLabel(last.date)}',
       builder: (sheet) => StatefulBuilder(
         builder: (sheetContext, setModal) {
           final c = HelpyTokens.of(sheetContext);
-          void nudgeWeight(double delta) {
-            setModal(() {
-              weight = double.parse(
-                (weight + delta).clamp(30, 250).toStringAsFixed(1),
-              );
-            });
-          }
-
-          return SafeArea(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                8,
-                20,
-                24 + MediaQuery.viewInsetsOf(sheetContext).bottom,
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              HelpyNumberWheel(
+                value: weight,
+                min: 30,
+                max: 250,
+                decimal: true,
+                unit: 'kg',
+                height: showHeight ? 150 : 190,
+                onChanged: (v) => weight = v,
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+              if (showHeight) ...[
+                const SizedBox(height: 8),
+                HelpyNumberWheel(
+                  value: height,
+                  min: 100,
+                  max: 240,
+                  unit: 'cm',
+                  height: 150,
+                  onChanged: (v) => height = v,
+                ),
+              ],
+              const SizedBox(height: 12),
+              GroupedSurface(
+                color: c.tint,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          app.profile.shouldShowHeightTracking
-                              ? 'Registrar peso y estatura'
-                              : 'Registrar peso',
-                          style: const TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Cerrar',
-                        onPressed: () => Navigator.pop(sheet),
-                        icon: const Icon(Icons.close_rounded),
-                      ),
-                    ],
-                  ),
-                  if (lastEntry != null) ...[
-                    AppCard(
-                      color: c.tint,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 9,
-                      ),
-                      child: Text(
-                        'Último registro: ${lastEntry.weight.toStringAsFixed(1)} kg · ${_relativeDateLabel(lastEntry.date)}',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: c.inkSoft,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                  ],
-                  LayoutBuilder(
-                    builder: (context, box) {
-                      final showHeight = app.profile.shouldShowHeightTracking;
-                      final tight = box.maxWidth < 290;
-                      final wTile = _MetricStepperTile(
-                        label: 'Peso',
-                        value: '${weight.toStringAsFixed(1)} kg',
-                        c: c,
-                        onMinus: weight <= 30 ? null : () => nudgeWeight(-0.5),
-                        onPlus: weight >= 250 ? null : () => nudgeWeight(0.5),
+                  HelpyRow(
+                    title: 'Fecha',
+                    value: _relativeDateLabel(pickedDate),
+                    onTap: () async {
+                      final now = DateTime.now();
+                      final next = await showHelpyDatePicker(
+                        sheetContext,
+                        title: 'Fecha del registro',
+                        initialDate: pickedDate,
+                        firstDate: DateTime(now.year - 2),
+                        lastDate: now,
                       );
-                      if (!showHeight) return wTile;
-                      final hTile = _MetricStepperTile(
-                        label: 'Estatura',
-                        value: '${height.round()} cm',
-                        c: c,
-                        onMinus: height <= 100
-                            ? null
-                            : () => setModal(
-                                () => height = (height - 1).clamp(100, 240),
-                              ),
-                        onPlus: height >= 240
-                            ? null
-                            : () => setModal(
-                                () => height = (height + 1).clamp(100, 240),
-                              ),
-                      );
-                      if (tight) {
-                        return Column(
-                          children: [wTile, const SizedBox(height: 8), hTile],
-                        );
-                      }
-                      return Row(
-                        children: [
-                          Expanded(child: wTile),
-                          const SizedBox(width: 10),
-                          Expanded(child: hTile),
-                        ],
+                      if (next == null || !sheetContext.mounted) return;
+                      setModal(
+                        () => pickedDate = DateTime(
+                          next.year,
+                          next.month,
+                          next.day,
+                          12,
+                        ),
                       );
                     },
                   ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final d in const [-0.5, -0.1, 0.1, 0.5])
-                        ActionChip(
-                          label: Text(
-                            '${d > 0 ? '+' : ''}${d.toStringAsFixed(1)} kg',
-                            style: const TextStyle(
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                          onPressed: () => nudgeWeight(d),
-                        ),
-                    ],
-                  ),
-                  if (!app.profile.isTeenPlan) ...[
-                    const SizedBox(height: 10),
-                    AppCard(
-                      color: c.tint,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  bodyFat == null
-                                      ? '% grasa corporal (opcional)'
-                                      : 'Grasa corporal: ${bodyFat!.toStringAsFixed(0)}% (estimación precisa)',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: c.ink,
-                                  ),
-                                ),
-                              ),
-                              Switch.adaptive(
-                                value: bodyFat != null,
-                                onChanged: (enabled) => setModal(
-                                  () => bodyFat = enabled
-                                      ? (app.profile.bodyFatPct ?? 20.0)
-                                      : null,
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (bodyFat != null) ...[
-                            Slider(
-                              value: bodyFat!.clamp(4.0, 60.0),
-                              min: 4,
-                              max: 60,
-                              divisions: 56,
-                              label: '${bodyFat!.round()}%',
-                              onChanged: (v) =>
-                                  setModal(() => bodyFat = v.roundToDouble()),
-                            ),
-                          ] else
-                            Text(
-                              'Actívalo si conoces tu % de grasa para afinar tu cálculo diario.',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: c.inkSoft,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 10),
-                  AppCard(
-                    color: c.tint,
-                    padding: EdgeInsets.zero,
-                    child: ListTile(
-                      dense: true,
-                      leading: Icon(
-                        Icons.calendar_today_outlined,
-                        size: 18,
-                        color: c.accent,
-                      ),
-                      title: Text(
-                        'Fecha del registro',
-                        style: TextStyle(
-                          fontFamily: 'Inter',
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: c.ink,
-                        ),
-                      ),
-                      trailing: PillBadge(
-                        label: isSameDay(pickedDate, DateTime.now())
-                            ? 'Hoy'
-                            : '${pickedDate.day.toString().padLeft(2, '0')}/${pickedDate.month.toString().padLeft(2, '0')}/${pickedDate.year}',
-                        background: c.surface,
-                        foreground: c.ink,
-                        borderColor: c.border,
-                      ),
+                  if (!app.profile.isTeenPlan)
+                    HelpyRow(
+                      title: 'Grasa corporal',
+                      subtitle: 'Opcional. Afina el cálculo de tu gasto',
+                      value: bodyFat == null
+                          ? 'Sin dato'
+                          : '${bodyFat!.round()}%',
                       onTap: () async {
-                        final now = DateTime.now();
-                        final next = await showDatePicker(
-                          context: sheetContext,
-                          initialDate: pickedDate,
-                          firstDate: DateTime(now.year - 2),
-                          lastDate: now,
-                        );
-                        if (next != null) {
-                          setModal(
-                            () => pickedDate = DateTime(
-                              next.year,
-                              next.month,
-                              next.day,
-                              12,
-                            ),
-                          );
-                        }
+                        final next = await _pickBodyFat(sheetContext, bodyFat);
+                        if (next == null || !sheetContext.mounted) return;
+                        setModal(() => bodyFat = next.value);
                       },
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                  ActionPillButton(
-                    label: saving ? 'Guardando…' : 'Guardar registro',
-                    busy: saving,
-                    icon: Icons.check_rounded,
-                    onPressed: saving
-                        ? null
-                        : () async {
-                            setModal(() => saving = true);
-                            try {
-                              if (bodyFat != app.profile.bodyFatPct) {
-                                await app.saveProfile(
-                                  app.profile.copyWith(
-                                    weight: weight,
-                                    height: height,
-                                    bodyFatPct: bodyFat,
-                                  ),
-                                  weightDate: pickedDate,
-                                );
-                              } else {
-                                await app.logBodyMetrics(
-                                  weight: weight,
-                                  height: height,
-                                  date: pickedDate,
-                                );
-                              }
-                              if (sheetContext.mounted) Navigator.pop(sheet);
-                            } catch (_) {
-                              if (sheetContext.mounted) {
-                                setModal(() => saving = false);
-                                showToast(
-                                  sheetContext,
-                                  'No se pudieron guardar las medidas.',
-                                  error: true,
-                                );
-                              }
-                            }
-                          },
-                  ),
                 ],
               ),
-            ),
+              const SizedBox(height: 18),
+              ActionPillButton(
+                label: saving ? 'Guardando…' : 'Guardar registro',
+                busy: saving,
+                onPressed: saving
+                    ? null
+                    : () async {
+                        setModal(() => saving = true);
+                        try {
+                          if (bodyFat != app.profile.bodyFatPct) {
+                            await app.saveProfile(
+                              app.profile.copyWith(
+                                weight: weight,
+                                height: height,
+                                bodyFatPct: bodyFat,
+                              ),
+                              weightDate: pickedDate,
+                            );
+                          } else {
+                            await app.logBodyMetrics(
+                              weight: weight,
+                              height: height,
+                              date: pickedDate,
+                            );
+                          }
+                          if (sheetContext.mounted) Navigator.pop(sheet);
+                        } catch (_) {
+                          if (sheetContext.mounted) {
+                            setModal(() => saving = false);
+                            showToast(
+                              sheetContext,
+                              'No se pudieron guardar las medidas.',
+                              error: true,
+                            );
+                          }
+                        }
+                      },
+              ),
+            ],
           );
         },
       ),
     );
   }
 
-  Future<void> _rename(BuildContext context, AuthProvider auth) async {
-    final controller = TextEditingController(text: auth.userName);
-    final save = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Editar nombre'),
-        content: TextField(
-          controller: controller,
-          maxLength: 50,
-          textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(labelText: 'Nombre'),
-        ),
-        actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
-        actions: [
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () => Navigator.pop(dialog, false),
-                  child: const Text('Cancelar'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: FilledButton(
-                  onPressed: () => Navigator.pop(dialog, true),
-                  child: const Text('Guardar'),
-                ),
-              ),
-            ],
+  /// Devuelve nulo si se cierra sin elegir, o un valor que puede ser nulo
+  /// cuando la persona quita el dato.
+  Future<({double? value})?> _pickBodyFat(
+    BuildContext context,
+    double? current,
+  ) {
+    var picked = (current ?? 20).clamp(4, 60).toDouble();
+    return showHelpySheet<({double? value})>(
+      context,
+      title: 'Grasa corporal',
+      builder: (sheet) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          HelpyNumberWheel(
+            value: picked,
+            min: 4,
+            max: 60,
+            unit: '%',
+            onChanged: (v) => picked = v,
           ),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: () => Navigator.pop(sheet, (value: picked)),
+            child: const Text('Usar este valor'),
+          ),
+          if (current != null) ...[
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: () => Navigator.pop(sheet, (value: null)),
+              child: const Text('Quitar el dato'),
+            ),
+          ],
         ],
       ),
     );
-    final nextName = controller.text.trim();
-    controller.dispose();
-    if (save != true || nextName.length < 2 || !context.mounted) return;
+  }
+
+  Future<void> _rename(BuildContext context, AuthProvider auth) async {
+    final controller = TextEditingController(text: auth.userName);
+    String? next;
     try {
-      await auth.updateName(nextName);
+      next = await showHelpySheet<String>(
+        context,
+        title: 'Tu nombre',
+        builder: (sheet) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: controller,
+              autofocus: true,
+              maxLength: 50,
+              textInputAction: TextInputAction.done,
+              textCapitalization: TextCapitalization.words,
+              autofillHints: const [AutofillHints.name],
+              decoration: const InputDecoration(
+                hintText: 'Nombre',
+                counterText: '',
+              ),
+              onSubmitted: (v) => Navigator.pop(sheet, v),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: () => Navigator.pop(sheet, controller.text),
+              child: const Text('Guardar'),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      // La hoja sigue pintando el campo mientras se cierra.
+      Future<void>.delayed(const Duration(seconds: 1), controller.dispose);
+    }
+    final name = next?.trim();
+    if (name == null || !context.mounted) return;
+    if (name.length < 2) {
+      showToast(context, 'Escribe al menos dos letras.', error: true);
+      return;
+    }
+    try {
+      await auth.updateName(name);
     } catch (_) {
       if (context.mounted) {
         showToast(context, 'No se pudo actualizar el nombre.', error: true);
@@ -1147,283 +776,118 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   void _openLicenses(BuildContext context) {
-    final c = HelpyTokens.of(context);
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (sheet) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(22, 6, 22, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
+    const sections = <({String title, List<({String title, String detail})> rows})>[
+      (
+        title: 'Cómo calculamos',
+        rows: [
+          (
+            title: 'Gasto energético basal',
+            detail:
+                'Mifflin-St Jeor (1990), o Katch-McArdle si registras tu grasa corporal.',
+          ),
+          (
+            title: 'Proteína y macronutrientes',
+            detail:
+                'Recomendaciones ISSN: 1,2 a 2,2 g/kg según objetivo y volumen semanal.',
+          ),
+          (
+            title: 'Gasto del ejercicio',
+            detail:
+                'Ainsworth Compendium of Physical Activities, edición 2024, METs corregidos.',
+          ),
+          (
+            title: 'Seguimiento de estatura',
+            detail:
+                'Sugerido hasta los 18 años en mujeres y los 21 en hombres.',
+          ),
+        ],
+      ),
+      (
+        title: 'Privacidad y aviso legal',
+        rows: [
+          (
+            title: 'Aviso médico',
+            detail:
+                'Helpy orienta y hace seguimiento. No diagnostica, no receta y no reemplaza la atención médica o nutricional.',
+          ),
+          (
+            title: 'Tus datos',
+            detail:
+                'No vendemos datos personales. Las fotos de comida se procesan para estimar la porción y no se guardan en servidores.',
+          ),
+          (
+            title: 'Tú decides',
+            detail:
+                'Controlas tus copias de respaldo, los permisos de salud y la eliminación de tu cuenta.',
+          ),
+        ],
+      ),
+      (
+        title: 'Datos y licencias abiertas',
+        rows: [
+          (
+            title: 'Alimentos',
+            detail:
+                'INS / CENAN (TPCA Perú), USDA FoodData Central (CC0) y Open Food Facts (ODbL 1.0).',
+          ),
+          (
+            title: 'Ejercicios',
+            detail: 'Free Exercise DB (Unlicense, dominio público).',
+          ),
+          (
+            title: 'Animaciones anatómicas',
+            detail: 'bryllim/workout-guide (MIT) y Everkinetic (CC BY-SA 4.0).',
+          ),
+          (
+            title: 'Atlas anatómico y letra',
+            detail:
+                'React Native Body Highlighter (MIT) · Inter (SIL OFL 1.1).',
+          ),
+          (
+            title: 'Logotipo de Health Connect',
+            detail: 'Android Open Source Project (Apache 2.0).',
+          ),
+        ],
+      ),
+    ];
+    showHelpySheet<void>(
+      context,
+      title: 'Acerca de Helpy',
+      builder: (sheet) {
+        final c = HelpyTokens.of(sheet);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Tu diario privado de nutrición, hábitos y entrenamiento. Todo se guarda primero en tu teléfono, con respaldo opcional en tu cuenta.',
+              style: Theme.of(
+                sheet,
+              ).textTheme.bodyLarge?.copyWith(color: c.inkSoft),
+            ),
+            for (final section in sections) ...[
+              const SizedBox(height: 24),
+              SectionHeader(section.title),
+              const SizedBox(height: 10),
+              GroupedSurface(
+                color: c.tint,
                 children: [
-                  const LogoMark(size: 24),
-                  const SizedBox(width: 9),
-                  const Expanded(
-                    child: Text(
-                      'Acerca de Helpy',
-                      style: TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Cerrar',
-                    onPressed: () => Navigator.pop(sheet),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
+                  for (final row in section.rows)
+                    HelpyRow(title: row.title, subtitle: row.detail),
                 ],
               ),
-              const SizedBox(height: 8),
-              Text(
-                'Helpy es tu diario privado de nutrición, hábitos y entrenamiento. Todos tus registros se almacenan primero en tu dispositivo con respaldo cifrado opcional en tu cuenta.',
-                style: TextStyle(color: c.inkSoft, height: 1.4),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                'Fundamentos científicos',
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w800,
-                  color: c.ink,
-                ),
-              ),
-              const SizedBox(height: 6),
-              const _LicenseRow(
-                'Gasto energético basal',
-                'Mifflin-St Jeor (1990) y Katch-McArdle cuando se registra % de grasa corporal.',
-              ),
-              const _LicenseRow(
-                'Macronutrientes y proteína',
-                'Recomendaciones ISSN (1,2–2,2 g/kg según objetivo y volumen semanal).',
-              ),
-              const _LicenseRow(
-                'Gasto calórico de ejercicio',
-                'Ainsworth Compendium of Physical Activities (edición 2024, METs corregidos).',
-              ),
-              const _LicenseRow(
-                'Criterio de desarrollo',
-                'Cierre epifisario de referencia: seguimiento de estatura sugerido hasta 18 años (F) / 21 años (M).',
-              ),
-              const SizedBox(height: 14),
-              Text(
-                'Privacidad y marco legal',
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w800,
-                  color: c.ink,
-                ),
-              ),
-              const SizedBox(height: 6),
-              const _LicenseRow(
-                'Aviso médico',
-                'Helpy ofrece orientación educativa y de seguimiento. No constituye diagnóstico, prescripción ni reemplaza atención médica o nutricional profesional.',
-              ),
-              const _LicenseRow(
-                'Política de privacidad',
-                'Sin venta de datos personales. Las imágenes de alimentos se procesan de forma temporal para estimar porciones y no se almacenan en servidores externos.',
-              ),
-              const _LicenseRow(
-                'Términos de uso',
-                'El usuario mantiene control total sobre sus copias de respaldo, permisos de Health Connect y eliminación de cuenta.',
-              ),
-              const SizedBox(height: 14),
-              Text(
-                'Datos y licencias abiertas',
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w800,
-                  color: c.ink,
-                ),
-              ),
-              const SizedBox(height: 6),
-              const _LicenseRow(
-                'Catálogo nutricional',
-                'INS / CENAN (TPCA Perú), USDA FoodData Central (CC0) y Open Food Facts (ODbL 1.0).',
-              ),
-              const _LicenseRow(
-                'Biblioteca de ejercicios',
-                'Free Exercise DB (Unlicense dominio público).',
-              ),
-              const _LicenseRow(
-                'Animaciones anatómicas',
-                'bryllim/workout-guide (MIT) y Everkinetic (CC BY-SA 4.0).',
-              ),
-              const _LicenseRow(
-                'Atlas anatómico y tipografía',
-                'React Native Body Highlighter (MIT) · Inter (SIL OFL 1.1).',
-              ),
             ],
-          ),
-        ),
-      ),
+          ],
+        );
+      },
     );
   }
 
-  void _openHealthConnectSheet(
-    BuildContext context,
-    AppProvider app,
-    String healthName,
-  ) {
-    final c = HelpyTokens.of(context);
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (sheet) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(22, 6, 22, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '$healthName y relojes',
-                      style: const TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Cerrar',
-                    onPressed: () => Navigator.pop(sheet),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Helpy se conecta de forma oficial mediante $healthName para leer pasos, calorías activas e hidratación desde tu reloj (Honor Health, Huawei Health, Samsung Health, Garmin, Xiaomi/Zepp o Wear OS) y sincronizar los vasos de agua que registres.',
-                style: TextStyle(color: c.inkSoft, height: 1.4),
-              ),
-              const SizedBox(height: 14),
-              FutureBuilder<HealthDiagnostics>(
-                future: HealthService.instance.getDiagnostics(),
-                builder: (_, snap) {
-                  final diag = snap.data;
-                  if (diag == null || !diag.supported) {
-                    return const SizedBox.shrink();
-                  }
-                  Widget statusDot(String label, bool ok) => Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: (ok ? c.success : c.inkFaint).withValues(
-                        alpha: 0.14,
-                      ),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      '${ok ? '✓' : '·'} $label',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: ok ? c.success : c.inkSoft,
-                      ),
-                    ),
-                  );
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            statusDot('Pasos', diag.stepsGranted),
-                            statusDot('Calorías', diag.caloriesGranted),
-                            statusDot('Agua', diag.waterGranted),
-                          ],
-                        ),
-                        if (diag.vendorApps.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            'Detectado: ${diag.vendorApps.join(', ')}',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: c.ink,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  );
-                },
-              ),
-              AppCard(
-                color: c.tint,
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Cómo vincular tu reloj Honor / Android',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        color: c.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '1. Abre Honor Salud → Yo → Gestión de privacidad / Compartir datos → activa Health Connect.\n'
-                      '2. Toca «Conectar Health Connect» abajo y concede permisos a Helpy.',
-                      style: TextStyle(
-                        color: c.inkSoft,
-                        fontSize: 13,
-                        height: 1.45,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              ActionPillButton(
-                label: 'Conectar Health Connect',
-                icon: Icons.sync_rounded,
-                onPressed: app.stepsLoading
-                    ? null
-                    : () async {
-                        Navigator.pop(sheet);
-                        await app.syncSteps(requestPermission: true);
-                      },
-              ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: () =>
-                    HealthService.instance.openHealthConnectPermissions(),
-                icon: const Icon(Icons.admin_panel_settings_outlined, size: 18),
-                label: const Text('Abrir permisos de Helpy'),
-              ),
-              const SizedBox(height: 8),
-              TextButton.icon(
-                onPressed: () async {
-                  final ok = await HealthService.instance.openVendorHealthApp();
-                  if (!ok && sheet.mounted) {
-                    showToast(
-                      sheet,
-                      'No detectamos Honor Salud, Huawei Salud ni Samsung Health instalados.',
-                      error: true,
-                    );
-                  }
-                },
-                icon: const Icon(Icons.watch_outlined, size: 18),
-                label: const Text('Abrir app de tu reloj'),
-              ),
-            ],
-          ),
-        ),
-      ),
+  void _openHealthSheet(BuildContext context, AppProvider app) {
+    final isIos = Theme.of(context).platform == TargetPlatform.iOS;
+    showHelpySheet<void>(
+      context,
+      title: isIos ? 'Apple Salud' : 'Health Connect',
+      builder: (_) => _HealthSheet(app: app, isIos: isIos),
     );
   }
 
@@ -1433,16 +897,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
   ) async {
     final profile = app.profile;
     if (!profile.canChangeGender) {
-      await showDialog<void>(
-        context: context,
-        builder: (dialog) => AlertDialog(
-          title: const Text('Cambio temporalmente bloqueado'),
-          content: Text(
-            'El sexo biológico calibra tus ecuaciones metabólicas y tu atlas anatómico. Podrás modificarlo nuevamente en ${profile.daysUntilNextGenderChange} ${profile.daysUntilNextGenderChange == 1 ? 'día' : 'días'}.',
-          ),
-          actions: [
+      await showHelpySheet<void>(
+        context,
+        title: 'Todavía no se puede cambiar',
+        builder: (sheet) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'El sexo biológico ajusta tus metas y tu mapa muscular. Podrás cambiarlo en ${profile.daysUntilNextGenderChange} ${profile.daysUntilNextGenderChange == 1 ? 'día' : 'días'}.',
+              style: Theme.of(sheet).textTheme.bodyLarge,
+            ),
+            const SizedBox(height: 20),
             FilledButton(
-              onPressed: () => Navigator.pop(dialog),
+              onPressed: () => Navigator.pop(sheet),
               child: const Text('Entendido'),
             ),
           ],
@@ -1490,193 +957,90 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  Future<void> _openPersonalDataModal(
+  Future<void> _saveProfile(
     BuildContext context,
     AppProvider app,
+    UserProfile next,
   ) async {
-    final profile = app.profile;
-    final ageCtrl = TextEditingController(text: profile.age.round().toString());
-    final heightCtrl = TextEditingController(
-      text: profile.height.round().toString(),
-    );
-    const activities = [
-      'Sedentario',
-      'Ligeramente Activo',
-      'Moderadamente Activo',
-      'Muy Activo',
-    ];
-    const goals = [
-      'Bajar Grasa',
-      'Aumentar Masa Muscular',
-      'Recomposición corporal',
-      'Mantener Peso',
-      'Rendimiento y fuerza',
-    ];
-    var activity = activities.contains(profile.activityLevel)
-        ? profile.activityLevel
-        : activities[1];
-    var goal = goals.contains(profile.mainGoal) ? profile.mainGoal : goals[0];
-    var saving = false;
-
     try {
-      await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        builder: (sheet) => StatefulBuilder(
-          builder: (sheetCtx, setModal) {
-            final c = HelpyTokens.of(sheetCtx);
-            return SafeArea(
-              child: SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(
-                  20,
-                  10,
-                  20,
-                  24 + MediaQuery.viewInsetsOf(sheetCtx).bottom,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Datos personales',
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 19,
-                              fontWeight: FontWeight.w800,
-                              color: c.ink,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Cerrar',
-                          onPressed: () => Navigator.pop(sheet),
-                          icon: const Icon(Icons.close_rounded),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: ageCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'Edad (años)',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: TextField(
-                            controller: heightCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'Estatura (cm)',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    DropdownButtonFormField<String>(
-                      initialValue: activity,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Actividad diaria',
-                      ),
-                      items: [
-                        for (final item in activities)
-                          DropdownMenuItem<String>(
-                            value: item,
-                            child: Text(item, overflow: TextOverflow.ellipsis),
-                          ),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) setModal(() => activity = v);
-                      },
-                    ),
-                    const SizedBox(height: 14),
-                    DropdownButtonFormField<String>(
-                      initialValue: goal,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Objetivo principal',
-                      ),
-                      items: [
-                        for (final item in goals)
-                          DropdownMenuItem<String>(
-                            value: item,
-                            child: Text(item, overflow: TextOverflow.ellipsis),
-                          ),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) setModal(() => goal = v);
-                      },
-                    ),
-                    const SizedBox(height: 20),
-                    FilledButton(
-                      onPressed: saving
-                          ? null
-                          : () async {
-                              final parsedAge =
-                                  double.tryParse(ageCtrl.text.trim()) ??
-                                  profile.age;
-                              final parsedHeight =
-                                  double.tryParse(heightCtrl.text.trim()) ??
-                                  profile.height;
-                              if (parsedAge < 12 ||
-                                  parsedAge > 100 ||
-                                  parsedHeight < 120 ||
-                                  parsedHeight > 235) {
-                                showToast(
-                                  sheetCtx,
-                                  'Revisa tu edad (12–100) y estatura (120–235 cm).',
-                                  error: true,
-                                );
-                                return;
-                              }
-                              setModal(() => saving = true);
-                              final updated = profile.copyWith(
-                                age: parsedAge,
-                                height: parsedHeight,
-                                activityLevel: activity,
-                                mainGoal: goal,
-                              );
-                              await app.saveProfile(updated);
-                              if (!sheet.mounted) return;
-                              Navigator.pop(sheet);
-                              if (context.mounted) {
-                                showToast(
-                                  context,
-                                  'Datos personales actualizados.',
-                                );
-                              }
-                            },
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(0, 48),
-                      ),
-                      child: saving
-                          ? const SizedBox.square(
-                              dimension: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text('Guardar datos'),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
-      );
-    } finally {
-      ageCtrl.dispose();
-      heightCtrl.dispose();
+      await app.saveProfile(next);
+    } catch (_) {
+      if (context.mounted) {
+        showToast(context, 'No se pudo guardar el cambio.', error: true);
+      }
     }
+  }
+
+  Future<void> _editBirthDate(BuildContext context, AppProvider app) async {
+    final now = DateTime.now();
+    final profile = app.profile;
+    final first = DateTime(now.year - 95, now.month, now.day);
+    final last = DateTime(now.year - 13, now.month, now.day);
+    var initial =
+        profile.birthDate ??
+        DateTime(now.year - profile.age.round(), now.month, now.day);
+    if (initial.isAfter(last)) initial = last;
+    if (initial.isBefore(first)) initial = first;
+    final picked = await showHelpyDateWheel(
+      context,
+      title: 'Fecha de nacimiento',
+      subtitle: 'Tu plan se ajusta solo en cada cumpleaños',
+      initialDate: initial,
+      firstDate: first,
+      lastDate: last,
+    );
+    if (picked == null || !context.mounted) return;
+    final dated = profile.copyWith(birthDate: picked);
+    await _saveProfile(context, app, dated.copyWith(age: dated.effectiveAge));
+  }
+
+  Future<void> _editHeight(BuildContext context, AppProvider app) async {
+    final next = await showHelpyNumberPicker(
+      context,
+      title: 'Estatura',
+      value: app.profile.height,
+      min: 120,
+      max: 235,
+      unit: 'cm',
+    );
+    if (next == null || !context.mounted) return;
+    await _saveProfile(context, app, app.profile.copyWith(height: next));
+  }
+
+  Future<void> _editStepGoal(BuildContext context, AppProvider app) async {
+    final next = await showHelpyNumberPicker(
+      context,
+      title: 'Meta de pasos',
+      value: app.profile.stepGoal.toDouble(),
+      min: 2000,
+      max: 30000,
+      step: 500,
+      unit: 'pasos',
+    );
+    if (next == null || !context.mounted) return;
+    await _saveProfile(
+      context,
+      app,
+      app.profile.copyWith(stepGoal: next.round()),
+    );
+  }
+
+  Future<void> _editOption(
+    BuildContext context,
+    AppProvider app, {
+    required String title,
+    required List<String> options,
+    required String current,
+    required UserProfile Function(String) apply,
+  }) async {
+    final next = await showHelpyOptions<String>(
+      context,
+      title: title,
+      options: {for (final item in options) item: _sentence(item)},
+      selected: current,
+    );
+    if (next == null || next == current || !context.mounted) return;
+    await _saveProfile(context, app, apply(next));
   }
 
   Future<void> _logout(BuildContext context) async {
@@ -1702,844 +1066,591 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final c = HelpyTokens.of(context);
     final auth = context.watch<AuthProvider>();
     final app = context.watch<AppProvider>();
-    final profile = app.profile;
-    final text = Theme.of(context).textTheme;
-    final healthName = Theme.of(context).platform == TargetPlatform.iOS
-        ? 'Apple Salud'
-        : 'Health Connect';
+    return HelpyScrollPage(
+      title: 'Perfil',
+      children: [
+        HelpySegmented<int>(
+          options: const {0: 'Mi cuenta', 1: 'Progreso'},
+          value: _section,
+          onChanged: (v) => setState(() => _section = v),
+        ),
+        const SizedBox(height: 20),
+        if (_section == 1)
+          const ProgressScreen(embedded: true)
+        else
+          ..._account(context, auth, app),
+      ],
+    );
+  }
 
-    return SafeArea(
-      child: ResponsiveBody(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
-          children: [
-            PageTitle(
-              _section == 0 ? 'Perfil' : 'Progreso',
-              subtitle: _section == 0
-                  ? 'Cuenta, metas y preferencias'
-                  : 'Tendencias de calorías, peso e hidratación',
-            ),
-            const SizedBox(height: 14),
-            SegmentedButton<int>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(
-                  value: 0,
-                  icon: Icon(Icons.person_outline_rounded, size: 18),
-                  label: Text('Mi cuenta'),
-                ),
-                ButtonSegment(
-                  value: 1,
-                  icon: Icon(Icons.bar_chart_rounded, size: 18),
-                  label: Text('Progreso'),
-                ),
-              ],
-              selected: {_section},
-              onSelectionChanged: (v) => setState(() => _section = v.single),
-            ),
-            const SizedBox(height: 18),
-            if (_section == 1)
-              const ProgressScreen(embedded: true)
-            else ...[
-              // 1. Identidad y peso actual (sintetizado)
-              AppCard(
-                borderRadius: 20,
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        GestureDetector(
-                          onTap: () => _pickAvatarPhoto(context, app),
-                          child: Semantics(
-                            button: true,
-                            label: 'Cambiar foto de perfil',
-                            child: Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                ClipOval(
-                                  child: SizedBox.square(
-                                    dimension: 72,
-                                    child: app.profilePhoto != null
-                                        ? Image.memory(
-                                            app.profilePhoto!,
-                                            fit: BoxFit.cover,
-                                            gaplessPlayback: true,
-                                          )
-                                        : DecoratedBox(
-                                            decoration: BoxDecoration(
-                                              color: c.tint,
-                                              shape: BoxShape.circle,
-                                            ),
-                                            child: const Center(
-                                              child: LogoMark(size: 44),
-                                            ),
-                                          ),
-                                  ),
-                                ),
-                                Positioned(
-                                  right: -1,
-                                  bottom: -1,
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: c.accent,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: c.surface,
-                                        width: 2,
-                                      ),
-                                    ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(5),
-                                      child: Icon(
-                                        Icons.photo_camera_outlined,
-                                        size: 13,
-                                        color: c.onAccent,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                auth.userName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: text.titleMedium,
-                              ),
-                              Text(
-                                auth.userEmail,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: text.bodyMedium,
-                              ),
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Editar nombre',
-                          onPressed: auth.userId == null
-                              ? null
-                              : () => _rename(context, auth),
-                          icon: const Icon(Icons.edit_outlined, size: 19),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    Divider(height: 1, color: c.border),
-                    const SizedBox(height: 12),
-                    Builder(
-                      builder: (_) {
-                        final latest = app.weightHistory.isNotEmpty
-                            ? app.weightHistory.last
-                            : null;
-                        final lastLabel = latest == null
-                            ? 'Sin registros'
-                            : _relativeDateLabel(latest.date);
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'Peso actual',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w500,
-                                          color: c.inkSoft,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        '${profile.weight.toStringAsFixed(1)} kg'
-                                        '${profile.shouldShowHeightTracking ? ' · ${profile.height.round()} cm' : ''}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontFamily: 'Inter',
-                                          fontSize: 19,
-                                          fontWeight: FontWeight.w700,
-                                          color: c.ink,
-                                          fontFeatures: const [
-                                            FontFeature.tabularFigures(),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.end,
-                                    children: [
-                                      Text(
-                                        'Último registro',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w500,
-                                          color: c.inkSoft,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        lastLabel,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontFamily: 'Inter',
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
-                                          color: c.ink,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            SizedBox(
-                              width: double.infinity,
-                              child: FilledButton.tonalIcon(
-                                onPressed: () =>
-                                    _openBodyMetricsModal(context, app),
-                                style: FilledButton.styleFrom(
-                                  minimumSize: const Size(0, 44),
-                                ),
-                                icon: const Icon(
-                                  Icons.monitor_weight_outlined,
-                                  size: 18,
-                                ),
-                                label: Text(
-                                  profile.shouldShowHeightTracking
-                                      ? 'Registrar peso y estatura'
-                                      : 'Registrar peso',
-                                ),
-                              ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              // 2. Plan nutricional al estilo Diario (kcal + llama + 3 tarjetas macro)
-              const SectionHeader('Plan nutricional'),
-              const SizedBox(height: 10),
-              Builder(
-                builder: (_) {
-                  final eval = profile.evaluateMacroEdit(
-                    diet: app.dietType,
-                    calories: app.targetCalories,
-                    protein: app.proteinGoal,
-                    carbs: app.carbsGoal,
-                    fat: app.fatGoal,
-                  );
-                  final delta = app.targetCalories - profile.tdee.round();
-                  final statusLabel = delta <= -550
-                      ? 'Déficit exigente'
-                      : (delta <= -120
-                            ? 'Déficit moderado'
-                            : (delta >= 450
-                                  ? 'Superávit alto'
-                                  : (delta >= 120
-                                        ? 'Superávit limpio'
-                                        : 'En equilibrio')));
-                  final statusColor = switch (eval.status) {
-                    MacroEditStatus.optimal => c.success,
-                    MacroEditStatus.caution => c.warning,
-                    MacroEditStatus.risk => c.danger,
-                  };
-                  final deltaText = delta.abs() < 40
-                      ? 'Equilibrio'
-                      : '${delta > 0 ? '+' : '−'}${delta.abs()} kcal';
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      AppCard(
-                        borderRadius: 20,
-                        padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 6,
-                              alignment: WrapAlignment.spaceBetween,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Text(
-                                  profile.isTeenPlan
-                                      ? 'Plan joven saludable'
-                                      : 'Meta diaria',
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: c.inkSoft,
-                                  ),
-                                ),
-                                PillBadge(
-                                  label: app.dietType.label,
-                                  background: c.tint,
-                                  foreground: c.inkSoft,
-                                  borderColor: c.border,
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        alignment: Alignment.centerLeft,
-                                        child: Text(
-                                          '${app.targetCalories}',
-                                          style: TextStyle(
-                                            fontFamily: 'Inter',
-                                            fontSize: 38,
-                                            height: 1.0,
-                                            fontWeight: FontWeight.w800,
-                                            letterSpacing: -1.1,
-                                            color: c.ink,
-                                            fontFeatures: const [
-                                              FontFeature.tabularFigures(),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        'Calorías objetivo por día',
-                                        style: TextStyle(
-                                          fontFamily: 'Inter',
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w500,
-                                          color: c.inkSoft,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                CircularProgressRing(
-                                  progress:
-                                      (app.targetCalories /
-                                              (profile.tdee > 0
-                                                  ? profile.tdee * 1.15
-                                                  : 2400))
-                                          .clamp(0.18, 1.0),
-                                  size: 74,
-                                  strokeWidth: 7,
-                                  color: c.accent,
-                                  trackColor: c.tint,
-                                  semanticsLabel: 'Calorías diarias',
-                                  child: MacroFlameIcon(
-                                    size: 26,
-                                    color: c.accent,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 14),
-                            LayoutBuilder(
-                              builder: (_, box) {
-                                final compact =
-                                    box.maxWidth < 290 ||
-                                    MediaQuery.textScalerOf(context).scale(14) >
-                                        17;
-                                final editBtn = OutlinedButton.icon(
-                                  onPressed: () =>
-                                      _openNutritionGoalsModal(context, app),
-                                  style: OutlinedButton.styleFrom(
-                                    minimumSize: const Size(0, 44),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
-                                      vertical: 10,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                  ),
-                                  icon: const Icon(
-                                    Icons.edit_outlined,
-                                    size: 17,
-                                  ),
-                                  label: const Text('Editar'),
-                                );
-                                final statusCard = Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 10,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: statusColor.withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(
-                                      color: statusColor.withValues(
-                                        alpha: 0.35,
-                                      ),
-                                    ),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Container(
-                                        width: 8,
-                                        height: 8,
-                                        decoration: BoxDecoration(
-                                          color: statusColor,
-                                          shape: BoxShape.circle,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 7),
-                                      Expanded(
-                                        child: Text(
-                                          statusLabel,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.w800,
-                                            color: statusColor,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Flexible(
-                                        child: FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          child: Text(
-                                            deltaText,
-                                            style: TextStyle(
-                                              fontSize: 11.5,
-                                              fontWeight: FontWeight.w700,
-                                              color: statusColor,
-                                              fontFeatures: const [
-                                                FontFeature.tabularFigures(),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                                if (compact) {
-                                  return Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      statusCard,
-                                      const SizedBox(height: 8),
-                                      editBtn,
-                                    ],
-                                  );
-                                }
-                                return Row(
-                                  children: [
-                                    editBtn,
-                                    const SizedBox(width: 10),
-                                    Expanded(child: statusCard),
-                                  ],
-                                );
-                              },
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _ProfileMacroMiniCard(
-                              label: 'Proteína',
-                              grams: app.proteinGoal,
-                              color: c.protein,
-                              icon: MacroDrumstickIcon(
-                                size: 15,
-                                color: c.protein,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _ProfileMacroMiniCard(
-                              label: 'Carbos',
-                              grams: app.carbsGoal,
-                              color: c.carbs,
-                              icon: MacroWheatIcon(size: 15, color: c.carbs),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _ProfileMacroMiniCard(
-                              label: 'Grasas',
-                              grams: app.fatGoal,
-                              color: c.fat,
-                              icon: MacroAvocadoIcon(size: 15, color: c.fat),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  );
-                },
-              ),
-              const SizedBox(height: 16),
-              // Datos personales independientes del plan nutricional
-              const SectionHeader('Datos personales'),
-              const SizedBox(height: 10),
-              GroupedSurface(
-                children: [
-                  ListTile(
-                    leading: Icon(Icons.cake_outlined, color: c.accent),
-                    title: const Text('Edad'),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          '${profile.effectiveAge.round()} años',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                            color: c.inkSoft,
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        const Icon(Icons.chevron_right_rounded),
-                      ],
-                    ),
-                    onTap: () => _openPersonalDataModal(context, app),
-                  ),
-                  ListTile(
-                    leading: Icon(Icons.straighten_rounded, color: c.accent),
-                    title: const Text('Estatura'),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          '${profile.height.round()} cm',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                            color: c.inkSoft,
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        const Icon(Icons.chevron_right_rounded),
-                      ],
-                    ),
-                    onTap: () => _openPersonalDataModal(context, app),
-                  ),
-                  ListTile(
-                    leading: Icon(
-                      Icons.directions_run_rounded,
-                      color: c.accent,
-                    ),
-                    title: const Text('Actividad diaria'),
-                    subtitle: Text(profile.activityLevel),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => _openPersonalDataModal(context, app),
-                  ),
-                  ListTile(
-                    leading: Icon(Icons.track_changes_rounded, color: c.accent),
-                    title: const Text('Objetivo principal'),
-                    subtitle: Text(profile.mainGoal),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => _openPersonalDataModal(context, app),
-                  ),
-                  ListTile(
-                    leading: Icon(
-                      profile.sex == 'F'
-                          ? Icons.female_rounded
-                          : Icons.male_rounded,
-                      color: c.accent,
-                    ),
-                    title: const Text('Sexo biológico'),
-                    subtitle: Text(
-                      profile.canChangeGender
-                          ? '${profile.sex == 'F' ? 'Femenino' : 'Masculino'} · disponible para actualizar'
-                          : '${profile.sex == 'F' ? 'Femenino' : 'Masculino'} · disponible en ${profile.daysUntilNextGenderChange} d',
-                    ),
-                    trailing: profile.canChangeGender
-                        ? const Icon(Icons.chevron_right_rounded)
-                        : Icon(
-                            Icons.lock_outline_rounded,
-                            size: 18,
-                            color: c.inkFaint,
-                          ),
-                    onTap: () => _handleGenderChange(context, app),
-                  ),
-                  if (!profile.isInBiologicalGrowthAge)
-                    SwitchListTile.adaptive(
-                      secondary: Icon(Icons.height_rounded, color: c.accent),
-                      title: const Text('Mostrar seguimiento de estatura'),
-                      subtitle: const Text(
-                        'Opcional en etapa adulta para registrar cambios',
-                      ),
-                      value: profile.showHeightTracking,
-                      onChanged: (v) => app.saveProfile(
-                        profile.copyWith(showHeightTracking: v),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              // 3. Dispositivos y apariencia
-              const SectionHeader('Conexiones'),
-              const SizedBox(height: 10),
-              GroupedSurface(
-                children: [
-                  ListTile(
-                    leading: const HealthConnectMark(size: 26),
-                    title: Text('$healthName y relojes'),
-                    subtitle: Text(switch (app.steps.status) {
-                      StepsStatus.ok =>
-                        '${app.steps.steps} pasos hoy · ${app.burnedCaloriesForDay(DateTime.now())} kcal activas',
-                      StepsStatus.noData =>
-                        'Conectado · sin lecturas registradas hoy',
-                      StepsStatus.unavailable =>
-                        'Instala o activa $healthName para conectar tu reloj',
-                      _ => 'Conecta Honor Salud, Huawei, Samsung o Garmin',
-                    }),
-                    onTap: () =>
-                        _openHealthConnectSheet(context, app, healthName),
-                    trailing: IconButton(
-                      tooltip: 'Sincronizar salud',
-                      onPressed: app.stepsLoading
-                          ? null
-                          : () => app.syncSteps(requestPermission: true),
-                      icon: const Icon(Icons.sync_rounded),
-                    ),
-                  ),
-                  SwitchListTile.adaptive(
-                    title: const Text('Sincronizar agua con Health Connect'),
-                    subtitle: Text(
-                      profile.syncWaterWithHealth
-                          ? 'El agua de hoy se lee y guarda automáticamente'
-                          : 'Modo manual: usa los botones − / + en Diario',
-                    ),
-                    value: profile.syncWaterWithHealth,
-                    onChanged: (v) async {
-                      await app.saveProfile(
-                        profile.copyWith(syncWaterWithHealth: v),
-                      );
-                      if (v) unawaited(app.syncSteps());
-                    },
-                  ),
-                  ListenableBuilder(
-                    listenable: HelpyThemeController.instance,
-                    builder: (context, _) => Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            'Apariencia',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                              color: c.ink,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          SegmentedButton<ThemeMode>(
-                            showSelectedIcon: false,
-                            segments: const [
-                              ButtonSegment(
-                                value: ThemeMode.system,
-                                label: Text('Sistema'),
-                              ),
-                              ButtonSegment(
-                                value: ThemeMode.light,
-                                label: Text('Claro'),
-                              ),
-                              ButtonSegment(
-                                value: ThemeMode.dark,
-                                label: Text('Oscuro'),
-                              ),
-                            ],
-                            selected: {HelpyThemeController.instance.mode},
-                            onSelectionChanged: (values) => HelpyThemeController
-                                .instance
-                                .setMode(values.single),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              // 4. Cuenta y respaldo
-              const SectionHeader('Cuenta y respaldo'),
-              const SizedBox(height: 10),
-              GroupedSurface(
-                children: [
-                  if (auth.cloudEnabled)
-                    ListTile(
-                      leading: Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: c.accent.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(
-                          auth.cloudUserId == null
-                              ? Icons.cloud_queue_rounded
-                              : Icons.cloud_done_outlined,
-                          size: 19,
-                          color: c.accent,
-                        ),
-                      ),
-                      title: Text(
-                        auth.cloudUserId == null
-                            ? 'Conectar tu cuenta por correo'
-                            : 'Copia privada en la nube',
-                      ),
-                      subtitle: Text(
-                        auth.cloudUserId == null
-                            ? 'Respalda tu historial y metas de forma cifrada'
-                            : (_savingBackup
-                                  ? 'Guardando respaldo cifrado…'
-                                  : 'Respaldo privado · toca para actualizar ahora'),
-                      ),
-                      trailing: _savingBackup
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.chevron_right_rounded),
-                      onTap: _savingBackup
-                          ? null
-                          : auth.cloudUserId == null
-                          ? () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const RegisterScreen(),
-                              ),
-                            )
-                          : _saveBackup,
-                    ),
-                  ListTile(
-                    onTap: () => _openLicenses(context),
-                    leading: Icon(Icons.info_outline_rounded, color: c.accent),
-                    title: const Text('Acerca de Helpy'),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              OutlinedButton.icon(
-                onPressed: () => _logout(context),
-                icon: const Icon(Icons.logout_rounded, size: 19),
-                label: const Text('Cerrar sesión'),
-              ),
-            ],
-          ],
+  List<Widget> _account(
+    BuildContext context,
+    AuthProvider auth,
+    AppProvider app,
+  ) {
+    final c = HelpyTokens.of(context);
+    final text = Theme.of(context).textTheme;
+    final profile = app.profile;
+    final isIos = Theme.of(context).platform == TargetPlatform.iOS;
+    final female = profile.sex == 'F';
+    const gap = SizedBox(height: 10);
+    const section = SizedBox(height: AppSpacing.section);
+
+    return [
+      Reveal(
+        order: 0,
+        child: _Identity(
+          name: auth.userName,
+          email: auth.userEmail,
+          photo: app.profilePhoto,
+          onPhoto: () => _pickAvatarPhoto(context, app),
+          onRename: auth.userId == null ? null : () => _rename(context, auth),
         ),
       ),
-    );
+      const SizedBox(height: 20),
+      Reveal(
+        order: 1,
+        child: _WeightCard(
+          profile: profile,
+          lastDate: app.weightHistory.isEmpty
+              ? null
+              : app.weightHistory.last.date,
+          onLog: () => _openBodyMetricsModal(context, app),
+        ),
+      ),
+      section,
+      Reveal(
+        order: 2,
+        child: SectionHeader(
+          'Plan nutricional',
+          action: TextButton(
+            onPressed: () => _openNutritionGoalsModal(context, app),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: const Size(44, 36),
+            ),
+            child: const Text('Editar'),
+          ),
+        ),
+      ),
+      gap,
+      Reveal(order: 3, child: _PlanCard(app: app)),
+      section,
+      const SectionHeader('Datos personales'),
+      gap,
+      GroupedSurface(
+        dividerIndent: 60,
+        children: [
+          HelpyRow(
+            leading: const SettingsIcon(
+              CupertinoIcons.gift_fill,
+              color: _Tone.orange,
+            ),
+            title: 'Edad',
+            value: '${profile.effectiveAge.round()} años',
+            onTap: () => _editBirthDate(context, app),
+          ),
+          HelpyRow(
+            leading: const SettingsIcon(
+              Icons.straighten_rounded,
+              color: _Tone.blue,
+            ),
+            title: 'Estatura',
+            value: '${profile.height.round()} cm',
+            onTap: () => _editHeight(context, app),
+          ),
+          HelpyRow(
+            leading: SettingsIcon(
+              female ? Icons.female_rounded : Icons.male_rounded,
+              color: _Tone.purple,
+            ),
+            title: 'Sexo biológico',
+            subtitle: profile.canChangeGender
+                ? null
+                : 'Podrás cambiarlo en ${profile.daysUntilNextGenderChange} ${profile.daysUntilNextGenderChange == 1 ? 'día' : 'días'}',
+            value: female ? 'Femenino' : 'Masculino',
+            trailing: profile.canChangeGender
+                ? null
+                : Icon(CupertinoIcons.lock_fill, size: 15, color: c.inkFaint),
+            onTap: () => _handleGenderChange(context, app),
+          ),
+          HelpyRow(
+            leading: const SettingsIcon(
+              Icons.directions_run_rounded,
+              color: _Tone.green,
+            ),
+            title: 'Actividad',
+            value: _sentence(profile.activityLevel),
+            onTap: () => _editOption(
+              context,
+              app,
+              title: 'Actividad diaria',
+              options: _activities,
+              current: profile.activityLevel,
+              apply: (v) => app.profile.copyWith(activityLevel: v),
+            ),
+          ),
+          HelpyRow(
+            leading: const SettingsIcon(CupertinoIcons.scope, color: _Tone.red),
+            title: 'Objetivo principal',
+            value: _sentence(profile.mainGoal),
+            onTap: () => _editOption(
+              context,
+              app,
+              title: 'Objetivo principal',
+              options: _goals,
+              current: profile.mainGoal,
+              apply: (v) => app.profile.copyWith(mainGoal: v),
+            ),
+          ),
+          if (!profile.isInBiologicalGrowthAge)
+            HelpySwitchRow(
+              leading: const SettingsIcon(
+                Icons.height_rounded,
+                color: _Tone.gray,
+              ),
+              title: 'Seguir mi estatura',
+              value: profile.showHeightTracking,
+              onChanged: (v) => _saveProfile(
+                context,
+                app,
+                profile.copyWith(showHeightTracking: v),
+              ),
+            ),
+        ],
+      ),
+      section,
+      const SectionHeader('Salud y movimiento'),
+      gap,
+      GroupedSurface(
+        dividerIndent: 60,
+        children: [
+          HelpyRow(
+            leading: HealthSourceMark(isIos: isIos),
+            title: isIos ? 'Apple Salud' : 'Health Connect',
+            subtitle: switch (app.steps.status) {
+              StepsStatus.ok =>
+                '${app.steps.steps} pasos hoy · ${app.burnedCaloriesForDay(DateTime.now())} kcal',
+              StepsStatus.noData => 'Conectado, sin datos de hoy',
+              StepsStatus.unavailable => 'No disponible en este teléfono',
+              _ => 'Conecta tu reloj o teléfono',
+            },
+            onTap: () => _openHealthSheet(context, app),
+          ),
+          HelpyRow(
+            leading: const SettingsIcon(
+              Icons.directions_walk_rounded,
+              color: _Tone.green,
+            ),
+            title: 'Meta de pasos',
+            value: '${profile.stepGoal}',
+            onTap: () => _editStepGoal(context, app),
+          ),
+          HelpySwitchRow(
+            leading: const SettingsIcon(
+              CupertinoIcons.drop_fill,
+              color: _Tone.teal,
+            ),
+            title: 'Sincronizar agua',
+            subtitle: profile.syncWaterWithHealth
+                ? null
+                : 'La registras a mano en Diario',
+            value: profile.syncWaterWithHealth,
+            onChanged: (v) async {
+              await _saveProfile(
+                context,
+                app,
+                profile.copyWith(syncWaterWithHealth: v),
+              );
+              if (v) unawaited(app.syncSteps());
+            },
+          ),
+        ],
+      ),
+      section,
+      const SectionHeader('Apariencia'),
+      gap,
+      ListenableBuilder(
+        listenable: HelpyThemeController.instance,
+        builder: (context, _) => HelpySegmented<ThemeMode>(
+          options: const {
+            ThemeMode.system: 'Sistema',
+            ThemeMode.light: 'Claro',
+            ThemeMode.dark: 'Oscuro',
+          },
+          value: HelpyThemeController.instance.mode,
+          onChanged: HelpyThemeController.instance.setMode,
+        ),
+      ),
+      section,
+      const SectionHeader('Cuenta'),
+      gap,
+      GroupedSurface(
+        dividerIndent: 60,
+        children: [
+          if (auth.cloudEnabled)
+            HelpyRow(
+              leading: const SettingsIcon(
+                CupertinoIcons.cloud_fill,
+                color: _Tone.blue,
+              ),
+              title: auth.cloudUserId == null
+                  ? 'Conectar tu correo'
+                  : 'Copia en la nube',
+              subtitle: auth.cloudUserId == null
+                  ? 'Respalda tu historial y tus metas'
+                  : (_savingBackup
+                        ? 'Guardando la copia…'
+                        : 'Toca para guardar una copia ahora'),
+              trailing: _savingBackup
+                  ? const CupertinoActivityIndicator()
+                  : null,
+              onTap: _savingBackup
+                  ? null
+                  : auth.cloudUserId == null
+                  ? () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const RegisterScreen(),
+                      ),
+                    )
+                  : _saveBackup,
+            ),
+          HelpyRow(
+            leading: const SettingsIcon(CupertinoIcons.info, color: _Tone.gray),
+            title: 'Acerca de Helpy',
+            onTap: () => _openLicenses(context),
+          ),
+        ],
+      ),
+      const SizedBox(height: 16),
+      AppCard(
+        padding: EdgeInsets.zero,
+        onTap: () => _logout(context),
+        child: SizedBox(
+          height: 52,
+          child: Center(
+            child: Text(
+              'Cerrar sesión',
+              style: text.bodyLarge?.copyWith(color: c.danger),
+            ),
+          ),
+        ),
+      ),
+    ];
   }
 }
 
-class _ProfileMacroMiniCard extends StatelessWidget {
-  const _ProfileMacroMiniCard({
-    required this.label,
-    required this.grams,
-    required this.color,
-    required this.icon,
+class _Identity extends StatelessWidget {
+  const _Identity({
+    required this.name,
+    required this.email,
+    required this.photo,
+    required this.onPhoto,
+    required this.onRename,
   });
 
-  final String label;
-  final int grams;
-  final Color color;
-  final Widget icon;
+  final String name;
+  final String email;
+  final Uint8List? photo;
+  final VoidCallback onPhoto;
+  final VoidCallback? onRename;
 
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
+    final text = Theme.of(context).textTheme;
+    return Column(
+      children: [
+        Semantics(
+          button: true,
+          label: 'Cambiar foto de perfil',
+          excludeSemantics: true,
+          child: TactileTap(
+            child: GestureDetector(
+              onTap: onPhoto,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  ClipOval(
+                    child: ColoredBox(
+                      color: c.surface,
+                      child: SizedBox.square(
+                        dimension: 92,
+                        child: photo == null
+                            ? const Center(child: LogoMark(size: 50))
+                            : Image.memory(
+                                photo!,
+                                fit: BoxFit.cover,
+                                gaplessPlayback: true,
+                              ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    right: -2,
+                    bottom: -2,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: c.accent,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: c.canvas, width: 3),
+                      ),
+                      child: SizedBox.square(
+                        dimension: 32,
+                        child: Icon(
+                          CupertinoIcons.camera_fill,
+                          size: 14,
+                          color: c.onAccent,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Tooltip(
+          message: 'Cambiar nombre',
+          child: InkWell(
+            onTap: onRename,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (onRename != null) const SizedBox(width: 20),
+                  Flexible(
+                    child: Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: text.headlineSmall?.copyWith(fontSize: 22),
+                    ),
+                  ),
+                  if (onRename != null) ...[
+                    const SizedBox(width: 6),
+                    Icon(CupertinoIcons.pencil, size: 14, color: c.inkFaint),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+        Text(
+          email,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: text.bodyMedium,
+        ),
+      ],
+    );
+  }
+}
+
+class _WeightCard extends StatelessWidget {
+  const _WeightCard({
+    required this.profile,
+    required this.lastDate,
+    required this.onLog,
+  });
+
+  final UserProfile profile;
+  final DateTime? lastDate;
+  final VoidCallback onLog;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final height = profile.shouldShowHeightTracking;
     return AppCard(
-      color: c.surface,
-      borderRadius: 18,
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
+      padding: const EdgeInsets.all(18),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
-                width: 26,
-                height: 26,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
+              Flexible(
+                child: _Fact(
+                  label: 'Peso actual',
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      height
+                          ? '${_kg(profile.weight)} · ${profile.height.round()} cm'
+                          : _kg(profile.weight),
+                      style: text.headlineMedium?.copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
                 ),
-                child: Center(child: icon),
               ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: c.inkSoft,
+              const SizedBox(width: 12),
+              Flexible(
+                child: _Fact(
+                  label: 'Último registro',
+                  end: true,
+                  child: Text(
+                    lastDate == null
+                        ? 'Sin registros'
+                        : _ProfileScreenState._relativeDateLabel(lastDate!),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.titleMedium,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: onLog,
+            style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+            child: Text(
+              height ? 'Registrar peso y estatura' : 'Registrar peso',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Fact extends StatelessWidget {
+  const _Fact({required this.label, required this.child, this.end = false});
+
+  final String label;
+  final Widget child;
+  final bool end;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: end ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+    children: [
+      Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.labelMedium,
+      ),
+      const SizedBox(height: 3),
+      child,
+    ],
+  );
+}
+
+class _PlanCard extends StatelessWidget {
+  const _PlanCard({required this.app});
+
+  final AppProvider app;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    final text = Theme.of(context).textTheme;
+    final profile = app.profile;
+    final eval = profile.evaluateMacroEdit(
+      diet: app.dietType,
+      calories: app.targetCalories,
+      protein: app.proteinGoal,
+      carbs: app.carbsGoal,
+      fat: app.fatGoal,
+    );
+    final delta = app.targetCalories - profile.tdee.round();
+    final status = switch (delta) {
+      <= -550 => 'Déficit exigente',
+      <= -120 => 'Déficit moderado',
+      >= 450 => 'Superávit alto',
+      >= 120 => 'Superávit suave',
+      _ => 'En equilibrio con tu gasto',
+    };
+    final tone = switch (eval.status) {
+      MacroEditStatus.optimal => c.success,
+      MacroEditStatus.caution => c.warning,
+      MacroEditStatus.risk => c.danger,
+    };
+
+    return AppCard(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            profile.isTeenPlan ? 'Plan joven saludable' : 'Meta diaria',
+            style: text.labelMedium,
+          ),
+          const SizedBox(height: 3),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              '${grams}g',
-              style: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 19,
-                height: 1.05,
-                fontWeight: FontWeight.w800,
-                color: c.ink,
-                letterSpacing: -0.4,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                CountUp(app.targetCalories, style: text.displaySmall),
+                Text(
+                  ' kcal',
+                  style: text.titleLarge?.copyWith(color: c.inkSoft),
+                ),
+              ],
             ),
+          ),
+          const SizedBox(height: 4),
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: status,
+                  style: TextStyle(color: tone, fontWeight: FontWeight.w600),
+                ),
+                if (delta.abs() >= 120)
+                  TextSpan(
+                    text:
+                        ' · ${delta.abs()} kcal ${delta < 0 ? 'bajo' : 'sobre'} tu gasto',
+                  ),
+              ],
+            ),
+            style: text.bodyMedium,
+          ),
+          const SizedBox(height: 18),
+          _MacroSplitBar(
+            protein: app.proteinGoal,
+            carbs: app.carbsGoal,
+            fat: app.fatGoal,
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              for (final (i, macro) in [
+                ('Proteína', app.proteinGoal),
+                ('Carbos', app.carbsGoal),
+                ('Grasas', app.fatGoal),
+              ].indexed) ...[
+                if (i > 0) const SizedBox(width: 12),
+                Expanded(
+                  child: _Fact(
+                    label: macro.$1,
+                    child: Text(
+                      '${macro.$2} g',
+                      maxLines: 1,
+                      style: text.titleLarge?.copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
         ],
       ),
@@ -2547,90 +1658,281 @@ class _ProfileMacroMiniCard extends StatelessWidget {
   }
 }
 
-class _LicenseRow extends StatelessWidget {
-  const _LicenseRow(this.title, this.detail);
+/// Reparto de calorías entre proteína, carbos y grasas.
+class _MacroSplitBar extends StatelessWidget {
+  const _MacroSplitBar({
+    required this.protein,
+    required this.carbs,
+    required this.fat,
+  });
 
-  final String title;
-  final String detail;
+  final int protein;
+  final int carbs;
+  final int fat;
 
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    final parts = [
+      (kcal: protein * 4, color: c.protein),
+      (kcal: carbs * 4, color: c.carbs),
+      (kcal: fat * 9, color: c.fat),
+    ].where((p) => p.kcal > 0).toList();
+    return SizedBox(
+      height: 10,
+      child: Row(
         children: [
-          Text(
-            title,
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
-              fontSize: 13.5,
-              color: c.ink,
+          for (final (i, part) in parts.indexed) ...[
+            if (i > 0) const SizedBox(width: 3),
+            Expanded(
+              flex: part.kcal,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: part.color,
+                  borderRadius: BorderRadius.circular(5),
+                ),
+              ),
             ),
-          ),
-          Text(detail, style: TextStyle(color: c.inkSoft, fontSize: 12.5)),
+          ],
         ],
       ),
     );
   }
 }
 
-class _MetricStepperTile extends StatelessWidget {
-  const _MetricStepperTile({
+class _MacroStepperRow extends StatelessWidget {
+  const _MacroStepperRow({
     required this.label,
-    required this.value,
-    required this.c,
-    required this.onMinus,
-    required this.onPlus,
+    required this.grams,
+    required this.detail,
+    required this.color,
+    required this.min,
+    required this.max,
+    required this.onChanged,
   });
 
+  static const _step = 5;
+
   final String label;
-  final String value;
-  final HelpyTokens c;
-  final VoidCallback? onMinus;
-  final VoidCallback? onPlus;
+  final int grams;
+  final String detail;
+  final Color color;
+  final int min;
+  final int max;
+  final ValueChanged<int> onChanged;
 
   @override
-  Widget build(BuildContext context) => AppCard(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-    child: Column(
-      children: [
-        Text(label, style: TextStyle(fontSize: 12, color: c.inkSoft)),
-        const SizedBox(height: 4),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w800,
-            color: c.ink,
-            fontFeatures: const [FontFeature.tabularFigures()],
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 4,
+            height: 30,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
           ),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$label · $grams g',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.titleMedium?.copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                Text(detail, style: text.bodySmall),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Theme(
+            // Sobre la lista gris, la cápsula necesita ser blanca.
+            data: Theme.of(
+              context,
+            ).copyWith(extensions: [c.copyWith(tint: c.surface)]),
+            child: HelpyStepper(
+              minusTooltip: 'Bajar $label',
+              plusTooltip: 'Subir $label',
+              onMinus: grams <= min
+                  ? null
+                  : () => onChanged((grams - _step).clamp(min, max)),
+              onPlus: grams >= max
+                  ? null
+                  : () => onChanged((grams + _step).clamp(min, max)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Estado de la conexión de salud y sus acciones.
+class _HealthSheet extends StatefulWidget {
+  const _HealthSheet({required this.app, required this.isIos});
+
+  final AppProvider app;
+  final bool isIos;
+
+  @override
+  State<_HealthSheet> createState() => _HealthSheetState();
+}
+
+class _HealthSheetState extends State<_HealthSheet> {
+  late Future<HealthDiagnostics> _diagnostics = HealthService.instance
+      .getDiagnostics();
+  bool _connecting = false;
+
+  Future<void> _connect() async {
+    setState(() => _connecting = true);
+    try {
+      await widget.app.syncSteps(requestPermission: true);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _connecting = false;
+          _diagnostics = HealthService.instance.getDiagnostics();
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    final text = Theme.of(context).textTheme;
+    final name = widget.isIos ? 'Apple Salud' : 'Health Connect';
+    return FutureBuilder<HealthDiagnostics>(
+      future: _diagnostics,
+      builder: (context, snapshot) {
+        final d = snapshot.data;
+        final connected =
+            d != null &&
+            (d.stepsGranted || d.caloriesGranted || d.waterGranted);
+        Widget permission(String label, bool granted) => HelpyRow(
+          title: label,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                granted ? 'Permitido' : 'Sin permiso',
+                style: text.bodyMedium,
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                granted
+                    ? CupertinoIcons.checkmark_circle_fill
+                    : CupertinoIcons.circle,
+                size: 20,
+                color: granted ? c.steps : c.inkFaint,
+              ),
+            ],
+          ),
+        );
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            IconButton.outlined(
-              onPressed: onMinus,
-              icon: const Icon(Icons.remove_rounded, size: 17),
-              style: IconButton.styleFrom(
-                minimumSize: const Size.square(34),
-                padding: EdgeInsets.zero,
-              ),
+            const SizedBox(height: 4),
+            Center(child: HealthSourceMark(size: 76, isIos: widget.isIos)),
+            const SizedBox(height: 14),
+            Text(
+              connected ? 'Conectado con Helpy' : 'Trae tu actividad a Helpy',
+              textAlign: TextAlign.center,
+              style: text.titleLarge,
             ),
-            const SizedBox(width: 8),
-            IconButton.outlined(
-              onPressed: onPlus,
-              icon: const Icon(Icons.add_rounded, size: 17),
-              style: IconButton.styleFrom(
-                minimumSize: const Size.square(34),
-                padding: EdgeInsets.zero,
-              ),
+            const SizedBox(height: 4),
+            Text(
+              'Helpy lee tus pasos, calorías activas y agua desde tu teléfono o reloj, y guarda allí el agua que registras.',
+              textAlign: TextAlign.center,
+              style: text.bodyMedium,
             ),
+            const SizedBox(height: 20),
+            if (d != null && d.supported && d.sdkAvailable) ...[
+              GroupedSurface(
+                color: c.tint,
+                children: [
+                  permission('Pasos', d.stepsGranted),
+                  permission('Calorías activas', d.caloriesGranted),
+                  permission('Agua', d.waterGranted),
+                ],
+              ),
+              const SizedBox(height: 16),
+            ],
+            if (d != null && d.vendorApps.isNotEmpty) ...[
+              Text(
+                'Detectamos ${d.vendorApps.join(', ')} en este teléfono.',
+                textAlign: TextAlign.center,
+                style: text.bodySmall,
+              ),
+              const SizedBox(height: 16),
+            ],
+            ActionPillButton(
+              label: _connecting
+                  ? 'Conectando…'
+                  : (connected ? 'Sincronizar ahora' : 'Conectar $name'),
+              busy: _connecting,
+              onPressed: _connecting ? null : _connect,
+            ),
+            if (!widget.isIos) ...[
+              const SizedBox(height: 8),
+              OutlinedButton(
+                onPressed: () async {
+                  final ok = await HealthService.instance
+                      .openHealthConnectPermissions();
+                  if (!ok && context.mounted) {
+                    showToast(
+                      context,
+                      'No se pudo abrir Health Connect en este teléfono.',
+                      error: true,
+                    );
+                  }
+                },
+                child: const Text('Abrir permisos'),
+              ),
+              const SizedBox(height: 24),
+              const SectionHeader('Si usas un reloj'),
+              const SizedBox(height: 10),
+              GroupedSurface(
+                color: c.tint,
+                children: [
+                  const HelpyRow(
+                    title: 'Activa Health Connect en la app del reloj',
+                    subtitle:
+                        'En Honor Salud: Yo, Gestión de privacidad, Compartir datos. En las demás suele estar en Ajustes o Privacidad.',
+                  ),
+                  HelpyRow(
+                    title: 'Abrir la app de mi reloj',
+                    onTap: () async {
+                      final ok = await HealthService.instance
+                          .openVendorHealthApp();
+                      if (!ok && context.mounted) {
+                        showToast(
+                          context,
+                          'No encontramos Honor Salud, Huawei Salud ni Samsung Health.',
+                          error: true,
+                        );
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ],
           ],
-        ),
-      ],
-    ),
-  );
+        );
+      },
+    );
+  }
 }
