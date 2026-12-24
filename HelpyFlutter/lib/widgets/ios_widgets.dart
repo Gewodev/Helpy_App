@@ -610,38 +610,65 @@ class HelpySegmented<T extends Object> extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return SizedBox(
-      width: double.infinity,
-      child: CupertinoSlidingSegmentedControl<T>(
-        groupValue: value,
-        backgroundColor: isDark
-            ? const Color(0xFF2C2C2E)
-            : const Color(0xFFE4E4EA),
-        thumbColor: isDark ? const Color(0xFF636366) : Colors.white,
-        padding: const EdgeInsets.all(3),
-        onValueChanged: (next) {
-          if (next == null || next == value) return;
-          HapticFeedback.selectionClick();
-          onChanged(next);
-        },
-        children: {
-          for (final MapEntry(:key, value: label) in options.entries)
-            key: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    color: key == value ? c.ink : c.inkSoft,
+    final style = Theme.of(context).textTheme.titleSmall!;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Todas las opciones comparten tamaño: el que cabe en la más larga.
+        final room = (constraints.maxWidth - 6) / options.length - 16;
+        final factor = (room / _widestLabel(context, style)).clamp(0.5, 1.0);
+        return SizedBox(
+          width: double.infinity,
+          child: CupertinoSlidingSegmentedControl<T>(
+            groupValue: value,
+            backgroundColor: isDark
+                ? const Color(0xFF2C2C2E)
+                : const Color(0xFFE4E4EA),
+            thumbColor: isDark ? const Color(0xFF636366) : Colors.white,
+            padding: const EdgeInsets.all(3),
+            onValueChanged: (next) {
+              if (next == null || next == value) return;
+              HapticFeedback.selectionClick();
+              onChanged(next);
+            },
+            children: {
+              for (final MapEntry(:key, value: label) in options.entries)
+                key: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 8,
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      style: style.copyWith(
+                        fontSize: style.fontSize! * factor,
+                        color: key == value ? c.ink : c.inkSoft,
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
-        },
-      ),
+            },
+          ),
+        );
+      },
     );
+  }
+
+  double _widestLabel(BuildContext context, TextStyle style) {
+    var widest = 1.0;
+    for (final label in options.values) {
+      final painter = TextPainter(
+        text: TextSpan(text: label, style: style),
+        textDirection: TextDirection.ltr,
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      if (painter.width > widest) widest = painter.width;
+      painter.dispose();
+    }
+    return widest;
   }
 }
 

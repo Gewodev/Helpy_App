@@ -530,14 +530,17 @@ class _CalorieHeroCard extends StatelessWidget {
           const SizedBox(height: 20),
           Divider(color: c.border, height: 1),
           const SizedBox(height: 16),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final (i, macro) in macros.indexed) ...[
-                if (i > 0) const SizedBox(width: 16),
-                Expanded(child: _MacroMeter(macro)),
+          // Misma altura para los tres, así las barras quedan alineadas.
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, macro) in macros.indexed) ...[
+                  if (i > 0) const SizedBox(width: 16),
+                  Expanded(child: _MacroMeter(macro)),
+                ],
               ],
-            ],
+            ),
           ),
         ],
       ),
@@ -615,6 +618,7 @@ class _MacroMeter extends StatelessWidget {
               ],
             ),
           ),
+          const Spacer(),
           const SizedBox(height: 8),
           _Meter(value: progress, color: color, track: c.tint),
         ],
@@ -1178,14 +1182,14 @@ class _DiaryFoodRow extends StatelessWidget {
                 children: [
                   Text(
                     food.name,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: text.titleMedium,
                   ),
                   const SizedBox(height: 2),
                   Text(
                     '$time · P ${food.protein} · C ${food.carbs} · G ${food.fat}',
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: text.bodySmall?.copyWith(
                       fontFeatures: const [FontFeature.tabularFigures()],

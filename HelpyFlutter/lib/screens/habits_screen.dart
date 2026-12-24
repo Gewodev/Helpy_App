@@ -268,15 +268,20 @@ class _HabitsScreenState extends State<HabitsScreen> {
                     Row(
                       children: [
                         Expanded(
-                          child: Text(
-                            'Progreso',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w800,
-                              color: c.ink,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              'Progreso',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w800,
+                                color: c.ink,
+                              ),
                             ),
                           ),
                         ),
+                        const SizedBox(width: 8),
                         Text(
                           '10 sem',
                           style: TextStyle(
@@ -446,17 +451,20 @@ class _DailyIntensityBarsCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text(
-                  'Intensidad',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    color: c.ink,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Intensidad',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      color: c.ink,
+                    ),
                   ),
                 ),
               ),
+              const SizedBox(width: 6),
               Text(
                 '$weeklyPct%',
                 style: TextStyle(
@@ -742,23 +750,26 @@ class _HabitTileCard extends StatelessWidget {
                   children: [
                     for (var i = 6; i >= 0; i--) ...[
                       if (i < 6) const SizedBox(width: 4),
-                      Builder(
-                        builder: (_) {
-                          final d = DateTime(
-                            today.year,
-                            today.month,
-                            today.day - i,
-                          );
-                          final hit = completedDays.contains(habitDayKey(d));
-                          return Container(
-                            width: 14,
-                            height: 4.5,
-                            decoration: BoxDecoration(
-                              color: hit ? habit.color : c.tint,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                          );
-                        },
+                      Flexible(
+                        child: Container(
+                          width: 14,
+                          height: 4.5,
+                          decoration: BoxDecoration(
+                            color:
+                                completedDays.contains(
+                                  habitDayKey(
+                                    DateTime(
+                                      today.year,
+                                      today.month,
+                                      today.day - i,
+                                    ),
+                                  ),
+                                )
+                                ? habit.color
+                                : c.tint,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                        ),
                       ),
                     ],
                   ],
