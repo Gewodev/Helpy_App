@@ -267,27 +267,36 @@ class SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
+    final heading = Semantics(
+      header: true,
+      child: LetterReveal(title, style: t.headlineSmall),
+    );
+    final side =
+        action ??
+        (trailing == null
+            ? null
+            : Text(
+                trailing!,
+                style: t.bodyMedium?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ));
+    // Con letra muy grande el dato baja de línea y el título no se parte.
+    final stacked =
+        side != null && MediaQuery.textScalerOf(context).scale(16) > 25;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Semantics(
-              header: true,
-              child: LetterReveal(title, style: t.headlineSmall),
+      child: stacked
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [heading, side],
+            )
+          : Row(
+              children: [
+                Expanded(child: heading),
+                ?side,
+              ],
             ),
-          ),
-          if (action case final widget?)
-            widget
-          else if (trailing case final label?)
-            Text(
-              label,
-              style: t.bodyMedium?.copyWith(
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-        ],
-      ),
     );
   }
 }
