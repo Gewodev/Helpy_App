@@ -35,7 +35,8 @@ class DishBook {
     try {
       final raw = await rootBundle.loadString('assets/nutrition_dishes.json');
       return _dishes = [
-        for (final row in (jsonDecode(raw) as List).cast<Map<String, dynamic>>())
+        for (final row
+            in (jsonDecode(raw) as List).cast<Map<String, dynamic>>())
           DishTemplate(
             id: row['id'] as String,
             name: row['name'] as String,

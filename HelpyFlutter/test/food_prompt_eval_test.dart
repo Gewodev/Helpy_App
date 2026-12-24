@@ -198,14 +198,18 @@ Future<List<String>> evaluatePrompts(FoodRagEngine engine) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('las frases habituales calculan el alimento y la energía correctos',
-      () async {
-    await FoodSearchService.loadCatalog();
-    final failures = await evaluatePrompts(FoodRagEngine.instance);
-    // ignore: avoid_print
-    print('Aciertos: ${promptCases.length - failures.length}/${promptCases.length}');
-    expect(failures, isEmpty, reason: failures.join('\n'));
-  });
+  test(
+    'las frases habituales calculan el alimento y la energía correctos',
+    () async {
+      await FoodSearchService.loadCatalog();
+      final failures = await evaluatePrompts(FoodRagEngine.instance);
+      // ignore: avoid_print
+      print(
+        'Aciertos: ${promptCases.length - failures.length}/${promptCases.length}',
+      );
+      expect(failures, isEmpty, reason: failures.join('\n'));
+    },
+  );
 
   test('un texto que no es comida no inventa un alimento', () async {
     for (final text in ['xyzw qwrt', 'hola', 'asdfgh', 'reunión a las 5']) {

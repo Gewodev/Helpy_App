@@ -5,7 +5,6 @@
 // Variables opcionales: CAPTURAS_DIR (carpeta de salida, build/capturas por
 // defecto) y CAPTURAS (nombres separados por coma, por ejemplo "inicio,perfil").
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/cupertino.dart';

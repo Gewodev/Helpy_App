@@ -5,7 +5,6 @@ import 'package:helpy_flutter/models/food_result.dart';
 import 'package:helpy_flutter/models/user_profile.dart';
 import 'package:helpy_flutter/services/food_rag_engine.dart';
 import 'package:helpy_flutter/services/food_search_service.dart';
-import 'package:helpy_flutter/services/gemini_service.dart';
 import 'package:helpy_flutter/services/label_reader.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -61,7 +60,7 @@ void main() {
   });
 
   group('AI Photo Vision -> Deterministic RAG Macros (Zero Hallucination)', () {
-    final mockCatalog = <String, FoodResult>{
+    final foods = <String, FoodResult>{
       'chicken': const FoodResult(
         name: 'Pechuga de pollo cocida',
         serving: '100 g',
@@ -96,6 +95,11 @@ void main() {
       ),
     };
 
+    final mockCatalog = <String, CatalogEntry>{
+      for (final item in foods.entries)
+        item.key: (food: item.value, aliases: const []),
+    };
+
     test('computes exact macros from AI decomposed ingredients & grams', () {
       final aiVisionPayload = <String, dynamic>{
         'name': 'Pollo a la plancha con arroz y papa',
@@ -107,7 +111,7 @@ void main() {
         ],
       };
 
-      final result = calculatePhotoNutrition(aiVisionPayload, mockCatalog);
+      final result = FoodRagEngine.composePhoto(aiVisionPayload, mockCatalog);
       expect(result, isNotNull);
       expect(result!.name, 'Pollo a la plancha con arroz y papa');
       expect(result.ingredients.length, 4);
@@ -124,7 +128,45 @@ void main() {
           {'id': 'nonexistent_item', 'grams': 200, 'confidence': 0.9},
         ],
       };
-      expect(calculatePhotoNutrition(badPayload, mockCatalog), isNull);
+      expect(FoodRagEngine.composePhoto(badPayload, mockCatalog), isNull);
+    });
+
+    test('keeps the known ingredients when one is unknown', () async {
+      final catalog = await FoodSearchService.loadCatalog();
+      final result = FoodRagEngine.composePhoto({
+        'name': 'Almuerzo',
+        'ingredients': [
+          {'id': 'rice', 'grams': 150, 'confidence': 0.9},
+          {'id': 'inventado', 'grams': 40, 'confidence': 0.9},
+          {'id': 'huevo_sancochado', 'grams': 50, 'confidence': 0.9},
+          {'id': 'seco_de_pollo', 'grams': 200, 'confidence': 0.4},
+          {'id': 'chicken', 'grams': -1, 'confidence': 0.9},
+        ],
+        'unresolved': [
+          {'name': 'Zanahoria', 'grams': 30},
+          {'name': 'Flor de loto', 'grams': 20},
+        ],
+      }, catalog)!;
+      final names = [for (final i in result.ingredients) i.name];
+      expect(names, contains('Huevo duro'));
+      expect(names, contains('Zanahoria cruda'));
+      expect(result.unresolved, ['Flor de loto']);
+      // Un plato completo se abre en sus ingredientes y pide confirmación.
+      expect(names.length, greaterThan(4));
+      expect(
+        result.ingredients.firstWhere((i) => i.foodId == 'carrot').toJson(),
+        containsPair('confirm', true),
+      );
+      expect(
+        result.calories,
+        closeTo(
+          result.ingredients.fold<double>(
+            0,
+            (sum, i) => sum + i.caloriesFor(i.grams),
+          ),
+          0.01,
+        ),
+      );
     });
 
     test('FoodRagEngine resolves compound Peruvian dishes offline', () async {

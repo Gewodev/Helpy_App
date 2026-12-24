@@ -39,6 +39,19 @@ class FoodIngredient {
     needsConfirmation: needsConfirmation,
   );
 
+  /// El mismo ingrediente marcado para que la persona lo revise.
+  FoodIngredient toConfirm() => FoodIngredient(
+    foodId: foodId,
+    name: name,
+    grams: grams,
+    caloriesPer100g: caloriesPer100g,
+    proteinPer100g: proteinPer100g,
+    carbsPer100g: carbsPer100g,
+    fatPer100g: fatPer100g,
+    role: role,
+    needsConfirmation: true,
+  );
+
   Map<String, Object?> toJson() => {
     if (foodId != null) 'id': foodId,
     'name': name,
@@ -408,12 +421,7 @@ List<FoodServingUnit> resolveCoherentUnits(FoodResult? food) {
   }
 
   return [
-    FoodServingUnit(
-      id: 'porcion',
-      label: 'Porción',
-      grams: 100,
-      step: 0.5,
-    ),
+    FoodServingUnit(id: 'porcion', label: 'Porción', grams: 100, step: 0.5),
     const FoodServingUnit(
       id: 'g',
       label: 'Gramos',

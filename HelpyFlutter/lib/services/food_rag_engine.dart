@@ -226,6 +226,143 @@ class FoodRagEngine {
     );
   }
 
+  /// Calcula una foto a partir de los ingredientes y gramos que devolvió la IA.
+  ///
+  /// Las calorías salen siempre del catálogo. Un ingrediente desconocido se
+  /// busca por nombre y, si no aparece, queda en [FoodResult.unresolved] sin
+  /// anular el resto del plato.
+  static FoodResult? composePhoto(
+    Map<String, dynamic> data,
+    Map<String, CatalogEntry> catalog, {
+    String source = 'Estimación por foto',
+  }) {
+    final rawName = data['name'];
+    final parts = data['ingredients'];
+    if (rawName is! String || rawName.trim().isEmpty || parts is! List) {
+      return null;
+    }
+    final name = rawName.trim();
+    final ingredients = <FoodIngredient>[];
+    final unresolved = <String>[];
+    void addPart(Object? part, {double? confidence}) {
+      if (part is! Map) return;
+      final amount = part['grams'];
+      final label = part['name'];
+      if (amount is! num || !amount.isFinite || amount < 1 || amount > 2000) {
+        return;
+      }
+      final grams = amount.toDouble();
+      final sure = confidence ?? part['confidence'];
+      final needsConfirmation = sure is! num || !(sure >= .75);
+      final id = _knownId(part['id'], label, catalog);
+      if (id == null) {
+        final word = label is String && label.trim().isNotEmpty
+            ? label.trim()
+            : null;
+        if (word != null) unresolved.add(word);
+        return;
+      }
+      final dish = _indexFor(catalog).dishes[id];
+      if (dish != null) {
+        final total = dish.ingredients.values.fold<double>(0, (a, b) => a + b);
+        ingredients.addAll([
+          for (final item in _dishIngredients(
+            dish,
+            catalog,
+            factor: grams / total,
+          ))
+            needsConfirmation ? item.toConfirm() : item,
+        ]);
+        return;
+      }
+      ingredients.add(
+        _ingredient(
+          id,
+          catalog[id]!.food,
+          grams,
+          needsConfirmation: needsConfirmation,
+        ),
+      );
+    }
+
+    parts.take(12).forEach(addPart);
+    final missing = data['unresolved'];
+    if (missing is List) {
+      for (final part in missing.take(12)) {
+        addPart(part, confidence: 0);
+      }
+    }
+    if (ingredients.isEmpty) return null;
+    final merged = _merge(ingredients);
+    if (merged.fold<double>(0, (sum, i) => sum + i.grams) > 5000) return null;
+
+    const units = {
+      'unidad': 'unidades',
+      'rebanada': 'rebanadas',
+      'porcion': 'porciones',
+      'plato': 'platos',
+      'vaso': 'vasos',
+      'taza': 'tazas',
+    };
+    final rawCount = data['servingCount'];
+    final count = rawCount is num && rawCount.isFinite
+        ? rawCount.toInt().clamp(1, 12)
+        : 1;
+    final rawUnit = '${data['servingUnit'] ?? ''}'
+        .toLowerCase()
+        .replaceAll('ó', 'o')
+        .trim();
+    final unit = units.containsKey(rawUnit) ? rawUnit : 'porcion';
+    double sum(double Function(FoodIngredient i) value) =>
+        merged.fold(0, (total, i) => total + value(i));
+    return FoodResult(
+      name: name.length > 100 ? name.substring(0, 100) : name,
+      serving: count > 1
+          ? '$count ${units[unit]}'
+          : (unit == 'porcion' ? 'porción estimada' : '1 $unit'),
+      source: source,
+      details: [
+        for (final i in merged)
+          '${i.name} · ${i.grams.round()} g · '
+              '${i.caloriesFor(i.grams).round()} kcal'
+              '${i.needsConfirmation ? ' (por confirmar)' : ''}',
+      ].join('\n'),
+      description:
+          'Ajusta los gramos o quita lo que no comiste antes de guardar.',
+      detectedCount: count,
+      detectedUnit: unit,
+      ingredients: List.unmodifiable(merged),
+      unresolved: unresolved,
+      calories: sum((i) => i.caloriesFor(i.grams)),
+      protein: sum((i) => i.proteinFor(i.grams)),
+      carbs: sum((i) => i.carbsFor(i.grams)),
+      fat: sum((i) => i.fatFor(i.grams)),
+    );
+  }
+
+  /// Alimento o plato visible que corresponde al identificador o al nombre.
+  static String? _knownId(
+    Object? id,
+    Object? label,
+    Map<String, CatalogEntry> catalog,
+  ) {
+    final food = catalog[id]?.food;
+    if (food != null) {
+      final target = food.sameAs;
+      if (target == null) return id as String;
+      if (catalog.containsKey(target)) return target;
+      return _indexFor(catalog).dishes.containsKey(target)
+          ? target
+          : id as String;
+    }
+    if (label is! String) return null;
+    final tokens = foodTokens(label);
+    final match = tokens.isEmpty
+        ? null
+        : _indexFor(catalog).vocabulary.matchAt(tokens, 0);
+    return match != null && match.length == tokens.length ? match.id : null;
+  }
+
   Future<List<FoodResult>> suggestDishes([String query = '']) async {
     final dishes = catalogDishes(await _loadCatalog());
     if (query.trim().isEmpty) return [for (final d in dishes) d.food];
@@ -424,7 +561,8 @@ class FoodRagEngine {
               'botella',
             ]) ??
             fallback,
-      'pieza' => first(const ['pieza', 'unidad', 'trozo', 'filete']) ?? fallback,
+      'pieza' =>
+        first(const ['pieza', 'unidad', 'trozo', 'filete']) ?? fallback,
       'tajada' || 'rodaja' =>
         first(const ['tajada', 'rebanada', 'rodaja', 'lonja', 'trozo']) ??
             (fallback > 60 ? 30 : fallback),
@@ -446,8 +584,9 @@ class FoodRagEngine {
       'puñado' => portions['puñado'] ?? 30.0,
       'scoop' => portions['scoop'] ?? 30.0,
       'bola' => first(const ['bola', 'unidad']) ?? 60.0,
-      'bolsa' || 'paquete' || 'sobre' =>
-        first(const ['bolsa', 'paquete', 'sobre']) ?? fallback,
+      'bolsa' ||
+      'paquete' ||
+      'sobre' => first(const ['bolsa', 'paquete', 'sobre']) ?? fallback,
       'barra' || 'tableta' => first(const ['barra', 'tableta']) ?? fallback,
       final unit => portions[unit] ?? fallback,
     };
@@ -490,8 +629,7 @@ class FoodRagEngine {
     if (main == 0) return null;
     final total = extras.values.fold(main, (sum, grams) => sum + grams);
     final quantity = item.quantity ?? 1;
-    final factor =
-        (item.isWeight ? quantity / total : quantity) * item.size;
+    final factor = (item.isWeight ? quantity / total : quantity) * item.size;
     return (
       name: '$title ${food.name.split(' (').first.toLowerCase()}',
       ingredients: [

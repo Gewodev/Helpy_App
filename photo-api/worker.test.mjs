@@ -374,6 +374,83 @@ test('sanitizes valid Gemini output and maps invalid/malformed/provider errors s
   assert.deepEqual(await res.json(), { error: 'unavailable' });
 });
 
+test('keeps the rest of the meal when an ingredient is unknown and only offers known foods', async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+  let sent;
+  const answer = (ingredients) => {
+    globalThis.fetch = async (_url, init) => {
+      sent = JSON.parse(init.body);
+      const text = JSON.stringify({ identified: true, name: 'Almuerzo', ingredients });
+      return Response.json({ candidates: [{ content: { parts: [{ text }] } }] });
+    };
+  };
+  const estimate = (query, init = {}) =>
+    worker.fetch(
+      internalRequest(`https://example.com/estimate${query}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'image/jpeg' },
+        body: jpegBytes,
+        ...init,
+      }),
+      createEnv().env,
+    );
+  const systemText = () => sent.systemInstruction.parts[0].text;
+  const catalog = JSON.parse(
+    fs.readFileSync(new URL('../HelpyFlutter/assets/nutrition_catalog.json', import.meta.url), 'utf8'),
+  );
+  const offeredIds = () =>
+    new Set([...systemText().split('CATÁLOGO VERIFICADO')[1].matchAll(/([a-z0-9_]+) \(/g)].map((m) => m[1]));
+
+  // App nueva: lo desconocido vuelve con nombre y gramos.
+  answer([
+    { id: 'rice', name: 'Arroz', grams: 150, confidence: 0.9 },
+    { id: '', name: 'Flor de loto', grams: 40, confidence: 0.6 },
+    { id: 'aceite_vegetal', name: 'Aceite', grams: 10, confidence: 0.5 },
+    { id: 'chicken', name: 'Pollo', grams: -3, confidence: 0.9 },
+  ]);
+  let res = await estimate('?catalog=2');
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), {
+    name: 'Almuerzo',
+    servingCount: 1,
+    servingUnit: 'porcion',
+    ingredients: [
+      { id: 'rice', grams: 150, confidence: 0.9 },
+      { id: 'aceite_vegetal', grams: 10, confidence: 0.5 },
+    ],
+    unresolved: [{ name: 'Flor de loto', grams: 40 }],
+  });
+  const current = offeredIds();
+  for (const { id, same, serving } of catalog) {
+    assert.equal(current.has(id), !same && serving !== 'porción', id);
+  }
+
+  // App anterior: solo alimentos que ya conoce.
+  res = await estimate('');
+  assert.equal(res.status, 200);
+  assert.deepEqual((await res.json()).ingredients, [{ id: 'rice', grams: 150, confidence: 0.9 }]);
+  const legacy = offeredIds();
+  for (const { id, v, serving } of catalog) {
+    assert.equal(legacy.has(id), v !== 2 && serving !== 'porción', id);
+  }
+
+  // Descripción escrita en lugar de foto.
+  res = await estimate('?catalog=2', {
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: 'arroz con flor de loto' }),
+  });
+  assert.equal(res.status, 200);
+  assert.match(sent.contents[0].parts[1].text, /flor de loto/);
+  res = await estimate('?catalog=2', {
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: '' }),
+  });
+  assert.equal(res.status, 400);
+});
+
 test('exposes GET /health status without secrets and merges duplicate catalog ingredients', async (t) => {
   const originalFetch = globalThis.fetch;
   t.after(() => {
