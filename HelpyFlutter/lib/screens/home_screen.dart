@@ -1043,34 +1043,30 @@ class _LiquidWaterPainter extends CustomPainter {
     final levelY = size.height * (1.0 - (0.10 + clamped * 0.68));
     final waveAmp = 3.2 * (1.0 - (clamped - 0.5).abs()).clamp(0.3, 1.0);
 
-    final path = Path()..moveTo(0, levelY);
-    for (double x = 0; x <= size.width; x += 6) {
-      final y =
-          levelY +
-          math.sin((x / size.width) * math.pi * 2.2 + clamped * 4) * waveAmp;
-      path.lineTo(x, y);
+    double surfaceAt(double x) =>
+        levelY +
+        math.sin((x / size.width) * math.pi * 2.2 + clamped * 4) * waveAmp;
+
+    // La superficie va de borde a borde; el último tramo cierra en el ancho.
+    final crest = Path()..moveTo(0, surfaceAt(0));
+    for (var x = 4.0; x < size.width; x += 4) {
+      crest.lineTo(x, surfaceAt(x));
     }
-    path
+    crest.lineTo(size.width, surfaceAt(size.width));
+    final water = Path.from(crest)
       ..lineTo(size.width, size.height)
       ..lineTo(0, size.height)
       ..close();
 
-    canvas.drawPath(path, Paint()..color = color.withValues(alpha: 0.13));
-
-    final crest = Path()..moveTo(0, levelY);
-    for (double x = 0; x <= size.width; x += 6) {
-      final y =
-          levelY +
-          math.sin((x / size.width) * math.pi * 2.2 + clamped * 4) * waveAmp;
-      crest.lineTo(x, y);
-    }
-    canvas.drawPath(
-      crest,
-      Paint()
-        ..color = color.withValues(alpha: 0.42)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6,
-    );
+    canvas
+      ..drawPath(water, Paint()..color = color.withValues(alpha: 0.13))
+      ..drawPath(
+        crest,
+        Paint()
+          ..color = color.withValues(alpha: 0.42)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6,
+      );
   }
 
   @override
