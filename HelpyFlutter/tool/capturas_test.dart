@@ -19,9 +19,11 @@ import 'package:helpy_flutter/models/food_log.dart';
 import 'package:helpy_flutter/models/habit.dart';
 import 'package:helpy_flutter/models/training_set.dart';
 import 'package:helpy_flutter/models/user_profile.dart';
+import 'package:helpy_flutter/models/workout_routine.dart';
 import 'package:helpy_flutter/providers/app_provider.dart';
 import 'package:helpy_flutter/providers/auth_provider.dart';
 import 'package:helpy_flutter/screens/backup_screen.dart';
+import 'package:helpy_flutter/screens/create_routine_screen.dart';
 import 'package:helpy_flutter/screens/email_code_screen.dart';
 import 'package:helpy_flutter/screens/exercise_library.dart';
 import 'package:helpy_flutter/screens/login_screen.dart';
@@ -31,6 +33,7 @@ import 'package:helpy_flutter/screens/progress_screen.dart';
 import 'package:helpy_flutter/screens/register_screen.dart';
 import 'package:helpy_flutter/screens/search_screen.dart';
 import 'package:helpy_flutter/screens/welcome_screen.dart';
+import 'package:helpy_flutter/screens/workout_screen.dart';
 import 'package:helpy_flutter/services/cloud_backup.dart';
 import 'package:helpy_flutter/services/food_search_service.dart';
 import 'package:helpy_flutter/services/health_service.dart';
@@ -150,6 +153,135 @@ final List<_Shot> _shots = [
         await _tapText(t, row);
       },
     ),
+  for (final (name, tab, tooltip) in const [
+    ('calendario', 'Diario', 'Elegir fecha'),
+    ('habito-nuevo', 'Hábitos', 'Agregar hábito'),
+    ('habito-opciones', 'Hábitos', 'Opciones de Leer 20 minutos'),
+    ('entreno-opciones', 'Entreno', 'Opciones y rutinas'),
+  ])
+    (
+      name: name,
+      home: const MainShell(),
+      empty: false,
+      act: (t) async {
+        await _tab(t, tab);
+        await t.pump(const Duration(milliseconds: 600));
+        await t.tap(find.byTooltip(tooltip).hitTestable().first);
+      },
+    ),
+  for (final (i, dy) in const [700.0, 1500.0].indexed)
+    (
+      name: 'entreno-${i + 2}',
+      home: const MainShell(),
+      empty: false,
+      act: (t) async {
+        await _tab(t, 'Entreno');
+        await t.pump(const Duration(milliseconds: 600));
+        await _scroll(t, dy);
+      },
+    ),
+  (
+    name: 'entreno-empezar',
+    home: const MainShell(),
+    empty: false,
+    act: (t) async {
+      await _tab(t, 'Entreno');
+      await t.pump(const Duration(milliseconds: 600));
+      await t.tap(find.text('Empezar sesión').hitTestable());
+    },
+  ),
+  for (final (name, open) in <(String, Future<void> Function(WidgetTester))>[
+    ('entreno-plantillas', (t) => _tapText(t, 'Plantillas')),
+    (
+      'entreno-previa',
+      (t) => t.tap(find.byTooltip('Vista previa').hitTestable().first),
+    ),
+  ])
+    (
+      name: name,
+      home: const MainShell(),
+      empty: false,
+      act: (t) async {
+        await _tab(t, 'Entreno');
+        await t.pump(const Duration(milliseconds: 600));
+        await t.tap(find.text('Empezar sesión').hitTestable());
+        for (var i = 0; i < 4; i++) {
+          await t.pump(const Duration(milliseconds: 300));
+        }
+        await open(t);
+      },
+    ),
+  (
+    name: 'entreno-programar',
+    home: const MainShell(),
+    empty: false,
+    act: (t) async {
+      await _tab(t, 'Entreno');
+      await t.pump(const Duration(milliseconds: 600));
+      for (var i = 0; i < 8 && find.text('Iniciar').evaluate().isEmpty; i++) {
+        await _scroll(t, 400);
+        await t.pump(const Duration(milliseconds: 300));
+      }
+      await _tapText(t, 'Iniciar');
+      for (var i = 0; i < 4; i++) {
+        await t.pump(const Duration(milliseconds: 300));
+      }
+      await _tapText(t, 'Programar horario');
+    },
+  ),
+  (
+    name: 'sesion',
+    home: GuidedWorkoutScreen(
+      routineName: 'Pecho y espalda',
+      exercises: exerciseById.values.take(3).toList(),
+      showCountdown: false,
+    ),
+    empty: false,
+    act: null,
+  ),
+  for (final (name, steps) in const [('sesion-serie', 3), ('sesion-pausa', 4)])
+    (
+      name: name,
+      home: GuidedWorkoutScreen(
+        routineName: 'Pecho y espalda',
+        exercises: exerciseById.values.take(3).toList(),
+        showCountdown: false,
+      ),
+      empty: false,
+      act: (t) async {
+        for (var i = 0; i < steps; i++) {
+          final next = i < 3 ? 'Siguiente paso' : 'Serie lista';
+          if (find.text(next).evaluate().isEmpty) break;
+          await t.tap(find.text(next));
+          for (var j = 0; j < 4; j++) {
+            await t.pump(const Duration(milliseconds: 300));
+          }
+        }
+      },
+    ),
+  (
+    name: 'mapa',
+    home: const MainShell(),
+    empty: false,
+    act: (t) async {
+      await _tab(t, 'Entreno');
+      await t.pump(const Duration(milliseconds: 600));
+      await _tapText(t, 'Mapa muscular y recuperación');
+    },
+  ),
+  (
+    name: 'ejercicio',
+    home: const ExerciseLibrary(),
+    empty: false,
+    act: (t) => _tapText(t, 'Press de banca'),
+  ),
+  (
+    name: 'sesion-libre',
+    home: WorkoutScreen(initialExercises: exerciseById.values.take(2).toList()),
+    empty: false,
+    act: null,
+  ),
+  (name: 'rutina', home: const CreateRoutineScreen(), empty: false, act: null),
   (name: 'progreso', home: const ProgressScreen(), empty: false, act: null),
   (
     name: 'progreso-meses',
@@ -398,6 +530,31 @@ class DemoDiary extends AppProvider {
   int _water = 5;
   UserProfile? _saved;
 
+  @override
+  List<WorkoutRoutine> get customRoutines => empty
+      ? const []
+      : [
+          for (final (i, (name, icon)) in const [
+            ('Pecho y espalda', 'fitness'),
+            ('Pierna completa', 'bolt'),
+            ('Movilidad de cadera', 'stretch'),
+          ].indexed)
+            WorkoutRoutine(
+              id: i + 1,
+              name: name,
+              location: 'Gimnasio',
+              exerciseIds: exerciseById.keys.skip(i * 4).take(4).toList(),
+              createdAt: 0,
+              iconKey: icon,
+              scheduledWeekdays: i == 0 ? [_now.weekday] : const [],
+              scheduledTime: i == 0 ? '18:00' : null,
+            ),
+        ];
+  @override
+  List<WorkoutRoutine> get allRoutines => [
+    ...customRoutines,
+    ...builtInRoutines,
+  ];
   @override
   bool get ready => true;
   @override
