@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
 import '../providers/auth_provider.dart';
+import '../services/app_links.dart';
 import '../widgets/common_widgets.dart';
 import 'habits_screen.dart';
 import 'home_screen.dart';
@@ -63,6 +64,8 @@ class _MainShellState extends State<MainShell> {
     _scheduleMidnight(now);
     _startHealthSyncTimer();
     _saveBackupIfDue();
+    helpyTabRequest.addListener(_onTabRequest);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onTabRequest());
     _lifecycle = AppLifecycleListener(
       onResume: () {
         _startHealthSyncTimer();
@@ -73,6 +76,14 @@ class _MainShellState extends State<MainShell> {
       onPause: () => _healthSyncTimer?.cancel(),
       onInactive: () => _healthSyncTimer?.cancel(),
     );
+  }
+
+  /// Un aviso o un widget pide abrir una pestaña.
+  void _onTabRequest() {
+    final tab = helpyTabRequest.value;
+    if (!mounted || tab == null) return;
+    helpyTabRequest.value = null;
+    _openTab(tab);
   }
 
   void _saveBackupIfDue() {
@@ -125,6 +136,7 @@ class _MainShellState extends State<MainShell> {
     _midnightTimer?.cancel();
     _healthSyncTimer?.cancel();
     _lifecycle.dispose();
+    helpyTabRequest.removeListener(_onTabRequest);
     super.dispose();
   }
 

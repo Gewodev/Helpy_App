@@ -4,11 +4,13 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../models/habit.dart';
 import '../providers/app_provider.dart';
+import '../services/reminder_center.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/habit_widgets.dart';
 import 'habit_detail_screen.dart';
 import 'habit_editor.dart';
+import 'reminders_sheet.dart';
 
 class HabitsScreen extends StatefulWidget {
   const HabitsScreen({super.key});
@@ -119,6 +121,23 @@ class _HabitsScreenState extends State<HabitsScreen> {
                   today: today,
                 ),
               ),
+              if (context.read<ReminderCenter?>() != null) ...[
+                const SizedBox(height: AppSpacing.section),
+                GroupedSurface(
+                  dividerIndent: 60,
+                  children: [
+                    HelpyRow(
+                      leading: const SettingsIcon(
+                        CupertinoIcons.bell_fill,
+                        color: Color(0xFFFF3B30),
+                      ),
+                      title: 'Avisos',
+                      subtitle: 'Recibe tus recordatorios a su hora',
+                      onTap: () => showRemindersSheet(context),
+                    ),
+                  ],
+                ),
+              ],
             ],
     );
   }

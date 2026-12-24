@@ -6,6 +6,8 @@ import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'providers/app_provider.dart';
 import 'providers/auth_provider.dart';
+import 'services/app_links.dart';
+import 'services/reminder_center.dart';
 import 'theme/app_colors.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_controller.dart';
@@ -52,12 +54,16 @@ Future<void> main() async {
     HelpyThemeController.instance.load(),
   ]);
 
-  runApp(HelpyApp(authProvider: auth));
+  runApp(
+    HelpyApp(authProvider: auth, reminders: ReminderCenter.forDevice()),
+  );
 }
 
 class HelpyApp extends StatelessWidget {
   final AuthProvider authProvider;
-  const HelpyApp({super.key, required this.authProvider});
+  /// Avisos y widgets. Nulo en la web y en las pruebas.
+  final ReminderCenter? reminders;
+  const HelpyApp({super.key, required this.authProvider, this.reminders});
 
   @override
   Widget build(BuildContext context) {
@@ -68,11 +74,18 @@ class HelpyApp extends StatelessWidget {
           create: (_) => AppProvider(),
           update: (_, auth, app) => app!..bindUser(auth.userId),
         ),
+        if (reminders case final center?)
+          ChangeNotifierProvider<ReminderCenter?>(
+            lazy: false,
+            create: (context) =>
+                center..attach(authProvider, context.read<AppProvider>()),
+          ),
       ],
       child: ListenableBuilder(
         listenable: HelpyThemeController.instance,
         builder: (context, _) => MaterialApp(
           title: 'Helpy',
+          navigatorKey: reminders == null ? null : helpyNavigatorKey,
           locale: const Locale('es'),
           supportedLocales: const [Locale('es')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,

@@ -8,6 +8,7 @@ import '../database/database_helper.dart';
 import '../models/user_profile.dart';
 import '../providers/app_provider.dart';
 import '../providers/auth_provider.dart';
+import '../services/reminder_center.dart';
 import '../services/health_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/theme_controller.dart';
@@ -16,6 +17,7 @@ import '../widgets/weight_sheet.dart';
 import 'backup_screen.dart';
 import 'progress_screen.dart';
 import 'register_screen.dart';
+import 'reminders_sheet.dart';
 
 /// Colores de los símbolos de lista, los mismos que usa Ajustes de iOS.
 abstract final class _Tone {
@@ -1100,6 +1102,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     )
                   : () => showBackupSheet(context),
+            ),
+          if (context.read<ReminderCenter?>() != null)
+            HelpyRow(
+              leading: const SettingsIcon(
+                CupertinoIcons.bell_fill,
+                color: _Tone.red,
+              ),
+              title: 'Avisos',
+              subtitle: 'Comidas, agua, hábitos y racha',
+              onTap: () => showRemindersSheet(context),
             ),
           HelpyRow(
             leading: const SettingsIcon(CupertinoIcons.info, color: _Tone.gray),

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../models/habit.dart';
 import '../providers/app_provider.dart';
+import '../services/reminder_center.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/habit_widgets.dart';
@@ -141,6 +142,7 @@ class _HabitEditorState extends State<_HabitEditor> {
     if (title.isEmpty || _saving) return;
     setState(() => _saving = true);
     final app = context.read<AppProvider>();
+    final reminders = context.read<ReminderCenter?>();
     final everyDay = _plan == _Plan.weekdays && _weekdays.length == 7;
     final reminder = encodeHabitSchedule(
       frequency: switch (_plan) {
@@ -179,6 +181,17 @@ class _HabitEditorState extends State<_HabitEditor> {
           colorValue: _color,
           targetDaysPerWeek: target,
           reminderTime: reminder,
+        );
+      }
+      // El permiso se pide aquí, cuando se entiende para qué es.
+      if (_clock != null &&
+          reminders != null &&
+          !await reminders.enableForHabits() &&
+          mounted) {
+        showToast(
+          context,
+          'Activa las notificaciones del teléfono para recibir el aviso.',
+          error: true,
         );
       }
       if (mounted) Navigator.pop(context);
