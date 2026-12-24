@@ -17,3 +17,5 @@ local.properties
 .env
 debug.keystore
 .wrangler/
+graphify-out/
+tools/nutrition_etl/out/

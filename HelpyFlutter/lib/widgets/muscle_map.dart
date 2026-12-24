@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -149,10 +150,16 @@ class MuscleMap extends StatelessWidget {
         return GestureDetector(
           excludeFromSemantics: true,
           onTapUp: (tap) {
+            final scale = math.min(
+              box.maxWidth / AnatomyView.width,
+              box.maxHeight / AnatomyView.height,
+            );
+            final dx = (box.maxWidth - AnatomyView.width * scale) / 2;
+            final dy = (box.maxHeight - AnatomyView.height * scale) / 2;
+            if (scale <= 0) return;
             final position = Offset(
-              view.origin +
-                  tap.localPosition.dx * AnatomyView.width / box.maxWidth,
-              tap.localPosition.dy * AnatomyView.height / box.maxHeight,
+              view.origin + (tap.localPosition.dx - dx) / scale,
+              (tap.localPosition.dy - dy) / scale,
             );
             if (view.pick(position) case final muscle?) callback(muscle);
           },
@@ -240,10 +247,14 @@ class _MusclePainter extends CustomPainter {
     final strokeW = compactOutline ? 1.5 : 2.1;
 
     canvas.save();
-    canvas.scale(
+    final scale = math.min(
       size.width / AnatomyView.width,
       size.height / AnatomyView.height,
     );
+    final dx = (size.width - AnatomyView.width * scale) / 2;
+    final dy = (size.height - AnatomyView.height * scale) / 2;
+    canvas.translate(dx, dy);
+    canvas.scale(scale, scale);
     canvas.translate(-view.origin, 0);
 
     canvas.drawPath(view.outline, Paint()..color = bodyBase);

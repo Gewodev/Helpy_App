@@ -12,7 +12,7 @@ void main() {
   test(
     'every exercise bundles all 3 uniform animation frames and metadata',
     () async {
-      expect(exercises.length, 100);
+      expect(exercises.length, 124);
       expect(exerciseById['Arm_Circles']!.isHomeFriendly, isTrue);
       expect(exerciseById['Cat_Cow_Stretch']!.isHomeFriendly, isTrue);
       expect(exerciseById['Chair_Dips']!.isHomeFriendly, isTrue);

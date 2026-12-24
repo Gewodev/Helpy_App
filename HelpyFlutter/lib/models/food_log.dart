@@ -43,13 +43,21 @@ class FoodLog {
     int? timestamp,
   }) : timestamp = timestamp ?? DateTime.now().millisecondsSinceEpoch;
 
-  FoodLog copyWith({int? id, String? mealType}) => FoodLog(
+  FoodLog copyWith({
+    int? id,
+    String? name,
+    int? calories,
+    int? protein,
+    int? carbs,
+    int? fat,
+    String? mealType,
+  }) => FoodLog(
     id: id ?? this.id,
-    name: name,
-    calories: calories,
-    protein: protein,
-    carbs: carbs,
-    fat: fat,
+    name: name ?? this.name,
+    calories: calories ?? this.calories,
+    protein: protein ?? this.protein,
+    carbs: carbs ?? this.carbs,
+    fat: fat ?? this.fat,
     mealType: mealType ?? this.mealType,
     timestamp: timestamp,
     hasPhoto: hasPhoto,

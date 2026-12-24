@@ -1,14 +1,16 @@
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import '../database/database_helper.dart';
+import '../services/supabase_service.dart';
 
 class AuthProvider extends ChangeNotifier {
-  static const googleClientId = String.fromEnvironment(
-    'HELPY_GOOGLE_CLIENT_ID',
-  );
+  static const googleClientId = '';
   final DatabaseHelper _db;
+  final SupabaseService _supabase;
 
-  AuthProvider({DatabaseHelper? db}) : _db = db ?? DatabaseHelper.instance;
+  AuthProvider({DatabaseHelper? db, SupabaseService? supabase})
+    : _db = db ?? DatabaseHelper.instance,
+      _supabase = supabase ?? SupabaseService.instance;
 
   bool _disposed = false;
   bool _isBusy = false;
@@ -17,14 +19,19 @@ class AuthProvider extends ChangeNotifier {
   String _userName = '';
   String _userEmail = '';
   DateTime? _memberSince;
+  SupabaseSession? _supabaseSession;
+  String? _cloudNotice;
 
-  /// True while a login/register/google action is running (buttons only).
+  /// True while a login/register action is running (buttons only).
   bool get isBusy => _isBusy;
   bool get isLoggedIn => _isLoggedIn;
   int? get userId => _userId;
   String get userName => _userName;
   String get userEmail => _userEmail;
   DateTime? get memberSince => _memberSince;
+  SupabaseSession? get supabaseSession => _supabaseSession;
+  String? get cloudNotice => _cloudNotice;
+  bool get isCloudConnected => _supabaseSession != null;
 
   static final _emailRe = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$');
 
@@ -48,11 +55,50 @@ class AuthProvider extends ChangeNotifier {
     _isLoggedIn = true;
   }
 
+  String _supaSessionKey(int userId) => 'user_${userId}_supa_session';
+
+  Future<SupabaseSession?> _loadStoredSupabaseSession(int userId) async {
+    try {
+      final raw = await _db.getAppSetting(_supaSessionKey(userId));
+      if (raw == null || raw.isEmpty) return null;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      final parsed = SupabaseSession.fromJson(
+        Map<String, dynamic>.from(decoded),
+      );
+      if (parsed.accessToken.isEmpty || parsed.userId.isEmpty) return null;
+      return parsed;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _saveStoredSupabaseSession(
+    int userId,
+    SupabaseSession? session,
+  ) async {
+    try {
+      await _db.setAppSetting(
+        _supaSessionKey(userId),
+        session == null ? '' : jsonEncode(session.toJson()),
+      );
+    } catch (_) {}
+  }
+
   Future<void> checkSession() async {
     try {
       final session = await _db.getActiveSession();
       if (!_disposed && session != null) {
-        _applyUser(session, id: session['user_id'] as int);
+        final uid = session['user_id'] as int;
+        _applyUser(session, id: uid);
+        var supa = await _loadStoredSupabaseSession(uid);
+        if (supa != null && supa.isExpired) {
+          supa = await _supabase.refreshSession(supa);
+          await _saveStoredSupabaseSession(uid, supa);
+        }
+        if (!_disposed && _userId == uid) {
+          _supabaseSession = supa;
+        }
       }
     } catch (e) {
       debugPrint('checkSession: $e');
@@ -77,8 +123,26 @@ class AuthProvider extends ChangeNotifier {
       }
       final user = await _db.createUser(email, password, name);
       if (user == null) return 'Error al crear la cuenta';
-      await _db.createSession(user['id'] as int);
-      if (!_disposed) _applyUser(user);
+      final uid = user['id'] as int;
+      await _db.createSession(uid);
+
+      final cloud = await _supabase.signUpWithEmail(
+        email: email,
+        password: password,
+        name: name,
+      );
+      if (!_disposed) {
+        _applyUser(user);
+        _supabaseSession = cloud.session;
+        _cloudNotice = cloud.session != null
+            ? null
+            : (cloud.emailConfirmationRequired
+                  ? 'Cuenta local creada. Confirma tu correo para activar el respaldo privado.'
+                  : cloud.errorMessage);
+      }
+      if (cloud.session != null) {
+        await _saveStoredSupabaseSession(uid, cloud.session);
+      }
       return null;
     } catch (e) {
       debugPrint('register: $e');
@@ -90,15 +154,43 @@ class AuthProvider extends ChangeNotifier {
 
   Future<String?> login(String email, String password) async {
     if (_isBusy) return 'Hay una operación en curso. Espera un momento.';
-    if (email.trim().isEmpty) return 'Ingresa tu correo electrónico';
+    final cleanEmail = email.trim();
+    if (cleanEmail.isEmpty) return 'Ingresa tu correo electrónico';
     if (password.isEmpty) return 'Ingresa tu contraseña';
 
     _setBusy(true);
     try {
-      final user = await _db.authenticateUser(email, password);
-      if (user == null) return 'Correo o contraseña incorrectos';
-      await _db.createSession(user['id'] as int);
-      if (!_disposed) _applyUser(user);
+      var user = await _db.authenticateUser(cleanEmail, password);
+      final cloud = await _supabase.signInWithEmail(
+        email: cleanEmail,
+        password: password,
+      );
+      if (user == null && cloud.session != null) {
+        // Re-create local offline mirror when logging into an existing cloud account on a new device.
+        final existing = await _db.findUserByEmail(cleanEmail);
+        if (existing == null) {
+          user = await _db.createUser(
+            cleanEmail,
+            password,
+            cleanEmail.split('@').first,
+          );
+        }
+      }
+      if (user == null) {
+        return cloud.errorMessage ?? 'Correo o contraseña incorrectos';
+      }
+      final uid = user['id'] as int;
+      await _db.createSession(uid);
+      final effectiveCloud =
+          cloud.session ?? await _loadStoredSupabaseSession(uid);
+      if (cloud.session != null) {
+        await _saveStoredSupabaseSession(uid, cloud.session);
+      }
+      if (!_disposed) {
+        _applyUser(user);
+        _supabaseSession = effectiveCloud;
+        _cloudNotice = effectiveCloud != null ? null : cloud.errorMessage;
+      }
       return null;
     } catch (e) {
       debugPrint('login: $e');
@@ -108,59 +200,14 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<String?> signInWithGoogle() async {
-    if (_isBusy) return 'Hay una operación en curso. Espera un momento.';
-    if (googleClientId.isEmpty) return 'Google Sign-In no está configurado.';
-    _setBusy(true);
-    try {
-      final account = await GoogleSignIn(
-        scopes: const ['email'],
-        serverClientId: googleClientId,
-      ).signIn();
-      if (account == null) return 'Inicio de sesión cancelado';
-
-      final email = account.email;
-      final name = account.displayName ?? email.split('@').first;
-
-      var user = await _db.findUserByGoogleId(account.id);
-      if (user == null) {
-        user = await _db.findUserByEmail(email);
-        if (user != null) {
-          return 'Ya existe un perfil local con este correo. Usa su contraseña.';
-        }
-      }
-      user ??= await _db.createUser(
-        email,
-        '',
-        name,
-        authProvider: 'google',
-        googleId: account.id,
-      );
-      if (user == null) return 'Error al iniciar sesión con Google';
-
-      await _db.createSession(user['id'] as int);
-      if (!_disposed) _applyUser(user);
-      return null;
-    } catch (e) {
-      debugPrint('Google sign-in: $e');
-      // Code 10 = DEVELOPER_ERROR: SHA-1 / package not registered in Google Cloud.
-      return e.toString().contains('10:')
-          ? 'Google Sign-In no está configurado (SHA-1 del proyecto).'
-          : 'No se pudo conectar con Google.';
-    } finally {
-      _setBusy(false);
-    }
-  }
-
   Future<void> logout() async {
     if (_isBusy) return;
     _setBusy(true);
     try {
-      try {
-        if (googleClientId.isNotEmpty) {
-          await GoogleSignIn(serverClientId: googleClientId).signOut();
-        }
-      } catch (_) {}
+      final token = _supabaseSession?.accessToken;
+      if (token != null && token.isNotEmpty) {
+        await _supabase.signOut(token);
+      }
       await _db.clearSession();
       if (_disposed) return;
       _isLoggedIn = false;
@@ -168,6 +215,8 @@ class AuthProvider extends ChangeNotifier {
       _userName = '';
       _userEmail = '';
       _memberSince = null;
+      _supabaseSession = null;
+      _cloudNotice = null;
     } finally {
       _setBusy(false);
     }

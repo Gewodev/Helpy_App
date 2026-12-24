@@ -12,8 +12,6 @@ import 'profile_screen.dart';
 import 'scan_screen.dart';
 import 'search_screen.dart';
 import 'training_screen.dart';
-import 'food_editor.dart';
-import 'workout_screen.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
@@ -25,10 +23,10 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int _tab = 0;
   final _visited = {0};
+  final _openCreateHabit = ValueNotifier<int>(0);
   DateTime? _selectedDay;
   int _dateRequest = 0;
   int _lastTodayKey = AppProvider.dayKey(DateTime.now());
-  int? _lastUserId;
   late final AppLifecycleListener _lifecycle;
 
   @override
@@ -60,6 +58,7 @@ class _MainShellState extends State<MainShell> {
   @override
   void dispose() {
     _lifecycle.dispose();
+    _openCreateHabit.dispose();
     super.dispose();
   }
 
@@ -112,7 +111,7 @@ class _MainShellState extends State<MainShell> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Añadir alimento',
+                            'Registro rápido',
                             style: TextStyle(
                               fontSize: 21,
                               fontWeight: FontWeight.w800,
@@ -143,39 +142,36 @@ class _MainShellState extends State<MainShell> {
                   ],
                 ),
                 const SizedBox(height: 14),
-                _SheetActionTile(
-                  icon: Icons.photo_camera_outlined,
-                  title: 'Tomar foto',
-                  subtitle: 'Captura tu comida',
-                  highlighted: true,
-                  onTap: () => Navigator.pop(sheet, _AddOption.camera),
-                ),
-                const SizedBox(height: 12),
                 GroupedSurface(
                   children: [
                     _SheetActionTile(
                       icon: Icons.search_rounded,
-                      title: 'Buscar alimento',
-                      subtitle: 'Alimento, marca o código',
-                      onTap: () => Navigator.pop(sheet, _AddOption.search),
+                      title: 'Registrar comida',
+                      subtitle: 'Buscar alimento o capturar con cámara',
+                      highlighted: true,
+                      onTap: () => Navigator.pop(sheet, _AddOption.food),
+                      trailing: IconButton(
+                        tooltip: 'Foto o escanear',
+                        onPressed: () => Navigator.pop(sheet, _AddOption.camera),
+                        style: IconButton.styleFrom(
+                          backgroundColor: c.onAccent.withValues(alpha: 0.16),
+                          foregroundColor: c.onAccent,
+                          minimumSize: const Size.square(38),
+                        ),
+                        icon: const Icon(Icons.photo_camera_outlined, size: 19),
+                      ),
                     ),
                     _SheetActionTile(
-                      icon: Icons.qr_code_scanner_rounded,
-                      title: 'Escanear código',
-                      subtitle: 'Código de barras del producto',
-                      onTap: () => Navigator.pop(sheet, _AddOption.barcode),
+                      icon: Icons.check_circle_outline_rounded,
+                      title: 'Registrar hábito',
+                      subtitle: 'Añadir seguimiento diario o periódico',
+                      onTap: () => Navigator.pop(sheet, _AddOption.habit),
                     ),
                     _SheetActionTile(
-                      icon: Icons.photo_library_outlined,
-                      title: 'Elegir de la galería',
-                      subtitle: 'Usa una foto que ya tienes',
-                      onTap: () => Navigator.pop(sheet, _AddOption.gallery),
-                    ),
-                    _SheetActionTile(
-                      icon: Icons.edit_outlined,
-                      title: 'Crear alimento',
-                      subtitle: 'Completa sus valores nutricionales',
-                      onTap: () => Navigator.pop(sheet, _AddOption.manual),
+                      icon: Icons.fitness_center_rounded,
+                      title: 'Empezar rutina',
+                      subtitle: 'Ir a entrenamiento guiado y progreso',
+                      onTap: () => Navigator.pop(sheet, _AddOption.workout),
                     ),
                   ],
                 ),
@@ -188,47 +184,30 @@ class _MainShellState extends State<MainShell> {
     if (!mounted || choice == null) return;
 
     final messenger = ScaffoldMessenger.of(context);
-    bool saved = false;
+    var saved = false;
     switch (choice) {
-      case _AddOption.camera:
-        saved =
-            await Navigator.of(context).push<bool>(
-              MaterialPageRoute(
-                builder: (_) =>
-                    ScanScreen(day: day, initialAction: ScanEntryAction.camera),
-              ),
-            ) ??
-            false;
-      case _AddOption.search:
+      case _AddOption.food:
         saved =
             await Navigator.of(context).push<bool>(
               MaterialPageRoute(builder: (_) => SearchScreen(day: day)),
             ) ??
             false;
-      case _AddOption.barcode:
+      case _AddOption.camera:
         saved =
             await Navigator.of(context).push<bool>(
               MaterialPageRoute(
-                builder: (_) => ScanScreen(
-                  day: day,
-                  initialAction: ScanEntryAction.barcode,
-                ),
+                builder: (_) =>
+                    ScanScreen(day: day, initialAction: ScanEntryAction.hub),
               ),
             ) ??
             false;
-      case _AddOption.gallery:
-        saved =
-            await Navigator.of(context).push<bool>(
-              MaterialPageRoute(
-                builder: (_) => ScanScreen(
-                  day: day,
-                  initialAction: ScanEntryAction.gallery,
-                ),
-              ),
-            ) ??
-            false;
-      case _AddOption.manual:
-        saved = await openFoodEditor(context, day);
+      case _AddOption.habit:
+        _openTab(1);
+        _openCreateHabit.value++;
+        return;
+      case _AddOption.workout:
+        _openTab(2);
+        return;
     }
     if (mounted && saved) {
       messenger.showSnackBar(
@@ -239,20 +218,12 @@ class _MainShellState extends State<MainShell> {
 
   @override
   Widget build(BuildContext context) {
-    final userId = context.select<AuthProvider, int?>((auth) => auth.userId);
-    if (_lastUserId != userId) {
-      _lastUserId = userId;
-      if (activeGuidedWorkoutNotifier.value != null) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          activeGuidedWorkoutNotifier.value = null;
-        });
-      }
-    }
+    context.select<AuthProvider, int?>((auth) => auth.userId);
     final now = DateTime.now();
     final day = _selectedDay ?? now;
     final tabs = [
       HomeScreen(day: day, today: now, onDateChanged: _selectDay),
-      const HabitsScreen(),
+      HabitsScreen(openCreateNotifier: _openCreateHabit),
       const TrainingScreen(),
       const ProfileScreen(),
     ];
@@ -267,52 +238,16 @@ class _MainShellState extends State<MainShell> {
                 : Brightness.dark,
           ),
       child: Scaffold(
-        body: Column(
+        body: IndexedStack(
+          index: _tab,
           children: [
-            Expanded(
-              child: IndexedStack(
-                index: _tab,
-                children: [
-                  for (var i = 0; i < tabs.length; i++)
-                    TickerMode(
-                      enabled: _tab == i,
-                      child: _visited.contains(i)
-                          ? tabs[i]
-                          : const SizedBox.shrink(),
-                    ),
-                ],
+            for (var i = 0; i < tabs.length; i++)
+              TickerMode(
+                enabled: _tab == i,
+                child: _visited.contains(i)
+                    ? tabs[i]
+                    : const SizedBox.shrink(),
               ),
-            ),
-            ValueListenableBuilder<MinimizedGuidedWorkout?>(
-              valueListenable: activeGuidedWorkoutNotifier,
-              builder: (context, workout, _) {
-                if (workout == null) return const SizedBox.shrink();
-                return _MinimizedWorkoutBar(
-                  workout: workout,
-                  onResume: () {
-                    activeGuidedWorkoutNotifier.value = null;
-                    Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => GuidedWorkoutScreen(
-                          routineName: workout.routineName,
-                          exercises: workout.exercises,
-                          warmupExercises: workout.warmupExercises,
-                          cooldownExercises: workout.cooldownExercises,
-                          exerciseSpecs: workout.exerciseSpecs,
-                          targetSets: workout.targetSets,
-                          targetReps: workout.targetReps,
-                          defaultLoadKg: workout.defaultLoadKg,
-                          restSeconds: workout.restSeconds,
-                          showCountdown: false,
-                          resumeSnapshot: workout,
-                        ),
-                      ),
-                    );
-                  },
-                  onDismiss: () => activeGuidedWorkoutNotifier.value = null,
-                );
-              },
-            ),
           ],
         ),
         bottomNavigationBar: _HelpyBottomBar(
@@ -325,7 +260,7 @@ class _MainShellState extends State<MainShell> {
   }
 }
 
-enum _AddOption { camera, search, barcode, gallery, manual }
+enum _AddOption { food, camera, habit, workout }
 
 class _SheetActionTile extends StatelessWidget {
   const _SheetActionTile({
@@ -334,6 +269,7 @@ class _SheetActionTile extends StatelessWidget {
     required this.subtitle,
     required this.onTap,
     this.highlighted = false,
+    this.trailing,
   });
 
   final IconData icon;
@@ -341,6 +277,7 @@ class _SheetActionTile extends StatelessWidget {
   final String subtitle;
   final VoidCallback onTap;
   final bool highlighted;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -372,7 +309,7 @@ class _SheetActionTile extends StatelessWidget {
               ],
             ),
           ),
-          Icon(Icons.chevron_right_rounded, color: sub),
+          trailing ?? Icon(Icons.chevron_right_rounded, color: sub),
         ],
       ),
     );
@@ -572,90 +509,6 @@ class _NavSlot extends StatelessWidget {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MinimizedWorkoutBar extends StatelessWidget {
-  const _MinimizedWorkoutBar({
-    required this.workout,
-    required this.onResume,
-    required this.onDismiss,
-  });
-
-  final MinimizedGuidedWorkout workout;
-  final VoidCallback onResume;
-  final VoidCallback onDismiss;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = HelpyTokens.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-      child: AppCard(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        color: c.surface,
-        borderColor: c.accent.withValues(alpha: 0.35),
-        onTap: onResume,
-        child: Row(
-          children: [
-            Container(
-              width: 10,
-              height: 10,
-              decoration: BoxDecoration(
-                color: c.accent,
-                shape: BoxShape.circle,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    workout.routineName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                      color: c.ink,
-                    ),
-                  ),
-                  Text(
-                    '${workout.currentExerciseName} · Serie ${workout.setIndex}/${workout.currentTargetSets}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11.5, color: c.inkSoft),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            FilledButton(
-              onPressed: onResume,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(0, 34),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                textStyle: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              child: const Text('Reanudar'),
-            ),
-            IconButton(
-              tooltip: 'Cancelar rutina en curso',
-              onPressed: onDismiss,
-              visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-              padding: EdgeInsets.zero,
-              icon: Icon(Icons.close_rounded, size: 18, color: c.inkFaint),
-            ),
-          ],
         ),
       ),
     );

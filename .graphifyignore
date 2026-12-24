@@ -1,0 +1,14 @@
+node_modules/
+.pnpm-store/
+.next/
+dist/
+build/
+out/
+coverage/
+.gradle/
+android/app/build/
+ios/Pods/
+*.lock
+pnpm-lock.yaml
+package-lock.json
+graphify-out/

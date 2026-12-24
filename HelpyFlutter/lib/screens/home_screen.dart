@@ -63,50 +63,172 @@ class HomeScreen extends StatelessWidget {
 
   void _openFoodDetail(BuildContext context, FoodLog food) {
     final c = HelpyTokens.of(context);
+    var multiplier = 1.0;
+    var saving = false;
+    final slot = mealSlotFor(food.mealType);
+
     showModalBottomSheet<void>(
       context: context,
-      builder: (sheet) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(22, 6, 22, 22),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(food.name, style: Theme.of(sheet).textTheme.titleLarge),
-              const SizedBox(height: 6),
-              Text(
-                '${food.calories} kcal · ${formatHourMinute(DateTime.fromMillisecondsSinceEpoch(food.timestamp))}',
-                style: Theme.of(sheet).textTheme.bodyMedium,
-              ),
-              const SizedBox(height: 16),
-              Row(
+      isScrollControlled: true,
+      builder: (sheet) => StatefulBuilder(
+        builder: (sheetCtx, setSheetState) {
+          final scaledKcal = (food.calories * multiplier).round();
+          final scaledP = (food.protein * multiplier).round();
+          final scaledC = (food.carbs * multiplier).round();
+          final scaledF = (food.fat * multiplier).round();
+          final changed = (multiplier - 1.0).abs() > 0.01;
+          final multText = multiplier == multiplier.roundToDouble()
+              ? '${multiplier.round()}×'
+              : '${multiplier.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '').replaceAll('.', ',')}×';
+
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(22, 6, 22, 22),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: _MacroChipBox('Proteínas', food.protein, c.protein),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              food.name,
+                              style: Theme.of(sheetCtx).textTheme.titleLarge,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '$scaledKcal kcal · ${slot.label} · ${formatHourMinute(DateTime.fromMillisecondsSinceEpoch(food.timestamp))}',
+                              style: Theme.of(sheetCtx).textTheme.bodyMedium,
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (food.id != null) ...[
+                        const SizedBox(width: 8),
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: c.tint,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: c.border),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'Reducir porción',
+                                visualDensity: VisualDensity.compact,
+                                onPressed: saving || multiplier <= 0.5
+                                    ? null
+                                    : () => setSheetState(
+                                        () => multiplier = (multiplier - 0.25)
+                                            .clamp(0.5, 3.0),
+                                      ),
+                                icon: const Icon(Icons.remove_rounded, size: 18),
+                              ),
+                              Text(
+                                multText,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13.5,
+                                  color: c.ink,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Aumentar porción',
+                                visualDensity: VisualDensity.compact,
+                                onPressed: saving || multiplier >= 3.0
+                                    ? null
+                                    : () => setSheetState(
+                                        () => multiplier = (multiplier + 0.25)
+                                            .clamp(0.5, 3.0),
+                                      ),
+                                icon: const Icon(Icons.add_rounded, size: 18),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(child: _MacroChipBox('Carbos', food.carbs, c.carbs)),
-                  const SizedBox(width: 8),
-                  Expanded(child: _MacroChipBox('Grasas', food.fat, c.fat)),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _MacroChipBox('Proteínas', scaledP, c.protein),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(child: _MacroChipBox('Carbos', scaledC, c.carbs)),
+                      const SizedBox(width: 8),
+                      Expanded(child: _MacroChipBox('Grasas', scaledF, c.fat)),
+                    ],
+                  ),
+                  if (food.id != null) ...[
+                    const SizedBox(height: 16),
+                    if (changed) ...[
+                      ActionPillButton(
+                        label: saving ? 'Guardando…' : 'Guardar porción',
+                        onPressed: saving
+                            ? null
+                            : () async {
+                                setSheetState(() => saving = true);
+                                try {
+                                  await context.read<AppProvider>().updateFood(
+                                    food.copyWith(
+                                      calories: scaledKcal,
+                                      protein: scaledP,
+                                      carbs: scaledC,
+                                      fat: scaledF,
+                                    ),
+                                  );
+                                  if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                                  if (context.mounted) {
+                                    showToast(
+                                      context,
+                                      'Porción actualizada.',
+                                    );
+                                  }
+                                } catch (_) {
+                                  if (sheetCtx.mounted) {
+                                    setSheetState(() => saving = false);
+                                  }
+                                  if (context.mounted) {
+                                    showToast(
+                                      context,
+                                      'No se pudo actualizar el registro.',
+                                      error: true,
+                                    );
+                                  }
+                                }
+                              },
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    OutlinedButton.icon(
+                      onPressed: saving
+                          ? null
+                          : () {
+                              Navigator.pop(sheetCtx);
+                              _delete(context, food);
+                            },
+                      icon: Icon(Icons.delete_outline_rounded, color: c.danger),
+                      label: Text(
+                        'Quitar alimento',
+                        style: TextStyle(color: c.danger),
+                      ),
+                    ),
+                  ],
                 ],
               ),
-              if (food.id != null) ...[
-                const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  onPressed: () {
-                    Navigator.pop(sheet);
-                    _delete(context, food);
-                  },
-                  icon: Icon(Icons.delete_outline_rounded, color: c.danger),
-                  label: Text(
-                    'Quitar alimento',
-                    style: TextStyle(color: c.danger),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -240,11 +362,13 @@ class HomeScreen extends StatelessWidget {
                 onChanged: onDateChanged,
               ),
               const SizedBox(height: 14),
-              _CalorieHeroCard(
-                calories: kcal,
-                goal: effectiveGoal,
-                burned: burned,
-                difference: remaining,
+              RepaintBoundary(
+                child: _CalorieHeroCard(
+                  calories: kcal,
+                  goal: effectiveGoal,
+                  burned: burned,
+                  difference: remaining,
+                ),
               ),
               const SizedBox(height: 12),
               LayoutBuilder(
@@ -360,13 +484,15 @@ class HomeScreen extends StatelessWidget {
                 GroupedSurface(
                   children: [
                     for (final food in logs)
-                      _DiaryFoodCard(
-                        key: ValueKey(food.id),
-                        food: food,
-                        onTap: () => _openFoodDetail(context, food),
-                        onDelete: food.id == null
-                            ? null
-                            : () => _delete(context, food),
+                      RepaintBoundary(
+                        child: _DiaryFoodCard(
+                          key: ValueKey(food.id),
+                          food: food,
+                          onTap: () => _openFoodDetail(context, food),
+                          onDelete: food.id == null
+                              ? null
+                              : () => _delete(context, food),
+                        ),
                       ),
                   ],
                 ),
@@ -738,25 +864,24 @@ class _StepsBentoCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Flexible(
-                child: Text(
-                  reading.status == StepsStatus.ok ? '$count' : '0',
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: c.ink,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+              Text(
+                reading.status == StepsStatus.ok ? '$count' : '0',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: c.ink,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
-              const SizedBox(height: 5),
+              const SizedBox(height: 2),
               Text(
                 '~$stepKcal kcal activas · meta 10k',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
@@ -1135,15 +1260,28 @@ class _DiaryFoodCardState extends State<_DiaryFoodCard> {
                 ],
               ),
             ),
-            const SizedBox(width: 6),
-            Text(
-              '${food.calories} kcal',
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w800,
-                color: c.ink,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+            const SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  '${food.calories}',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: c.ink,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                Text(
+                  'kcal',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: c.inkSoft,
+                  ),
+                ),
+              ],
             ),
             if (widget.onDelete != null)
               PopupMenuButton<String>(

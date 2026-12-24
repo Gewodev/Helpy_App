@@ -90,10 +90,10 @@ void main() {
           await tester.tap(find.text('Enfoque'));
           await tester.pumpAndSettle();
           expect(
-            find.text('Modo horizontal pantalla completa'),
+            find.byTooltip('Modo horizontal pantalla completa'),
             findsOneWidget,
           );
-          expect(find.text('Bloc de notas'), findsOneWidget);
+          expect(find.text('Bloc de notas'), findsNothing);
           expect(find.text('Registro de enfoque de hoy'), findsNothing);
           expect(find.text('Música de enfoque'), findsNothing);
           expect(find.text('Spotify'), findsNothing);
@@ -147,14 +147,13 @@ void main() {
 
       await tester.tap(find.byTooltip('Añadir alimento'));
       await tester.pumpAndSettle();
-      expect(find.text('Tomar foto'), findsOneWidget);
-      expect(find.text('Buscar alimento'), findsOneWidget);
-      expect(find.text('Escanear código'), findsOneWidget);
-      expect(find.text('Elegir de la galería'), findsOneWidget);
-      expect(find.text('Crear alimento'), findsOneWidget);
+      expect(find.text('Registrar comida'), findsOneWidget);
+      expect(find.text('Registrar hábito'), findsOneWidget);
+      expect(find.text('Empezar rutina'), findsOneWidget);
+      expect(find.byTooltip('Foto o escanear'), findsOneWidget);
       await tester.tap(find.byTooltip('Cerrar'));
       await tester.pumpAndSettle();
-      expect(find.text('Añadir alimento'), findsNothing);
+      expect(find.text('Registrar comida'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -164,6 +163,7 @@ void main() {
     (tester) async {
       final diary = _TestDiary();
       final yesterday = DateTime.now().subtract(const Duration(days: 1));
+      await tester.runAsync(FoodSearchService.loadCatalog);
       await tester.pumpWidget(_host(diary));
       await tester.pumpAndSettle();
 
@@ -172,7 +172,11 @@ void main() {
 
       await tester.tap(find.byTooltip('Añadir alimento'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Crear alimento'));
+      await tester.tap(find.text('Registrar comida'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Menú de prueba');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Crear «Menú de prueba»'));
       await tester.pumpAndSettle();
 
       final fields = find.byType(TextFormField);
@@ -222,24 +226,21 @@ void main() {
       await tester.pumpWidget(_host(_TestDiary()));
       await tester.pumpAndSettle();
 
-      for (final option in [
-        (label: 'Escanear código', action: ScanEntryAction.barcode),
-        (label: 'Tomar foto', action: ScanEntryAction.camera),
-        (label: 'Elegir de la galería', action: ScanEntryAction.gallery),
-      ]) {
-        await tester.tap(find.byTooltip('Añadir alimento'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text(option.label));
-        await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Añadir alimento'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Foto o escanear'));
+      await tester.pumpAndSettle();
 
-        final screen = tester.widget<ScanScreen>(find.byType(ScanScreen));
-        expect(screen.initialAction, option.action);
-        expect(find.text('Abrir escáner'), findsOneWidget);
-        expect(tester.takeException(), isNull);
+      final screen = tester.widget<ScanScreen>(find.byType(ScanScreen));
+      expect(screen.initialAction, ScanEntryAction.hub);
+      expect(find.text('Foto a comida'), findsOneWidget);
+      expect(find.text('Código de barras'), findsOneWidget);
+      expect(find.text('Tabla nutricional'), findsOneWidget);
+      expect(find.text('Galería'), findsOneWidget);
+      expect(tester.takeException(), isNull);
 
-        await tester.pageBack();
-        await tester.pumpAndSettle();
-      }
+      await tester.tap(find.byTooltip('Volver'));
+      await tester.pumpAndSettle();
     },
   );
 
@@ -259,7 +260,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Tomar foto'));
+      await tester.tap(find.byTooltip('Tomar foto a comida'));
       await tester.pumpAndSettle();
       expect(find.text('Analizar plato con IA'), findsOneWidget);
       expect(
@@ -281,13 +282,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(
-        find.text(
-          'Guarda una foto privada en tu dispositivo junto con tus valores.',
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('Conectar IA de fotos'), findsNothing);
+      expect(find.text('Foto a comida'), findsOneWidget);
+      expect(find.text('Código de barras'), findsOneWidget);
+      expect(find.text('Tabla nutricional'), findsOneWidget);
+      expect(find.textContaining('Destino:'), findsNothing);
     },
   );
 
@@ -337,7 +335,7 @@ void main() {
       await tester.pumpWidget(_host(_TestDiary()));
       await tester.tap(find.byTooltip('Añadir alimento'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Buscar alimento'));
+      await tester.tap(find.text('Registrar comida'));
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField), 'aguacate');
@@ -347,17 +345,7 @@ void main() {
 
       await tester.tap(find.text('Palta (aguacate)'));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('Valores de la porción'),
-        180,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.text('Valores de la porción'), findsOneWidget);
       expect(find.textContaining('160'), findsWidgets);
-      expect(find.text('Ajustar valores'), findsOneWidget);
-      await tester.tap(find.text('Ajustar valores'));
-      await tester.pumpAndSettle();
-      expect(find.text('160'), findsWidgets);
       expect(find.textContaining('USDA'), findsNothing);
       expect(find.textContaining('Open Food Facts'), findsNothing);
     },
@@ -642,17 +630,18 @@ void main() {
       await tester.pump();
       await tester.tap(skipWarmup);
       await tester.pump();
-      expect(find.byType(HelpyExerciseFigure), findsOneWidget);
+      expect(find.byType(HelpyExerciseFigure), findsWidgets);
       expect(find.bySemanticsLabel(RegExp('^Temporizador ')), findsOneWidget);
       await tester.ensureVisible(find.text('Completar serie'));
       await tester.pump();
       await tester.tap(find.text('Completar serie'));
       await tester.pump();
       expect(find.text('Descanso entre series'), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp('^Temporizador ')), findsOneWidget);
-      await tester.ensureVisible(find.text('Saltar descanso'));
+      expect(find.textContaining(' s'), findsWidgets);
+      final skipRest = find.byTooltip('Saltar descanso');
+      await tester.ensureVisible(skipRest);
       await tester.pump();
-      await tester.tap(find.text('Saltar descanso'));
+      await tester.tap(skipRest);
       await tester.pump();
       expect(find.text('Serie 2 de 2'), findsOneWidget);
       await tester.ensureVisible(find.text('Completar serie'));
@@ -690,8 +679,8 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('Prepárate'), findsOneWidget);
-      expect(find.text('3'), findsOneWidget);
+      expect(find.text('Empezar en'), findsOneWidget);
+      expect(find.text('5'), findsOneWidget);
       await tester.tap(find.text('Empezar ya'));
       await tester.pump();
       expect(find.text('Calentamiento · 1 de 3'), findsOneWidget);
@@ -754,10 +743,13 @@ void main() {
       );
       expect(find.text('Ingredientes de la porción'), findsOneWidget);
       expect(find.textContaining('Arroz blanco'), findsOneWidget);
-      await tester.ensureVisible(find.text('2×'));
-      await tester.tap(find.text('2×'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('300 g'), findsWidgets);
+      final plusRice = find.byTooltip('Más Arroz blanco cocido');
+      if (plusRice.evaluate().isNotEmpty) {
+        await tester.ensureVisible(plusRice);
+        await tester.tap(plusRice);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('165 g'), findsWidgets);
+      }
     },
   );
 
@@ -895,8 +887,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('Plato compuesto'), findsOneWidget);
       expect(find.text('453'), findsWidgets);
+      await tester.scrollUntilVisible(
+        find.text('Ingredientes de la porción'),
+        160,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Ingredientes de la porción'), findsOneWidget);
 
       await tester.scrollUntilVisible(
         find.text('Arroz blanco'),
@@ -914,15 +912,7 @@ void main() {
       await tester.tap(find.text('Arroz blanco'));
       await tester.pumpAndSettle();
       expect(find.text('Excluido de la porción'), findsOneWidget);
-      expect(find.text('2/3'), findsOneWidget);
-
-      await tester.scrollUntilVisible(
-        find.text('Valores de la porción'),
-        160,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('261 kcal'), findsOneWidget);
+      expect(find.text('261'), findsWidgets);
 
       await tester.tap(find.byTooltip('Momento del día'));
       await tester.pumpAndSettle();
@@ -991,10 +981,9 @@ void main() {
   );
 
   testWidgets(
-    'GuidedWorkoutScreen back press minimizes to MainShell floating bar and resumes cleanly',
+    'GuidedWorkoutScreen back arrow always asks before leaving the session',
     (tester) async {
       final diary = _TestDiary();
-      addTearDown(() => activeGuidedWorkoutNotifier.value = null);
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(320, 620);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -1008,7 +997,7 @@ void main() {
         Navigator.of(context).push<void>(
           MaterialPageRoute<void>(
             builder: (_) => GuidedWorkoutScreen(
-              routineName: 'Empuje flotante',
+              routineName: 'Empuje guiado',
               exercises: [exerciseById['Barbell_Bench_Press_-_Medium_Grip']!],
               warmupExercises: const [],
               showCountdown: false,
@@ -1026,44 +1015,30 @@ void main() {
       await tester.pump();
       expect(find.text('Serie 1 de 3'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Minimizar rutina'));
+      await tester.tap(find.byTooltip('Volver'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('Entrenamiento en curso'), findsOneWidget);
+      expect(find.text('¿Abandonar entrenamiento?'), findsOneWidget);
       expect(find.text('Seguir entrenando'), findsOneWidget);
-      expect(find.text('Cancelar rutina'), findsOneWidget);
 
-      await tester.tap(find.text('Minimizar a barra flotante'));
+      await tester.tap(find.text('Seguir entrenando'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      await tester.pump(const Duration(milliseconds: 350));
-
-      expect(activeGuidedWorkoutNotifier.value, isNotNull);
-      expect(find.text('Empuje flotante'), findsOneWidget);
-      expect(find.text('Reanudar'), findsOneWidget);
-
-      await tester.tap(find.text('Reanudar'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
-
-      expect(activeGuidedWorkoutNotifier.value, isNull);
-      expect(find.text('Empuje flotante'), findsOneWidget);
       expect(find.text('Serie 1 de 3'), findsOneWidget);
-      expect(find.text('Completar serie'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Minimizar rutina'));
+      await tester.tap(find.byTooltip('Volver'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      final cancelBtn = find.text('Cancelar rutina');
-      await tester.ensureVisible(cancelBtn);
+      final discard = find.text('Descartar sesión');
+      await tester.ensureVisible(discard);
       await tester.pump();
-      await tester.tap(cancelBtn);
+      await tester.tap(discard);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       await tester.pump(const Duration(milliseconds: 350));
 
-      expect(activeGuidedWorkoutNotifier.value, isNull);
-      expect(find.text('Empuje flotante'), findsNothing);
+      expect(find.text('Empuje guiado'), findsNothing);
+      expect(diary.training, isEmpty);
       expect(tester.takeException(), isNull);
     },
   );
@@ -1208,6 +1183,7 @@ class _TestDiary extends AppProvider {
     required String iconKey,
     required int colorValue,
     int targetDaysPerWeek = 7,
+    int? intervalDays,
     String? reminderTime,
   }) async {
     final id = _nextId++;

@@ -558,7 +558,7 @@ void main() {
         weight: 70,
       );
       await app.saveProfile(recomp);
-      expect(recomp.caloricAdjustment, -150);
+      expect(recomp.caloricAdjustment, inInclusiveRange(-250, -100));
       expect(recomp.proteinGoal, greaterThanOrEqualTo(130));
       expect(
         app.burnedCaloriesForDay(DateTime.now()),

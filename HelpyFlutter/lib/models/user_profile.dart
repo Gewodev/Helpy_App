@@ -104,12 +104,34 @@ class UserProfile {
     return bmr * factor;
   }
 
-  double get caloricAdjustment => switch (mainGoal) {
-    'Bajar Grasa' => -(weeklyRate * 1000).clamp(200, 850).toDouble(),
-    'Recomposición Corporal' => -150.0,
-    'Aumentar Masa Muscular' => (weeklyRate * 600).clamp(150, 500).toDouble(),
-    _ => 0,
-  };
+  bool get isAdolescent => age >= 16 && age <= 18;
+
+  /// Healthy-BMI-adjusted reference weight avoids protein overshoots at high BMI.
+  double get referenceWeightKg {
+    final hM = height / 100.0;
+    if (hM <= 0) return weight;
+    final curBmi = weight / (hM * hM);
+    if (curBmi <= 27.5) return weight;
+    final ref245 = 24.5 * hM * hM;
+    return ref245 + (weight - ref245) * 0.4;
+  }
+
+  double get caloricAdjustment {
+    if (isAdolescent) {
+      return switch (mainGoal) {
+        'Bajar Grasa' => -(weeklyRate * 450).clamp(120, 280).toDouble(),
+        'Recomposición Corporal' => 0.0,
+        'Aumentar Masa Muscular' => (weeklyRate * 500).clamp(150, 320).toDouble(),
+        _ => 0.0,
+      };
+    }
+    return switch (mainGoal) {
+      'Bajar Grasa' => -(weeklyRate * 1000).clamp(200, 800).toDouble(),
+      'Recomposición Corporal' => -(tdee * 0.08).clamp(100, 250).toDouble(),
+      'Aumentar Masa Muscular' => (weeklyRate * 600).clamp(150, 480).toDouble(),
+      _ => 0.0,
+    };
+  }
 
   int? get estimatedWeeksToGoal {
     final target = targetWeight;
@@ -119,18 +141,51 @@ class UserProfile {
     return (diff / weeklyRate).ceil();
   }
 
-  int get targetCalories =>
-      (tdee + caloricAdjustment).clamp(1200, 6000).round();
+  int get targetCalories {
+    final floor = isAdolescent
+        ? (sex == 'F' ? 1700 : 1950)
+        : (sex == 'F' ? 1250 : 1450);
+    return (tdee + caloricAdjustment).clamp(floor, 6000).round();
+  }
+
   int get proteinGoal {
-    final multiplier = mainGoal == 'Recomposición Corporal' ? 2.0 : 1.6;
+    final multiplier = isAdolescent
+        ? (mainGoal == 'Recomposición Corporal'
+              ? 1.8
+              : (mainGoal == 'Bajar Grasa' ? 1.7 : 1.6))
+        : switch (mainGoal) {
+            'Recomposición Corporal' => 2.0,
+            'Bajar Grasa' => 1.9,
+            'Aumentar Masa Muscular' => 1.8,
+            _ => 1.6,
+          };
     final capRatio = mainGoal == 'Recomposición Corporal' ? 0.38 : 0.35;
-    return (weight * multiplier).round().clamp(
-      0,
+    return (referenceWeightKg * multiplier).round().clamp(
+      55,
       (targetCalories * capRatio / 4).floor(),
     );
   }
 
-  int get fatGoal => (targetCalories * .28 / 9).round();
-  int get carbsGoal =>
-      ((targetCalories - proteinGoal * 4 - fatGoal * 9) / 4).round();
+  int get fatGoal {
+    final maxPct35 = (targetCalories * 0.35 / 9).floor();
+    final minEndocrine = (referenceWeightKg * 0.75).round().clamp(30, maxPct35);
+    return (targetCalories * 0.28 / 9).round().clamp(minEndocrine, maxPct35);
+  }
+
+  int get carbsGoal => ((targetCalories - proteinGoal * 4 - fatGoal * 9) / 4)
+      .round()
+      .clamp(50, 1200);
+
+  String get scienceSummary => isAdolescent
+      ? 'Plan adolescente (16–18): crecimiento protegido con piso calórico seguro, proteína óptima y fuerza sin déficits agresivos.'
+      : switch (mainGoal) {
+          'Recomposición Corporal' =>
+            'Recomposición basada en evidencia: déficit leve (~8% Gasto), alta proteína (2,0 g/kg ref.) y sobrecarga progresiva.',
+          'Bajar Grasa' =>
+            'Déficit controlado con preservación muscular (1,9 g/kg ref.) y mínimo hormonal de grasas.',
+          'Aumentar Masa Muscular' =>
+            'Superávit limpio con aporte proteico (1,8 g/kg ref.) y energía para progresión en fuerza.',
+          _ =>
+            'Balance energético de mantenimiento con proteína suficiente y micronutrición equilibrada.',
+        };
 }

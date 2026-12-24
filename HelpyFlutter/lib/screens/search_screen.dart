@@ -403,7 +403,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     ),
                     const SizedBox(width: 8),
                     IconButton.filledTonal(
-                      tooltip: 'Escanear o tomar foto',
+                      tooltip: 'Cámara y escáner',
                       onPressed: _scan,
                       style: IconButton.styleFrom(
                         minimumSize: const Size.square(50),
@@ -414,30 +414,67 @@ class _SearchScreenState extends State<SearchScreen> {
                           side: BorderSide(color: c.border),
                         ),
                       ),
-                      icon: const Icon(Icons.qr_code_scanner_rounded),
+                      icon: const Icon(Icons.photo_camera_outlined),
                     ),
                   ],
                 ),
               ),
               SizedBox(
-                height: 40,
+                height: 42,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   children: [
                     for (final option in [
-                      (scope: _SearchScope.all, label: 'Todos'),
-                      (scope: _SearchScope.dishes, label: 'Platos'),
-                      (scope: _SearchScope.protein, label: 'Proteínas'),
-                      (scope: _SearchScope.carbs, label: 'Carbos'),
-                      (scope: _SearchScope.basics, label: 'Básicos'),
-                      (scope: _SearchScope.recent, label: 'Recientes'),
-                      (scope: _SearchScope.produce, label: 'Frutas y veg.'),
-                      (scope: _SearchScope.dairy, label: 'Lácteos'),
+                      (
+                        scope: _SearchScope.all,
+                        label: 'Todos',
+                        icon: Icons.apps_rounded,
+                      ),
+                      (
+                        scope: _SearchScope.dishes,
+                        label: 'Platos',
+                        icon: Icons.restaurant_menu_rounded,
+                      ),
+                      (
+                        scope: _SearchScope.protein,
+                        label: 'Proteínas',
+                        icon: Icons.egg_alt_outlined,
+                      ),
+                      (
+                        scope: _SearchScope.carbs,
+                        label: 'Carbos',
+                        icon: Icons.bakery_dining_outlined,
+                      ),
+                      (
+                        scope: _SearchScope.basics,
+                        label: 'Básicos',
+                        icon: Icons.eco_outlined,
+                      ),
+                      (
+                        scope: _SearchScope.recent,
+                        label: 'Recientes',
+                        icon: Icons.history_rounded,
+                      ),
+                      (
+                        scope: _SearchScope.produce,
+                        label: 'Frutas y veg.',
+                        icon: Icons.apple_rounded,
+                      ),
+                      (
+                        scope: _SearchScope.dairy,
+                        label: 'Lácteos',
+                        icon: Icons.local_cafe_outlined,
+                      ),
                     ])
                       Padding(
                         padding: const EdgeInsets.only(right: 8),
                         child: ChoiceChip(
+                          avatar: Icon(
+                            option.icon,
+                            size: 16,
+                            color: _scope == option.scope ? c.onAccent : c.inkSoft,
+                          ),
                           label: Text(option.label),
                           selected: _scope == option.scope,
                           onSelected: (_) =>
@@ -626,6 +663,23 @@ class _FoodSearchRow extends StatelessWidget {
   final VoidCallback onQuickAdd;
   final bool busy;
 
+  IconData _categoryIcon(FoodResult item) {
+    final lower = '${item.name} ${item.details ?? ''}'.toLowerCase();
+    if (item.details != null && item.details!.isNotEmpty) {
+      return Icons.restaurant_menu_rounded;
+    }
+    if (const ['pollo', 'carne', 'pescado', 'atun', 'atún', 'huevo', 'pavo', 'salmon', 'salmón'].any(lower.contains)) {
+      return Icons.egg_alt_outlined;
+    }
+    if (const ['leche', 'yogur', 'yogurt', 'queso', 'kefir'].any(lower.contains)) {
+      return Icons.local_cafe_outlined;
+    }
+    if (const ['manzana', 'platano', 'plátano', 'fresa', 'palta', 'brocoli', 'brócoli', 'espinaca'].any(lower.contains)) {
+      return Icons.eco_outlined;
+    }
+    return Icons.fastfood_outlined;
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
@@ -636,6 +690,17 @@ class _FoodSearchRow extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
         child: Row(
           children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: c.tint,
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(9),
+                child: Icon(_categoryIcon(food), size: 19, color: c.accent),
+              ),
+            ),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

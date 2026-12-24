@@ -7,6 +7,7 @@ import '../providers/app_provider.dart';
 import '../providers/auth_provider.dart';
 import '../services/gemini_service.dart';
 import '../services/health_service.dart';
+import '../services/supabase_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/theme_controller.dart';
 import '../widgets/common_widgets.dart';
@@ -326,6 +327,56 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const _LicenseRow(
                 'Tipografía',
                 'Manrope (SIL Open Font License 1.1)',
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openSupabaseInfo(BuildContext context, AuthProvider auth, String? host) {
+    final c = HelpyTokens.of(context);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(22, 6, 22, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Respaldo privado en la nube',
+                      style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Cerrar',
+                    onPressed: () => Navigator.pop(sheet),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                auth.isCloudConnected
+                    ? 'Sesión sincronizada con ${host ?? 'Helpy Cloud'}.'
+                    : (auth.cloudNotice ??
+                          'SQLite local activo. Inicia sesión con correo y contraseña cuando tengas conexión para respaldar tu historial.'),
+                style: TextStyle(fontWeight: FontWeight.w700, color: c.ink),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Cada usuario solo accede a sus propios registros mediante autenticación por correo y políticas privadas por fila (Row Level Security). Tu diario funciona primero sin conexión.',
+                style: TextStyle(color: c.inkSoft),
               ),
             ],
           ),
@@ -747,6 +798,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     trailing: const Icon(Icons.info_outline_rounded, size: 20),
                     onTap: () => _openPhotoAiInfo(context, photoHost),
+                  ),
+                  ListTile(
+                    leading: Icon(Icons.cloud_done_outlined, color: c.accent),
+                    title: const Text('Respaldo privado (Supabase)'),
+                    subtitle: Text(
+                      auth.isCloudConnected
+                          ? 'Sincronizado · ${SupabaseService.instance.configuredHost ?? 'Helpy Cloud'}'
+                          : (auth.cloudNotice ??
+                                'Modo local activo · ${SupabaseService.instance.configuredHost ?? 'sin configurar'}'),
+                    ),
+                    trailing: const Icon(Icons.info_outline_rounded, size: 20),
+                    onTap: () => _openSupabaseInfo(
+                      context,
+                      auth,
+                      SupabaseService.instance.configuredHost,
+                    ),
                   ),
                 ],
               ),

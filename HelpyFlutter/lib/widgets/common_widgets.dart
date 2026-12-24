@@ -496,39 +496,42 @@ class _ProteinDrumstickPainter extends CustomPainter {
     final fill = Paint()
       ..color = color
       ..style = PaintingStyle.fill;
-    final bonePaint = Paint()
-      ..color = color.withValues(alpha: 0.55)
-      ..strokeWidth = s * 0.13
+    final boneFill = Paint()
+      ..color = color.withValues(alpha: 0.72)
+      ..style = PaintingStyle.fill;
+    final boneStroke = Paint()
+      ..color = color.withValues(alpha: 0.72)
+      ..strokeWidth = s * 0.14
       ..strokeCap = StrokeCap.round;
 
-    // Clean short tibia shaft extending bottom-left with symmetric double knuckles.
+    // Clean short bone stem + crisp double condyle ends bottom-left.
     canvas.drawLine(
-      Offset(s * 0.44, s * 0.56),
-      Offset(s * 0.21, s * 0.79),
-      bonePaint,
+      Offset(s * 0.43, s * 0.57),
+      Offset(s * 0.23, s * 0.77),
+      boneStroke,
     );
-    canvas.drawCircle(Offset(s * 0.17, s * 0.75), s * 0.085, bonePaint);
-    canvas.drawCircle(Offset(s * 0.25, s * 0.83), s * 0.085, bonePaint);
+    canvas.drawCircle(Offset(s * 0.18, s * 0.74), s * 0.085, boneFill);
+    canvas.drawCircle(Offset(s * 0.26, s * 0.82), s * 0.085, boneFill);
 
-    // Sculpted, unmistakable teardrop chicken drumstick silhouette angled top-right.
+    // Tapered minimal drumstick meat silhouette angled cleanly top-right.
     final meat = Path()
-      ..moveTo(s * 0.36, s * 0.56)
-      ..cubicTo(s * 0.26, s * 0.42, s * 0.36, s * 0.16, s * 0.62, s * 0.13)
-      ..cubicTo(s * 0.82, s * 0.11, s * 0.92, s * 0.28, s * 0.86, s * 0.48)
-      ..cubicTo(s * 0.78, s * 0.66, s * 0.54, s * 0.72, s * 0.36, s * 0.56)
+      ..moveTo(s * 0.38, s * 0.54)
+      ..cubicTo(s * 0.27, s * 0.39, s * 0.39, s * 0.14, s * 0.65, s * 0.14)
+      ..cubicTo(s * 0.83, s * 0.14, s * 0.90, s * 0.29, s * 0.84, s * 0.48)
+      ..cubicTo(s * 0.77, s * 0.65, s * 0.53, s * 0.70, s * 0.38, s * 0.54)
       ..close();
     canvas.drawPath(meat, fill);
 
-    // Minimal editorial sheen along upper curve.
+    // Subtle Apple-style highlight crescent for legibility at 14-22 dp.
     final sheen = Paint()
-      ..color = Colors.white.withValues(alpha: 0.42)
+      ..color = Colors.white.withValues(alpha: 0.48)
       ..style = PaintingStyle.stroke
       ..strokeWidth = s * 0.075
       ..strokeCap = StrokeCap.round;
     canvas.drawArc(
-      Rect.fromLTWH(s * 0.46, s * 0.21, s * 0.30, s * 0.26),
-      -math.pi * 0.78,
-      math.pi * 0.46,
+      Rect.fromLTWH(s * 0.48, s * 0.21, s * 0.28, s * 0.24),
+      -math.pi * 0.82,
+      math.pi * 0.48,
       false,
       sheen,
     );

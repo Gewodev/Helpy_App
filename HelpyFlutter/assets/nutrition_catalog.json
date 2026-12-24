@@ -1623,5 +1623,1075 @@
       "chancaca",
       "panela"
     ]
+  },
+  {
+    "id": "chocolatada",
+    "name": "Chocolatada caliente o bebida de cacao con leche",
+    "calories": 82,
+    "protein": 3.2,
+    "carbs": 11.5,
+    "fat": 2.4,
+    "aliases": [
+      "chocolatada",
+      "chocolate caliente",
+      "cacao con leche"
+    ]
+  },
+  {
+    "id": "maca_cocida",
+    "name": "Maca andina cocida o preparada",
+    "calories": 95,
+    "protein": 2.8,
+    "carbs": 19.5,
+    "fat": 0.5,
+    "aliases": [
+      "maca",
+      "maca andina"
+    ]
+  },
+  {
+    "id": "canihua",
+    "name": "Cañihua andina cocida",
+    "calories": 132,
+    "protein": 5.2,
+    "carbs": 24.1,
+    "fat": 1.6,
+    "aliases": [
+      "canihua",
+      "cañihua"
+    ]
+  },
+  {
+    "id": "sacha_inchi",
+    "name": "Semillas de sacha inchi tostadas",
+    "calories": 562,
+    "protein": 27.0,
+    "carbs": 11.0,
+    "fat": 46.5,
+    "aliases": [
+      "sacha inchi",
+      "mani del inca"
+    ]
+  },
+  {
+    "id": "camu_camu",
+    "name": "Pulpa o refresco puro de camu camu",
+    "calories": 22,
+    "protein": 0.4,
+    "carbs": 4.8,
+    "fat": 0.2,
+    "aliases": [
+      "camu camu"
+    ]
+  },
+  {
+    "id": "chifle",
+    "name": "Chifles de plátano verde",
+    "calories": 515,
+    "protein": 2.2,
+    "carbs": 58.0,
+    "fat": 30.5,
+    "aliases": [
+      "chifle",
+      "chifles"
+    ]
+  },
+  {
+    "id": "camote_frito",
+    "name": "Camote frito en rodajas",
+    "calories": 245,
+    "protein": 1.8,
+    "carbs": 34.2,
+    "fat": 11.2,
+    "aliases": [
+      "camote frito"
+    ]
+  },
+  {
+    "id": "chuno_cocido",
+    "name": "Chuño o moraya andina cocida",
+    "calories": 118,
+    "protein": 1.2,
+    "carbs": 28.1,
+    "fat": 0.2,
+    "aliases": [
+      "chuno",
+      "chuño",
+      "moraya"
+    ]
+  },
+  {
+    "id": "salchicha",
+    "name": "Salchicha / hot dog cocida",
+    "calories": 275,
+    "protein": 11.5,
+    "carbs": 2.8,
+    "fat": 24.2,
+    "aliases": [
+      "salchicha",
+      "hot dog",
+      "frankfurter"
+    ]
+  },
+  {
+    "id": "jamon_pavo",
+    "name": "Jamón de pechuga de pavo",
+    "calories": 104,
+    "protein": 18.5,
+    "carbs": 2.1,
+    "fat": 2.2,
+    "aliases": [
+      "jamon de pavo",
+      "pavo cocido"
+    ]
+  },
+  {
+    "id": "queso_edam",
+    "name": "Queso Edam o queso en tajadas",
+    "calories": 357,
+    "protein": 25.0,
+    "carbs": 1.4,
+    "fat": 27.8,
+    "aliases": [
+      "queso edam",
+      "queso gouda",
+      "queso en laminas"
+    ]
+  },
+  {
+    "id": "leche_condensada",
+    "name": "Leche condensada azucarada",
+    "calories": 321,
+    "protein": 7.9,
+    "carbs": 54.4,
+    "fat": 8.7,
+    "aliases": [
+      "leche condensada"
+    ]
+  },
+  {
+    "id": "manjar_blanco",
+    "name": "Manjar blanco / dulce de leche",
+    "calories": 315,
+    "protein": 6.8,
+    "carbs": 55.4,
+    "fat": 7.3,
+    "aliases": [
+      "manjar blanco",
+      "dulce de leche"
+    ]
+  },
+  {
+    "id": "yogurt_bebible",
+    "name": "Yogurt bebible parcialmente descremado",
+    "calories": 72,
+    "protein": 2.9,
+    "carbs": 11.2,
+    "fat": 1.6,
+    "aliases": [
+      "yogurt bebible",
+      "yogur bebible"
+    ]
+  },
+  {
+    "id": "kefir",
+    "name": "Kéfir o leche fermentada natural",
+    "calories": 59,
+    "protein": 3.6,
+    "carbs": 4.7,
+    "fat": 2.8,
+    "aliases": [
+      "kefir",
+      "kéfir"
+    ]
+  },
+  {
+    "id": "granola",
+    "name": "Granola crocante de avena y miel",
+    "calories": 445,
+    "protein": 10.2,
+    "carbs": 62.0,
+    "fat": 17.5,
+    "aliases": [
+      "granola"
+    ]
+  },
+  {
+    "id": "mermelada",
+    "name": "Mermelada de frutas",
+    "calories": 250,
+    "protein": 0.4,
+    "carbs": 63.5,
+    "fat": 0.1,
+    "aliases": [
+      "mermelada",
+      "mermelada de fresa"
+    ]
+  },
+  {
+    "id": "pan_ciabatta",
+    "name": "Pan ciabatta artesanal",
+    "calories": 271,
+    "protein": 8.8,
+    "carbs": 52.0,
+    "fat": 3.2,
+    "aliases": [
+      "pan ciabatta",
+      "ciabatta"
+    ]
+  },
+  {
+    "id": "pan_molde_blanco",
+    "name": "Pan de molde blanco en rebanadas",
+    "calories": 265,
+    "protein": 8.9,
+    "carbs": 49.4,
+    "fat": 3.3,
+    "aliases": [
+      "pan de molde",
+      "pan blanco"
+    ]
+  },
+  {
+    "id": "garbanzos_tostados",
+    "name": "Habas o garbanzos tostados crujientes",
+    "calories": 378,
+    "protein": 20.5,
+    "carbs": 59.0,
+    "fat": 6.2,
+    "aliases": [
+      "habas tostadas",
+      "garbanzos tostados"
+    ]
+  },
+  {
+    "id": "jurel_asado",
+    "name": "Jurel fresco a la plancha",
+    "calories": 158,
+    "protein": 22.6,
+    "carbs": 0.0,
+    "fat": 7.1,
+    "aliases": [
+      "jurel",
+      "jurel a la plancha"
+    ]
+  },
+  {
+    "id": "anchoveta_salsa",
+    "name": "Anchoveta en salsa de tomate",
+    "calories": 145,
+    "protein": 19.2,
+    "carbs": 2.1,
+    "fat": 6.5,
+    "aliases": [
+      "anchoveta",
+      "anchoveta peruana"
+    ]
+  },
+  {
+    "id": "caballa",
+    "name": "Filete de caballa cocida",
+    "calories": 205,
+    "protein": 21.8,
+    "carbs": 0.0,
+    "fat": 12.6,
+    "aliases": [
+      "caballa"
+    ]
+  },
+  {
+    "id": "conchas_abanico",
+    "name": "Conchas de abanico limpias",
+    "calories": 88,
+    "protein": 16.8,
+    "carbs": 3.2,
+    "fat": 0.8,
+    "aliases": [
+      "conchas de abanico",
+      "vieiras"
+    ]
+  },
+  {
+    "id": "choros_cocidos",
+    "name": "Choros o mejillones cocidos",
+    "calories": 112,
+    "protein": 17.9,
+    "carbs": 4.8,
+    "fat": 2.2,
+    "aliases": [
+      "choros",
+      "mejillones"
+    ]
+  },
+  {
+    "id": "mollejita_pollo",
+    "name": "Mollejitas de pollo a la parrilla",
+    "calories": 148,
+    "protein": 26.4,
+    "carbs": 0.6,
+    "fat": 3.9,
+    "aliases": [
+      "mollejitas",
+      "molleja de pollo"
+    ]
+  },
+  {
+    "id": "bofe_cocido",
+    "name": "Bofe de res cocido (chanfainita)",
+    "calories": 118,
+    "protein": 21.2,
+    "carbs": 0.4,
+    "fat": 3.1,
+    "aliases": [
+      "bofe",
+      "chanfainita base"
+    ]
+  },
+  {
+    "id": "tripa_pancita",
+    "name": "Pancita o rachi de res cocida",
+    "calories": 134,
+    "protein": 19.5,
+    "carbs": 0.5,
+    "fat": 5.8,
+    "aliases": [
+      "pancita",
+      "rachi"
+    ]
+  },
+  {
+    "id": "chicharron_prensado",
+    "name": "Jamón del país o chicharrón prensado",
+    "calories": 215,
+    "protein": 18.6,
+    "carbs": 1.2,
+    "fat": 15.0,
+    "aliases": [
+      "jamon del pais",
+      "chicharron prensado"
+    ]
+  },
+  {
+    "id": "crema_tartara",
+    "name": "Crema tártara o ají pollero",
+    "calories": 310,
+    "protein": 1.6,
+    "carbs": 4.2,
+    "fat": 32.0,
+    "aliases": [
+      "tartara",
+      "crema tartara",
+      "aji pollero"
+    ]
+  },
+  {
+    "id": "vinagreta_limon",
+    "name": "Vinagreta clásica para ensaladas",
+    "calories": 240,
+    "protein": 0.3,
+    "carbs": 4.8,
+    "fat": 24.5,
+    "aliases": [
+      "vinagreta"
+    ]
+  },
+  {
+    "id": "refresco_maracuya",
+    "name": "Refresco natural de maracuyá",
+    "calories": 42,
+    "protein": 0.3,
+    "carbs": 10.1,
+    "fat": 0.1,
+    "aliases": [
+      "refresco de maracuya",
+      "agua de maracuya"
+    ]
+  },
+  {
+    "id": "jugo_papaya",
+    "name": "Jugo de papaya natural",
+    "calories": 39,
+    "protein": 0.5,
+    "carbs": 9.6,
+    "fat": 0.2,
+    "aliases": [
+      "jugo de papaya"
+    ]
+  },
+  {
+    "id": "jugo_pina",
+    "name": "Jugo natural de piña",
+    "calories": 50,
+    "protein": 0.4,
+    "carbs": 12.6,
+    "fat": 0.1,
+    "aliases": [
+      "jugo de pina",
+      "jugo de piña"
+    ]
+  },
+  {
+    "id": "pina_fresca",
+    "name": "Piña fresca en cubos",
+    "calories": 50,
+    "protein": 0.5,
+    "carbs": 13.1,
+    "fat": 0.1,
+    "aliases": [
+      "pina",
+      "piña"
+    ]
+  },
+  {
+    "id": "sandia",
+    "name": "Sandía fresca",
+    "calories": 30,
+    "protein": 0.6,
+    "carbs": 7.6,
+    "fat": 0.2,
+    "aliases": [
+      "sandia",
+      "sandía"
+    ]
+  },
+  {
+    "id": "mandarina",
+    "name": "Mandarina fresca",
+    "calories": 53,
+    "protein": 0.8,
+    "carbs": 13.3,
+    "fat": 0.3,
+    "aliases": [
+      "mandarina"
+    ]
+  },
+  {
+    "id": "durazno",
+    "name": "Durazno / melocotón fresco",
+    "calories": 39,
+    "protein": 0.9,
+    "carbs": 9.5,
+    "fat": 0.3,
+    "aliases": [
+      "durazno",
+      "melocoton"
+    ]
+  },
+  {
+    "id": "arvejas_cocidas",
+    "name": "Arvejas verdes cocidas",
+    "calories": 84,
+    "protein": 5.4,
+    "carbs": 15.6,
+    "fat": 0.2,
+    "aliases": [
+      "arvejas",
+      "guisantes",
+      "chicharos"
+    ]
+  },
+  {
+    "id": "vainitas",
+    "name": "Vainitas verdes cocidas",
+    "calories": 35,
+    "protein": 1.9,
+    "carbs": 7.9,
+    "fat": 0.2,
+    "aliases": [
+      "vainitas",
+      "judias verdes",
+      "ejotes"
+    ]
+  },
+  {
+    "id": "aceite_vegetal",
+    "name": "Aceite vegetal (maíz/girasol)",
+    "calories": 884,
+    "protein": 0.0,
+    "carbs": 0.0,
+    "fat": 100.0,
+    "aliases": [
+      "aceite vegetal",
+      "aceite de girasol",
+      "aceite de maiz"
+    ]
+  },
+  {
+    "id": "aceite_coco",
+    "name": "Aceite de coco",
+    "calories": 892,
+    "protein": 0.0,
+    "carbs": 0.0,
+    "fat": 99.1,
+    "aliases": [
+      "aceite de coco"
+    ]
+  },
+  {
+    "id": "queso_parmesano",
+    "name": "Queso parmesano rallado",
+    "calories": 392,
+    "protein": 35.8,
+    "carbs": 3.2,
+    "fat": 25.8,
+    "aliases": [
+      "parmesano",
+      "queso parmesano"
+    ]
+  },
+  {
+    "id": "queso_mozzarella",
+    "name": "Queso mozzarella",
+    "calories": 280,
+    "protein": 22.2,
+    "carbs": 2.2,
+    "fat": 19.7,
+    "aliases": [
+      "mozzarella",
+      "queso mozzarella"
+    ]
+  },
+  {
+    "id": "queso_crema",
+    "name": "Queso crema",
+    "calories": 342,
+    "protein": 5.9,
+    "carbs": 4.1,
+    "fat": 34.2,
+    "aliases": [
+      "queso crema",
+      "cream cheese"
+    ]
+  },
+  {
+    "id": "salsa_barbecue",
+    "name": "Salsa barbacoa (BBQ)",
+    "calories": 172,
+    "protein": 0.8,
+    "carbs": 41.0,
+    "fat": 0.6,
+    "aliases": [
+      "salsa bbq",
+      "barbacoa"
+    ]
+  },
+  {
+    "id": "ketchup",
+    "name": "Kétchup",
+    "calories": 112,
+    "protein": 1.0,
+    "carbs": 27.4,
+    "fat": 0.1,
+    "aliases": [
+      "ketchup",
+      "catsup",
+      "salsa ketchup"
+    ]
+  },
+  {
+    "id": "mostaza",
+    "name": "Mostaza preparada",
+    "calories": 66,
+    "protein": 4.4,
+    "carbs": 5.8,
+    "fat": 3.3,
+    "aliases": [
+      "mostaza"
+    ]
+  },
+  {
+    "id": "salsa_pesto",
+    "name": "Salsa pesto de albahaca",
+    "calories": 420,
+    "protein": 4.6,
+    "carbs": 5.8,
+    "fat": 42.0,
+    "aliases": [
+      "pesto",
+      "salsa pesto"
+    ]
+  },
+  {
+    "id": "salsa_golf",
+    "name": "Salsa golf",
+    "calories": 390,
+    "protein": 0.9,
+    "carbs": 12.0,
+    "fat": 37.5,
+    "aliases": [
+      "salsa golf"
+    ]
+  },
+  {
+    "id": "aji_pollero",
+    "name": "Crema de ají pollero",
+    "calories": 165,
+    "protein": 1.8,
+    "carbs": 8.5,
+    "fat": 13.8,
+    "aliases": [
+      "aji pollero",
+      "crema de aji"
+    ]
+  },
+  {
+    "id": "chimichurri",
+    "name": "Salsa chimichurri",
+    "calories": 285,
+    "protein": 1.2,
+    "carbs": 4.2,
+    "fat": 29.5,
+    "aliases": [
+      "chimichurri"
+    ]
+  },
+  {
+    "id": "vinagre_balsamico",
+    "name": "Vinagre balsámico",
+    "calories": 88,
+    "protein": 0.5,
+    "carbs": 17.0,
+    "fat": 0.0,
+    "aliases": [
+      "vinagre balsamico",
+      "vinagre"
+    ]
+  },
+  {
+    "id": "clara_huevo",
+    "name": "Clara de huevo cocida",
+    "calories": 52,
+    "protein": 10.9,
+    "carbs": 0.7,
+    "fat": 0.2,
+    "aliases": [
+      "clara de huevo",
+      "claras"
+    ]
+  },
+  {
+    "id": "chuleta_cerdo",
+    "name": "Chuleta de cerdo a la plancha",
+    "calories": 195,
+    "protein": 25.5,
+    "carbs": 0.0,
+    "fat": 9.8,
+    "aliases": [
+      "chuleta de cerdo",
+      "chuleta"
+    ]
+  },
+  {
+    "id": "carne_bistec",
+    "name": "Bistec de res a la plancha",
+    "calories": 178,
+    "protein": 27.5,
+    "carbs": 0.0,
+    "fat": 7.0,
+    "aliases": [
+      "bistec",
+      "bife de res",
+      "churrasco"
+    ]
+  },
+  {
+    "id": "lomito_ahumado",
+    "name": "Jamonada / lomo ahumado",
+    "calories": 142,
+    "protein": 18.0,
+    "carbs": 2.5,
+    "fat": 6.5,
+    "aliases": [
+      "jamonada",
+      "lomito ahumado",
+      "jamon"
+    ]
+  },
+  {
+    "id": "langostinos_cocidos",
+    "name": "Langostinos cocidos",
+    "calories": 99,
+    "protein": 21.0,
+    "carbs": 0.2,
+    "fat": 1.1,
+    "aliases": [
+      "langostinos",
+      "gambas"
+    ]
+  },
+  {
+    "id": "filete_perico",
+    "name": "Filete de perico / dorado cocido",
+    "calories": 109,
+    "protein": 23.4,
+    "carbs": 0.0,
+    "fat": 1.3,
+    "aliases": [
+      "perico",
+      "dorado",
+      "mahi mahi"
+    ]
+  },
+  {
+    "id": "merluza_cocida",
+    "name": "Filete de merluza cocido",
+    "calories": 90,
+    "protein": 19.2,
+    "carbs": 0.0,
+    "fat": 1.2,
+    "aliases": [
+      "merluza"
+    ]
+  },
+  {
+    "id": "proteina_caseina",
+    "name": "Caseína micelar en polvo",
+    "calories": 370,
+    "protein": 80.0,
+    "carbs": 6.0,
+    "fat": 2.5,
+    "aliases": [
+      "caseina",
+      "casein protein"
+    ]
+  },
+  {
+    "id": "soya_texturizada",
+    "name": "Soya texturizada hidratada",
+    "calories": 112,
+    "protein": 16.5,
+    "carbs": 9.2,
+    "fat": 0.6,
+    "aliases": [
+      "soya texturizada",
+      "carne de soya"
+    ]
+  },
+  {
+    "id": "fideos_integrales",
+    "name": "Fideos integrales cocidos",
+    "calories": 124,
+    "protein": 5.3,
+    "carbs": 26.5,
+    "fat": 0.5,
+    "aliases": [
+      "pasta integral",
+      "fideos integrales"
+    ]
+  },
+  {
+    "id": "pan_pita",
+    "name": "Pan pita integral",
+    "calories": 266,
+    "protein": 9.8,
+    "carbs": 55.0,
+    "fat": 1.7,
+    "aliases": [
+      "pan pita",
+      "pita"
+    ]
+  },
+  {
+    "id": "galleta_avena",
+    "name": "Galletas de avena",
+    "calories": 412,
+    "protein": 7.5,
+    "carbs": 62.0,
+    "fat": 14.5,
+    "aliases": [
+      "galleta de avena",
+      "galletas"
+    ]
+  },
+  {
+    "id": "maiz_morado_hervido",
+    "name": "Infusión de maíz morado (sin azúcar)",
+    "calories": 8,
+    "protein": 0.1,
+    "carbs": 1.9,
+    "fat": 0.0,
+    "aliases": [
+      "chicha sin azucar",
+      "agua de maiz morado"
+    ]
+  },
+  {
+    "id": "harina_maiz",
+    "name": "Harina de maíz / polenta seca",
+    "calories": 362,
+    "protein": 6.9,
+    "carbs": 78.6,
+    "fat": 1.8,
+    "aliases": [
+      "harina de maiz",
+      "polenta",
+      "semola"
+    ]
+  },
+  {
+    "id": "bebida_almendra",
+    "name": "Bebida de almendra sin azúcar",
+    "calories": 17,
+    "protein": 0.6,
+    "carbs": 0.6,
+    "fat": 1.4,
+    "aliases": [
+      "leche de almendra",
+      "bebida de almendra"
+    ]
+  },
+  {
+    "id": "bebida_soya",
+    "name": "Bebida de soya sin azúcar",
+    "calories": 38,
+    "protein": 3.3,
+    "carbs": 2.2,
+    "fat": 1.8,
+    "aliases": [
+      "leche de soya",
+      "bebida de soja"
+    ]
+  },
+  {
+    "id": "yogurt_natural",
+    "name": "Yogurt natural entero",
+    "calories": 63,
+    "protein": 3.5,
+    "carbs": 4.7,
+    "fat": 3.3,
+    "aliases": [
+      "yogurt natural",
+      "yogur natural"
+    ]
+  },
+  {
+    "id": "ricotta_requeson",
+    "name": "Queso ricotta / requesón",
+    "calories": 154,
+    "protein": 11.3,
+    "carbs": 3.0,
+    "fat": 10.7,
+    "aliases": [
+      "ricotta",
+      "requeson"
+    ]
+  },
+  {
+    "id": "pera_fresca",
+    "name": "Pera fresca",
+    "calories": 57,
+    "protein": 0.4,
+    "carbs": 15.2,
+    "fat": 0.1,
+    "aliases": [
+      "pera"
+    ]
+  },
+  {
+    "id": "granadilla_pulpa",
+    "name": "Granadilla fresca",
+    "calories": 97,
+    "protein": 2.2,
+    "carbs": 22.3,
+    "fat": 1.2,
+    "aliases": [
+      "granadilla"
+    ]
+  },
+  {
+    "id": "kiwi_fresco",
+    "name": "Kiwi fresco",
+    "calories": 61,
+    "protein": 1.1,
+    "carbs": 14.7,
+    "fat": 0.5,
+    "aliases": [
+      "kiwi"
+    ]
+  },
+  {
+    "id": "melon_fresco",
+    "name": "Melón fresco",
+    "calories": 34,
+    "protein": 0.8,
+    "carbs": 8.2,
+    "fat": 0.2,
+    "aliases": [
+      "melon"
+    ]
+  },
+  {
+    "id": "higo_fresco",
+    "name": "Higo fresco",
+    "calories": 74,
+    "protein": 0.8,
+    "carbs": 19.2,
+    "fat": 0.3,
+    "aliases": [
+      "higo",
+      "higos"
+    ]
+  },
+  {
+    "id": "beterraga_cocida",
+    "name": "Beterraga / remolacha cocida",
+    "calories": 44,
+    "protein": 1.7,
+    "carbs": 10.0,
+    "fat": 0.2,
+    "aliases": [
+      "beterraga",
+      "remolacha"
+    ]
+  },
+  {
+    "id": "coliflor_cocida",
+    "name": "Coliflor cocida",
+    "calories": 23,
+    "protein": 1.8,
+    "carbs": 4.1,
+    "fat": 0.5,
+    "aliases": [
+      "coliflor"
+    ]
+  },
+  {
+    "id": "esparragos_cocidos",
+    "name": "Espárragos cocidos",
+    "calories": 22,
+    "protein": 2.4,
+    "carbs": 4.1,
+    "fat": 0.2,
+    "aliases": [
+      "esparragos"
+    ]
+  },
+  {
+    "id": "champinones_salteados",
+    "name": "Champiñones cocidos",
+    "calories": 28,
+    "protein": 2.2,
+    "carbs": 5.3,
+    "fat": 0.5,
+    "aliases": [
+      "champinones",
+      "hongos"
+    ]
+  },
+  {
+    "id": "apio_fresco",
+    "name": "Apio fresco",
+    "calories": 16,
+    "protein": 0.7,
+    "carbs": 3.0,
+    "fat": 0.2,
+    "aliases": [
+      "apio"
+    ]
+  },
+  {
+    "id": "berenjena_cocida",
+    "name": "Berenjena cocida",
+    "calories": 35,
+    "protein": 0.8,
+    "carbs": 8.7,
+    "fat": 0.2,
+    "aliases": [
+      "berenjena"
+    ]
+  },
+  {
+    "id": "zucchini_calabacin",
+    "name": "Calabacín / zucchini cocido",
+    "calories": 15,
+    "protein": 1.1,
+    "carbs": 2.7,
+    "fat": 0.4,
+    "aliases": [
+      "zucchini",
+      "calabacin"
+    ]
+  },
+  {
+    "id": "palmito_cocido",
+    "name": "Palmito / chonta cocida",
+    "calories": 28,
+    "protein": 2.5,
+    "carbs": 4.6,
+    "fat": 0.6,
+    "aliases": [
+      "palmito",
+      "chonta"
+    ]
+  },
+  {
+    "id": "perejil_fresco",
+    "name": "Perejil fresco",
+    "calories": 36,
+    "protein": 3.0,
+    "carbs": 6.3,
+    "fat": 0.8,
+    "aliases": [
+      "perejil"
+    ]
+  },
+  {
+    "id": "ajo_molido",
+    "name": "Ajo fresco / molido",
+    "calories": 149,
+    "protein": 6.4,
+    "carbs": 33.1,
+    "fat": 0.5,
+    "aliases": [
+      "ajo",
+      "pasta de ajo"
+    ]
+  },
+  {
+    "id": "miel_algarrobina",
+    "name": "Algarrobina peruana",
+    "calories": 296,
+    "protein": 2.5,
+    "carbs": 71.0,
+    "fat": 0.4,
+    "aliases": [
+      "algarrobina"
+    ]
+  },
+  {
+    "id": "semillas_calabaza",
+    "name": "Semillas de calabaza",
+    "calories": 559,
+    "protein": 30.2,
+    "carbs": 10.7,
+    "fat": 49.0,
+    "aliases": [
+      "semillas de calabaza",
+      "pepitas"
+    ]
+  },
+  {
+    "id": "ajonjoli_sesamo",
+    "name": "Ajonjolí / semillas de sésamo",
+    "calories": 573,
+    "protein": 17.7,
+    "carbs": 23.4,
+    "fat": 49.7,
+    "aliases": [
+      "ajonjoli",
+      "sesamo"
+    ]
+  },
+  {
+    "id": "camote_horneado",
+    "name": "Camote / batata al horno",
+    "calories": 90,
+    "protein": 2.0,
+    "carbs": 20.7,
+    "fat": 0.2,
+    "aliases": [
+      "camote asado",
+      "batata horneada"
+    ]
   }
 ]

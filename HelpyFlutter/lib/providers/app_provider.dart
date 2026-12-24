@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
@@ -9,16 +10,20 @@ import '../models/training_set.dart';
 import '../models/user_profile.dart';
 import '../models/workout_routine.dart';
 import '../services/health_service.dart';
+import '../services/supabase_service.dart';
 
 class AppProvider extends ChangeNotifier {
   AppProvider({
     DatabaseHelper? db,
     Future<StepsReading> Function({bool requestPermission})? readSteps,
+    SupabaseService? supabase,
   }) : _db = db ?? DatabaseHelper.instance,
-       _readSteps = readSteps ?? HealthService.instance.getStepsToday;
+       _readSteps = readSteps ?? HealthService.instance.getStepsToday,
+       _supabase = supabase ?? SupabaseService.instance;
 
   final DatabaseHelper _db;
   final Future<StepsReading> Function({bool requestPermission}) _readSteps;
+  final SupabaseService _supabase;
 
   static const historyDays = 35;
   static const habitHistoryDays = 84;
@@ -30,6 +35,8 @@ class AppProvider extends ChangeNotifier {
   int _revision = 0;
   int _dayRequest = 0;
   int? _requestedDay;
+  SupabaseSession? _supabaseSession;
+  String _displayName = '';
   bool _ready = false;
   bool _loadFailed = false;
   bool _disposed = false;
@@ -38,6 +45,7 @@ class AppProvider extends ChangeNotifier {
   List<TrainingSet> _training = const [];
   List<Habit> _habits = const [];
   Map<int, Set<int>> _habitDays = const {};
+  Map<int, int> _habitIntervals = const {};
   List<FocusSession> _focusSessions = const [];
   List<WorkoutRoutine> _customRoutines = const [];
   Map<int, int> _waterByDay = const {};
@@ -191,6 +199,7 @@ class AppProvider extends ChangeNotifier {
       logsForDay(day).fold(0, (sum, log) => sum + log.calories);
   int waterForDay(DateTime day) => _waterByDay[dayKey(day)] ?? 0;
   Set<int> habitDaysFor(int habitId) => _habitDays[habitId] ?? const {};
+  int? habitIntervalDays(int habitId) => _habitIntervals[habitId];
   bool isHabitDoneOn(int habitId, DateTime day) =>
       (_habitDays[habitId] ?? const {}).contains(dayKey(day));
   int habitsDoneCountOn(DateTime day) {
@@ -247,9 +256,35 @@ class AppProvider extends ChangeNotifier {
     return streak;
   }
 
+  void _sync(Future<bool> Function(SupabaseSession s) work) {
+    final s = _supabaseSession;
+    if (s == null) return;
+    unawaited(work(s).then((_) {}, onError: (_) {}));
+  }
+
   // Called by the proxy provider when the authenticated local account changes.
-  void bindUser(int? userId) {
-    if (userId == _userId) return;
+  void bindUser(
+    int? userId, {
+    SupabaseSession? supabaseSession,
+    String? displayName,
+  }) {
+    final prevSession = _supabaseSession;
+    _supabaseSession = supabaseSession;
+    if (displayName != null) _displayName = displayName;
+    if (userId == _userId) {
+      if (prevSession == null && supabaseSession != null && _profile != null) {
+        _sync(
+          (s) => _supabase.upsertProfile(
+            s,
+            _profile!,
+            displayName: _displayName,
+            sportDiscipline: _sportDiscipline,
+            weeklyTrainingDays: _weeklyTrainingDays,
+          ),
+        );
+      }
+      return;
+    }
     _userId = userId;
     _session++;
     _requestedDay = null;
@@ -260,6 +295,7 @@ class AppProvider extends ChangeNotifier {
     _training = const [];
     _habits = const [];
     _habitDays = const {};
+    _habitIntervals = const {};
     _focusSessions = const [];
     _customRoutines = const [];
     _waterByDay = const {};
@@ -359,12 +395,13 @@ class AppProvider extends ChangeNotifier {
 
   Future<void> _loadUserPreferences(int userId, int session) async {
     try {
-      final (title, note, sport, daysRaw, schedulesRaw) = await (
+      final (title, note, sport, daysRaw, schedulesRaw, intervalsRaw) = await (
         _db.getAppSetting(_userPrefKey(userId, 'focus_title')),
         _db.getAppSetting(_userPrefKey(userId, 'focus_note')),
         _db.getAppSetting(_userPrefKey(userId, 'sport_discipline')),
         _db.getAppSetting(_userPrefKey(userId, 'weekly_days')),
         _db.getAppSetting(_userPrefKey(userId, 'builtin_schedules')),
+        _db.getAppSetting(_userPrefKey(userId, 'habit_intervals')),
       ).wait;
       if (!_active(session)) return;
       _focusTitle = title ?? '';
@@ -394,6 +431,20 @@ class AppProvider extends ChangeNotifier {
         }
       }
       _builtInSchedules = Map.unmodifiable(parsedSchedules);
+      final parsedIntervals = <int, int>{};
+      if (intervalsRaw != null && intervalsRaw.isNotEmpty) {
+        final decoded = jsonDecode(intervalsRaw);
+        if (decoded is Map) {
+          for (final entry in decoded.entries) {
+            final hid = int.tryParse(entry.key.toString());
+            final days = (entry.value as num?)?.toInt();
+            if (hid != null && days != null && days >= 2 && days <= 30) {
+              parsedIntervals[hid] = days;
+            }
+          }
+        }
+      }
+      _habitIntervals = Map.unmodifiable(parsedIntervals);
     } catch (_) {
       // Optional user workspace preferences never block core DB startup.
     }
@@ -507,6 +558,7 @@ class AppProvider extends ChangeNotifier {
       }),
     );
     _notify();
+    _sync((s) => _supabase.upsertTrainingSets(s, sets));
   }
 
   Future<void> refreshAll({DateTime? day}) async {
@@ -607,6 +659,15 @@ class AppProvider extends ChangeNotifier {
       _heights = heights;
     }
     _notify();
+    _sync(
+      (s) => _supabase.upsertProfile(
+        s,
+        profile,
+        displayName: _displayName,
+        sportDiscipline: _sportDiscipline,
+        weeklyTrainingDays: _weeklyTrainingDays,
+      ),
+    );
   }
 
   Future<void> logBodyMetrics({
@@ -685,11 +746,29 @@ class AppProvider extends ChangeNotifier {
     if (!_active(session)) return;
     _revision++;
     if (photo != null) _cachePhoto(id, photo);
+    final saved = log.copyWith(id: id);
     _foodLogs = [
-      log.copyWith(id: id),
+      saved,
       ..._foodLogs.where((food) => food.id != id),
     ]..sort((a, b) => b.timestamp.compareTo(a.timestamp));
     _notify();
+    _sync((s) => _supabase.upsertFoodLog(s, saved));
+  }
+
+  Future<void> updateFood(FoodLog updated) async {
+    final userId = _userId;
+    final session = _session;
+    if (userId == null) throw StateError('Sesión cerrada');
+    if (updated.id == null) return;
+    await _db.updateFoodLog(userId, updated);
+    if (!_active(session)) return;
+    _revision++;
+    _foodLogs = [
+      for (final f in _foodLogs)
+        if (f.id == updated.id) updated else f,
+    ];
+    _notify();
+    _sync((s) => _supabase.upsertFoodLog(s, updated));
   }
 
   Future<Uint8List?> foodPhoto(int id) {
@@ -731,6 +810,7 @@ class AppProvider extends ChangeNotifier {
     _photoInFlight.remove(id);
     _foodLogs = _foodLogs.where((food) => food.id != id).toList();
     _notify();
+    _sync((s) => _supabase.deleteFoodLog(s, id));
   }
 
   Future<void> addWater(DateTime day) => _changeWater(day, add: true);
@@ -760,8 +840,17 @@ class AppProvider extends ChangeNotifier {
       );
       if (!_active(session)) return;
       _revision++;
-      _waterByDay = {..._waterByDay, key: water[key] ?? 0};
+      final glasses = water[key] ?? 0;
+      _waterByDay = {..._waterByDay, key: glasses};
       _notify();
+      _sync(
+        (s) => _supabase.upsertWaterLog(
+          s,
+          localId: key,
+          amountMl: glasses * 250,
+          recordedAtMs: key,
+        ),
+      );
     });
     _waterWrites = action.catchError((Object _) {});
     return action;
@@ -772,6 +861,7 @@ class AppProvider extends ChangeNotifier {
     required String iconKey,
     required int colorValue,
     int targetDaysPerWeek = 7,
+    int? intervalDays,
     String? reminderTime,
   }) async {
     final userId = _userId;
@@ -788,8 +878,21 @@ class AppProvider extends ChangeNotifier {
     final id = await _db.insertHabit(userId, draft);
     if (!_active(session)) return;
     _revision++;
-    _habits = List.unmodifiable([..._habits, draft.copyWith(id: id)]);
+    final saved = draft.copyWith(id: id);
+    _habits = List.unmodifiable([..._habits, saved]);
+    if (intervalDays != null && intervalDays >= 2) {
+      final nextIntervals = Map<int, int>.from(_habitIntervals)
+        ..[id] = intervalDays.clamp(2, 30);
+      _habitIntervals = Map.unmodifiable(nextIntervals);
+      try {
+        await _db.setAppSetting(
+          _userPrefKey(userId, 'habit_intervals'),
+          jsonEncode({for (final e in nextIntervals.entries) '${e.key}': e.value}),
+        );
+      } catch (_) {}
+    }
     _notify();
+    _sync((s) => _supabase.upsertHabit(s, saved, intervalDays: intervalDays));
   }
 
   Future<void> updateHabitReminder(int habitId, String? reminderTime) async {
@@ -818,6 +921,16 @@ class AppProvider extends ChangeNotifier {
       for (final entry in _habitDays.entries)
         if (entry.key != habitId) entry.key: entry.value,
     };
+    if (_habitIntervals.containsKey(habitId)) {
+      final nextIntervals = Map<int, int>.from(_habitIntervals)..remove(habitId);
+      _habitIntervals = Map.unmodifiable(nextIntervals);
+      try {
+        await _db.setAppSetting(
+          _userPrefKey(userId, 'habit_intervals'),
+          jsonEncode({for (final e in nextIntervals.entries) '${e.key}': e.value}),
+        );
+      } catch (_) {}
+    }
     _notify();
   }
 
@@ -837,6 +950,20 @@ class AppProvider extends ChangeNotifier {
     }
     _habitDays = {..._habitDays, habitId: Set.unmodifiable(updated)};
     _notify();
+    if (completed) {
+      _sync(
+        (s) => _supabase.upsertHabitLog(
+          s,
+          habitLocalId: habitId,
+          dayKey: key,
+          completedAtMs: DateTime.now().millisecondsSinceEpoch,
+        ),
+      );
+    } else {
+      _sync(
+        (s) => _supabase.deleteHabitLog(s, habitLocalId: habitId, dayKey: key),
+      );
+    }
     return completed;
   }
 
@@ -868,6 +995,7 @@ class AppProvider extends ChangeNotifier {
       ..._focusSessions,
     ]);
     _notify();
+    _sync((s) => _supabase.upsertFocusSession(s, draft, localId: id));
   }
 
   Future<void> addWorkoutRoutine({
@@ -908,11 +1036,10 @@ class AppProvider extends ChangeNotifier {
     final id = await _db.insertWorkoutRoutine(userId, draft);
     if (!_active(session)) return;
     _revision++;
-    _customRoutines = List.unmodifiable([
-      draft.copyWith(id: id),
-      ..._customRoutines,
-    ]);
+    final saved = draft.copyWith(id: id);
+    _customRoutines = List.unmodifiable([saved, ..._customRoutines]);
     _notify();
+    _sync((s) => _supabase.upsertWorkoutRoutine(s, saved));
   }
 
   Future<void> deleteWorkoutRoutine(int routineId) async {

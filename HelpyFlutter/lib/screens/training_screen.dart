@@ -1,15 +1,18 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../models/training_set.dart';
 import '../models/user_profile.dart';
 import '../models/workout_routine.dart';
 import '../providers/app_provider.dart';
+import '../services/gemini_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/exercise_character.dart';
 import '../widgets/muscle_map.dart';
 import 'exercise_library.dart';
+import 'scan_screen.dart' show encodeFoodThumbnail;
 import 'workout_screen.dart';
 
 const _routineIcons = <({String key, String label, IconData icon})>[
@@ -57,6 +60,96 @@ class TrainingScreen extends StatefulWidget {
 class _TrainingScreenState extends State<TrainingScreen> {
   bool _showWeeklyIntensity = true;
   final _atlas = AnatomyAtlas.load();
+
+  Future<void> _confirmAndLaunch(
+    WorkoutRoutine routine, {
+    double? overrideLoadKg,
+  }) async {
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text('¿Empezar ${routine.name}?'),
+        content: Text(
+          '${routine.location} · ~${routine.estimatedMinutes} min · ${routine.exerciseIds.length} ejercicios principales.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Comenzar'),
+          ),
+        ],
+      ),
+    );
+    if (go == true && mounted) {
+      _launchGuided(routine, overrideLoadKg: overrideLoadKg);
+    }
+  }
+
+  Future<void> _openBuiltInTemplatesSheet(AppProvider app) async {
+    final templates = app.allRoutines.where((r) => r.isBuiltIn).toList();
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheet) {
+        final sc = HelpyTokens.of(sheet);
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Plantillas recomendadas',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Cerrar',
+                      onPressed: () => Navigator.pop(sheet),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                for (final tpl in templates) ...[
+                  _RoutineCard(
+                    routine: tpl,
+                    weightKg: app.profile.weight,
+                    onTap: () {
+                      Navigator.pop(sheet);
+                      _openRoutinePreview(tpl);
+                    },
+                    onStart: () {
+                      Navigator.pop(sheet);
+                      _confirmAndLaunch(tpl);
+                    },
+                    onDelete: null,
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                if (templates.isEmpty)
+                  Text(
+                    'No hay plantillas disponibles.',
+                    style: TextStyle(color: sc.inkSoft),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
 
   void _launchGuided(WorkoutRoutine routine, {double? overrideLoadKg}) {
     final items = routine.resolvedExercises;
@@ -265,7 +358,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                         ),
                         onTap: () {
                           Navigator.pop(sheet);
-                          _launchGuided(routine);
+                          _confirmAndLaunch(routine);
                         },
                       ),
                   ],
@@ -317,7 +410,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   icon: Icons.play_arrow_rounded,
                   onPressed: () {
                     Navigator.pop(sheet);
-                    _launchGuided(routine);
+                    _confirmAndLaunch(routine);
                   },
                 ),
                 const SizedBox(height: 10),
@@ -841,7 +934,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
       sessions.putIfAbsent(key, () => []).add(set);
     }
 
-    final routines = app.allRoutines;
+    final customRoutines = app.customRoutines;
 
     final c = HelpyTokens.of(context);
     final text = Theme.of(context).textTheme;
@@ -1109,17 +1202,59 @@ class _TrainingScreenState extends State<TrainingScreen> {
               ],
             ),
             const SizedBox(height: 10),
-            for (final routine in routines) ...[
-              _RoutineCard(
-                routine: routine,
-                weightKg: app.profile.weight,
-                onTap: () => _openRoutinePreview(routine),
-                onStart: () => _openStartOptions(app, routine),
-                onDelete: routine.isBuiltIn || routine.id == null
-                    ? null
-                    : () => app.deleteWorkoutRoutine(routine.id!),
+            if (customRoutines.isEmpty)
+              AppCard(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'Sin rutinas creadas',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Crea tu rutina o impórtala con IA desde texto o foto para seguir tus series y cargas.',
+                      style: text.bodyMedium?.copyWith(color: c.inkSoft),
+                    ),
+                    const SizedBox(height: 12),
+                    ActionPillButton(
+                      label: 'Crear rutina',
+                      icon: Icons.add_rounded,
+                      onPressed: _openCreateRoutine,
+                    ),
+                    const SizedBox(height: 4),
+                    Center(
+                      child: TextButton(
+                        onPressed: () => _openBuiltInTemplatesSheet(app),
+                        child: const Text('Ver plantillas'),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else ...[
+              for (final routine in customRoutines) ...[
+                _RoutineCard(
+                  routine: routine,
+                  weightKg: app.profile.weight,
+                  onTap: () => _openRoutinePreview(routine),
+                  onStart: () => _openStartOptions(app, routine),
+                  onDelete: routine.id == null
+                      ? null
+                      : () => app.deleteWorkoutRoutine(routine.id!),
+                ),
+                const SizedBox(height: 10),
+              ],
+              Center(
+                child: TextButton(
+                  onPressed: () => _openBuiltInTemplatesSheet(app),
+                  child: const Text('Ver plantillas'),
+                ),
               ),
-              const SizedBox(height: 10),
             ],
             const SizedBox(height: 6),
             const SizedBox(height: 10),
@@ -1991,6 +2126,149 @@ class _CreateRoutineSheetState extends State<_CreateRoutineSheet> {
   bool _enableSchedule = false;
   final Set<int> _days = {};
   String _scheduledTime = '18:00';
+  bool _importingAi = false;
+
+  Future<void> _importFromText() async {
+    final ctrl = TextEditingController();
+    final raw = await showDialog<String>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Importar rutina desde texto'),
+        content: TextField(
+          controller: ctrl,
+          minLines: 3,
+          maxLines: 6,
+          decoration: const InputDecoration(
+            hintText:
+                'Ej. Lunes y Jueves: Ab Coaster 3x15, Dominadas 4x8, Press banca 4x10 60 kg',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, ctrl.text),
+            child: const Text('Analizar'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (raw == null || raw.trim().isEmpty || !mounted) return;
+    setState(() => _importingAi = true);
+    try {
+      final imported = await GeminiService.instance.analyzeRoutineFromText(
+        raw,
+        weightKg: widget.profile.weight,
+      );
+      if (!mounted) return;
+      if (imported == null) {
+        showToast(
+          context,
+          'No reconocimos ejercicios en ese texto.',
+          error: true,
+        );
+        return;
+      }
+      _applyImportedRoutine(imported);
+    } finally {
+      if (mounted) setState(() => _importingAi = false);
+    }
+  }
+
+  Future<void> _importFromPhoto() async {
+    final host = GeminiService.instance.configuredHost;
+    if (host == null) {
+      showToast(
+        context,
+        'Importación desde foto disponible con IA configurada; usa texto sin conexión.',
+        error: true,
+      );
+      return;
+    }
+    final consent = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Analizar foto de rutina'),
+        content: Text(
+          'Se enviará una copia reducida a $host para detectar ejercicios, series y repeticiones.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Continuar'),
+          ),
+        ],
+      ),
+    );
+    if (consent != true || !mounted) return;
+    setState(() => _importingAi = true);
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1200,
+        maxHeight: 1200,
+        imageQuality: 80,
+      );
+      if (picked == null || !mounted) return;
+      final thumb = await encodeFoodThumbnail(await picked.readAsBytes());
+      final imported = await GeminiService.instance.analyzeRoutineFromImage(
+        thumb,
+        'image/png',
+        weightKg: widget.profile.weight,
+      );
+      if (!mounted) return;
+      if (imported == null) {
+        showToast(context, 'No se detectó una rutina legible.', error: true);
+        return;
+      }
+      _applyImportedRoutine(imported);
+    } on FormatException catch (e) {
+      if (mounted) showToast(context, e.message, error: true);
+    } catch (_) {
+      if (mounted) {
+        showToast(context, 'No se pudo analizar la imagen.', error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _importingAi = false);
+    }
+  }
+
+  void _applyImportedRoutine(WorkoutRoutine imported) {
+    setState(() {
+      if (_nameCtrl.text.trim().isEmpty) _nameCtrl.text = imported.name;
+      _location = imported.location;
+      if (imported.scheduledWeekdays.isNotEmpty) {
+        _enableSchedule = true;
+        _days
+          ..clear()
+          ..addAll(imported.scheduledWeekdays);
+      }
+      _mainSpecs
+        ..clear()
+        ..addAll([
+          for (final s in imported.exerciseSpecs)
+            if (exerciseById[s.exerciseId] case final ex?)
+              (
+                exercise: ex,
+                sets: s.sets,
+                reps: s.reps,
+                loadKg: s.loadKg,
+                durationSeconds: s.durationSeconds,
+              ),
+        ]);
+    });
+    showToast(
+      context,
+      'Importados ${_mainSpecs.length} ejercicios a tu rutina.',
+    );
+  }
 
   @override
   void dispose() {
@@ -2093,6 +2371,27 @@ class _CreateRoutineSheetState extends State<_CreateRoutineSheet> {
                 ),
               ],
             ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _importingAi ? null : _importFromText,
+                  icon: const Icon(Icons.auto_awesome_outlined, size: 17),
+                  label: const Text('Importar texto con IA'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _importingAi ? null : _importFromPhoto,
+                  icon: const Icon(Icons.photo_library_outlined, size: 17),
+                  label: const Text('Foto de rutina'),
+                ),
+              ],
+            ),
+            if (_importingAi) ...[
+              const SizedBox(height: 8),
+              const LinearProgressIndicator(),
+            ],
             const SizedBox(height: 10),
             TextField(
               controller: _nameCtrl,

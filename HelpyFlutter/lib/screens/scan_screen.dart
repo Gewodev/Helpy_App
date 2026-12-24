@@ -4,16 +4,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:provider/provider.dart';
 import '../models/food_log.dart';
 import '../models/food_result.dart';
+import '../providers/auth_provider.dart';
 import '../services/food_rag_engine.dart';
 import '../services/food_search_service.dart';
 import '../services/gemini_service.dart';
 import '../services/label_reader.dart';
+import '../services/supabase_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 import 'food_editor.dart';
 import 'search_screen.dart';
+
+enum _CaptureMode { food, barcode, label }
 
 Future<Uint8List> encodeFoodThumbnail(Uint8List bytes) async {
   const maximumSide = 192;
@@ -80,9 +85,15 @@ class _ScanScreenState extends State<ScanScreen> {
   final _picker = ImagePicker();
   bool _busy = false;
   bool _barcodeNotFound = false;
+  String? _lastMissedGtin13;
+  String? _lastPrefillName;
+  String? _lastPrefillBrand;
   String? _busyMessage;
   String? _status;
   Uint8List? _pendingPhoto;
+  late _CaptureMode _mode = widget.initialAction == ScanEntryAction.barcode
+      ? _CaptureMode.barcode
+      : _CaptureMode.food;
 
   GeminiService get _gemini => widget.gemini ?? GeminiService.instance;
 
@@ -250,11 +261,28 @@ class _ScanScreenState extends State<ScanScreen> {
     await _run(
       () async {
         final catalog = FoodSearchService.instance;
-        final result = await catalog.byBarcode(code);
-        if (result != null || scanned != null || upc == null || upc == code) {
-          return result;
+        final outcome = await catalog.byBarcodeDetailed(code);
+        if (outcome.food != null) {
+          _lastMissedGtin13 = null;
+          _lastPrefillName = null;
+          _lastPrefillBrand = null;
+          return outcome.food;
         }
-        return catalog.byBarcode(upc);
+        if (scanned == null && upc != null && upc != code) {
+          final upcOutcome = await catalog.byBarcodeDetailed(upc);
+          if (upcOutcome.food != null) {
+            _lastMissedGtin13 = null;
+            return upcOutcome.food;
+          }
+          _lastMissedGtin13 = upcOutcome.gtin13;
+          _lastPrefillName = upcOutcome.prefillName;
+          _lastPrefillBrand = upcOutcome.prefillBrand;
+          return null;
+        }
+        _lastMissedGtin13 = outcome.gtin13;
+        _lastPrefillName = outcome.prefillName;
+        _lastPrefillBrand = outcome.prefillBrand;
+        return null;
       },
       'No encontramos información completa para este código. Puedes fotografiar la tabla nutricional.',
       busyMessage: 'Consultando código de barras…',
@@ -453,7 +481,88 @@ class _ScanScreenState extends State<ScanScreen> {
       );
     } else if (!meal) {
       await _run(
-        () => readFoodLabel(image.path),
+        () async {
+          FoodResult? parsed;
+          try {
+            parsed = await readFoodLabel(image.path);
+          } catch (_) {
+            parsed = null;
+          }
+          if (parsed == null && _gemini.isConfigured) {
+            try {
+              final rawBytes = await image.readAsBytes();
+              final isJpeg =
+                  rawBytes.length >= 3 &&
+                  rawBytes[0] == 0xff &&
+                  rawBytes[1] == 0xd8 &&
+                  rawBytes[2] == 0xff;
+              const pngSig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+              var isPng = rawBytes.length >= 8;
+              for (var i = 0; i < 8 && isPng; i++) {
+                isPng = rawBytes[i] == pngSig[i];
+              }
+              if (isJpeg || isPng) {
+                parsed = await _gemini.analyzeLabelImage(
+                  rawBytes,
+                  isJpeg ? 'image/jpeg' : 'image/png',
+                  gtin13: _lastMissedGtin13,
+                );
+              }
+            } catch (_) {
+              // Keep offline error message cleanly.
+            }
+          }
+          if (parsed != null && _lastMissedGtin13 != null) {
+            final gtin = _lastMissedGtin13!;
+            final named =
+                (parsed.name == 'Producto de la etiqueta' &&
+                    _lastPrefillName != null &&
+                    _lastPrefillName!.trim().isNotEmpty)
+                ? FoodResult(
+                    name: _lastPrefillName!.trim(),
+                    brand: _lastPrefillBrand ?? parsed.brand,
+                    serving: parsed.serving,
+                    source: parsed.source,
+                    description: parsed.description,
+                    calories: parsed.calories,
+                    protein: parsed.protein,
+                    carbs: parsed.carbs,
+                    fat: parsed.fat,
+                  )
+                : parsed;
+            unawaited(FoodSearchService.instance.cacheResolvedFood(gtin, named));
+            if (mounted) {
+              AuthProvider? auth;
+              try {
+                auth = context.read<AuthProvider>();
+              } catch (_) {}
+              final supaSession = auth?.supabaseSession;
+              if (supaSession != null) {
+                unawaited(
+                  SupabaseService.instance.submitScanToAdd(
+                    supaSession,
+                    gtin13: gtin,
+                    canonicalName: named.name,
+                    brandName: named.brand,
+                    servingSize: named.serving,
+                    baseUnit: named.serving?.toLowerCase().contains('ml') == true
+                        ? 'ml'
+                        : 'g',
+                    energyKcal: named.calories,
+                    proteinG: named.protein,
+                    carbsG: named.carbs,
+                    fatG: named.fat,
+                  ),
+                );
+              }
+            }
+            _lastMissedGtin13 = null;
+            _lastPrefillName = null;
+            _lastPrefillBrand = null;
+            return named;
+          }
+          return parsed;
+        },
         'No pudimos leer los valores por 100 g o 100 ml de la etiqueta.',
         photo: photo,
         busyMessage: 'Leyendo etiqueta nutricional…',
@@ -474,377 +583,774 @@ class _ScanScreenState extends State<ScanScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Future<void> _scanBarcodeFromGallery() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _busyMessage = 'Leyendo código de barras…';
+      _status = null;
+      _barcodeNotFound = false;
+    });
+    String? detected;
+    try {
+      final picked = await _picker.pickImage(source: ImageSource.gallery);
+      if (picked == null || !mounted) return;
+      final scanner = MobileScannerController(autoStart: false);
+      try {
+        final capture = await scanner.analyzeImage(
+          picked.path,
+          formats: const [
+            BarcodeFormat.ean13,
+            BarcodeFormat.ean8,
+            BarcodeFormat.upcA,
+            BarcodeFormat.upcE,
+            BarcodeFormat.code128,
+          ],
+        );
+        for (final barcode in capture?.barcodes ?? const <Barcode>[]) {
+          final raw = barcode.rawValue ?? '';
+          final code = barcode.format == BarcodeFormat.upcE
+              ? (extractBarcodeFromScan(raw, upce: true) ??
+                    extractBarcodeFromScan(raw))
+              : extractBarcodeFromScan(raw);
+          if (code != null) {
+            detected = code;
+            break;
+          }
+        }
+      } finally {
+        await scanner.dispose();
+      }
+      if (detected == null && mounted) {
+        setState(
+          () => _status =
+              'No se detectó ningún código de barras válido en la imagen.',
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _status = 'No se pudo leer esa imagen de la galería.');
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _busyMessage = null;
+        });
+      }
+    }
+    if (detected != null && mounted) {
+      _code.text = detected;
+      await _findCode(detected);
+    }
+  }
+
+  Future<void> _triggerShutter() async {
+    switch (_mode) {
+      case _CaptureMode.food:
+        await _photo(meal: true, direct: ImageSource.camera);
+      case _CaptureMode.barcode:
+        await _camera();
+      case _CaptureMode.label:
+        await _photo(meal: false, direct: ImageSource.camera);
+    }
+  }
+
+  Future<void> _triggerGallery() async {
+    switch (_mode) {
+      case _CaptureMode.food:
+        await _photo(meal: true, direct: ImageSource.gallery);
+      case _CaptureMode.barcode:
+        await _scanBarcodeFromGallery();
+      case _CaptureMode.label:
+        await _photo(meal: false, direct: ImageSource.gallery);
+    }
+  }
+
+  void _openManualEntrySheet() {
     final c = HelpyTokens.of(context);
     final text = Theme.of(context).textTheme;
-    final focusBarcode = widget.initialAction == ScanEntryAction.barcode;
-    final barcodeCard = AppCard(
-      color: focusBarcode ? c.tint : c.surface,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.qr_code_scanner_rounded, color: c.accent),
-              const SizedBox(width: 8),
-              Expanded(child: Text('Código de barras', style: text.titleLarge)),
-            ],
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            22,
+            8,
+            22,
+            22 + MediaQuery.viewInsetsOf(sheet).bottom,
           ),
-          const SizedBox(height: 6),
-          Text(
-            'Escanea un envase con la cámara o escribe su código EAN / UPC.',
-            style: text.bodyMedium,
-          ),
-          const SizedBox(height: 14),
-          FilledButton.icon(
-            onPressed: _busy ? null : _camera,
-            icon: const Icon(Icons.qr_code_scanner_rounded),
-            label: const Text('Abrir escáner'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _code,
-            keyboardType: TextInputType.number,
-            textInputAction: TextInputAction.search,
-            onSubmitted: _busy ? null : (_) => _findCode(),
-            decoration: InputDecoration(
-              labelText: 'Escribir código',
-              suffixIcon: IconButton(
-                tooltip: 'Buscar código',
-                onPressed: _busy ? null : () => _findCode(),
-                icon: const Icon(Icons.arrow_forward_rounded),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-
-    final aiReady = _gemini.isConfigured;
-    final photoCard = AppCard(
-      color: focusBarcode ? c.surface : c.tint,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.photo_camera_outlined, color: c.accent),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text('Foto de tu comida', style: text.titleLarge),
-              ),
-              PillBadge(
-                label: aiReady ? 'IA activa' : 'Privado local',
-                background: aiReady ? c.lime : c.surface,
-                foreground: aiReady ? Colors.white : c.ink,
-                borderColor: aiReady ? c.lime : c.border,
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            aiReady
-                ? 'Captura tu plato para estimar ingredientes con ${_gemini.configuredHost} y confirmar tus macros.'
-                : 'Guarda una foto privada en tu dispositivo junto con tus valores.',
-            style: text.bodyMedium,
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: _busy
-                      ? null
-                      : () => _photo(meal: true, direct: ImageSource.camera),
-                  icon: const Icon(Icons.photo_camera_outlined),
-                  label: const Text('Tomar foto', textAlign: TextAlign.center),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Entrada manual',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Cerrar',
+                      onPressed: () => Navigator.pop(sheet),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              IconButton.outlined(
-                tooltip: 'Elegir de la galería',
-                onPressed: _busy
-                    ? null
-                    : () => _photo(meal: true, direct: ImageSource.gallery),
-                icon: const Icon(Icons.photo_library_outlined),
-                style: IconButton.styleFrom(
-                  minimumSize: const Size.square(50),
-                  backgroundColor: c.surface,
-                  side: BorderSide(color: c.border),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+                const SizedBox(height: 8),
+                Text('Describir plato (catálogo local)', style: text.titleSmall),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: _prompt,
+                  maxLength: 160,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) {
+                    Navigator.pop(sheet);
+                    _estimatePrompt();
+                  },
+                  decoration: const InputDecoration(
+                    labelText: 'Ej. 2 huevos con pan y palta',
+                    counterText: '',
                   ),
                 ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-
-    final slot = widget.initialMealType == null
-        ? null
-        : mealSlotFor(widget.initialMealType!);
-    final ragCard = AppCard(
-      color: c.surface,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.auto_awesome_rounded, color: c.accent),
-              const SizedBox(width: 8),
-              Expanded(child: Text('Describir plato', style: text.titleLarge)),
-              PillBadge(
-                label: 'RAG local',
-                background: c.tint,
-                foreground: c.accent,
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Escribe los ingredientes o porciones para estimar calorías y macros offline.',
-            style: text.bodyMedium,
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _prompt,
-            maxLength: 160,
-            textInputAction: TextInputAction.done,
-            onSubmitted: _busy ? null : (_) => _estimatePrompt(),
-            decoration: const InputDecoration(
-              labelText: 'Ej. 2 huevos con pan y aguacate',
-              counterText: '',
-            ),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              for (final preset in const [
-                'Ají de gallina',
-                'Lomo saltado',
-                '2 huevos con pan y palta',
-              ])
-                ActionChip(
-                  label: Text(preset),
-                  onPressed: _busy
-                      ? null
-                      : () {
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    for (final preset in const [
+                      'Ají de gallina',
+                      'Lomo saltado',
+                      '2 huevos con pan y palta',
+                    ])
+                      ActionChip(
+                        label: Text(preset),
+                        onPressed: () {
+                          Navigator.pop(sheet);
                           _prompt.text = preset;
                           _estimatePrompt(preset);
                         },
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          FilledButton.icon(
-            onPressed: _busy ? null : () => _estimatePrompt(),
-            icon: const Icon(Icons.calculate_outlined),
-            label: const Text('Calcular porciones'),
-          ),
-        ],
-      ),
-    );
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Cámara y escáner'),
-        actions: [
-          if (slot != null)
-            Padding(
-              padding: const EdgeInsets.only(right: 16),
-              child: PillBadge(
-                label: slot.label,
-                background: c.tint,
-                foreground: c.accent,
-              ),
-            ),
-        ],
-      ),
-      body: SafeArea(
-        top: false,
-        child: ResponsiveBody(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-            children: [
-              if (focusBarcode) ...[
-                barcodeCard,
-                const SizedBox(height: 12),
-                photoCard,
-                const SizedBox(height: 12),
-                ragCard,
-              ] else ...[
-                photoCard,
-                const SizedBox(height: 12),
-                barcodeCard,
-                const SizedBox(height: 12),
-                ragCard,
-              ],
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: _busy ? null : () => _photo(),
-                icon: const Icon(Icons.document_scanner_outlined),
-                label: const Text('Leer etiqueta nutricional'),
-              ),
-              if (_pendingPhoto case final photo?) ...[
-                const SizedBox(height: 12),
-                AppCard(
-                  padding: const EdgeInsets.all(10),
-                  onTap: _busy ? null : () => _confirm(photo: photo),
-                  child: Row(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: Image.memory(
-                          photo,
-                          width: 54,
-                          height: 54,
-                          fit: BoxFit.cover,
-                        ),
                       ),
-                      const SizedBox(width: 12),
-                      const Expanded(child: Text('Registrar con esta foto')),
-                      Icon(Icons.arrow_forward_rounded, color: c.accent),
-                    ],
-                  ),
+                  ],
                 ),
+                const SizedBox(height: 10),
+                FilledButton.icon(
+                  onPressed: () {
+                    Navigator.pop(sheet);
+                    _estimatePrompt();
+                  },
+                  icon: const Icon(Icons.calculate_outlined),
+                  label: const Text('Calcular porciones'),
+                ),
+                const SizedBox(height: 16),
+                Divider(height: 1, color: c.border),
+                const SizedBox(height: 14),
+                Text('Código de barras EAN / UPC', style: text.titleSmall),
                 const SizedBox(height: 6),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: _busy
-                        ? null
-                        : () async {
-                            final navigator = Navigator.of(context);
-                            final saved = await navigator.push<bool>(
-                              MaterialPageRoute(
-                                builder: (_) => SearchScreen(
-                                  day: widget.day,
-                                  initialMealType: widget.initialMealType,
-                                ),
-                              ),
-                            );
-                            if (saved == true && mounted) {
-                              navigator.pop(true);
-                            }
-                          },
-                    icon: const Icon(Icons.search_rounded, size: 18),
-                    label: const Text('Buscar plato para esta foto'),
-                  ),
-                ),
-              ],
-              if (_busy) ...[
-                const SizedBox(height: 12),
-                AppCard(
-                  color: c.tint,
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (_busyMessage case final msg?) ...[
-                        Text(
-                          msg,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: c.accent,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                      ],
-                      const LinearProgressIndicator(),
-                    ],
-                  ),
-                ),
-              ],
-              if (_status case final status?)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Semantics(
-                    liveRegion: true,
-                    child: AppCard(
-                      color: c.warningFill,
-                      borderColor: c.warning.withValues(alpha: 0.35),
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(status, style: TextStyle(color: c.warning)),
-                          if (_barcodeNotFound) ...[
-                            const SizedBox(height: 10),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                OutlinedButton.icon(
-                                  onPressed: _busy
-                                      ? null
-                                      : () => _photo(
-                                          meal: false,
-                                          direct: ImageSource.camera,
-                                        ),
-                                  icon: const Icon(
-                                    Icons.document_scanner_outlined,
-                                    size: 18,
-                                  ),
-                                  label: const Text(
-                                    'Fotografiar tabla nutricional (OCR)',
-                                  ),
-                                ),
-                                TextButton.icon(
-                                  onPressed: _busy
-                                      ? null
-                                      : () async {
-                                          final nav = Navigator.of(context);
-                                          final added = await nav.push<bool>(
-                                            MaterialPageRoute(
-                                              builder: (_) => SearchScreen(
-                                                day: widget.day,
-                                                initialMealType:
-                                                    widget.initialMealType,
-                                              ),
-                                            ),
-                                          );
-                                          if (added == true && mounted) {
-                                            nav.pop(true);
-                                          }
-                                        },
-                                  icon: const Icon(
-                                    Icons.search_rounded,
-                                    size: 18,
-                                  ),
-                                  label: const Text('Buscar por nombre'),
-                                ),
-                              ],
-                            ),
-                          ] else if (_pendingPhoto != null) ...[
-                            const SizedBox(height: 10),
-                            OutlinedButton.icon(
-                              onPressed: _busy
-                                  ? null
-                                  : () => _openLocalPlatePicker(_pendingPhoto!),
-                              icon: const Icon(
-                                Icons.restaurant_menu_rounded,
-                                size: 18,
-                              ),
-                              label: const Text('Elegir plato sin IA (local)'),
-                            ),
-                          ],
-                        ],
-                      ),
+                TextField(
+                  controller: _code,
+                  keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (_) {
+                    Navigator.pop(sheet);
+                    _findCode();
+                  },
+                  decoration: InputDecoration(
+                    labelText: 'Escribir código',
+                    suffixIcon: IconButton(
+                      tooltip: 'Buscar código',
+                      onPressed: () {
+                        Navigator.pop(sheet);
+                        _findCode();
+                      },
+                      icon: const Icon(Icons.arrow_forward_rounded),
                     ),
                   ),
                 ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const studioBg = Color(0xFF0B0D12);
+    const studioCard = Color(0xFF181C26);
+    const studioCardActive = Color(0xFFF6F7FA);
+    final slot = widget.initialMealType == null
+        ? null
+        : mealSlotFor(widget.initialMealType!);
+    final modeHint = switch (_mode) {
+      _CaptureMode.food => 'Enfoca tu plato completo',
+      _CaptureMode.barcode => 'Alinea el código de barras',
+      _CaptureMode.label => 'Enfoca la tabla por 100 g o porción',
+    };
+
+    return Scaffold(
+      backgroundColor: studioBg,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Volver',
+                    onPressed: _busy ? null : () => Navigator.pop(context),
+                    style: IconButton.styleFrom(
+                      backgroundColor: studioCard,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size.square(42),
+                    ),
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Center(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: studioCard,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.auto_awesome_rounded,
+                                size: 15,
+                                color: Colors.white,
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  slot != null
+                                      ? slot.label
+                                      : (_gemini.isConfigured
+                                            ? 'IA nutricional'
+                                            : 'Modo local'),
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    tooltip: 'Escribir o describir plato',
+                    onPressed: _busy ? null : _openManualEntrySheet,
+                    style: IconButton.styleFrom(
+                      backgroundColor: studioCard,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size.square(42),
+                    ),
+                    icon: const Icon(Icons.edit_note_rounded, size: 21),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Expanded(
+                child: Center(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(
+                          child: SizedBox(
+                            width: 248,
+                            height: 248,
+                            child: CustomPaint(
+                              painter: const _CaptureFocusPainter(),
+                              child: Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(24),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        switch (_mode) {
+                                          _CaptureMode.food =>
+                                            Icons.restaurant_rounded,
+                                          _CaptureMode.barcode =>
+                                            Icons.qr_code_scanner_rounded,
+                                          _CaptureMode.label =>
+                                            Icons.article_outlined,
+                                        },
+                                        size: 38,
+                                        color: Colors.white70,
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Text(
+                                        modeHint,
+                                        textAlign: TextAlign.center,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      if (_mode == _CaptureMode.food &&
+                                          _gemini.configuredHost != null) ...[
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          'Destino: ${_gemini.configuredHost} (con permiso)',
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                            color: Colors.white54,
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (_pendingPhoto case final photo?) ...[
+                          const SizedBox(height: 14),
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: studioCard,
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Column(
+                              children: [
+                                ListTile(
+                                  onTap: _busy
+                                      ? null
+                                      : () => _confirm(photo: photo),
+                                  leading: ClipRRect(
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: Image.memory(
+                                      photo,
+                                      width: 48,
+                                      height: 48,
+                                      fit: BoxFit.cover,
+                                    ),
+                                  ),
+                                  title: const Text(
+                                    'Registrar con esta foto',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                  trailing: const Icon(
+                                    Icons.arrow_forward_rounded,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: TextButton.icon(
+                                    onPressed: _busy
+                                        ? null
+                                        : () async {
+                                            final navigator = Navigator.of(
+                                              context,
+                                            );
+                                            final saved = await navigator
+                                                .push<bool>(
+                                                  MaterialPageRoute(
+                                                    builder: (_) =>
+                                                        SearchScreen(
+                                                          day: widget.day,
+                                                          initialMealType:
+                                                              widget
+                                                                  .initialMealType,
+                                                        ),
+                                                  ),
+                                                );
+                                            if (saved == true && mounted) {
+                                              navigator.pop(true);
+                                            }
+                                          },
+                                    icon: const Icon(
+                                      Icons.search_rounded,
+                                      size: 17,
+                                    ),
+                                    label: const Text(
+                                      'Buscar plato para esta foto',
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        if (_busy) ...[
+                          const SizedBox(height: 14),
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: studioCard,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (_busyMessage case final msg?) ...[
+                                    Text(
+                                      msg,
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                  ],
+                                  const LinearProgressIndicator(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (_status case final status?)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: Semantics(
+                              liveRegion: true,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF2B1E14),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: const Color(0xFFF59E0B),
+                                  ),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(14),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Text(
+                                        status,
+                                        style: const TextStyle(
+                                          color: Color(0xFFFCD34D),
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      if (_barcodeNotFound) ...[
+                                        const SizedBox(height: 10),
+                                        Wrap(
+                                          spacing: 8,
+                                          runSpacing: 8,
+                                          children: [
+                                            OutlinedButton.icon(
+                                              onPressed: _busy
+                                                  ? null
+                                                  : () => _photo(
+                                                      meal: false,
+                                                      direct:
+                                                          ImageSource.camera,
+                                                    ),
+                                              icon: const Icon(
+                                                Icons.document_scanner_outlined,
+                                                size: 18,
+                                              ),
+                                              label: const Text(
+                                                'Fotografiar tabla nutricional (OCR)',
+                                              ),
+                                            ),
+                                            TextButton.icon(
+                                              onPressed: _busy
+                                                  ? null
+                                                  : () async {
+                                                      final nav = Navigator.of(
+                                                        context,
+                                                      );
+                                                      final added = await nav
+                                                          .push<bool>(
+                                                            MaterialPageRoute(
+                                                              builder: (_) =>
+                                                                  SearchScreen(
+                                                                    day: widget
+                                                                        .day,
+                                                                    initialMealType:
+                                                                        widget
+                                                                            .initialMealType,
+                                                                  ),
+                                                            ),
+                                                          );
+                                                      if (added == true &&
+                                                          mounted) {
+                                                        nav.pop(true);
+                                                      }
+                                                    },
+                                              icon: const Icon(
+                                                Icons.search_rounded,
+                                                size: 18,
+                                              ),
+                                              label: const Text(
+                                                'Buscar por nombre',
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ] else if (_pendingPhoto != null) ...[
+                                        const SizedBox(height: 10),
+                                        OutlinedButton.icon(
+                                          onPressed: _busy
+                                              ? null
+                                              : () => _openLocalPlatePicker(
+                                                  _pendingPhoto!,
+                                                ),
+                                          icon: const Icon(
+                                            Icons.restaurant_menu_rounded,
+                                            size: 18,
+                                          ),
+                                          label: const Text(
+                                            'Elegir plato sin IA (local)',
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: _StudioModeTile(
+                      icon: Icons.center_focus_strong_rounded,
+                      label: 'Foto a comida',
+                      selected: _mode == _CaptureMode.food,
+                      activeColor: studioCardActive,
+                      idleColor: studioCard,
+                      onTap: _busy
+                          ? null
+                          : () => setState(() => _mode = _CaptureMode.food),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _StudioModeTile(
+                      icon: Icons.qr_code_2_rounded,
+                      label: 'Código de barras',
+                      selected: _mode == _CaptureMode.barcode,
+                      activeColor: studioCardActive,
+                      idleColor: studioCard,
+                      onTap: _busy
+                          ? null
+                          : () => setState(() => _mode = _CaptureMode.barcode),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _StudioModeTile(
+                      icon: Icons.article_outlined,
+                      label: 'Tabla nutricional',
+                      selected: _mode == _CaptureMode.label,
+                      activeColor: studioCardActive,
+                      idleColor: studioCard,
+                      onTap: _busy
+                          ? null
+                          : () => setState(() => _mode = _CaptureMode.label),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _StudioModeTile(
+                      icon: Icons.photo_library_outlined,
+                      label: 'Galería',
+                      selected: false,
+                      activeColor: studioCardActive,
+                      idleColor: studioCard,
+                      onTap: _busy ? null : _triggerGallery,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Center(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    IconButton(
+                      tooltip: 'Escribir o describir',
+                      onPressed: _busy ? null : _openManualEntrySheet,
+                      style: IconButton.styleFrom(
+                        backgroundColor: studioCard,
+                        foregroundColor: Colors.white70,
+                        minimumSize: const Size.square(44),
+                      ),
+                      icon: const Icon(Icons.keyboard_alt_outlined, size: 20),
+                    ),
+                    const SizedBox(width: 24),
+                    Tooltip(
+                      message: switch (_mode) {
+                        _CaptureMode.food => 'Tomar foto a comida',
+                        _CaptureMode.barcode => 'Abrir escáner',
+                        _CaptureMode.label => 'Fotografiar tabla nutricional',
+                      },
+                      child: GestureDetector(
+                        onTap: _busy ? null : _triggerShutter,
+                        child: Container(
+                          width: 72,
+                          height: 72,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: Colors.white54,
+                              width: 3,
+                            ),
+                          ),
+                          padding: const EdgeInsets.all(5),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: _busy ? Colors.white38 : Colors.white,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 24),
+                    IconButton(
+                      tooltip: 'Elegir de la galería',
+                      onPressed: _busy ? null : _triggerGallery,
+                      style: IconButton.styleFrom(
+                        backgroundColor: studioCard,
+                        foregroundColor: Colors.white70,
+                        minimumSize: const Size.square(44),
+                      ),
+                      icon: const Icon(Icons.photo_library_outlined, size: 20),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
       ),
     );
   }
+}
+
+class _StudioModeTile extends StatelessWidget {
+  const _StudioModeTile({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.activeColor,
+    required this.idleColor,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final Color activeColor;
+  final Color idleColor;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = selected ? const Color(0xFF0F131A) : Colors.white;
+    return Material(
+      color: selected ? activeColor : idleColor,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 20, color: fg),
+              const SizedBox(height: 5),
+              Text(
+                label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: fg,
+                  fontSize: 10.5,
+                  height: 1.15,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CaptureFocusPainter extends CustomPainter {
+  const _CaptureFocusPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const corner = 26.0;
+    const stroke = 3.0;
+    final paint = Paint()
+      ..color = Colors.white70
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round;
+    final w = size.width;
+    final h = size.height;
+    final path = Path()
+      ..moveTo(0, corner)
+      ..lineTo(0, 0)
+      ..lineTo(corner, 0)
+      ..moveTo(w - corner, 0)
+      ..lineTo(w, 0)
+      ..lineTo(w, corner)
+      ..moveTo(w, h - corner)
+      ..lineTo(w, h)
+      ..lineTo(w - corner, h)
+      ..moveTo(corner, h)
+      ..lineTo(0, h)
+      ..lineTo(0, h - corner);
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _BarcodeCamera extends StatefulWidget {

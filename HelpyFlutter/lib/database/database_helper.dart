@@ -794,6 +794,25 @@ class DatabaseHelper {
     });
   }
 
+  Future<int> updateFoodLog(int userId, FoodLog log) async {
+    if (log.id == null) return 0;
+    final db = await database;
+    return db.update(
+      'food_logs',
+      {
+        'name': log.name,
+        'calories': log.calories,
+        'protein': log.protein,
+        'carbs': log.carbs,
+        'fat': log.fat,
+        'meal_type': log.mealType,
+        'timestamp': log.timestamp,
+      },
+      where: 'id = ? AND user_id = ?',
+      whereArgs: [log.id, userId],
+    );
+  }
+
   Future<Uint8List?> getFoodPhoto(int userId, int id) async {
     final db = await database;
     final rows = await db.query(

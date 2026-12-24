@@ -30,7 +30,14 @@ registerHooks({
   },
 });
 
-const { default: worker, DailyBudget } = await import('./worker.mjs');
+const {
+  default: worker,
+  DailyBudget,
+  normalizeGtin13,
+  mod10Valid,
+  gs1RegionForBarcode,
+  atwaterCheck,
+} = await import('./worker.mjs');
 
 const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
 const pngBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0]);
@@ -146,7 +153,10 @@ test('returns 503 when key or quota config is missing/invalid and 429 on CLIENT_
   );
   assert.equal(res.status, 503);
 
-  const badQuota = createEnv({ dailyLimit: '101' }).env;
+  const okLimit = createEnv({ dailyLimit: '200' }).env;
+  assert.equal(okLimit.DAILY_PHOTO_LIMIT, '200');
+
+  const badQuota = createEnv({ dailyLimit: '501' }).env;
   res = await worker.fetch(
     new Request('https://example.com/estimate', {
       method: 'POST',
@@ -358,17 +368,31 @@ test('exposes GET /health status without secrets and merges duplicate catalog in
 
   const healthRes = await worker.fetch(
     new Request('https://example.com/health', { method: 'GET' }),
-    createEnv().env,
+    createEnv({ dailyLimit: '200' }).env,
   );
   assert.equal(healthRes.status, 200);
   const health = await healthRes.json();
   assert.equal(health.ok, true);
-  assert.equal(health.model, 'gemini-3.1-flash-lite');
+  assert.equal(health.model, 'gemini-3.5-flash-lite');
+  assert.equal(health.dailyLimit, 200);
+  assert.equal(health.exercisesSize, 124);
   assert.equal(health.configured, true);
-  assert.ok(health.catalogSize >= 60);
+  assert.ok(health.catalogSize >= 225);
 
-  globalThis.fetch = async () =>
-    Response.json({
+  let capturedUrl = '';
+  let capturedInit;
+  let calls = 0;
+  globalThis.fetch = async (url, init) => {
+    calls++;
+    capturedUrl = String(url);
+    capturedInit = init;
+    if (calls === 1) {
+      return new Response('busy', { status: 503 });
+    }
+    if (calls === 2) {
+      return new Response('rate', { status: 429 });
+    }
+    return Response.json({
       candidates: [
         {
           content: {
@@ -388,18 +412,269 @@ test('exposes GET /health status without secrets and merges duplicate catalog in
         },
       ],
     });
+  };
+  const vertexEnv = createEnv({ apiKey: 'AQ.fakeKey', dailyLimit: '200' }).env;
   const res = await worker.fetch(
     new Request('https://example.com/estimate', {
       method: 'POST',
       headers: { 'Content-Type': 'image/jpeg' },
       body: jpegBytes,
     }),
-    createEnv().env,
+    vertexEnv,
   );
   assert.equal(res.status, 200);
+  assert.equal(calls, 3);
+  assert.equal(
+    capturedUrl,
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent',
+  );
+  const sentBody = JSON.parse(capturedInit.body);
+  assert.equal(sentBody.contents[0].role, 'user');
+  assert.equal(sentBody.generationConfig.thinkingConfig.thinkingBudget, 0);
+  assert.equal(sentBody.generationConfig.responseSchema.type, 'OBJECT');
+  assert.equal(sentBody.generationConfig.responseSchema.properties.ingredients.items.properties.id.enum, undefined);
+  assert.equal(capturedInit.headers['x-goog-api-key'], 'AQ.fakeKey');
   const data = await res.json();
   assert.equal(data.ingredients.length, 1);
   assert.equal(data.ingredients[0].id, 'rice');
   assert.equal(data.ingredients[0].grams, 150);
   assert.equal(data.ingredients[0].confidence, 0.8);
+
+  globalThis.fetch = async () =>
+    Response.json({
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                text: JSON.stringify({
+                  identified: true,
+                  name: 'Pecho y triceps',
+                  location: 'Gimnasio',
+                  days: [1, 4],
+                  exercises: [
+                    { id: 'Barbell_Bench_Press_-_Medium_Grip', sets: 4, reps: 10, loadKg: 60 },
+                    { id: 'Pushups', sets: 3, reps: 15, loadKg: 0 },
+                  ],
+                }),
+              },
+            ],
+          },
+        },
+      ],
+    });
+  const routineRes = await worker.fetch(
+    new Request('https://example.com/routine', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Lunes y Jueves press banca 4x10 y flexiones 3x15', weightKg: 72 }),
+    }),
+    createEnv({ dailyLimit: '100' }).env,
+  );
+  assert.equal(routineRes.status, 200);
+  const routineData = await routineRes.json();
+  assert.equal(routineData.name, 'Pecho y triceps');
+  assert.equal(routineData.location, 'Gimnasio');
+  assert.deepEqual(routineData.days, [1, 4]);
+  assert.equal(routineData.exercises.length, 2);
+  assert.equal(routineData.exercises[0].id, 'Barbell_Bench_Press_-_Medium_Grip');
+});
+
+test('GTIN-13 normalization, GS1 Mod-10, region routing, and Atwater fiber check', () => {
+  assert.equal(mod10Valid('7750243000109'), true);
+  assert.equal(mod10Valid('7750243000100'), false);
+  // UPC-A (12 digits) pads leading 0 to GTIN-13.
+  assert.equal(normalizeGtin13('012345678905'), '0012345678905');
+  // UPC-E expands to UPC-A then GTIN-13.
+  assert.equal(normalizeGtin13('04252614', 'UPCE'), '0042100005264');
+  assert.equal(gs1RegionForBarcode('7750243000109'), 'PE');
+  assert.equal(gs1RegionForBarcode('7801234567895'), 'CL');
+  assert.equal(gs1RegionForBarcode('7861234567893'), 'EC');
+
+  // High-fiber bar: 4*10 + 4*(25-10) + 2*10 + 9*5 = 40+60+20+45 = 165 kcal
+  assert.equal(atwaterCheck(165, 10, 25, 5, 10).ok, true);
+  assert.equal(atwaterCheck(500, 10, 10, 5, 0).ok, false);
+});
+
+test('GET /barcode cascade resolves L2 Supabase, L3 OFF, L4 FatSecret, and L5 miss', async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  // Invalid Mod-10 -> 422
+  let res = await worker.fetch(
+    new Request('https://example.com/barcode/7750243000100'),
+    createEnv().env,
+  );
+  assert.equal(res.status, 422);
+
+  // L2 Supabase hit
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('/rpc/resolve_barcode_l2')) {
+      return Response.json({
+        gtin13: '7750243000109',
+        canonical_name: 'Leche Gloria Evaporada',
+        brand_name: 'Gloria',
+        base_unit: 'ml',
+        trust_tier: 'COMMUNITY_VERIFIED',
+        per_100g: { energy_kcal: 134, protein_g: 6.8, carbs_g: 10, fat_g: 7.6 },
+        servings: [],
+      });
+    }
+    throw new Error('Unexpected fetch ' + url);
+  };
+  const l2Env = {
+    ...createEnv().env,
+    SUPABASE_URL: 'https://supa.example.com',
+    SUPABASE_PUBLISHABLE_KEY: 'sb_pub_test',
+  };
+  res = await worker.fetch(new Request('https://example.com/barcode/7750243000109'), l2Env);
+  assert.equal(res.status, 200);
+  let body = await res.json();
+  assert.equal(body.found, true);
+  assert.equal(body.sourceLayer, 'L2_SUPABASE');
+  assert.equal(body.region, 'PE');
+
+  // L3 OFF hit when L2 returns null
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('world.openfoodfacts.org')) {
+      return Response.json({
+        status: 1,
+        product: {
+          product_name_es: 'Avena integral',
+          brands: 'Quaker',
+          serving_size: '40 g',
+          nutriments: {
+            'energy-kcal_100g': 375,
+            proteins_100g: 13,
+            carbohydrates_100g: 66,
+            fiber_100g: 9,
+            fat_100g: 7,
+            sodium_100g: 0.01,
+          },
+        },
+      });
+    }
+    return new Response('not found', { status: 404 });
+  };
+  res = await worker.fetch(new Request('https://example.com/barcode/7750243000109'), createEnv().env);
+  assert.equal(res.status, 200);
+  body = await res.json();
+  assert.equal(body.found, true);
+  assert.equal(body.sourceLayer, 'L3_OFF_LIVE');
+  assert.equal(body.per100g.sodiumMg, 10);
+  assert.equal(body.atwaterOk, true);
+
+  // L4 FatSecret hit when OFF misses
+  globalThis.fetch = async (url) => {
+    const s = String(url);
+    if (s.includes('oauth.fatsecret.com')) {
+      return Response.json({ access_token: 'fs_tok', expires_in: 3600 });
+    }
+    if (s.includes('platform.fatsecret.com')) {
+      assert.ok(s.includes('region=PE'));
+      assert.ok(s.includes('language=es'));
+      return Response.json({
+        food: {
+          food_name: 'Galleta Soda',
+          brand_name: 'Field',
+          servings: {
+            serving: {
+              metric_serving_amount: '25',
+              metric_serving_unit: 'g',
+              serving_description: '1 paquete',
+              calories: '110',
+              protein: '2.5',
+              carbohydrate: '18',
+              fat: '3',
+            },
+          },
+        },
+      });
+    }
+    return new Response('not found', { status: 404 });
+  };
+  const fsEnv = {
+    ...createEnv().env,
+    FATSECRET_CLIENT_ID: 'id',
+    FATSECRET_CLIENT_SECRET: 'sec',
+  };
+  res = await worker.fetch(new Request('https://example.com/barcode/7750243000109'), fsEnv);
+  assert.equal(res.status, 200);
+  body = await res.json();
+  assert.equal(body.found, true);
+  assert.equal(body.sourceLayer, 'L4_FATSECRET_V3');
+  assert.equal(body.per100g.energyKcal, 440);
+
+  // L5 miss triggers Scan-to-Add OCR
+  globalThis.fetch = async () => new Response('not found', { status: 404 });
+  res = await worker.fetch(new Request('https://example.com/barcode/7750243000109'), createEnv().env);
+  assert.equal(res.status, 200);
+  body = await res.json();
+  assert.equal(body.found, false);
+  assert.equal(body.sourceLayer, 'L5_MISS');
+  assert.equal(body.actionRequired, 'TRIGGER_LABEL_OCR');
+});
+
+test('POST /label normalizes per-serving values to 100g and GET /foods/search resolves LATAM synonyms', async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  globalThis.fetch = async () =>
+    Response.json({
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                text: JSON.stringify({
+                  identified: true,
+                  name: 'Yogurt griego',
+                  brand: 'Gloria',
+                  basis: 'serving',
+                  servingSize: 125,
+                  servingUnit: 'g',
+                  energyKcal: 100,
+                  proteinG: 10,
+                  carbsG: 6,
+                  fiberG: 0,
+                  fatG: 4,
+                  sodiumMg: 50,
+                }),
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+  const labelRes = await worker.fetch(
+    new Request('https://example.com/label', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'image/jpeg',
+        'X-Helpy-GTIN13': '7750243000109',
+      },
+      body: jpegBytes,
+    }),
+    createEnv().env,
+  );
+  assert.equal(labelRes.status, 200);
+  const label = await labelRes.json();
+  assert.equal(label.sourceLayer, 'L5_GEMINI_OCR');
+  assert.equal(label.gtin13, '7750243000109');
+  assert.equal(label.per100g.energyKcal, 80);
+  assert.equal(label.per100g.proteinG, 8);
+  assert.equal(label.atwaterOk, true);
+
+  const searchRes = await worker.fetch(
+    new Request('https://example.com/foods/search?q=aguacate&region=PE'),
+    createEnv().env,
+  );
+  assert.equal(searchRes.status, 200);
+  const search = await searchRes.json();
+  assert.ok(search.results.some((r) => r.id === 'avocado' || r.name.toLowerCase().includes('palta')));
 });

@@ -206,11 +206,82 @@ String normalizeFoodDisplayName({
   return name.trim();
 }
 
+String gs1RegionForBarcode(String gtin13, {String fallback = 'PE'}) {
+  final prefix = gtin13.length >= 3 ? gtin13.substring(0, 3) : '';
+  return switch (prefix) {
+    '775' => 'PE',
+    '777' => 'BO',
+    '778' || '779' => 'AR',
+    '780' => 'CL',
+    '784' => 'PY',
+    '786' => 'EC',
+    '770' || '771' => 'CO',
+    '750' => 'MX',
+    '840' || '841' || '842' || '843' => 'ES',
+    _ => fallback,
+  };
+}
+
+/// Atwater traffic light validator accounting for 2 kcal/g dietary fiber.
+({bool ok, double deltaPct, double estimatedKcal}) atwaterCheck(
+  double kcal,
+  double protein,
+  double carbs,
+  double fat, {
+  double fiber = 0,
+}) {
+  if (!kcal.isFinite ||
+      !protein.isFinite ||
+      !carbs.isFinite ||
+      !fat.isFinite ||
+      kcal < 0 ||
+      kcal > 950 ||
+      protein < 0 ||
+      carbs < 0 ||
+      fat < 0) {
+    return (ok: false, deltaPct: 100, estimatedKcal: 0);
+  }
+  final fib = fiber.isFinite && fiber > 0 ? fiber : 0.0;
+  final netCarbs = (carbs - fib).clamp(0.0, 100.0);
+  final est = 4.0 * protein + 4.0 * netCarbs + 2.0 * fib + 9.0 * fat;
+  if (kcal < 25 && est < 35) {
+    return (ok: true, deltaPct: 0, estimatedKcal: est);
+  }
+  final denom = kcal < 1 ? 1.0 : kcal;
+  final delta = ((kcal - est).abs() / denom) * 100.0;
+  return (ok: delta <= 25.0, deltaPct: delta, estimatedKcal: est);
+}
+
+class BarcodeLookupOutcome {
+  const BarcodeLookupOutcome({
+    required this.gtin13,
+    required this.region,
+    required this.sourceLayer,
+    this.food,
+    this.actionRequired,
+    this.prefillName,
+    this.prefillBrand,
+    this.atwaterOk = true,
+  });
+
+  final String gtin13;
+  final String region;
+  final String sourceLayer;
+  final FoodResult? food;
+  final String? actionRequired;
+  final String? prefillName;
+  final String? prefillBrand;
+  final bool atwaterOk;
+}
+
 class FoodSearchService {
   static final instance = FoodSearchService._();
+  static const _defaultEdgeEndpoint = String.fromEnvironment('HELPY_PHOTO_API');
+
   FoodSearchService._()
     : _lookupBarcode = null,
       _cacheBarcode = null,
+      _edgeEndpoint = _defaultEdgeEndpoint,
       _now = DateTime.now,
       _retryDelay = const Duration(milliseconds: 400);
 
@@ -219,12 +290,14 @@ class FoodSearchService {
     http.Client? client,
     Future<String?> Function(String code)? lookupBarcode,
     Future<void> Function(String code, String details)? cacheBarcode,
+    String edgeEndpoint = '',
     DateTime Function()? now,
     Duration retryDelay = Duration.zero,
   }) : this._withDeps(
          client: client,
          lookupBarcode: lookupBarcode,
          cacheBarcode: cacheBarcode,
+         edgeEndpoint: edgeEndpoint,
          now: now ?? DateTime.now,
          retryDelay: retryDelay,
        );
@@ -233,6 +306,7 @@ class FoodSearchService {
     required this._client,
     required this._lookupBarcode,
     required this._cacheBarcode,
+    required this._edgeEndpoint,
     required this._now,
     required this._retryDelay,
   });
@@ -240,6 +314,7 @@ class FoodSearchService {
   http.Client? _client;
   final Future<String?> Function(String code)? _lookupBarcode;
   final Future<void> Function(String code, String details)? _cacheBarcode;
+  final String _edgeEndpoint;
   final DateTime Function() _now;
   final Duration _retryDelay;
   DateTime? _rateLimitedUntil;
@@ -397,6 +472,199 @@ class FoodSearchService {
     return products.map(_fromProduct).whereType<FoodResult>().toList();
   }
 
+  Uri? _edgeUri(String route, [Map<String, String>? query]) {
+    final base = Uri.tryParse(_edgeEndpoint.trim());
+    if (base == null ||
+        base.scheme != 'https' ||
+        base.host.isEmpty ||
+        base.userInfo.isNotEmpty) {
+      return null;
+    }
+    return Uri.https(
+      base.authority,
+      route,
+      query?.isEmpty == true ? null : query,
+    );
+  }
+
+  Future<BarcodeLookupOutcome?> _tryEdgeBarcode(
+    String gtin13,
+    String region,
+  ) async {
+    final uri = _edgeUri('/barcode/$gtin13', {'region': region});
+    if (uri == null) return null;
+    try {
+      final response = await (_client ??= http.Client())
+          .get(uri, headers: _headers)
+          .timeout(const Duration(seconds: 6));
+      if (response.statusCode != 200) return null;
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      if (decoded is! Map<String, dynamic>) return null;
+      final layer = (decoded['sourceLayer'] as String?) ?? 'L2_EDGE';
+      if (decoded['found'] == true && decoded['per100g'] is Map) {
+        final per = decoded['per100g'] as Map;
+        final kcal = (per['energyKcal'] as num?)?.toDouble() ?? 0;
+        final p = (per['proteinG'] as num?)?.toDouble() ?? 0;
+        final c = (per['carbsG'] as num?)?.toDouble() ?? 0;
+        final f = (per['fatG'] as num?)?.toDouble() ?? 0;
+        final name = (decoded['productName'] as String?)?.trim() ?? '';
+        if (name.isEmpty) return null;
+        final brand = cleanProductBrand(decoded['brandName'] as String?);
+        final unit = (decoded['baseUnit'] as String?) == 'ml' ? 'ml' : 'g';
+        final servingSize = (decoded['servingSize'] as String?)?.trim();
+        final displayName = normalizeFoodDisplayName(
+          rawName: name,
+          rawBrand: brand,
+          quantity: servingSize,
+          unit: unit,
+        );
+        final sourceLabel = switch (layer) {
+          'L2_SUPABASE' => 'Helpy Cloud',
+          'L4_FATSECRET_V3' => 'FatSecret',
+          _ => 'Open Food Facts',
+        };
+        final food = FoodResult(
+          name: displayName,
+          brand: brand,
+          serving: '100 $unit',
+          source: sourceLabel,
+          description: servingSize != null && servingSize.isNotEmpty
+              ? 'Porción sugerida: $servingSize'
+              : null,
+          calories: kcal,
+          protein: p,
+          carbs: c,
+          fat: f,
+        );
+        final rawToCache = jsonEncode({
+          'product_name_es': displayName,
+          'brands': brand,
+          'product_quantity_unit': unit,
+          'serving_size': servingSize,
+          'nutriments': {
+            'energy-kcal_100g': kcal,
+            'proteins_100g': p,
+            'carbohydrates_100g': c,
+            'fat_100g': f,
+          },
+        });
+        try {
+          if (_cacheBarcode != null) {
+            await _cacheBarcode(gtin13, rawToCache);
+          } else {
+            await DatabaseHelper.instance.cacheBarcode(gtin13, rawToCache);
+          }
+        } catch (_) {}
+        return BarcodeLookupOutcome(
+          gtin13: gtin13,
+          region: region,
+          sourceLayer: layer,
+          food: food,
+          atwaterOk: decoded['atwaterOk'] != false,
+        );
+      }
+      if (decoded['actionRequired'] == 'TRIGGER_LABEL_OCR') {
+        final prefill = decoded['prefill'];
+        return BarcodeLookupOutcome(
+          gtin13: gtin13,
+          region: region,
+          sourceLayer: layer,
+          actionRequired: 'TRIGGER_LABEL_OCR',
+          prefillName: prefill is Map ? prefill['productName'] as String? : null,
+          prefillBrand: prefill is Map ? prefill['brandName'] as String? : null,
+        );
+      }
+    } catch (_) {
+      // Fall back to direct OFF lookup if Edge API is offline or unreachable.
+    }
+    return null;
+  }
+
+  /// Stores a validated Scan-to-Add OCR product locally so future scans resolve in <2 ms offline.
+  Future<void> cacheResolvedFood(String rawCode, FoodResult food) async {
+    final gtin = normalizeRetailBarcode(rawCode) ?? rawCode.trim();
+    if (!RegExp(r'^\d{8,14}$').hasMatch(gtin)) return;
+    final unit = food.serving?.toLowerCase().contains('ml') == true ? 'ml' : 'g';
+    final encoded = jsonEncode({
+      'product_name_es': food.name,
+      'brands': food.brand,
+      'product_quantity_unit': unit,
+      'serving_size': food.serving,
+      'nutriments': {
+        'energy-kcal_100g': food.calories,
+        'proteins_100g': food.protein,
+        'carbohydrates_100g': food.carbs,
+        'fat_100g': food.fat,
+      },
+    });
+    if (_cacheBarcode != null) {
+      await _cacheBarcode(gtin, encoded);
+    } else {
+      await DatabaseHelper.instance.cacheBarcode(gtin, encoded);
+    }
+  }
+
+  Future<BarcodeLookupOutcome> byBarcodeDetailed(String code) async {
+    final clean = code.trim();
+    final region = gs1RegionForBarcode(clean);
+    if (!RegExp(r'^\d{8,14}$').hasMatch(clean)) {
+      return BarcodeLookupOutcome(
+        gtin13: clean,
+        region: region,
+        sourceLayer: 'INVALID',
+      );
+    }
+    // L1: SQLite local cache (<2 ms, $0)
+    try {
+      final cached = await (_lookupBarcode != null
+          ? _lookupBarcode(clean)
+          : DatabaseHelper.instance.lookupBarcode(clean));
+      if (cached != null) {
+        final result = _fromProduct(jsonDecode(cached));
+        if (result != null) {
+          return BarcodeLookupOutcome(
+            gtin13: clean,
+            region: region,
+            sourceLayer: 'L1_SQLITE',
+            food: result,
+          );
+        }
+      }
+    } catch (_) {}
+
+    // L2-L4: Helpy Edge Cascade (Edge Cache -> Supabase L2 -> OFF L3 -> FatSecret L4)
+    final edge = await _tryEdgeBarcode(clean, region);
+    if (edge != null) {
+      if (edge.food != null || edge.sourceLayer == 'L5_MISS') {
+        return edge;
+      }
+    }
+
+    // Direct L3 OFF fallback when Edge API isn't configured or unreachable.
+    final fallback = await _lookupOrFetchBarcode(clean);
+    if (fallback != null) {
+      final check = atwaterCheck(
+        fallback.calories,
+        fallback.protein,
+        fallback.carbs,
+        fallback.fat,
+      );
+      return BarcodeLookupOutcome(
+        gtin13: clean,
+        region: region,
+        sourceLayer: 'L3_OFF_DIRECT',
+        food: fallback,
+        atwaterOk: check.ok,
+      );
+    }
+    return BarcodeLookupOutcome(
+      gtin13: clean,
+      region: region,
+      sourceLayer: 'L5_MISS',
+      actionRequired: 'TRIGGER_LABEL_OCR',
+    );
+  }
+
   Future<FoodResult?> byBarcode(String code) {
     final clean = code.trim();
     if (!RegExp(r'^\d{8,14}$').hasMatch(clean)) {
@@ -405,11 +673,13 @@ class FoodSearchService {
     final inFlight = _inFlightBarcodes[clean];
     if (inFlight != null) return inFlight;
     late final Future<FoodResult?> request;
-    request = _lookupOrFetchBarcode(clean).whenComplete(() {
-      if (identical(_inFlightBarcodes[clean], request)) {
-        _inFlightBarcodes.remove(clean);
-      }
-    });
+    request = byBarcodeDetailed(clean)
+        .then((outcome) => outcome.food)
+        .whenComplete(() {
+          if (identical(_inFlightBarcodes[clean], request)) {
+            _inFlightBarcodes.remove(clean);
+          }
+        });
     _inFlightBarcodes[clean] = request;
     return request;
   }

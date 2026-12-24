@@ -112,6 +112,7 @@ class Exercise {
     this.equipment, [
     this.secondary = const [],
     this.steps = const [],
+    this.spriteId,
   ]);
 
   final String id;
@@ -120,10 +121,15 @@ class Exercise {
   final String equipment;
   final List<Muscle> secondary;
   final List<String> steps;
+  final String? spriteId;
 
   bool get isHomeFriendly =>
       equipment == 'Peso corporal' ||
       equipment == 'Mancuernas' ||
+      equipment == 'Barra fija' ||
+      equipment == 'Bandas elásticas' ||
+      equipment == 'Máquina compacta' ||
+      equipment == 'Torre / Paralelas' ||
       equipment == 'Calentamiento' ||
       equipment == 'Estiramiento';
 
@@ -141,7 +147,21 @@ class Exercise {
     'Barbell_Squat' ||
     'Front_Squat' => 0.60,
     'Inverted_Row' => 0.58,
-    'Hanging_Leg_Raise' => 0.55,
+    'Hanging_Leg_Raise' ||
+    'Hanging_Knee_Raise' ||
+    'Toes_To_Bar' ||
+    'Captains_Chair_Knee_Raise' => 0.55,
+    'Neutral_Grip_Pullups' ||
+    'Scapular_Pullups' ||
+    'Negative_Pullups' ||
+    'Commando_Pullups' => 0.90,
+    'Dead_Hang' => 0.85,
+    'Ab_Coaster_Knee_Tuck' ||
+    'Ab_Coaster_Oblique_Tuck' ||
+    'Towel_Slider_Knee_Tuck' => 0.45,
+    'Step_Up_Chair' => 0.60,
+    'Single_Leg_Glute_Bridge' => 0.52,
+    'Jump_Rope' => 0.45,
     'Glute_Bridge' => 0.48,
     'Jumping_Jacks' || 'High_Knees' => 0.45,
     'Plank_Hold' || 'Side_Plank' || 'Mountain_Climbers' => 0.42,
@@ -198,17 +218,19 @@ class Exercise {
     'Standing_Quad_Stretch' ||
     'Kneeling_Hip_Flexor_Stretch' ||
     'Worlds_Greatest_Stretch' => true,
+    'Dead_Hang' || 'Jump_Rope' => true,
     _ => false,
   };
 
   int get defaultHoldSeconds => switch (id) {
-    'Plank_Hold' || 'Wall_Sit' => 45,
+    'Plank_Hold' || 'Wall_Sit' || 'Jump_Rope' => 45,
     'Bear_Plank' || 'Plank_Shoulder_Tap' => 40,
     'Side_Plank' ||
     'Hollow_Body_Hold' ||
     'Superman_Hold' ||
     'Plank_Jacks' ||
-    'Flutter_Kicks' => 35,
+    'Flutter_Kicks' ||
+    'Dead_Hang' => 35,
     'Mountain_Climbers' || 'Jumping_Jacks' || 'High_Knees' => 30,
     'L_Sit_Hold' => 25,
     'Arm_Circles' ||
@@ -221,7 +243,8 @@ class Exercise {
     _ => 40,
   };
 
-  String photo(int position) => 'assets/exercises/$id-$position.webp';
+  String photo(int position) =>
+      'assets/exercises/${spriteId ?? id}-$position.webp';
 
   double get met => _biomechanicsById[id]?.met ?? 4.5;
   String get tempo => _biomechanicsById[id]?.tempo ?? '2-1-2';
@@ -1588,6 +1611,222 @@ const Map<String, _ExerciseBiomechanics> _biomechanicsById = {
       'Azotar las piernas y la espalda contra el suelo en la bajada.',
     ],
   ),
+  'Ab_Coaster_Knee_Tuck': _ExerciseBiomechanics(
+    met: 4.6,
+    tempo: '2-1-2',
+    breathing: 'Exhala al llevar las rodillas al pecho e inhala al bajar sin chocar topes.',
+    commonMistakes: [
+      'Impulsar con los brazos o espalda baja en lugar de flexionar la pelvis.',
+      'Dejar caer el carro bruscamente al fondo del riel.',
+    ],
+  ),
+  'Ab_Coaster_Oblique_Tuck': _ExerciseBiomechanics(
+    met: 4.6,
+    tempo: '2-1-2',
+    breathing: 'Exhala al dirigir la cadera hacia un lado y controla el retorno.',
+    commonMistakes: [
+      'Girar los hombros y brazos en lugar de rotar la pelvis.',
+      'Recortar el recorrido superior donde contrae el oblicuo.',
+    ],
+  ),
+  'Towel_Slider_Knee_Tuck': _ExerciseBiomechanics(
+    met: 5.0,
+    tempo: '2-0-2',
+    breathing: 'Exhala deslizando rodillas al pecho e inhala al extender a plancha.',
+    commonMistakes: [
+      'Hundir la espalda baja cuando los pies vuelven atrás.',
+      'Elevar en exceso los glúteos desde el inicio.',
+    ],
+  ),
+  'Captains_Chair_Knee_Raise': _ExerciseBiomechanics(
+    met: 4.5,
+    tempo: '2-1-2',
+    breathing: 'Exhala al enrollar la pelvis arriba e inhala al descender lento.',
+    commonMistakes: [
+      'Balancear las piernas usando impulso de flexores de cadera.',
+      'Despegar la espalda del respaldo en la fase concéntrica.',
+    ],
+  ),
+  'Hanging_Knee_Raise': _ExerciseBiomechanics(
+    met: 4.7,
+    tempo: '2-1-2',
+    breathing: 'Exhala al subir rodillas sobre la cintura e inhala controlando el descenso.',
+    commonMistakes: [
+      'Columpiar el torso hacia adelante y atrás en barra.',
+      'No retrovertir la pelvis al final de la subida.',
+    ],
+  ),
+  'Toes_To_Bar': _ExerciseBiomechanics(
+    met: 5.6,
+    tempo: '1-0-2',
+    breathing: 'Exhala arriba al acercar empeines a la barra e inhala en la bajada.',
+    commonMistakes: [
+      'Perder tensión dorsal y sacudir los hombros al bajar.',
+      'Doblar rodillas sin controlar la bajada excéntrica.',
+    ],
+  ),
+  'Neutral_Grip_Pullups': _ExerciseBiomechanics(
+    met: 5.8,
+    tempo: '2-1-2',
+    breathing: 'Inhala colgado y exhala tirando el pecho hacia los manerales paralelos.',
+    commonMistakes: [
+      'Encoger los hombros hacia las orejas en lugar de deprimir escápulas.',
+      'Quedarse a medio recorrido sin extender los codos abajo.',
+    ],
+  ),
+  'Dead_Hang': _ExerciseBiomechanics(
+    met: 3.2,
+    tempo: 'Isométrico',
+    breathing: 'Respira lento y profundo manteniendo escápulas activas o estables.',
+    commonMistakes: [
+      'Soltar de golpe el agarre fatigado sin apoyar pies.',
+      'Arquear en exceso la lumbar al dejar piernas adelantadas.',
+    ],
+  ),
+  'Scapular_Pullups': _ExerciseBiomechanics(
+    met: 4.2,
+    tempo: '2-2-2',
+    breathing: 'Inhala abajo relajando escápulas y exhala subiendo con brazos rectos.',
+    commonMistakes: [
+      'Doblar los codos convirtiendo el ejercicio en dominada parcial.',
+      'Mirar al techo forzando el cuello.',
+    ],
+  ),
+  'Negative_Pullups': _ExerciseBiomechanics(
+    met: 5.2,
+    tempo: '0-1-5',
+    breathing: 'Mantén aire contenido al iniciar arriba y exhala suave al descender en 4-5 s.',
+    commonMistakes: [
+      'Caer rápido desde la mitad del recorrido.',
+      'Soltar el abdomen al llegar abajo.',
+    ],
+  ),
+  'Commando_Pullups': _ExerciseBiomechanics(
+    met: 6.0,
+    tempo: '2-1-2',
+    breathing: 'Exhala llevando hombro alterno hacia la barra e inhala al extender.',
+    commonMistakes: [
+      'No alternar el lado de paso de cabeza en cada repetición.',
+      'Cruzar las piernas para balancearse.',
+    ],
+  ),
+  'Band_Pull_Apart': _ExerciseBiomechanics(
+    met: 3.6,
+    tempo: '2-1-2',
+    breathing: 'Exhala al juntar escápulas separando manos e inhala al volver sin perder tensión.',
+    commonMistakes: [
+      'Encoger trapecio superior llevando hombros al cuello.',
+      'Doblar los codos en exceso para vencer una banda muy dura.',
+    ],
+  ),
+  'Band_Row': _ExerciseBiomechanics(
+    met: 4.0,
+    tempo: '2-1-2',
+    breathing: 'Exhala tirando codos atrás cerca de costillas e inhala al extender.',
+    commonMistakes: [
+      'Inclinar el torso atrás para compensar tensión final de la banda.',
+      'Dejar que la banda pierda tensión en el inicio del movimiento.',
+    ],
+  ),
+  'Band_Chest_Press': _ExerciseBiomechanics(
+    met: 4.2,
+    tempo: '2-1-2',
+    breathing: 'Inhala con codos atrás y exhala al juntar manos al frente sin encoger hombros.',
+    commonMistakes: [
+      'Adelantar los hombros al final del empuje.',
+      'Dejar que el elástico roce el cuello o se deslice arriba.',
+    ],
+  ),
+  'Band_Bicep_Curl': _ExerciseBiomechanics(
+    met: 3.6,
+    tempo: '2-1-2',
+    breathing: 'Exhala al flexionar arriba e inhala bajando lento contra la goma.',
+    commonMistakes: [
+      'Mover los codos hacia adelante o mecer la cadera.',
+      'No fijar bien la banda bajo ambos pies.',
+    ],
+  ),
+  'Band_Tricep_Pushdown': _ExerciseBiomechanics(
+    met: 3.6,
+    tempo: '2-1-2',
+    breathing: 'Exhala bloqueando tríceps abajo e inhala al subir antebrazos a 90°.',
+    commonMistakes: [
+      'Separar los codos de los costados.',
+      'Inclinar el torso sobre las manos usando peso corporal.',
+    ],
+  ),
+  'Band_Lateral_Raise': _ExerciseBiomechanics(
+    met: 3.8,
+    tempo: '2-1-2',
+    breathing: 'Exhala elevando los brazos hasta la línea de hombros e inhala controlado.',
+    commonMistakes: [
+      'Subir por encima de la horizontal con hombros encogidos.',
+      'Rotar las muñecas hacia abajo al cansarse.',
+    ],
+  ),
+  'Band_Monster_Walk': _ExerciseBiomechanics(
+    met: 4.5,
+    tempo: 'Controlado',
+    breathing: 'Respira continuo manteniendo tensión en glúteo medio en cada paso.',
+    commonMistakes: [
+      'Dejar que las rodillas colapsen hacia adentro al apoyar el pie.',
+      'Arrastrar pies cerrándolos del todo y perdiendo resistencia.',
+    ],
+  ),
+  'Kettlebell_Swing': _ExerciseBiomechanics(
+    met: 7.4,
+    tempo: 'Explosivo cadera',
+    breathing: 'Inhala en el retroceso de cadera y exhala seco al extender glúteos de pie.',
+    commonMistakes: [
+      'Convertir la bisagra de cadera en sentadilla de rodillas.',
+      'Levantar la pesa con los hombros en lugar de impulsarla desde la cadera.',
+    ],
+  ),
+  'Dumbbell_Floor_Press': _ExerciseBiomechanics(
+    met: 4.5,
+    tempo: '2-1-1',
+    breathing: 'Inhala tocando suave con tríceps el suelo y exhala al empujar.',
+    commonMistakes: [
+      'Rebotar los codos bruscamente contra el piso.',
+      'Abrir los codos a 90° generando estrés en hombros.',
+    ],
+  ),
+  'Dumbbell_Thruster': _ExerciseBiomechanics(
+    met: 7.5,
+    tempo: '2-0-X',
+    breathing: 'Inhala en la sentadilla y exhala potente al empujar mancuernas sobre la cabeza.',
+    commonMistakes: [
+      'Empujar con brazos antes de extender piernas y cadera.',
+      'Perder firmeza abdominal arqueando la espalda arriba.',
+    ],
+  ),
+  'Jump_Rope': _ExerciseBiomechanics(
+    met: 8.8,
+    tempo: 'Rítmico',
+    breathing: 'Respira nasal y rítmico saltando suave sobre la punta de los pies.',
+    commonMistakes: [
+      'Saltar demasiado alto doblando las rodillas hacia atrás.',
+      'Girar con los hombros en lugar de mover las muñecas cerca de caderas.',
+    ],
+  ),
+  'Step_Up_Chair': _ExerciseBiomechanics(
+    met: 5.5,
+    tempo: '2-1-2',
+    breathing: 'Exhala empujando con la pierna apoyada arriba e inhala al bajar lento.',
+    commonMistakes: [
+      'Impulsarse con el pie de atrás en lugar de trabajar la pierna delantera.',
+      'Usar una silla inestable o resbaladiza.',
+    ],
+  ),
+  'Single_Leg_Glute_Bridge': _ExerciseBiomechanics(
+    met: 4.0,
+    tempo: '2-1-2',
+    breathing: 'Exhala extendiendo cadera arriba sin rotar pelvis e inhala al bajar.',
+    commonMistakes: [
+      'Compensar hiperextendiendo la zona lumbar.',
+      'Dejar caer un lado de la pelvis por falta de control lateral.',
+    ],
+  ),
 };
 
 double estimatedExerciseKcal({
@@ -2806,6 +3045,318 @@ const exercises = [
       'Eleva simultáneamente piernas rectas y torso buscando tocar puntas.',
       'Desciende lento hasta casi rozar el suelo manteniendo control abdominal.',
     ],
+  ),
+  Exercise(
+    'Ab_Coaster_Knee_Tuck',
+    'Deslizador abdominal de rodillas (Ab Coaster)',
+    Muscle.core,
+    'Máquina compacta',
+    [Muscle.obliques, Muscle.quads],
+    [
+      'Apoya rodillas en el carro acolchado y sujeta firmemente los manerales superiores.',
+      'Contrae el abdomen inferior para deslizar las rodillas hacia el pecho en arco.',
+      'Desciende controlando el carro sin chocar ni arquear la espalda baja.',
+    ],
+    'Ab_Wheel_Rollout',
+  ),
+  Exercise(
+    'Ab_Coaster_Oblique_Tuck',
+    'Oblicuos en deslizador abdominal',
+    Muscle.obliques,
+    'Máquina compacta',
+    [Muscle.core],
+    [
+      'Orienta el carro o la pelvis ligeramente a un lado manteniendo agarre estable.',
+      'Aproxima las rodillas hacia el costado del pecho activando el oblicuo.',
+      'Alterna o completa las repeticiones de cada lado con descenso lento.',
+    ],
+    'Russian_Twist',
+  ),
+  Exercise(
+    'Towel_Slider_Knee_Tuck',
+    'Encogimientos deslizantes en suelo',
+    Muscle.core,
+    'Peso corporal',
+    [Muscle.shoulders, Muscle.quads],
+    [
+      'Coloca los pies sobre discos deslizantes o una toalla en piso liso en posición de plancha.',
+      'Lleva ambas rodillas al pecho flexionando el abdomen sin subir hombros.',
+      'Extiende atrás volviendo a plancha firme con glúteos y abdomen tensos.',
+    ],
+    'Bear_Plank',
+  ),
+  Exercise(
+    'Captains_Chair_Knee_Raise',
+    'Rodillas al pecho en silla romana / paralelas',
+    Muscle.core,
+    'Torre / Paralelas',
+    [Muscle.obliques, Muscle.forearms],
+    [
+      'Apoya antebrazos firmes en las almohadillas y espalda pegada al respaldo.',
+      'Sube las rodillas hacia el pecho enrollando ligeramente la pelvis.',
+      'Baja lento evitando columpiarte hasta casi extender piernas.',
+    ],
+    'Hanging_Leg_Raise',
+  ),
+  Exercise(
+    'Hanging_Knee_Raise',
+    'Elevación de rodillas colgado en barra',
+    Muscle.core,
+    'Barra fija',
+    [Muscle.forearms, Muscle.obliques],
+    [
+      'Cuelga de la barra fija con escápulas activas y torso quieto.',
+      'Sube rodillas por encima de la línea umbilical curvando suavemente la pelvis.',
+      'Desciende controlado impidiendo el balanceo antes de la siguiente repetición.',
+    ],
+    'Hanging_Leg_Raise',
+  ),
+  Exercise(
+    'Toes_To_Bar',
+    'Pies a la barra',
+    Muscle.core,
+    'Barra fija',
+    [Muscle.lats, Muscle.forearms, Muscle.obliques],
+    [
+      'Inicia colgado con agarre firme y dorsal activado para evitar péndulos.',
+      'Eleva piernas extendidas presionando la barra abajo hasta rozar con los pies.',
+      'Desciende manteniendo control abdominal en toda la bajada.',
+    ],
+    'Hanging_Leg_Raise',
+  ),
+  Exercise(
+    'Neutral_Grip_Pullups',
+    'Dominadas agarre neutro en barra',
+    Muscle.lats,
+    'Barra fija',
+    [Muscle.biceps, Muscle.upperBack, Muscle.forearms],
+    [
+      'Sujeta los manerales paralelos con palmas enfrentadas y pecho erguido.',
+      'Tira bajando codos hacia costillas hasta superar la altura del mentón.',
+      'Baja lento con control hasta extender casi por completo los brazos.',
+    ],
+    'Pullups',
+  ),
+  Exercise(
+    'Dead_Hang',
+    'Suspensión en barra fija (Dead Hang)',
+    Muscle.forearms,
+    'Barra fija',
+    [Muscle.lats, Muscle.shoulders],
+    [
+      'Toma la barra al ancho de hombros con pulgar rodeando el tubo.',
+      'Mantén el cuerpo alineado descomprimiendo columna sin balancearte.',
+      'Sostén la respiración estable durante los segundos indicados.',
+    ],
+    'Pullups',
+  ),
+  Exercise(
+    'Scapular_Pullups',
+    'Dominadas escapulares en barra',
+    Muscle.upperBack,
+    'Barra fija',
+    [Muscle.lats, Muscle.traps, Muscle.forearms],
+    [
+      'Cuelga con brazos completamente estirados y cuerpo compacto.',
+      'Sin doblar codos, desciende hombros elevando ligeramente el pecho.',
+      'Mantén 1 segundo arriba y vuelve lento al punto inicial.',
+    ],
+    'Pullups',
+  ),
+  Exercise(
+    'Negative_Pullups',
+    'Dominadas negativas (bajada controlada)',
+    Muscle.lats,
+    'Barra fija',
+    [Muscle.biceps, Muscle.upperBack, Muscle.forearms],
+    [
+      'Sube usando un cajón o salto controlado hasta quedar con barbilla sobre la barra.',
+      'Frena el descenso durante 4 a 5 segundos manteniendo dorsales y abdomen firmes.',
+      'Baja hasta extensión completa antes de repetir.',
+    ],
+    'Chinups',
+  ),
+  Exercise(
+    'Commando_Pullups',
+    'Dominadas comando alternas',
+    Muscle.lats,
+    'Barra fija',
+    [Muscle.biceps, Muscle.obliques, Muscle.forearms],
+    [
+      'Sujeta la barra colocándote debajo en paralelo con una mano delante de otra.',
+      'Tira llevando un hombro hacia la barra y alterna el lado en la siguiente.',
+      'Controla cada bajada sin rotar bruscamente las caderas.',
+    ],
+    'Chinups',
+  ),
+  Exercise(
+    'Band_Pull_Apart',
+    'Aperturas posteriores con banda elástica',
+    Muscle.upperBack,
+    'Bandas elásticas',
+    [Muscle.shoulders, Muscle.traps],
+    [
+      'Toma la banda al frente a altura de pecho con brazos extendidos.',
+      'Separa manos abriendo el elástico mientras juntas omóplatos atrás.',
+      'Vuelve despacio conservando tensión constante.',
+    ],
+    'Face_Pull',
+  ),
+  Exercise(
+    'Band_Row',
+    'Remo horizontal con banda elástica',
+    Muscle.upperBack,
+    'Bandas elásticas',
+    [Muscle.lats, Muscle.biceps],
+    [
+      'Ancla la banda en pies sentados o punto fijo frente al torso.',
+      'Lleva codos atrás pegados al cuerpo apretando espalda media.',
+      'Extiende despacio sin dejar caer los hombros hacia adelante.',
+    ],
+    'Seated_Cable_Rows',
+  ),
+  Exercise(
+    'Band_Chest_Press',
+    'Press de pecho con banda elástica',
+    Muscle.chest,
+    'Bandas elásticas',
+    [Muscle.shoulders, Muscle.triceps],
+    [
+      'Pasa la banda detrás de la espalda alta o ánclala atrás con postura escalonada.',
+      'Empuja manos al frente contrayendo pectorales sin encoger cuello.',
+      'Regresa controlado hasta alinear puños con el pecho.',
+    ],
+    'Cable_Fly',
+  ),
+  Exercise(
+    'Band_Bicep_Curl',
+    'Curl de bíceps con banda elástica',
+    Muscle.biceps,
+    'Bandas elásticas',
+    [Muscle.forearms],
+    [
+      'Pisa el centro de la banda con ambos pies al ancho de caderas.',
+      'Flexiona antebrazos hacia hombros manteniendo codos fijos junto al torso.',
+      'Baja en dos segundos dominando la resistencia elástica.',
+    ],
+    'Dumbbell_Bicep_Curl',
+  ),
+  Exercise(
+    'Band_Tricep_Pushdown',
+    'Extensión de tríceps con banda en puerta',
+    Muscle.triceps,
+    'Bandas elásticas',
+    [Muscle.forearms],
+    [
+      'Ancla la banda en la parte superior de una barra o marco seguro.',
+      'Fija codos a los costados y empuja manos hacia abajo hasta extender.',
+      'Sube lento hasta 90° sin separar los codos del tronco.',
+    ],
+    'Triceps_Pushdown',
+  ),
+  Exercise(
+    'Band_Lateral_Raise',
+    'Elevaciones laterales con banda elástica',
+    Muscle.shoulders,
+    'Bandas elásticas',
+    [Muscle.traps],
+    [
+      'Pisa la banda en el centro y sujeta los extremos con brazos ligeramente flexionados.',
+      'Eleva lateralmente hasta la altura de los hombros liderando con los codos.',
+      'Desciende lento sosteniendo tensión antes de volver abajo.',
+    ],
+    'Side_Lateral_Raise',
+  ),
+  Exercise(
+    'Band_Monster_Walk',
+    'Caminata lateral con minibanda',
+    Muscle.glutes,
+    'Bandas elásticas',
+    [Muscle.adductors, Muscle.quads],
+    [
+      'Coloca una banda elástica sobre rodillas o tobillos en media sentadilla.',
+      'Da pasos laterales controlados manteniendo rodillas alineadas hacia afuera.',
+      'Evita juntar los pies del todo para conservar estímulo glúteo continuo.',
+    ],
+    'Bodyweight_Squat',
+  ),
+  Exercise(
+    'Kettlebell_Swing',
+    'Balanceo (Swing) con mancuerna o pesa rusa',
+    Muscle.glutes,
+    'Mancuernas',
+    [Muscle.hamstrings, Muscle.lowerBack, Muscle.shoulders],
+    [
+      'Coloca pies más anchos que caderas y lleva cadera atrás manteniendo espalda recta.',
+      'Extiende cadera con potencia proyectando el peso a la altura del pecho.',
+      'Deja caer el peso guiando la bisagra de cadera en el retroceso.',
+    ],
+    'Romanian_Deadlift',
+  ),
+  Exercise(
+    'Dumbbell_Floor_Press',
+    'Press de pecho en el suelo con mancuernas',
+    Muscle.chest,
+    'Mancuernas',
+    [Muscle.triceps, Muscle.shoulders],
+    [
+      'Recuéstate boca arriba con rodillas flexionadas y codos a 45° del torso.',
+      'Empuja ambas mancuernas en vertical sobre la línea del pecho.',
+      'Desciende lento hasta tocar suavemente con tríceps el suelo sin rebotar.',
+    ],
+    'Dumbbell_Bench_Press',
+  ),
+  Exercise(
+    'Dumbbell_Thruster',
+    'Thruster (sentadilla + press) con mancuernas',
+    Muscle.quads,
+    'Mancuernas',
+    [Muscle.shoulders, Muscle.glutes, Muscle.core],
+    [
+      'Apoya mancuernas sobre hombros y baja en sentadilla manteniendo pecho alto.',
+      'Sube extendiendo piernas y aprovecha el impulso para elevar pesas arriba.',
+      'Baja mancuernas a hombros enlazando fluido con la siguiente sentadilla.',
+    ],
+    'Dumbbell_Shoulder_Press',
+  ),
+  Exercise(
+    'Jump_Rope',
+    'Salto de cuerda / comba',
+    Muscle.calves,
+    'Peso corporal',
+    [Muscle.quads, Muscle.shoulders],
+    [
+      'Sostén asas junto a caderas girando la cuerda solo con las muñecas.',
+      'Salta bajo amortiguando suave sobre la parte delantera de los pies.',
+      'Mantén ritmo parejo y abdomen ligeramente activo todo el bloque.',
+    ],
+    'Jumping_Jacks',
+  ),
+  Exercise(
+    'Step_Up_Chair',
+    'Subida al banco o silla estable',
+    Muscle.quads,
+    'Peso corporal',
+    [Muscle.glutes, Muscle.calves],
+    [
+      'Apoya todo un pie sobre una silla firme o banco estable.',
+      'Empuja desde el talón elevado hasta quedar erguido sin impulsar desde abajo.',
+      'Baja despacio con la misma pierna manteniendo rodilla estable.',
+    ],
+    'Reverse_Lunges',
+  ),
+  Exercise(
+    'Single_Leg_Glute_Bridge',
+    'Puente de glúteo a una pierna',
+    Muscle.glutes,
+    'Peso corporal',
+    [Muscle.hamstrings, Muscle.core],
+    [
+      'Recuéstate con un talón firme cerca del glúteo y la otra pierna extendida.',
+      'Empuja cadera arriba apretando glúteo sin nivelar de lado ni arquear lumbar.',
+      'Baja controlado y repite antes de cambiar de lado.',
+    ],
+    'Glute_Bridge',
   ),
 ];
 

@@ -126,7 +126,7 @@ class _AnimatedExercisePreviewState extends State<AnimatedExercisePreview>
             children: [
               Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 320),
+                  constraints: const BoxConstraints(maxHeight: 400),
                   child: AspectRatio(
                     aspectRatio: widget.aspectRatio,
                     child: DecoratedBox(

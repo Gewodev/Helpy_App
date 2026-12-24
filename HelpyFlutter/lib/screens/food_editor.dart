@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../models/food_log.dart';
 import '../models/food_result.dart';
 import '../providers/app_provider.dart';
+import '../services/food_search_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 
@@ -63,9 +64,12 @@ class _FoodEditorState extends State<FoodEditor> {
   bool _busy = false;
   bool _manualOverride = false;
   final Set<int> _excludedIngredients = <int>{};
+  late final List<FoodIngredient> _editableIngredients =
+      List<FoodIngredient>.from(
+        widget.food?.ingredients ?? const <FoodIngredient>[],
+      );
   late final List<double> _baseIngredientGrams = [
-    for (final ing in widget.food?.ingredients ?? const <FoodIngredient>[])
-      ing.grams,
+    for (final ing in _editableIngredients) ing.grams,
   ];
   late List<double> _ingredientGrams = List<double>.from(_baseIngredientGrams);
 
@@ -77,8 +81,7 @@ class _FoodEditorState extends State<FoodEditor> {
           .toList() ??
       const [];
 
-  List<FoodIngredient> get _structuredIngredients =>
-      widget.food?.ingredients ?? const [];
+  List<FoodIngredient> get _structuredIngredients => _editableIngredients;
 
   bool get _byWeight =>
       widget.food?.serving == '100 g' || widget.food?.serving == '100 ml';
@@ -179,7 +182,7 @@ class _FoodEditorState extends State<FoodEditor> {
         food == null) {
       return;
     }
-    if (food.ingredients.isNotEmpty) {
+    if (_editableIngredients.isNotEmpty) {
       final scale = _byWeight
           ? (amount / 100.0).clamp(0.1, 20.0)
           : amount.clamp(0.25, 20.0);
@@ -287,17 +290,136 @@ class _FoodEditorState extends State<FoodEditor> {
     },
   );
 
-  static String _nutritionHighlight(
-    double pKcal,
-    double cKcal,
-    double fKcal,
-    double total,
-  ) {
-    if (total <= 0) return 'Balanceado';
-    if (pKcal / total >= 0.30) return 'Alto en proteína';
-    if (cKcal / total >= 0.55) return 'Fuente de carbohidratos';
-    if (fKcal / total >= 0.55) return 'Grasas saludables';
-    return 'Balanceado';
+  Future<void> _openAddIngredientSheet() async {
+    final catalog = await FoodSearchService.loadCatalog();
+    if (!mounted) return;
+    final items = [for (final e in catalog.values) e.food];
+    var query = '';
+    final chosen = await showModalBottomSheet<FoodResult>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheet) => StatefulBuilder(
+        builder: (sheetCtx, setSheetState) {
+          final c = HelpyTokens.of(sheetCtx);
+          final qNorm = FoodSearchService.normalizeQuery(query);
+          final filtered = qNorm.isEmpty
+              ? items.take(40).toList()
+              : items
+                    .where(
+                      (item) => FoodSearchService.normalizeQuery(
+                        item.name,
+                      ).contains(qNorm),
+                    )
+                    .take(40)
+                    .toList();
+          return SafeArea(
+            child: DraggableScrollableSheet(
+              expand: false,
+              initialChildSize: 0.72,
+              minChildSize: 0.45,
+              maxChildSize: 0.92,
+              builder: (_, ctrl) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 12, 8),
+                    child: Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Añadir ingrediente',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Cerrar',
+                          onPressed: () => Navigator.pop(sheetCtx),
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                    child: TextField(
+                      autofocus: true,
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.search_rounded),
+                        hintText: 'Ej. huevo, palta, arroz, queso…',
+                      ),
+                      onChanged: (v) => setSheetState(() => query = v),
+                    ),
+                  ),
+                  Expanded(
+                    child: ListView.separated(
+                      controller: ctrl,
+                      itemCount: filtered.length,
+                      separatorBuilder: (_, _) =>
+                          Divider(height: 1, color: c.border),
+                      itemBuilder: (_, i) {
+                        final item = filtered[i];
+                        return ListTile(
+                          title: Text(
+                            item.name,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: Text(
+                            '${item.calories.round()} kcal · ${item.serving ?? '100 g'} · P ${item.protein.round()}g',
+                          ),
+                          trailing: Icon(Icons.add_circle_outline, color: c.accent),
+                          onTap: () => Navigator.pop(sheetCtx, item),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    if (chosen == null || !mounted) return;
+    setState(() {
+      if (_editableIngredients.isEmpty && widget.food != null) {
+        final base = widget.food!;
+        final currentAmt = _number(_portion.text) ?? (_byWeight ? 100.0 : 1.0);
+        final baseGrams = _byWeight ? currentAmt : 100.0;
+        final seed = FoodIngredient(
+          name: base.name,
+          grams: baseGrams,
+          caloriesPer100g: base.calories,
+          proteinPer100g: base.protein,
+          carbsPer100g: base.carbs,
+          fatPer100g: base.fat,
+          role: 'Ingrediente',
+          needsConfirmation: false,
+        );
+        _editableIngredients.add(seed);
+        _baseIngredientGrams.add(baseGrams);
+        _ingredientGrams.add(baseGrams);
+      }
+      const addGrams = 100.0;
+      _editableIngredients.add(
+        FoodIngredient(
+          name: chosen.name,
+          grams: addGrams,
+          caloriesPer100g: chosen.calories,
+          proteinPer100g: chosen.protein,
+          carbsPer100g: chosen.carbs,
+          fatPer100g: chosen.fat,
+          role: 'Ingrediente',
+          needsConfirmation: false,
+        ),
+      );
+      _baseIngredientGrams.add(addGrams);
+      _ingredientGrams.add(addGrams);
+      _manualOverride = false;
+      _recomputeFromStructuredIngredients();
+    });
   }
 
   static ({String name, double? grams, int? kcal, bool needsConfirmation})
@@ -342,23 +464,6 @@ class _FoodEditorState extends State<FoodEditor> {
     final portionScale = _byWeight
         ? (currentAmount / 100.0).clamp(0.1, 20.0)
         : currentAmount.clamp(0.25, 20.0);
-    final portionLabel = _byWeight
-        ? 'Cantidad (${food!.serving!.split(' ').last})'
-        : 'Porciones';
-    final presets = _byWeight
-        ? const [
-            (label: '50 g', value: 50.0),
-            (label: '100 g', value: 100.0),
-            (label: '150 g', value: 150.0),
-            (label: '250 g', value: 250.0),
-            (label: '400 g', value: 400.0),
-          ]
-        : const [
-            (label: '0,5×', value: 0.5),
-            (label: '1×', value: 1.0),
-            (label: '1,5×', value: 1.5),
-            (label: '2×', value: 2.0),
-          ];
 
     final pVal = (_number(_protein.text) ?? 0).clamp(0.0, 2000.0);
     final cVal = (_number(_carbs.text) ?? 0).clamp(0.0, 2000.0);
@@ -414,52 +519,6 @@ class _FoodEditorState extends State<FoodEditor> {
                   ),
                   const SizedBox(height: 14),
                 ],
-                if (food != null) ...[
-                  AppCard(
-                    color: isEstimate ? c.warningFill : c.tint,
-                    borderColor: isEstimate
-                        ? c.warning.withValues(alpha: 0.3)
-                        : c.border,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(
-                              isEstimate
-                                  ? Icons.visibility_outlined
-                                  : Icons.tune_rounded,
-                              size: 18,
-                              color: isEstimate ? c.warning : c.accent,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                isEstimate
-                                    ? 'Estimación visual orientativa'
-                                    : 'Resumen de la porción',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  color: isEstimate ? c.warning : c.accent,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          isEstimate
-                              ? '${food.calories.round()} kcal aproximadas (${food.serving ?? 'porción'}). Es una estimación visual orientativa: revisa la porción y los valores antes de guardar.'
-                              : '${food.calories.round()} kcal por ${food.serving ?? 'porción'}${food.brand != null && food.brand!.isNotEmpty ? ' · ${food.brand}' : ''}. Ajusta la cantidad antes de guardar.',
-                          style: TextStyle(
-                            color: isEstimate ? c.warning : c.inkSoft,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                ],
                 if (food == null || _manualOverride) ...[
                   TextFormField(
                     controller: _name,
@@ -473,15 +532,58 @@ class _FoodEditorState extends State<FoodEditor> {
                   ),
                   const SizedBox(height: 10),
                 ] else ...[
-                  Text(food.name, style: text.headlineSmall),
-                  if (food.description case final desc?) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      desc,
-                      style: text.bodyMedium?.copyWith(color: c.inkSoft),
-                    ),
-                  ],
-                  const SizedBox(height: 12),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(child: Text(food.name, style: text.headlineSmall)),
+                      const SizedBox(width: 10),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: c.surface,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: c.border),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: 'Reducir cantidad',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () =>
+                                  _stepPortion(_byWeight ? -25 : -0.5),
+                              icon: const Icon(Icons.remove_rounded, size: 18),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                              ),
+                              child: Text(
+                                _byWeight
+                                    ? '${currentAmount.round()} ${food.serving?.split(' ').last ?? 'g'}'
+                                    : _fmt(currentAmount),
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13.5,
+                                  color: c.ink,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Aumentar cantidad',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () =>
+                                  _stepPortion(_byWeight ? 25 : 0.5),
+                              icon: const Icon(Icons.add_rounded, size: 18),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
                 ],
                 if (totalMacroKcal > 0) ...[
                   BezelCard(
@@ -496,29 +598,13 @@ class _FoodEditorState extends State<FoodEditor> {
                         Row(
                           children: [
                             Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Balance de energía',
-                                    style: TextStyle(
-                                      color: c.inkSoft,
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  PillBadge(
-                                    label: _nutritionHighlight(
-                                      pKcal,
-                                      cKcal,
-                                      fKcal,
-                                      totalMacroKcal,
-                                    ),
-                                    background: c.tint,
-                                    foreground: c.accent,
-                                  ),
-                                ],
+                              child: Text(
+                                'Balance de energía',
+                                style: TextStyle(
+                                  color: c.inkSoft,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
                             Row(
@@ -639,93 +725,31 @@ class _FoodEditorState extends State<FoodEditor> {
                   ),
                   const SizedBox(height: 14),
                 ],
-                if (food != null) ...[
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      IconButton.outlined(
-                        tooltip: 'Reducir cantidad',
-                        onPressed: () => _stepPortion(_byWeight ? -25 : -0.5),
-                        icon: const Icon(Icons.remove_rounded),
-                        style: IconButton.styleFrom(
-                          minimumSize: const Size.square(50),
-                          side: BorderSide(color: c.border),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _field(
-                          _portion,
-                          portionLabel,
-                          _byWeight ? 2000 : 20,
-                          min: .1,
-                          isRequired: true,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      IconButton.outlined(
-                        tooltip: 'Aumentar cantidad',
-                        onPressed: () => _stepPortion(_byWeight ? 25 : 0.5),
-                        icon: const Icon(Icons.add_rounded),
-                        style: IconButton.styleFrom(
-                          minimumSize: const Size.square(50),
-                          side: BorderSide(color: c.border),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Builder(
-                    builder: (context) {
-                      final sliderMin = _byWeight ? 25.0 : 0.5;
-                      final sliderMax = _byWeight ? 800.0 : 4.0;
-                      final sliderVal = (_number(_portion.text) ?? sliderMin)
-                          .clamp(sliderMin, sliderMax)
-                          .toDouble();
-                      return Slider(
-                        value: sliderVal,
-                        min: sliderMin,
-                        max: sliderMax,
-                        divisions: _byWeight ? 31 : 14,
-                        label: _fmt(sliderVal),
-                        onChanged: (v) => _portion.text = _fmt(
-                          double.parse(v.toStringAsFixed(2)),
-                        ),
-                      );
-                    },
-                  ),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final preset in presets)
-                        ChoiceChip(
-                          label: Text(preset.label),
-                          selected:
-                              (_number(_portion.text) ?? -1) == preset.value,
-                          onSelected: (_) => _portion.text = _fmt(preset.value),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                ],
-                if (_structuredIngredients.isNotEmpty) ...[
+                if (_structuredIngredients.isNotEmpty ||
+                    (food != null && _ingredientLines.isEmpty)) ...[
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
-                    child: SectionHeader(
-                      'Ingredientes de la porción',
-                      trailing: _excludedIngredients.isEmpty
-                          ? '${_structuredIngredients.length}'
-                          : '${_structuredIngredients.length - _excludedIngredients.where((i) => i < _structuredIngredients.length).length}/${_structuredIngredients.length}',
+                    child: Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Ingredientes de la porción',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        TextButton.icon(
+                          onPressed: _openAddIngredientSheet,
+                          icon: const Icon(Icons.add_rounded, size: 17),
+                          label: const Text('Añadir'),
+                        ),
+                      ],
                     ),
                   ),
-                  GroupedSurface(
+                  if (_structuredIngredients.isNotEmpty)
+                    GroupedSurface(
                     children: [
                       for (final (idx, ing) in _structuredIngredients.indexed)
                         Builder(
@@ -934,7 +958,7 @@ class _FoodEditorState extends State<FoodEditor> {
                         ),
                     ],
                   ),
-                  const SizedBox(height: 14),
+                  if (_structuredIngredients.isNotEmpty) const SizedBox(height: 14),
                 ] else if (ingredientLines.isNotEmpty) ...[
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
@@ -1164,58 +1188,10 @@ class _FoodEditorState extends State<FoodEditor> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Valores de la porción',
-                        style: text.titleMedium,
-                      ),
-                    ),
-                    if (food != null && !_manualOverride)
-                      TextButton.icon(
-                        onPressed: () => setState(() => _manualOverride = true),
-                        icon: const Icon(Icons.tune_rounded, size: 16),
-                        label: const Text('Ajustar valores'),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                if (food != null && !_manualOverride) ...[
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _MacroChipBox(
-                          'Energía',
-                          energyVal,
-                          c.accent,
-                          unit: 'kcal',
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _MacroChipBox(
-                          'Proteínas',
-                          pVal.round(),
-                          c.protein,
-                        ),
-                      ),
-                    ],
-                  ),
+                if (food == null || _manualOverride) ...[
+                  const SizedBox(height: 14),
+                  Text('Valores de la porción', style: text.titleMedium),
                   const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _MacroChipBox('Carbos', cVal.round(), c.carbs),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _MacroChipBox('Grasas', fVal.round(), c.fat),
-                      ),
-                    ],
-                  ),
-                ] else ...[
                   LayoutBuilder(
                     builder: (context, limits) {
                       final grid =
@@ -1362,45 +1338,6 @@ class _LegendPct extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _MacroChipBox extends StatelessWidget {
-  const _MacroChipBox(this.label, this.value, this.color, {this.unit = 'g'});
-
-  final String label;
-  final int value;
-  final Color color;
-  final String unit;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = HelpyTokens.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: c.tint,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: c.border),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
-        child: Column(
-          children: [
-            Text(
-              '$value $unit',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: color,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(label, style: TextStyle(fontSize: 11.5, color: c.inkSoft)),
-          ],
-        ),
-      ),
     );
   }
 }

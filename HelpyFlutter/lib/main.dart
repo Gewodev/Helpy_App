@@ -43,7 +43,12 @@ class HelpyApp extends StatelessWidget {
         ChangeNotifierProvider.value(value: authProvider),
         ChangeNotifierProxyProvider<AuthProvider, AppProvider>(
           create: (_) => AppProvider(),
-          update: (_, auth, app) => app!..bindUser(auth.userId),
+          update: (_, auth, app) => app!
+            ..bindUser(
+              auth.userId,
+              supabaseSession: auth.supabaseSession,
+              displayName: auth.userName,
+            ),
         ),
       ],
       child: ListenableBuilder(

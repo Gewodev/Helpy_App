@@ -84,7 +84,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     if (widget.editing) {
       final app = context.read<AppProvider>();
       final profile = app.profile;
-      _age = profile.age.round().clamp(18, 120);
+      _age = profile.age.round().clamp(16, 120);
       _weight = profile.weight.clamp(25.0, 350.0);
       _height = profile.height.clamp(100.0, 250.0);
       _targetWeight = profile.targetWeight;
@@ -468,7 +468,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   const SizedBox(height: 8),
                   Slider(
                     value: _age.toDouble(),
-                    min: 18,
+                    min: 16,
                     max: 120,
                     activeColor: c.accent,
                     inactiveColor: c.tint,
@@ -480,7 +480,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   Row(
                     children: [
                       OutlinedButton(
-                        onPressed: _age <= 18
+                        onPressed: _age <= 16
                             ? null
                             : () => setState(() => _age--),
                         style: OutlinedButton.styleFrom(
@@ -495,7 +495,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          '18 – 120 años',
+                          '16 – 120 años',
                           textAlign: TextAlign.center,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -521,6 +521,44 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 ],
               ),
             ),
+            if (_age <= 18) ...[
+              const SizedBox(height: 12),
+              AppCard(
+                color: c.tint,
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.shield_outlined, size: 19, color: c.accent),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Plan adolescente (16–18)',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13.5,
+                              color: c.ink,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'Priorizamos tu crecimiento y recuperación: pisos calóricos seguros, proteína óptima y recomposición equilibrada sin déficits agresivos.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.35,
+                              color: c.inkSoft,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ],
         );
       case 2:
@@ -849,6 +887,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    preview.scienceSummary,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      height: 1.35,
+                      color: c.inkSoft,
+                    ),
                   ),
                 ],
               ),

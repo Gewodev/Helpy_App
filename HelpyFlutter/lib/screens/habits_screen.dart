@@ -9,9 +9,15 @@ import '../widgets/common_widgets.dart';
 import 'focus_screen.dart';
 
 class HabitsScreen extends StatefulWidget {
-  const HabitsScreen({super.key, this.sectionNotifier, this.embedded = false});
+  const HabitsScreen({
+    super.key,
+    this.sectionNotifier,
+    this.openCreateNotifier,
+    this.embedded = false,
+  });
 
   final ValueNotifier<int>? sectionNotifier;
+  final ValueNotifier<int>? openCreateNotifier;
   final bool embedded;
 
   @override
@@ -29,6 +35,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
       _section = external.value;
       external.addListener(_onExternalSection);
     }
+    widget.openCreateNotifier?.addListener(_onExternalCreate);
   }
 
   @override
@@ -42,6 +49,10 @@ class _HabitsScreenState extends State<HabitsScreen> {
         next.addListener(_onExternalSection);
       }
     }
+    if (oldWidget.openCreateNotifier != widget.openCreateNotifier) {
+      oldWidget.openCreateNotifier?.removeListener(_onExternalCreate);
+      widget.openCreateNotifier?.addListener(_onExternalCreate);
+    }
   }
 
   void _onExternalSection() {
@@ -51,9 +62,18 @@ class _HabitsScreenState extends State<HabitsScreen> {
     }
   }
 
+  void _onExternalCreate() {
+    if (!mounted) return;
+    if (_section != 0) _setSection(0);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _openCreateHabit();
+    });
+  }
+
   @override
   void dispose() {
     widget.sectionNotifier?.removeListener(_onExternalSection);
+    widget.openCreateNotifier?.removeListener(_onExternalCreate);
     super.dispose();
   }
 
@@ -73,6 +93,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
             String iconKey,
             int colorValue,
             int targetDays,
+            int? intervalDays,
             String? reminderTime,
           })
         >(
@@ -87,6 +108,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
         iconKey: result.iconKey,
         colorValue: result.colorValue,
         targetDaysPerWeek: result.targetDays,
+        intervalDays: result.intervalDays,
         reminderTime: result.reminderTime,
       );
     } catch (_) {
@@ -413,18 +435,20 @@ class _HabitsScreenState extends State<HabitsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      children: [
-                        CircularProgressRing(
+                    LayoutBuilder(
+                      builder: (context, limits) {
+                        final textScale =
+                            MediaQuery.textScalerOf(context).scale(14) / 14;
+                        final ring = CircularProgressRing(
                           progress: progress,
-                          size: 60,
-                          strokeWidth: 6.5,
+                          size: 58,
+                          strokeWidth: 6.0,
                           color: c.lime,
                           trackColor: c.tint,
                           child: Text(
                             total == 0 ? '0%' : '${(progress * 100).round()}%',
                             style: TextStyle(
-                              fontSize: 13,
+                              fontSize: 12.5,
                               fontWeight: FontWeight.w800,
                               color: c.ink,
                               fontFeatures: const [
@@ -432,31 +456,64 @@ class _HabitsScreenState extends State<HabitsScreen> {
                               ],
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                total == 0
-                                    ? 'Empieza con 1 hábito'
-                                    : '$doneToday de $total completados hoy',
-                                style: text.titleMedium?.copyWith(color: c.ink),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                total == 0
-                                    ? 'Mantén acciones cortas y medibles cada día.'
-                                    : 'Toca el círculo de cada tarjeta para registrar hoy.',
-                                style: text.bodyMedium?.copyWith(
-                                  color: c.inkSoft,
-                                ),
-                              ),
-                            ],
+                        );
+                        final grid = SizedBox(
+                          width: 96,
+                          height: 56,
+                          child: CustomPaint(
+                            painter: _HabitsOverviewPainter(
+                              today: now,
+                              habits: habits,
+                              habitDaysFor: app.habitDaysFor,
+                              activeColor: c.lime,
+                              emptyColor: c.tint,
+                            ),
                           ),
-                        ),
-                      ],
+                        );
+                        final summaryText = Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              total == 0
+                                  ? 'Empieza con 1 hábito'
+                                  : '$doneToday de $total completados hoy',
+                              style: text.titleMedium?.copyWith(color: c.ink),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              total == 0
+                                  ? 'Mantén acciones cortas y medibles.'
+                                  : 'Constancia acumulada (28 días)',
+                              style: text.bodyMedium?.copyWith(
+                                color: c.inkSoft,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                          ],
+                        );
+                        if (limits.maxWidth >= 290 && textScale <= 1.25) {
+                          return Row(
+                            children: [
+                              ring,
+                              const SizedBox(width: 12),
+                              Expanded(child: summaryText),
+                              const SizedBox(width: 8),
+                              grid,
+                            ],
+                          );
+                        }
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [ring, grid],
+                            ),
+                            const SizedBox(height: 10),
+                            summaryText,
+                          ],
+                        );
+                      },
                     ),
                     const SizedBox(height: 14),
                     ActionPillButton(
@@ -554,6 +611,9 @@ class _HabitsScreenState extends State<HabitsScreen> {
                     completedDays: habit.id == null
                         ? const {}
                         : app.habitDaysFor(habit.id!),
+                    intervalDays: habit.id == null
+                        ? null
+                        : app.habitIntervalDays(habit.id!),
                     doneToday:
                         habit.id != null && app.isHabitDoneOn(habit.id!, now),
                     onToggle: () => _toggleHabit(habit),
@@ -581,6 +641,7 @@ class _HabitTileCard extends StatelessWidget {
     required this.habit,
     required this.today,
     required this.completedDays,
+    this.intervalDays,
     required this.doneToday,
     required this.onToggle,
     required this.onEditReminder,
@@ -590,6 +651,7 @@ class _HabitTileCard extends StatelessWidget {
   final Habit habit;
   final DateTime today;
   final Set<int> completedDays;
+  final int? intervalDays;
   final bool doneToday;
   final VoidCallback onToggle;
   final VoidCallback onEditReminder;
@@ -603,122 +665,107 @@ class _HabitTileCard extends StatelessWidget {
         .round();
     final color = habit.color;
     final text = Theme.of(context).textTheme;
+    final cadenceLabel = intervalDays != null
+        ? 'Cada $intervalDays d'
+        : '$rate30% (30 d)';
 
     return AppCard(
       padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Row(
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.13),
-                  borderRadius: BorderRadius.circular(12),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.13),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(9),
+              child: Icon(habit.icon, color: color, size: 20),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  habit.title,
+                  style: text.titleMedium,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.all(9),
-                  child: Icon(habit.icon, color: color, size: 20),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                const SizedBox(height: 2),
+                Row(
                   children: [
-                    Text(
-                      habit.title,
-                      style: text.titleMedium,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Row(
-                      children: [
-                        if (streak > 0) ...[
-                          Icon(
-                            Icons.local_fire_department_rounded,
-                            size: 13,
-                            color: c.warning,
-                          ),
-                          const SizedBox(width: 3),
-                        ],
-                        Expanded(
-                          child: Text(
-                            habit.reminderTime == null
-                                ? '$streak d de racha · $rate30% últimos 30 d'
-                                : '$streak d · $rate30% · ${habit.reminderTime}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 12, color: c.inkSoft),
-                          ),
-                        ),
-                      ],
+                    if (streak > 0) ...[
+                      Icon(
+                        Icons.local_fire_department_rounded,
+                        size: 13,
+                        color: c.warning,
+                      ),
+                      const SizedBox(width: 3),
+                    ],
+                    Expanded(
+                      child: Text(
+                        habit.reminderTime == null
+                            ? '$streak d de racha · $cadenceLabel'
+                            : '$streak d · $cadenceLabel · ${habit.reminderTime}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: c.inkSoft),
+                      ),
                     ),
                   ],
                 ),
-              ),
-              IconButton(
-                tooltip: 'Configurar recordatorio',
-                onPressed: onEditReminder,
-                icon: Icon(
-                  habit.reminderTime == null
-                      ? Icons.notifications_none_rounded
-                      : Icons.notifications_active_outlined,
-                  size: 19,
-                  color: habit.reminderTime == null ? c.inkFaint : c.lime,
-                ),
-              ),
-              PopupMenuButton<String>(
-                tooltip: 'Opciones de ${habit.title}',
-                onSelected: (_) => onDelete(),
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'delete', child: Text('Quitar hábito')),
-                ],
-              ),
-              Semantics(
-                button: true,
-                toggled: doneToday,
-                label: 'Marcar ${habit.title} hoy',
-                excludeSemantics: true,
-                child: Tooltip(
-                  message: 'Marcar ${habit.title} hoy',
-                  child: InkWell(
-                    onTap: onToggle,
-                    customBorder: const CircleBorder(),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 160),
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: doneToday ? color : c.tint,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: doneToday ? color : c.border,
-                          width: 1.5,
-                        ),
-                      ),
-                      child: Icon(
-                        doneToday ? Icons.check_rounded : Icons.add_rounded,
-                        size: 20,
-                        color: doneToday ? Colors.white : c.inkSoft,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Configurar recordatorio',
+            onPressed: onEditReminder,
+            icon: Icon(
+              habit.reminderTime == null
+                  ? Icons.notifications_none_rounded
+                  : Icons.notifications_active_outlined,
+              size: 19,
+              color: habit.reminderTime == null ? c.inkFaint : c.lime,
+            ),
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'Opciones de ${habit.title}',
+            onSelected: (_) => onDelete(),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'delete', child: Text('Quitar hábito')),
             ],
           ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 70,
-            width: double.infinity,
-            child: CustomPaint(
-              painter: _HabitHeatmapPainter(
-                today: today,
-                completedDays: completedDays,
-                activeColor: color,
-                emptyColor: c.tint,
+          Semantics(
+            button: true,
+            toggled: doneToday,
+            label: 'Marcar ${habit.title} hoy',
+            excludeSemantics: true,
+            child: Tooltip(
+              message: 'Marcar ${habit.title} hoy',
+              child: InkWell(
+                onTap: onToggle,
+                customBorder: const CircleBorder(),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: doneToday ? color : c.tint,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: doneToday ? color : c.border,
+                      width: 1.5,
+                    ),
+                  ),
+                  child: Icon(
+                    doneToday ? Icons.check_rounded : Icons.add_rounded,
+                    size: 20,
+                    color: doneToday ? Colors.white : c.inkSoft,
+                  ),
+                ),
               ),
             ),
           ),
@@ -728,71 +775,75 @@ class _HabitTileCard extends StatelessWidget {
   }
 }
 
-class _HabitHeatmapPainter extends CustomPainter {
-  const _HabitHeatmapPainter({
+class _HabitsOverviewPainter extends CustomPainter {
+  const _HabitsOverviewPainter({
     required this.today,
-    required this.completedDays,
+    required this.habits,
+    required this.habitDaysFor,
     required this.activeColor,
     required this.emptyColor,
   });
 
   final DateTime today;
-  final Set<int> completedDays;
+  final List<Habit> habits;
+  final Set<int> Function(int habitId) habitDaysFor;
   final Color activeColor;
   final Color emptyColor;
 
-  static const int _weeks = 10;
-  static const int _daysPerWeek = 7;
+  static const int _rows = 4;
+  static const int _cols = 7;
 
   @override
   void paint(Canvas canvas, Size size) {
     final cleanToday = DateTime(today.year, today.month, today.day);
-    final thisMonday = cleanToday.subtract(
-      Duration(days: cleanToday.weekday - 1),
-    );
-    final firstDay = thisMonday.subtract(
-      const Duration(days: (_weeks - 1) * 7),
-    );
-
+    final start = cleanToday.subtract(const Duration(days: _rows * _cols - 1));
     const gap = 3.0;
-    final cellW = (size.width - gap * (_weeks - 1)) / _weeks;
-    final cellH = (size.height - gap * (_daysPerWeek - 1)) / _daysPerWeek;
-    final cellSize = math.max(4.0, math.min(cellW, cellH));
-    final totalW = _weeks * cellSize + (_weeks - 1) * gap;
-    final startX = (size.width - totalW) / 2;
-
-    final activePaint = Paint()..color = activeColor;
+    final cellW = (size.width - gap * (_cols - 1)) / _cols;
+    final cellH = (size.height - gap * (_rows - 1)) / _rows;
+    final cell = math.max(5.0, math.min(cellW, cellH));
+    final startX = (size.width - (_cols * cell + (_cols - 1) * gap)) / 2;
+    final startY = (size.height - (_rows * cell + (_rows - 1) * gap)) / 2;
+    final radius = Radius.circular(math.min(3.5, cell * 0.3));
     final emptyPaint = Paint()..color = emptyColor;
-    final futurePaint = Paint()..color = emptyColor.withValues(alpha: 0.45);
-    final radius = Radius.circular(math.min(3.5, cellSize * 0.3));
 
-    for (var week = 0; week < _weeks; week++) {
-      for (var row = 0; row < _daysPerWeek; row++) {
-        final date = firstDay.add(Duration(days: week * 7 + row));
-        final rect = RRect.fromRectAndRadius(
-          Rect.fromLTWH(
-            startX + week * (cellSize + gap),
-            row * (cellSize + gap),
-            cellSize,
-            cellSize,
-          ),
-          radius,
-        );
-        if (date.isAfter(cleanToday)) {
-          canvas.drawRRect(rect, futurePaint);
-        } else if (completedDays.contains(habitDayKey(date))) {
-          canvas.drawRRect(rect, activePaint);
-        } else {
-          canvas.drawRRect(rect, emptyPaint);
+    final totalHabits = habits.where((h) => h.id != null).length;
+    for (var row = 0; row < _rows; row++) {
+      for (var col = 0; col < _cols; col++) {
+        final date = start.add(Duration(days: row * _cols + col));
+        final key = habitDayKey(date);
+        var done = 0;
+        if (totalHabits > 0) {
+          for (final h in habits) {
+            if (h.id != null && habitDaysFor(h.id!).contains(key)) done++;
+          }
         }
+        final ratio = totalHabits == 0 ? 0.0 : (done / totalHabits);
+        final paint = ratio <= 0
+            ? emptyPaint
+            : (Paint()
+                ..color = activeColor.withValues(
+                  alpha: (0.28 + ratio * 0.72).clamp(0.28, 1.0),
+                ));
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(
+              startX + col * (cell + gap),
+              startY + row * (cell + gap),
+              cell,
+              cell,
+            ),
+            radius,
+          ),
+          paint,
+        );
       }
     }
   }
 
   @override
-  bool shouldRepaint(covariant _HabitHeatmapPainter oldDelegate) =>
+  bool shouldRepaint(covariant _HabitsOverviewPainter oldDelegate) =>
       oldDelegate.today != today ||
-      oldDelegate.completedDays != completedDays ||
+      oldDelegate.habits != habits ||
       oldDelegate.activeColor != activeColor;
 }
 
@@ -808,6 +859,8 @@ class _CreateHabitSheetState extends State<_CreateHabitSheet> {
   String _iconKey = habitIconChoices.first.key;
   int _colorValue = habitColorChoices.first;
   int _targetDays = 7;
+  bool _useInterval = false;
+  int _intervalDays = 2;
   String? _reminderTime;
 
   @override
@@ -939,60 +992,95 @@ class _CreateHabitSheetState extends State<_CreateHabitSheet> {
             const SizedBox(height: 16),
             AppCard(
               color: c.tint,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: Row(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Meta semanal',
+                  SegmentedButton<bool>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('Por semana')),
+                      ButtonSegment(value: true, label: Text('Cada X días')),
+                    ],
+                    selected: {_useInterval},
+                    onSelectionChanged: (v) =>
+                        setState(() => _useInterval = v.single),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _useInterval ? 'Intervalo fijo' : 'Meta semanal',
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              _useInterval
+                                  ? 'Repetir cada $_intervalDays días'
+                                  : '$_targetDays ${_targetDays == 1 ? 'día' : 'días'} por semana',
+                              style: TextStyle(fontSize: 12.5, color: c.inkSoft),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton.outlined(
+                        tooltip: _useInterval
+                            ? 'Reducir intervalo'
+                            : 'Reducir días por semana',
+                        onPressed: (_useInterval ? _intervalDays <= 2 : _targetDays <= 1)
+                            ? null
+                            : () => setState(() {
+                                if (_useInterval) {
+                                  _intervalDays--;
+                                } else {
+                                  _targetDays--;
+                                }
+                              }),
+                        style: IconButton.styleFrom(
+                          minimumSize: const Size.square(36),
+                          padding: EdgeInsets.zero,
+                        ),
+                        icon: const Icon(Icons.remove_rounded, size: 18),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Text(
+                          '${_useInterval ? _intervalDays : _targetDays}',
                           style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: c.ink,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
-                        Text(
-                          '$_targetDays ${_targetDays == 1 ? 'día' : 'días'} por semana',
-                          style: TextStyle(fontSize: 12.5, color: c.inkSoft),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton.outlined(
-                    tooltip: 'Reducir días por semana',
-                    onPressed: _targetDays <= 1
-                        ? null
-                        : () => setState(() => _targetDays--),
-                    style: IconButton.styleFrom(
-                      minimumSize: const Size.square(36),
-                      padding: EdgeInsets.zero,
-                    ),
-                    icon: const Icon(Icons.remove_rounded, size: 18),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: Text(
-                      '$_targetDays',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: c.ink,
-                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
-                    ),
-                  ),
-                  IconButton.outlined(
-                    tooltip: 'Aumentar días por semana',
-                    onPressed: _targetDays >= 7
-                        ? null
-                        : () => setState(() => _targetDays++),
-                    style: IconButton.styleFrom(
-                      minimumSize: const Size.square(36),
-                      padding: EdgeInsets.zero,
-                    ),
-                    icon: const Icon(Icons.add_rounded, size: 18),
+                      IconButton.outlined(
+                        tooltip: _useInterval
+                            ? 'Aumentar intervalo'
+                            : 'Aumentar días por semana',
+                        onPressed:
+                            (_useInterval ? _intervalDays >= 14 : _targetDays >= 7)
+                            ? null
+                            : () => setState(() {
+                                if (_useInterval) {
+                                  _intervalDays++;
+                                } else {
+                                  _targetDays++;
+                                }
+                              }),
+                        style: IconButton.styleFrom(
+                          minimumSize: const Size.square(36),
+                          padding: EdgeInsets.zero,
+                        ),
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -1079,6 +1167,7 @@ class _CreateHabitSheetState extends State<_CreateHabitSheet> {
                   iconKey: _iconKey,
                   colorValue: _colorValue,
                   targetDays: _targetDays,
+                  intervalDays: _useInterval ? _intervalDays : null,
                   reminderTime: _reminderTime,
                 ));
               },

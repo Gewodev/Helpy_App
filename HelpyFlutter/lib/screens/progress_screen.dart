@@ -72,6 +72,16 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
     final text = Theme.of(context).textTheme;
     final weekWorkouts = weeklySessionCount(app.training, now);
     final totalWater = water.reduce((a, b) => a + b);
+    final setsPerDay = List<int>.filled(dates.length, 0);
+    for (final s in app.training) {
+      final k = AppProvider.dayKey(s.date);
+      for (var i = 0; i < dates.length; i++) {
+        if (AppProvider.dayKey(dates[i]) == k) {
+          setsPerDay[i]++;
+          break;
+        }
+      }
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -181,6 +191,17 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
                   'vasos',
                   goal: AppProvider.waterGoal,
                 ),
+        ),
+        const SizedBox(height: 12),
+        _ChartCard(
+          title: 'Entrenamiento',
+          icon: Icons.fitness_center_rounded,
+          summary: setsPerDay.every((v) => v == 0)
+              ? 'Sin series registradas en este periodo.'
+              : '${setsPerDay.reduce((a, b) => a + b)} series registradas · $weekWorkouts sesiones (7 d)',
+          chart: setsPerDay.every((v) => v == 0)
+              ? null
+              : _bars(c, dates, setsPerDay, c.lime, 'series', goal: 12),
         ),
       ],
     );
@@ -314,20 +335,35 @@ class _ProgressChartsSectionState extends State<ProgressChartsSection> {
       titlesData: _axis(c, dates),
       gridData: _grid(c),
       borderData: FlBorderData(show: false),
+      lineTouchData: LineTouchData(
+        touchTooltipData: LineTouchTooltipData(
+          getTooltipColor: (_) => c.heroBg,
+          getTooltipItems: (spots) => [
+            for (final s in spots)
+              LineTooltipItem(
+                '${s.y.toStringAsFixed(1)} kg',
+                TextStyle(color: c.heroInk, fontWeight: FontWeight.w700),
+              ),
+          ],
+        ),
+      ),
       lineBarsData: [
         LineChartBarData(
           spots: weights,
+          isCurved: true,
+          curveSmoothness: 0.28,
           color: c.accent,
-          barWidth: 2.5,
+          barWidth: 2.8,
           isStrokeCapRound: true,
+          dotData: FlDotData(show: weights.length <= 12),
           belowBarData: BarAreaData(
             show: true,
-            color: c.lime.withValues(alpha: 0.12),
+            color: c.lime.withValues(alpha: 0.14),
           ),
         ),
       ],
     ),
-    duration: const Duration(milliseconds: 160),
+    duration: const Duration(milliseconds: 180),
   );
 }
 
