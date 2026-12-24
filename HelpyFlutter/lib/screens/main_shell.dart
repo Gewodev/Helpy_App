@@ -279,7 +279,17 @@ class _MainShellState extends State<MainShell> {
         bottomNavigationBar: _HelpyBottomBar(
           selectedIndex: _tab,
           onTabSelected: _openTab,
-          onCenterPressed: _openAddSheet,
+          onCenterPressed: () async {
+            final saved = await Navigator.of(context).push<bool>(
+              MaterialPageRoute(
+                builder: (_) =>
+                    SearchScreen(day: _selectedDay ?? widget.now()),
+              ),
+            );
+            if (mounted && saved == true) {
+              showToast(context, 'Alimento registrado');
+            }
+          },
         ),
       ),
     );

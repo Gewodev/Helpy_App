@@ -5,12 +5,12 @@ import '../models/food_result.dart';
 import 'food_search_service.dart';
 
 class GeminiService {
-  static final instance = GeminiService();
+  static final instance = GeminiService(client: http.Client());
   static const _defaultEndpoint = String.fromEnvironment('HELPY_PHOTO_API');
 
   GeminiService({
     String? endpoint,
-    http.Client? client,
+    required http.Client client,
     Future<Map<String, ({FoodResult food, List<String> aliases})>> Function()?
     loadCatalog,
   }) : this._withDeps(
@@ -20,13 +20,14 @@ class GeminiService {
        );
 
   GeminiService._withDeps({
-    required this._endpoint,
-    required this._client,
+    required String endpoint,
+    required http.Client client,
     required this._loadCatalog,
-  });
+  })  : _endpoint = endpoint,
+        _client = client;
 
   final String _endpoint;
-  http.Client? _client;
+  final http.Client _client;
   final Future<Map<String, ({FoodResult food, List<String> aliases})>>
   Function()
   _loadCatalog;
@@ -56,8 +57,7 @@ class GeminiService {
     }
     final http.Response response;
     try {
-      response = await (_client ??= http.Client())
-          .post(uri, headers: {'Content-Type': mimeType}, body: bytes)
+      response = await _client.post(uri, headers: {'Content-Type': mimeType}, body: bytes)
           .timeout(const Duration(seconds: 18));
     } on Exception {
       throw const FormatException(
@@ -72,17 +72,8 @@ class GeminiService {
       throw const FormatException('Elige una imagen JPG o PNG.');
     }
     if (response.statusCode == 429) {
-      String? code;
-      try {
-        final err = jsonDecode(utf8.decode(response.bodyBytes));
-        if (err is Map && err['error'] is String) {
-          code = err['error'] as String;
-        }
-      } catch (_) {}
-      throw FormatException(
-        code == 'daily_limit'
-            ? 'Se alcanzó el límite diario de análisis por hoy.'
-            : 'Se alcanzó el límite de análisis por ahora.',
+      throw const FormatException(
+        'Se alcanzó el límite de análisis por ahora.',
       );
     }
     if (response.statusCode != 200) {

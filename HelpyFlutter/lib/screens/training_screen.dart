@@ -81,6 +81,184 @@ class _TrainingScreenState extends State<TrainingScreen> {
     });
   }
 
+  /// Panel lateral derecho animado con las rutinas (3 puntos).
+  void _openRoutinesSidebar() {
+    final app = context.read<AppProvider>();
+    final routines = [
+      ...app.customRoutines,
+      ...app.allRoutines.where((r) => r.isBuiltIn),
+    ];
+    showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Cerrar rutinas',
+      barrierColor: Colors.black38,
+      transitionDuration: const Duration(milliseconds: 260),
+      transitionBuilder: (_, animation, _, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+        );
+        return SlideTransition(
+          position: Tween(
+            begin: const Offset(1, 0),
+            end: Offset.zero,
+          ).animate(curved),
+          child: FadeTransition(opacity: curved, child: child),
+        );
+      },
+      pageBuilder: (dialog, _, _) {
+        final c = HelpyTokens.of(dialog);
+        return Align(
+          alignment: Alignment.centerRight,
+          child: Material(
+            color: c.surface,
+            clipBehavior: Clip.antiAlias,
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.horizontal(left: Radius.circular(26)),
+            ),
+            child: SafeArea(
+              child: SizedBox(
+                width: 320,
+                height: double.infinity,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 18, 8, 8),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Rutinas',
+                              style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w800,
+                                color: c.ink,
+                                letterSpacing: -0.4,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Cerrar',
+                            onPressed: () => Navigator.pop(dialog),
+                            icon: const Icon(Icons.close_rounded, size: 20),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Divider(height: 1, color: c.border),
+                    Expanded(
+                      child: routines.isEmpty
+                          ? Center(
+                              child: Text(
+                                'Sin rutinas todavía',
+                                style: TextStyle(color: c.inkSoft),
+                              ),
+                            )
+                          : ListView.separated(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 8,
+                              ),
+                              itemCount: routines.length,
+                              separatorBuilder: (_, _) => Divider(
+                                height: 1,
+                                indent: 16,
+                                endIndent: 16,
+                                color: c.border.withValues(alpha: 0.7),
+                              ),
+                              itemBuilder: (_, i) {
+                                final routine = routines[i];
+                                final schedule = _formatRoutineSchedule(
+                                  routine.scheduledWeekdays,
+                                  routine.scheduledTime,
+                                );
+                                return ListTile(
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 4,
+                                  ),
+                                  leading: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: c.tint,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(8),
+                                      child: Icon(
+                                        _routineIcon(routine.iconKey),
+                                        size: 20,
+                                        color: c.ink,
+                                      ),
+                                    ),
+                                  ),
+                                  title: Text(
+                                    routine.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: c.ink,
+                                    ),
+                                  ),
+                                  subtitle: schedule == null
+                                      ? null
+                                      : Text(
+                                          schedule,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            color: c.inkSoft,
+                                          ),
+                                        ),
+                                  trailing: Icon(
+                                    Icons.chevron_right_rounded,
+                                    color: c.inkSoft,
+                                  ),
+                                  onTap: () {
+                                    Navigator.pop(dialog);
+                                    _launchGuided(routine);
+                                  },
+                                );
+                              },
+                            ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: () {
+                            Navigator.pop(dialog);
+                            _openSessionChooser(
+                              context.read<AppProvider>(),
+                              routinesOnly: true,
+                            );
+                          },
+                          style: FilledButton.styleFrom(
+                            backgroundColor: c.accent,
+                            foregroundColor: c.onAccent,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          icon: const Icon(Icons.add_rounded, size: 18),
+                          label: const Text('Agregar rutina'),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   void _launchGuided(WorkoutRoutine routine, {double? overrideLoadKg}) {
     final items = routine.resolvedExercises;
     Navigator.push<void>(
@@ -921,9 +1099,24 @@ class _TrainingScreenState extends State<TrainingScreen> {
     return SafeArea(
       child: ResponsiveBody(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
           children: [
-            const PageTitle('Entrenamiento', trailing: LogoMark(size: 38)),
+            // Cabecera sin título: 3 puntos que abren panel de rutinas
+            Row(
+              children: [
+                const Spacer(),
+                IconButton.filledTonal(
+                  tooltip: 'Rutinas',
+                  onPressed: _openRoutinesSidebar,
+                  style: IconButton.styleFrom(
+                    backgroundColor: c.tint,
+                    foregroundColor: c.ink,
+                    shape: const StadiumBorder(),
+                  ),
+                  icon: const Icon(Icons.more_horiz_rounded, size: 20),
+                ),
+              ],
+            ),
             const SizedBox(height: 16),
             BezelCard(
               outerColor: c.bezelOuter,
@@ -945,7 +1138,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Zonas trabajadas',
+                              'Carga muscular',
                               style: TextStyle(
                                 color: c.heroInk,
                                 fontSize: 18,

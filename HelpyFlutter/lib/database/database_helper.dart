@@ -457,7 +457,7 @@ class DatabaseHelper {
 
   // ---------------- Passwords (salted + stretched) ----------------
 
-  static const _iterations = 10000;
+  static const _iterations = 210000;
 
   Future<String> _hashPassword(String password) async {
     final rnd = Random.secure();
@@ -481,10 +481,12 @@ class DatabaseHelper {
   }
 
   static bool _constantTimeEquals(String a, String b) {
-    if (a.length != b.length) return false;
     var diff = 0;
-    for (var i = 0; i < a.length; i++) {
-      diff |= a.codeUnitAt(i) ^ b.codeUnitAt(i);
+    final len = a.length > b.length ? a.length : b.length;
+    for (var i = 0; i < len; i++) {
+      final ac = i < a.length ? a.codeUnitAt(i) : 0;
+      final bc = i < b.length ? b.codeUnitAt(i) : 0;
+      diff |= ac ^ bc;
     }
     return diff == 0;
   }

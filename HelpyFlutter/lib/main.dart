@@ -1,7 +1,12 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'providers/app_provider.dart';
 import 'providers/auth_provider.dart';
@@ -14,6 +19,13 @@ import 'screens/welcome_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  if (kIsWeb) {
+    // SQLite real vía WebAssembly + IndexedDB: consulta alimentos, agua, hábitos.
+    databaseFactory = databaseFactoryFfiWeb;
+  } else if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+    databaseFactory = databaseFactoryFfi;
+  }
 
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
@@ -34,10 +46,6 @@ Future<void> main() async {
     )).client;
   }
   final auth = AuthProvider(cloud: cloud);
-  await Future.wait([
-    auth.checkSession(),
-    HelpyThemeController.instance.load(),
-  ]);
 
   runApp(HelpyApp(authProvider: auth));
 }

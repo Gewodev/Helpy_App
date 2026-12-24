@@ -127,6 +127,21 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  // Crea una cuenta de demostración para probar la app sin configurar Supabase.
+  Future<String?> createDemoAccount() async {
+    final email = 'demo@helpy.com';
+    final password = 'Demo1234';
+    final name = 'Usuario Demo';
+
+    // Verificar si ya existe
+    final existing = await _db.findUserByEmail(email);
+    if (existing != null) {
+      return null; // Ya existe, no hacer nada
+    }
+
+    return await register(name, email, password);
+  }
+
   Future<String?> login(
     String email,
     String password, {

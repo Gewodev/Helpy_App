@@ -226,23 +226,28 @@ class _HabitsScreenState extends State<HabitsScreen> {
       top: !widget.embedded,
       child: ResponsiveBody(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
           children: [
-            PageTitle(_section == 0 ? 'Hábitos' : 'Concentración'),
-            const SizedBox(height: 12),
-            SegmentedButton<int>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: 0, label: Text('Hábitos')),
-                ButtonSegment(value: 1, label: Text('Enfoque')),
+            // Cabecera sin título: boton píldora de icono para añadir
+            Row(
+              children: [
+                const Spacer(),
+                IconButton.filledTonal(
+                  tooltip: 'Nuevo hábito',
+                  onPressed: _openCreateHabit,
+                  style: IconButton.styleFrom(
+                    backgroundColor: c.accent,
+                    foregroundColor: c.onAccent,
+                    shape: const StadiumBorder(),
+                  ),
+                  icon: const Icon(Icons.add_rounded, size: 22),
+                ),
               ],
-              selected: {_section},
-              onSelectionChanged: (values) => _setSection(values.single),
             ),
             const SizedBox(height: 14),
-            if (_section == 1)
-              FocusView(active: widget.active)
-            else ...[
+            FocusView(active: widget.active),
+            const SizedBox(height: 16),
+            ...[
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

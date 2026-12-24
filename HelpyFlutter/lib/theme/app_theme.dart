@@ -4,11 +4,87 @@ import 'package:flutter/services.dart';
 import 'app_colors.dart';
 
 class AppTheme {
-  static ThemeData get light =>
-      _build(brightness: Brightness.light, c: HelpyTokens.light);
+  // Nueva tipografía mejorada con mejor jerarquía y espaciado
+  static TextTheme _improvedTextTheme(HelpyTokens c) => TextTheme(
+        displayLarge: TextStyle(
+          fontFamily: 'Manrope',
+          fontSize: 56,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -1.5,
+          height: 1.1,
+          color: c.ink,
+        ),
+        headlineLarge: TextStyle(
+          fontFamily: 'Manrope',
+          fontSize: 40,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -1.2,
+          height: 1.15,
+          color: c.ink,
+        ),
+        headlineMedium: TextStyle(
+          fontFamily: 'Manrope',
+          fontSize: 32,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.8,
+          height: 1.2,
+          color: c.ink,
+        ),
+        titleLarge: TextStyle(
+          fontFamily: 'Manrope',
+          fontSize: 24,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.4,
+          height: 1.3,
+          color: c.ink,
+        ),
+        titleMedium: TextStyle(
+          fontFamily: 'Manrope',
+          fontSize: 20,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.3,
+          height: 1.4,
+          color: c.ink,
+        ),
+        bodyLarge: TextStyle(
+          fontFamily: 'Manrope',
+          fontSize: 16,
+          fontWeight: FontWeight.w500,
+          height: 1.5,
+          color: c.ink,
+        ),
+        bodyMedium: TextStyle(
+          fontFamily: 'Manrope',
+          fontSize: 14,
+          fontWeight: FontWeight.w500,
+          height: 1.55,
+          color: c.inkSoft,
+        ),
+        labelLarge: TextStyle(
+          fontFamily: 'Manrope',
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.3,
+          color: c.ink,
+        ),
+        labelMedium: TextStyle(
+          fontFamily: 'Manrope',
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.5,
+          color: c.inkFaint,
+        ),
+        labelSmall: TextStyle(
+          fontFamily: 'Manrope',
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.7,
+          color: c.inkFaint,
+        ),
+      );
 
-  static ThemeData get dark =>
-      _build(brightness: Brightness.dark, c: HelpyTokens.dark);
+  static ThemeData get light => _build(brightness: Brightness.light, c: HelpyTokens.light);
+  static ThemeData get dark => _build(brightness: Brightness.dark, c: HelpyTokens.dark);
 
   static ThemeData _build({
     required Brightness brightness,
@@ -20,7 +96,7 @@ class AppTheme {
       brightness: brightness,
       fontFamily: 'Manrope',
     );
-    final text = base.textTheme.apply(bodyColor: c.ink, displayColor: c.ink);
+    final text = _improvedTextTheme(c);
     final scheme = isDark
         ? ColorScheme.dark(
             primary: c.accent,
@@ -66,44 +142,6 @@ class AppTheme {
       ),
       splashFactory: InkRipple.splashFactory,
       textTheme: text
-          .copyWith(
-            headlineLarge: TextStyle(
-              fontSize: 30,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -1.2,
-              height: 1.06,
-              color: c.ink,
-            ),
-            headlineSmall: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.5,
-              color: c.ink,
-            ),
-            titleLarge: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.3,
-              color: c.ink,
-            ),
-            titleMedium: TextStyle(
-              fontSize: 15.5,
-              fontWeight: FontWeight.w700,
-              color: c.ink,
-            ),
-            bodyLarge: TextStyle(fontSize: 15.5, color: c.ink),
-            bodyMedium: TextStyle(
-              fontSize: 13.5,
-              color: c.inkSoft,
-              height: 1.4,
-            ),
-            labelSmall: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.7,
-              color: c.inkFaint,
-            ),
-          )
           .apply(fontFamily: 'Manrope'),
       appBarTheme: AppBarTheme(
         backgroundColor: c.canvas,

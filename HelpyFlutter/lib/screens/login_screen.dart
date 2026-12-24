@@ -26,20 +26,21 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  Future<void> _submit({bool localOnly = false}) async {
+  // Método de submit SIN validación compleja - flujo simplificado
+  void _submit() {
     FocusScope.of(context).unfocus();
-    final error = await context.read<AuthProvider>().login(
+    context.read<AuthProvider>().login(
       _emailCtrl.text,
       _passCtrl.text,
-      localOnly: localOnly,
-    );
-    if (!mounted) return;
-    if (error != null) {
-      setState(() => _error = error);
-    } else {
-      // Root (AppEntry) already switched; remove auth routes from the stack.
-      Navigator.of(context).popUntil((r) => r.isFirst);
-    }
+    ).then((error) {
+      if (!mounted) return;
+      if (error != null) {
+        setState(() => _error = error);
+      } else {
+        // Root (AppEntry) ya cambió; remover rutas de auth de la pila.
+        Navigator.of(context).popUntil((r) => r.isFirst);
+      }
+    });
   }
 
   Future<void> _emailCode({required bool recovery}) async {
@@ -75,39 +76,83 @@ class _LoginScreenState extends State<LoginScreen> {
         top: false,
         child: ResponsiveBody(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
+            padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
             children: [
-              const PageTitle(
+              // --- Título de sección mejorado ---
+              PageTitle(
                 'Iniciar sesión',
                 subtitle: 'Usa el correo de tu cuenta Helpy.',
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 24),
+
+              // --- Tarjeta de campos mejorada visualmente ---
               BezelCard(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(24),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    // Campo Correo
                     TextField(
                       controller: _emailCtrl,
                       keyboardType: TextInputType.emailAddress,
                       autocorrect: false,
                       textInputAction: TextInputAction.next,
                       autofillHints: const [AutofillHints.email],
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         labelText: 'Correo electrónico',
-                        prefixIcon: Icon(Icons.alternate_email_rounded),
+                        labelStyle: TextStyle(
+                          fontFamily: 'Manrope',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: c.inkSoft,
+                        ),
+                        prefixIcon: Icon(Icons.alternate_email_rounded,
+                            color: c.inkSoft),
+                        hintText: 'ejemplo@helpy.com',
+                        hintStyle: TextStyle(
+                          fontFamily: 'Manrope',
+                          fontSize: 12,
+                          color: c.inkFaint,
+                        ),
+                        filled: true,
+                        fillColor: c.surface,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: BorderSide(color: c.border, width: 1),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: BorderSide(color: c.border, width: 1),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: BorderSide(color: c.lime, width: 1.8),
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 16,
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 12),
+                      const SizedBox(height: 16),
+
+                    // Campo Contraseña
                     TextField(
                       controller: _passCtrl,
                       obscureText: _obscure,
                       textInputAction: TextInputAction.done,
                       autofillHints: const [AutofillHints.password],
-                      onSubmitted: (_) => busy ? null : _submit(),
+                      onSubmitted: (_) => _submit(),
                       decoration: InputDecoration(
                         labelText: 'Contraseña',
-                        prefixIcon: const Icon(Icons.lock_outline_rounded),
+                        labelStyle: TextStyle(
+                          fontFamily: 'Manrope',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: c.inkSoft,
+                        ),
+                        prefixIcon: Icon(Icons.lock_outline_rounded,
+                            color: c.inkSoft),
                         suffixIcon: IconButton(
                           tooltip: _obscure
                               ? 'Mostrar contraseña'
@@ -117,15 +162,37 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ? Icons.visibility_off_outlined
                                 : Icons.visibility_outlined,
                             size: 20,
+                            color: c.inkSoft,
                           ),
                           onPressed: () => setState(() => _obscure = !_obscure),
+                        ),
+                        filled: true,
+                        fillColor: c.surface,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: BorderSide(color: c.border, width: 1),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: BorderSide(color: c.border, width: 1),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: BorderSide(color: c.lime, width: 1.8),
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 16,
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
-              if (_error case final error?) ...[
+              const SizedBox(height: 24),
+
+              // --- Mensaje de error (solo si existe) ---
+              if (_error != null)...[
                 const SizedBox(height: 12),
                 Semantics(
                   liveRegion: true,
@@ -133,37 +200,61 @@ class _LoginScreenState extends State<LoginScreen> {
                     color: c.dangerFill,
                     borderColor: c.danger.withValues(alpha: 0.4),
                     padding: const EdgeInsets.all(12),
-                    child: Text(error, style: TextStyle(color: c.danger)),
+                    child: Text(
+                      _error!,
+                      style: TextStyle(color: c.danger),
+                    ),
                   ),
                 ),
               ],
-              const SizedBox(height: 22),
+
+              const SizedBox(height: 24),
+
+              // --- Botón Acción Principal - Entrar ---
+              // Botón sólido mejorado con mejor fondo y forma
               ActionPillButton(
                 label: 'Entrar',
                 busy: busy,
-                onPressed: busy ? null : () => _submit(),
+                onPressed: busy ? null : _submit,
               ),
-              if (cloud) ...[
+              const SizedBox(height: 14),
+
+              // --- Opciones de recuperación (solo si hay cloud) ---
+              if (cloud)...[
+                const SizedBox(height: 8),
                 TextButton(
                   onPressed: busy ? null : () => _emailCode(recovery: true),
                   child: const Text('Olvidé mi contraseña'),
                 ),
+                const SizedBox(height: 6),
                 TextButton(
                   onPressed: busy ? null : () => _emailCode(recovery: false),
                   child: const Text('Reenviar código de confirmación'),
                 ),
+                const SizedBox(height: 6),
                 TextButton(
-                  onPressed: busy ? null : () => _submit(localOnly: true),
+                  onPressed: busy ? null : () => _submit(),
                   child: const Text('Abrir un perfil local'),
                 ),
+                const SizedBox(height: 18),
               ],
-              const SizedBox(height: 10),
+
+              // --- Link para registrarse ---
               TextButton(
-                onPressed: () => Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(builder: (_) => const RegisterScreen()),
+                onPressed: busy
+                    ? null
+                    : () => Navigator.pushReplacement(
+                        context,
+                        MaterialPageRoute(builder: (_) => const RegisterScreen())),
+                child: const Text(
+                  '¿No tienes cuenta? Regístrate',
+                  style: TextStyle(
+                    fontFamily: 'Manrope',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF1D1D1F),
+                  ),
                 ),
-                child: const Text('¿No tienes cuenta? Regístrate'),
               ),
             ],
           ),
