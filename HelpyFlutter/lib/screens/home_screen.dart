@@ -180,14 +180,7 @@ class HomeScreen extends StatelessWidget {
     );
     final weekEnd = today.difference(day).inDays < 7 ? today : day;
     final activityDays = context.select<AppProvider, List<bool>>(
-      (app) => List.generate(7, (index) {
-        final date = DateTime(
-          weekEnd.year,
-          weekEnd.month,
-          weekEnd.day - 6 + index,
-        );
-        return app.logsForDay(date).isNotEmpty || app.waterForDay(date) > 0;
-      }),
+      (app) => app.activeWeek(weekEnd),
     );
     final summary = context
         .select<
@@ -371,12 +364,16 @@ class HomeScreen extends StatelessWidget {
                   child:
                       Selector<
                         AppProvider,
-                        ({StepsReading value, bool loading})
+                        ({StepsReading value, bool loading, int goal})
                       >(
-                        selector: (_, app) =>
-                            (value: app.steps, loading: app.stepsLoading),
+                        selector: (_, app) => (
+                          value: app.steps,
+                          loading: app.stepsLoading,
+                          goal: app.profile.stepGoal,
+                        ),
                         builder: (_, steps, _) => _StepsCard(
                           isToday: isToday,
+                          goal: steps.goal,
                           reading: steps.value,
                           loading: steps.loading,
                           onConnect: () =>
@@ -533,14 +530,17 @@ class _CalorieHeroCard extends StatelessWidget {
           const SizedBox(height: 20),
           Divider(color: c.border, height: 1),
           const SizedBox(height: 16),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final (i, macro) in macros.indexed) ...[
-                if (i > 0) const SizedBox(width: 16),
-                Expanded(child: _MacroMeter(macro)),
+          // Misma altura para los tres, así las barras quedan alineadas.
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, macro) in macros.indexed) ...[
+                  if (i > 0) const SizedBox(width: 16),
+                  Expanded(child: _MacroMeter(macro)),
+                ],
               ],
-            ],
+            ),
           ),
         ],
       ),
@@ -618,6 +618,7 @@ class _MacroMeter extends StatelessWidget {
               ],
             ),
           ),
+          const Spacer(),
           const SizedBox(height: 8),
           _Meter(value: progress, color: color, track: c.tint),
         ],
@@ -718,15 +719,15 @@ class _MetricHeader extends StatelessWidget {
 class _StepsCard extends StatelessWidget {
   const _StepsCard({
     required this.isToday,
+    required this.goal,
     required this.reading,
     required this.loading,
     required this.onConnect,
     required this.onRefresh,
   });
 
-  static const _goal = 10000;
-
   final bool isToday;
+  final int goal;
   final StepsReading reading;
   final bool loading;
   final VoidCallback onConnect;
@@ -740,7 +741,7 @@ class _StepsCard extends StatelessWidget {
     final healthName = isIos ? 'Apple Salud' : 'Health Connect';
     final connected = reading.status == StepsStatus.ok;
     final count = connected && isToday ? reading.steps : 0;
-    final progress = (count / _goal).clamp(0.0, 1.0);
+    final progress = (goal <= 0 ? 0.0 : count / goal).clamp(0.0, 1.0);
     final km = reading.distanceMeters > 0
         ? reading.distanceKm
         : count * 0.00075;
@@ -782,8 +783,8 @@ class _StepsCard extends StatelessWidget {
           const SizedBox(height: 1),
           Text(
             count > 0
-                ? 'de 10\u202F000 · ${km.toStringAsFixed(1).replaceAll('.', ',')} km'
-                : 'Meta 10\u202F000',
+                ? 'de ${_thousands(goal)} · ${km.toStringAsFixed(1).replaceAll('.', ',')} km'
+                : 'Meta ${_thousands(goal)}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: text.bodySmall,
@@ -1181,14 +1182,14 @@ class _DiaryFoodRow extends StatelessWidget {
                 children: [
                   Text(
                     food.name,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: text.titleMedium,
                   ),
                   const SizedBox(height: 2),
                   Text(
                     '$time · P ${food.protein} · C ${food.carbs} · G ${food.fat}',
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: text.bodySmall?.copyWith(
                       fontFeatures: const [FontFeature.tabularFigures()],

@@ -17,6 +17,10 @@ abstract final class HelpyMotion {
 
   static bool reduced(BuildContext context) =>
       MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+  /// [duration], o cero si la persona pidió reducir el movimiento.
+  static Duration of(BuildContext context, Duration duration) =>
+      reduced(context) ? Duration.zero : duration;
 }
 
 /// Reproduce una sola vez la entrada de los [Reveal] que contiene.

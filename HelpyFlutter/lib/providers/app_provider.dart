@@ -449,21 +449,35 @@ class AppProvider extends ChangeNotifier {
         .toList();
   }
 
+  /// Días con algún registro: comida, agua, hábitos, enfoque o entreno.
+  Set<int> get _recordedDays => {
+    ..._olderActivityDays,
+    for (final log in _foodLogs)
+      dayKey(DateTime.fromMillisecondsSinceEpoch(log.timestamp)),
+    for (final entry in _waterByDay.entries)
+      if (entry.value > 0) entry.key,
+    for (final days in _habitDays.values) ...days,
+    for (final session in _focusSessions)
+      if (session.durationMinutes > 0)
+        dayKey(DateTime.fromMillisecondsSinceEpoch(session.completedAt)),
+    for (final set in _training) dayKey(set.date),
+  };
+
+  /// Últimos siete días, del más antiguo a hoy, con la misma regla que la
+  /// racha para que los puntos y el número siempre coincidan.
+  List<bool> activeWeek(DateTime today) {
+    final recorded = _recordedDays;
+    return [
+      for (var i = 6; i >= 0; i--)
+        recorded.contains(
+          dayKey(DateTime(today.year, today.month, today.day - i)),
+        ),
+    ];
+  }
+
   int activityStreakDays(DateTime today) {
     final clean = DateTime(today.year, today.month, today.day);
-    final recorded = <int>{
-      ..._olderActivityDays,
-      for (final log in _foodLogs)
-        dayKey(DateTime.fromMillisecondsSinceEpoch(log.timestamp)),
-      for (final entry in _waterByDay.entries)
-        if (entry.value > 0) entry.key,
-      for (final days in _habitDays.values) ...days,
-      for (final session in _focusSessions)
-        if (session.durationMinutes > 0)
-          dayKey(DateTime.fromMillisecondsSinceEpoch(session.completedAt)),
-      for (final set in _training) dayKey(set.date),
-    };
-
+    final recorded = _recordedDays;
     var offset = recorded.contains(dayKey(clean)) ? 0 : 1;
     var streak = 0;
     while (recorded.contains(
@@ -989,6 +1003,24 @@ class AppProvider extends ChangeNotifier {
     _requestedDay = from;
     if (from >= _recentStart) return true;
     return _loadOlderDay(from, userId, _session, request);
+  }
+
+  /// Totales diarios anteriores a los [historyDays] que viven en memoria, para
+  /// las gráficas de varios meses. Agua en vasos.
+  Future<({Map<int, int> calories, Map<int, int> water})> loadOlderTotals(
+    DateTime from,
+  ) async {
+    final userId = _userId;
+    final session = _session;
+    final start = dayKey(from);
+    final until = _recentStart;
+    const none = (calories: <int, int>{}, water: <int, int>{});
+    if (userId == null || start >= until) return none;
+    final (calories, water) = await (
+      _db.getCaloriesByDay(userId, fromMs: start, untilMs: until),
+      _db.getWaterByDay(userId, fromMs: start, untilMs: until),
+    ).wait;
+    return _active(session) ? (calories: calories, water: water) : none;
   }
 
   Future<bool> _loadOlderDay(

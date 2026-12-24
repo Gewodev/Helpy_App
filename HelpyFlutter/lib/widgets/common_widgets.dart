@@ -234,13 +234,15 @@ class ActionPillButton extends StatelessWidget {
                       const SizedBox(width: 8),
                     ],
                     Flexible(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(
-                          context,
-                        ).textTheme.titleLarge?.copyWith(color: fg),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          style: Theme.of(
+                            context,
+                          ).textTheme.titleLarge?.copyWith(color: fg),
+                        ),
                       ),
                     ),
                   ],
@@ -1099,88 +1101,3 @@ Future<bool?> showHelpyConfirmDialog(
     );
   },
 );
-
-/// Shared subtle editorial backdrop rings + progression bars (~5% opacity).
-class HelpySubtleAuthBackdrop extends StatelessWidget {
-  const HelpySubtleAuthBackdrop({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final c = HelpyTokens.of(context);
-    return IgnorePointer(
-      child: CustomPaint(
-        painter: _HelpyAuthBackdropPainter(
-          accent: c.accent,
-          carbs: c.carbs,
-          protein: c.protein,
-        ),
-      ),
-    );
-  }
-}
-
-class _HelpyAuthBackdropPainter extends CustomPainter {
-  const _HelpyAuthBackdropPainter({
-    required this.accent,
-    required this.carbs,
-    required this.protein,
-  });
-
-  final Color accent;
-  final Color carbs;
-  final Color protein;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final ringPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 14
-      ..strokeCap = StrokeCap.round
-      ..color = accent.withValues(alpha: 0.05);
-    canvas.drawArc(
-      Rect.fromCircle(
-        center: Offset(size.width * 0.92, size.height * 0.14),
-        radius: 90,
-      ),
-      -math.pi / 2,
-      math.pi * 1.45,
-      false,
-      ringPaint,
-    );
-    canvas.drawArc(
-      Rect.fromCircle(
-        center: Offset(size.width * 0.08, size.height * 0.88),
-        radius: 108,
-      ),
-      math.pi * 0.2,
-      math.pi * 1.2,
-      false,
-      ringPaint..color = carbs.withValues(alpha: 0.048),
-    );
-    canvas.drawCircle(
-      Offset(size.width * 0.14, size.height * 0.22),
-      42,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5
-        ..color = protein.withValues(alpha: 0.07),
-    );
-    final barPaint = Paint()..color = accent.withValues(alpha: 0.042);
-    const heights = [26.0, 42.0, 34.0, 58.0, 48.0, 70.0];
-    final startX = size.width - 130.0;
-    final baseY = size.height - 20.0;
-    for (var i = 0; i < heights.length; i++) {
-      final r = RRect.fromRectAndRadius(
-        Rect.fromLTWH(startX + i * 18.0, baseY - heights[i], 10, heights[i]),
-        const Radius.circular(5),
-      );
-      canvas.drawRRect(r, barPaint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _HelpyAuthBackdropPainter oldDelegate) =>
-      oldDelegate.accent != accent ||
-      oldDelegate.carbs != carbs ||
-      oldDelegate.protein != protein;
-}

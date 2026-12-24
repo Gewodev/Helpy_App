@@ -3,7 +3,8 @@
 //   NO_PROXY=localhost,127.0.0.1 flutter test --no-pub tool/capturas_test.dart
 //
 // Variables opcionales: CAPTURAS_DIR (carpeta de salida, build/capturas por
-// defecto) y CAPTURAS (nombres separados por coma, por ejemplo "inicio,perfil").
+// defecto), CAPTURAS (nombres separados por coma, por ejemplo "inicio,perfil") y
+// CAPTURAS_TAM (ancho x alto @ escala de letra, por ejemplo "320x640@1.45").
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -20,10 +21,13 @@ import 'package:helpy_flutter/models/training_set.dart';
 import 'package:helpy_flutter/models/user_profile.dart';
 import 'package:helpy_flutter/providers/app_provider.dart';
 import 'package:helpy_flutter/providers/auth_provider.dart';
+import 'package:helpy_flutter/screens/email_code_screen.dart';
 import 'package:helpy_flutter/screens/exercise_library.dart';
+import 'package:helpy_flutter/screens/login_screen.dart';
 import 'package:helpy_flutter/screens/main_shell.dart';
 import 'package:helpy_flutter/screens/onboarding_screen.dart';
 import 'package:helpy_flutter/screens/progress_screen.dart';
+import 'package:helpy_flutter/screens/register_screen.dart';
 import 'package:helpy_flutter/screens/search_screen.dart';
 import 'package:helpy_flutter/screens/welcome_screen.dart';
 import 'package:helpy_flutter/services/food_search_service.dart';
@@ -48,11 +52,33 @@ Future<void> _tapText(WidgetTester t, String text) async {
   await t.tap(find.text(text).first);
 }
 
-Future<void> _tab(WidgetTester t, String label) =>
-    t.tap(find.text(label).last);
+Future<void> _tab(WidgetTester t, String label) => t.tap(find.text(label).last);
 
 Future<void> _scroll(WidgetTester t, double dy) =>
     t.drag(find.byType(Scrollable).hitTestable().first, Offset(0, -dy));
+
+/// Avanza el alta hasta [step]; 11 es el plan terminado.
+Future<void> _onboardingTo(WidgetTester t, int step) async {
+  for (var i = 0; i < step; i++) {
+    if (i == 0) await _tapText(t, 'Masculino');
+    if (i == 4) await _tapText(t, 'Bajar grasa corporal');
+    await t.pump(const Duration(milliseconds: 300));
+    final next = switch (i) {
+      9 => 'Ahora no',
+      10 => 'Crear mi plan',
+      _ => 'Continuar',
+    };
+    await t.tap(find.text(next));
+    await t.pump(const Duration(milliseconds: 1000));
+  }
+  if (step == 11) {
+    for (var i = 0; i < 12; i++) {
+      await t.pump(const Duration(milliseconds: 330));
+    }
+  } else if (step == 0) {
+    await _tapText(t, 'Femenino');
+  }
+}
 
 final List<_Shot> _shots = [
   (name: 'inicio', home: const MainShell(), empty: false, act: null),
@@ -98,7 +124,43 @@ final List<_Shot> _shots = [
         await _scroll(t, dy);
       },
     ),
+  for (final (name, row) in const [
+    ('perfil-meta', 'Editar'),
+    ('perfil-peso', 'Registrar peso'),
+    ('perfil-edad', 'Edad'),
+    ('perfil-objetivo', 'Objetivo principal'),
+    ('perfil-salud', 'Health Connect'),
+    ('perfil-pasos', 'Meta de pasos'),
+    ('perfil-acerca', 'Acerca de Helpy'),
+  ])
+    (
+      name: name,
+      home: const MainShell(),
+      empty: false,
+      act: (t) async {
+        await _tab(t, 'Perfil');
+        await t.pump(const Duration(milliseconds: 600));
+        await t.scrollUntilVisible(
+          find.text(row),
+          180,
+          scrollable: find.byType(Scrollable).hitTestable().first,
+        );
+        await _tapText(t, row);
+      },
+    ),
   (name: 'progreso', home: const ProgressScreen(), empty: false, act: null),
+  (
+    name: 'progreso-meses',
+    home: const ProgressScreen(),
+    empty: false,
+    act: (t) => _tapText(t, '3 meses'),
+  ),
+  (
+    name: 'progreso-abajo',
+    home: const ProgressScreen(),
+    empty: false,
+    act: (t) => _scroll(t, 900),
+  ),
   (
     name: 'buscar',
     home: SearchScreen(day: DateTime.now()),
@@ -106,7 +168,24 @@ final List<_Shot> _shots = [
     act: null,
   ),
   (name: 'bienvenida', home: const WelcomeScreen(), empty: true, act: null),
-  (name: 'alta', home: const OnboardingScreen(), empty: true, act: null),
+  (name: 'entrar', home: const LoginScreen(), empty: true, act: null),
+  (name: 'registro', home: const RegisterScreen(), empty: true, act: null),
+  (
+    name: 'codigo',
+    home: const EmailCodeScreen(
+      email: 'gus@ejemplo.com',
+      flow: AuthCodeFlow.recovery,
+    ),
+    empty: true,
+    act: (t) => t.enterText(find.byType(TextField).first, '4821'),
+  ),
+  for (var step = 0; step <= 11; step++)
+    (
+      name: 'alta-$step',
+      home: const OnboardingScreen(),
+      empty: true,
+      act: (t) => _onboardingTo(t, step),
+    ),
   (name: 'ejercicios', home: const ExerciseLibrary(), empty: false, act: null),
 ];
 
@@ -115,6 +194,14 @@ void main() {
     Platform.environment['CAPTURAS_DIR'] ?? 'build/capturas',
   );
   final only = Platform.environment['CAPTURAS']?.split(',').toSet();
+  final [
+    width,
+    height,
+    scale,
+  ] = (Platform.environment['CAPTURAS_TAM'] ?? '390x844@1')
+      .split(RegExp('[x@]'))
+      .map(double.parse)
+      .toList();
 
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -129,7 +216,9 @@ void main() {
       final file = '${shot.name}-${mode.name}';
       testWidgets(file, (tester) async {
         tester.view.devicePixelRatio = 2;
-        tester.view.physicalSize = const Size(780, 1688);
+        tester.view.physicalSize = Size(width * 2, height * 2);
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
         tester.view.padding = const FakeViewPadding(top: 94, bottom: 48);
         tester.view.viewPadding = const FakeViewPadding(top: 94, bottom: 48);
         addTearDown(tester.view.reset);
@@ -153,7 +242,9 @@ void main() {
                 locale: const Locale('es'),
                 supportedLocales: const [Locale('es')],
                 localizationsDelegates: GlobalMaterialLocalizations.delegates,
-                theme: AppTheme.light.copyWith(platform: TargetPlatform.android),
+                theme: AppTheme.light.copyWith(
+                  platform: TargetPlatform.android,
+                ),
                 darkTheme: AppTheme.dark.copyWith(
                   platform: TargetPlatform.android,
                 ),
@@ -213,9 +304,7 @@ Future<void> _loadFonts() async {
   final icons = CupertinoIcons.add;
   await (FontLoader('packages/${icons.fontPackage}/${icons.fontFamily}')
         ..addFont(
-          rootBundle.load(
-            'packages/cupertino_icons/assets/CupertinoIcons.ttf',
-          ),
+          rootBundle.load('packages/cupertino_icons/assets/CupertinoIcons.ttf'),
         ))
       .load();
 }
@@ -275,7 +364,11 @@ class DemoDiary extends AppProvider {
   @override
   bool get ready => true;
   @override
-  UserProfile get profile => _saved ?? super.profile;
+  UserProfile get profile =>
+      _saved ??
+      (empty
+          ? super.profile
+          : super.profile.copyWith(weight: 75.2, targetWeight: 72));
   @override
   Future<void> saveProfile(UserProfile profile, {DateTime? weightDate}) async {
     _saved = profile;
@@ -291,7 +384,26 @@ class DemoDiary extends AppProvider {
   @override
   int burnedCaloriesForDay(DateTime day) => empty ? 0 : 286;
   @override
-  int waterMlForDay(DateTime day) => empty ? 0 : _water * 200;
+  int waterMlForDay(DateTime day) {
+    if (empty) return 0;
+    final today = AppProvider.dayKey(day) == AppProvider.dayKey(_now);
+    return (today ? _water : 5 + day.day % 5) * AppProvider.waterStepMl;
+  }
+
+  @override
+  Future<({Map<int, int> calories, Map<int, int> water})> loadOlderTotals(
+    DateTime from,
+  ) async => (
+    calories: {
+      for (var i = 35; i < 180; i++)
+        AppProvider.dayKey(_now.subtract(Duration(days: i))):
+            1500 + i * 37 % 700,
+    },
+    water: {
+      for (var i = 35; i < 180; i++)
+        AppProvider.dayKey(_now.subtract(Duration(days: i))): 4 + i % 6,
+    },
+  );
   @override
   int waterForDay(DateTime day) => empty ? 0 : _water;
   @override
@@ -303,12 +415,17 @@ class DemoDiary extends AppProvider {
   @override
   int activityStreakDays(DateTime today) => empty ? 0 : 12;
   @override
+  List<bool> activeWeek(DateTime today) => List.filled(7, !empty);
+  @override
   Future<bool> loadDay(DateTime day) async => true;
   @override
   Future<void> refreshAll({DateTime? day}) async {}
   @override
   List<FoodLog> logsForDay(DateTime day) =>
-      _now.difference(day).inDays < 6 ? _logs : const [];
+      _now.difference(day).inDays < 34 &&
+          (day.day % 6 != 0 || day.day == _now.day)
+      ? _logs.take(3 - day.day % 2).toList()
+      : const [];
   @override
   Iterable<FoodLog> get recentFoods => _logs;
   @override

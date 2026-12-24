@@ -192,6 +192,9 @@ class _HelpyScrollPageState extends State<HelpyScrollPage> {
                 controller: widget.controller,
                 physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [
+                  // Reserva el alto de la barra: al revelar un elemento con
+                  // teclado o lector de pantalla no queda escondido debajo.
+                  PinnedHeaderSliver(child: SizedBox(height: top)),
                   if (widget.onRefresh case final refresh?)
                     CupertinoSliverRefreshControl(
                       onRefresh: refresh,
@@ -203,7 +206,7 @@ class _HelpyScrollPageState extends State<HelpyScrollPage> {
                           Positioned(
                             left: 0,
                             right: 0,
-                            top: top + pulled / 2 - 12,
+                            top: pulled / 2 - 12,
                             child: Opacity(
                               opacity: (pulled / 44).clamp(0.0, 1.0),
                               child: mode == RefreshIndicatorMode.drag
@@ -225,7 +228,7 @@ class _HelpyScrollPageState extends State<HelpyScrollPage> {
                   SliverPadding(
                     padding: EdgeInsets.fromLTRB(
                       AppSpacing.page,
-                      top + 4,
+                      4,
                       AppSpacing.page,
                       insets.bottom + 28,
                     ),
@@ -607,38 +610,65 @@ class HelpySegmented<T extends Object> extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return SizedBox(
-      width: double.infinity,
-      child: CupertinoSlidingSegmentedControl<T>(
-        groupValue: value,
-        backgroundColor: isDark
-            ? const Color(0xFF2C2C2E)
-            : const Color(0xFFE4E4EA),
-        thumbColor: isDark ? const Color(0xFF636366) : Colors.white,
-        padding: const EdgeInsets.all(3),
-        onValueChanged: (next) {
-          if (next == null || next == value) return;
-          HapticFeedback.selectionClick();
-          onChanged(next);
-        },
-        children: {
-          for (final MapEntry(:key, value: label) in options.entries)
-            key: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    color: key == value ? c.ink : c.inkSoft,
+    final style = Theme.of(context).textTheme.titleSmall!;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Todas las opciones comparten tamaño: el que cabe en la más larga.
+        final room = (constraints.maxWidth - 6) / options.length - 16;
+        final factor = (room / _widestLabel(context, style)).clamp(0.5, 1.0);
+        return SizedBox(
+          width: double.infinity,
+          child: CupertinoSlidingSegmentedControl<T>(
+            groupValue: value,
+            backgroundColor: isDark
+                ? const Color(0xFF2C2C2E)
+                : const Color(0xFFE4E4EA),
+            thumbColor: isDark ? const Color(0xFF636366) : Colors.white,
+            padding: const EdgeInsets.all(3),
+            onValueChanged: (next) {
+              if (next == null || next == value) return;
+              HapticFeedback.selectionClick();
+              onChanged(next);
+            },
+            children: {
+              for (final MapEntry(:key, value: label) in options.entries)
+                key: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 8,
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      style: style.copyWith(
+                        fontSize: style.fontSize! * factor,
+                        color: key == value ? c.ink : c.inkSoft,
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
-        },
-      ),
+            },
+          ),
+        );
+      },
     );
+  }
+
+  double _widestLabel(BuildContext context, TextStyle style) {
+    var widest = 1.0;
+    for (final label in options.values) {
+      final painter = TextPainter(
+        text: TextSpan(text: label, style: style),
+        textDirection: TextDirection.ltr,
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      if (painter.width > widest) widest = painter.width;
+      painter.dispose();
+    }
+    return widest;
   }
 }
 
@@ -715,7 +745,6 @@ class HelpyRow extends StatelessWidget {
               children: [
                 if (leading != null) ...[leading!, const SizedBox(width: 14)],
                 Expanded(
-                  flex: 3,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -734,7 +763,15 @@ class HelpyRow extends StatelessWidget {
                 ),
                 if (!stacked && valueText != null) ...[
                   const SizedBox(width: 12),
-                  Flexible(flex: 2, child: valueText),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: math.min(
+                        MediaQuery.sizeOf(context).width / 2,
+                        280,
+                      ),
+                    ),
+                    child: valueText,
+                  ),
                 ],
                 if (trailing != null) ...[const SizedBox(width: 12), trailing!],
                 if (showChevron) ...[
@@ -1068,4 +1105,223 @@ class HelpyEmptyState extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Rueda de números de iOS en hoja. Con [decimal] añade la rueda de décimas.
+Future<double?> showHelpyNumberPicker(
+  BuildContext context, {
+  required String title,
+  String? subtitle,
+  required double value,
+  required int min,
+  required int max,
+  int step = 1,
+  bool decimal = false,
+  required String unit,
+  String confirmLabel = 'Guardar',
+}) {
+  final start = value.clamp(min, max).toDouble();
+  return showHelpySheet<double>(
+    context,
+    title: title,
+    subtitle: subtitle,
+    builder: (sheet) {
+      var picked = start;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          HelpyNumberWheel(
+            value: start,
+            min: min,
+            max: max,
+            step: step,
+            decimal: decimal,
+            unit: unit,
+            onChanged: (v) => picked = v,
+          ),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: () => Navigator.pop(sheet, picked),
+            child: Text(confirmLabel),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+/// Rueda de números suelta, para usar dentro de una hoja con más controles.
+class HelpyNumberWheel extends StatefulWidget {
+  const HelpyNumberWheel({
+    super.key,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.unit,
+    required this.onChanged,
+    this.step = 1,
+    this.decimal = false,
+    this.height = 190,
+  });
+
+  final double value;
+  final int min;
+  final int max;
+  final int step;
+  final bool decimal;
+  final String unit;
+  final double height;
+  final ValueChanged<double> onChanged;
+
+  @override
+  State<HelpyNumberWheel> createState() => _HelpyNumberWheelState();
+}
+
+class _HelpyNumberWheelState extends State<HelpyNumberWheel> {
+  static const _extent = 42.0;
+  late int _tenths = (widget.value * 10).round();
+  late int _whole = widget.decimal
+      ? _tenths ~/ 10
+      : ((widget.value - widget.min) / widget.step).round() * widget.step +
+            widget.min;
+  late int _tenth = widget.decimal ? _tenths % 10 : 0;
+  late final _wholeWheel = FixedExtentScrollController(
+    initialItem: (_whole - widget.min) ~/ widget.step,
+  );
+  late final _tenthWheel = FixedExtentScrollController(initialItem: _tenth);
+
+  @override
+  void dispose() {
+    _wholeWheel.dispose();
+    _tenthWheel.dispose();
+    super.dispose();
+  }
+
+  void _emit() {
+    _tenths = _whole * 10 + _tenth;
+    widget.onChanged((_tenths / 10).clamp(widget.min, widget.max).toDouble());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    final style = Theme.of(context).textTheme.headlineSmall?.copyWith(
+      fontWeight: FontWeight.w600,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    Widget wheel({
+      required FixedExtentScrollController controller,
+      required int count,
+      required String Function(int) label,
+      required ValueChanged<int> onChanged,
+      required double width,
+      required Alignment align,
+    }) => SizedBox(
+      width: width,
+      child: CupertinoPicker.builder(
+        scrollController: controller,
+        itemExtent: _extent,
+        squeeze: 1.1,
+        diameterRatio: 1.5,
+        backgroundColor: Colors.transparent,
+        selectionOverlay: null,
+        childCount: count,
+        onSelectedItemChanged: (i) {
+          onChanged(i);
+          _emit();
+        },
+        itemBuilder: (_, i) => Align(
+          alignment: align,
+          child: Text(label(i), maxLines: 1, style: style),
+        ),
+      ),
+    );
+
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.25,
+      child: SizedBox(
+        height: widget.height,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Container(
+              height: _extent,
+              decoration: ShapeDecoration(
+                color: c.tint,
+                shape: AppRadius.shape(12),
+              ),
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                wheel(
+                  controller: _wholeWheel,
+                  count: (widget.max - widget.min) ~/ widget.step + 1,
+                  label: (i) => '${widget.min + i * widget.step}',
+                  onChanged: (i) => _whole = widget.min + i * widget.step,
+                  width: 92,
+                  align: Alignment.centerRight,
+                ),
+                if (widget.decimal) ...[
+                  Text(',', style: style),
+                  wheel(
+                    controller: _tenthWheel,
+                    count: 10,
+                    label: (i) => '$i',
+                    onChanged: (i) => _tenth = i,
+                    width: 26,
+                    align: Alignment.centerLeft,
+                  ),
+                ],
+                const SizedBox(width: 8),
+                Text(
+                  widget.unit,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleLarge?.copyWith(color: c.inkSoft),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Rueda de fecha de iOS en hoja, para fechas lejanas como un nacimiento.
+Future<DateTime?> showHelpyDateWheel(
+  BuildContext context, {
+  required String title,
+  String? subtitle,
+  required DateTime initialDate,
+  required DateTime firstDate,
+  required DateTime lastDate,
+}) {
+  var picked = initialDate;
+  return showHelpySheet<DateTime>(
+    context,
+    title: title,
+    subtitle: subtitle,
+    builder: (sheet) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: 200,
+          child: CupertinoDatePicker(
+            mode: CupertinoDatePickerMode.date,
+            initialDateTime: initialDate,
+            minimumDate: firstDate,
+            maximumDate: lastDate,
+            onDateTimeChanged: (d) => picked = d,
+          ),
+        ),
+        const SizedBox(height: 16),
+        FilledButton(
+          onPressed: () => Navigator.pop(sheet, picked),
+          child: const Text('Guardar'),
+        ),
+      ],
+    ),
+  );
 }

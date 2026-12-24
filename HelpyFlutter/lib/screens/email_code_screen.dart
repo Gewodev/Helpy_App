@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/auth_provider.dart';
 import '../theme/app_colors.dart';
+import '../widgets/auth_widgets.dart';
 import '../widgets/common_widgets.dart';
 import 'login_screen.dart';
 
@@ -34,8 +36,6 @@ class _EmailCodeScreenState extends State<EmailCodeScreen>
   final _confirmPassword = TextEditingController();
   Timer? _timer;
   int _cooldownSeconds = 60;
-  bool _obscurePass = true;
-  bool _obscureConfirm = true;
   bool _busy = false;
   bool _checkingLink = false;
   String? _error;
@@ -248,15 +248,13 @@ class _EmailCodeScreenState extends State<EmailCodeScreen>
     final title = switch (_flow) {
       AuthCodeFlow.signup => 'Confirma tu correo',
       AuthCodeFlow.magicLink => 'Entra con tu código',
-      AuthCodeFlow.recovery => 'Crea una nueva clave',
+      AuthCodeFlow.recovery => 'Crea una contraseña nueva',
     };
     final subtitle = switch (_flow) {
-      AuthCodeFlow.signup =>
-        'Escribe el código de 6 dígitos que enviamos para activar tu cuenta.',
-      AuthCodeFlow.magicLink =>
-        'Introduce el código de un solo uso para iniciar sesión sin contraseña.',
+      AuthCodeFlow.signup || AuthCodeFlow.magicLink =>
+        'Escribe el código de 6 dígitos que enviamos a ${widget.email}.',
       AuthCodeFlow.recovery =>
-        'Ingresa el código de 6 dígitos de tu correo y elige tu nueva contraseña.',
+        'Escribe el código que enviamos a ${widget.email} y elige tu contraseña nueva.',
     };
     final ctaLabel = switch (_flow) {
       AuthCodeFlow.signup => 'Confirmar correo',
@@ -280,361 +278,191 @@ class _EmailCodeScreenState extends State<EmailCodeScreen>
         _confirmPassword.text.isNotEmpty &&
         _password.text != _confirmPassword.text;
 
-    return Scaffold(
-      appBar: AppBar(centerTitle: true),
-      body: SafeArea(
-        top: false,
-        child: ResponsiveBody(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(22, 8, 22, 28),
+    return AuthPage(
+      barTitle: badgeLabel,
+      title: title,
+      subtitle: subtitle,
+      children: [
+        GestureDetector(
+          onTap: _codeFocus.requestFocus,
+          child: Stack(
+            alignment: Alignment.center,
             children: [
-              const Center(child: LogoMark(size: 50)),
-              const SizedBox(height: 12),
-              Center(
-                child: PillBadge(
-                  label: badgeLabel,
-                  background: c.tint,
-                  foreground: c.accent,
-                  borderColor: c.border,
+              // El campo real recibe el teclado y el autocompletado del SMS o
+              // correo; las casillas solo lo representan.
+              Opacity(
+                opacity: 0.01,
+                child: SizedBox(
+                  height: 58,
+                  child: TextField(
+                    controller: _code,
+                    focusNode: _codeFocus,
+                    autofocus: true,
+                    keyboardType: TextInputType.number,
+                    textInputAction: _isRecovery
+                        ? TextInputAction.next
+                        : TextInputAction.done,
+                    autofillHints: const [AutofillHints.oneTimeCode],
+                    maxLength: 6,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: const InputDecoration(
+                      counterText: '',
+                      border: InputBorder.none,
+                      labelText: 'Código de 6 dígitos',
+                    ),
+                    onSubmitted: (_) {
+                      if (!_isRecovery && !_busy) _submit();
+                    },
+                  ),
                 ),
               ),
-              const SizedBox(height: 12),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: text.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.4,
-                  color: c.ink,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                subtitle,
-                textAlign: TextAlign.center,
-                style: text.bodyMedium?.copyWith(color: c.inkSoft, height: 1.4),
-              ),
-              const SizedBox(height: 12),
-              Center(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: c.tint,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: c.border),
-                  ),
-                  child: Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    alignment: WrapAlignment.center,
-                    spacing: 6,
-                    runSpacing: 2,
+              ExcludeSemantics(
+                child: IgnorePointer(
+                  child: Row(
                     children: [
-                      Icon(
-                        Icons.mail_outline_rounded,
-                        size: 15,
-                        color: c.inkSoft,
-                      ),
-                      Text(
-                        widget.email,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: c.ink,
-                        ),
-                      ),
-                      InkWell(
-                        onTap: _busy ? null : () => Navigator.pop(context),
-                        child: Text(
-                          'Cambiar',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: c.accent,
-                            decoration: TextDecoration.underline,
+                      for (var i = 0; i < 6; i++) ...[
+                        if (i > 0) const SizedBox(width: 8),
+                        Expanded(
+                          child: _OtpDigitBox(
+                            digit: i < _code.text.length ? _code.text[i] : '',
+                            active:
+                                _codeFocus.hasFocus &&
+                                (i == _code.text.length ||
+                                    (i == 5 && _code.text.length == 6)),
                           ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 18),
-              BezelCard(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    GestureDetector(
-                      onTap: () => _codeFocus.requestFocus(),
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Opacity(
-                            opacity: 0.01,
-                            child: SizedBox(
-                              height: 54,
-                              child: TextField(
-                                controller: _code,
-                                focusNode: _codeFocus,
-                                autofocus: true,
-                                keyboardType: TextInputType.number,
-                                textInputAction: _isRecovery
-                                    ? TextInputAction.next
-                                    : TextInputAction.done,
-                                autofillHints: const [
-                                  AutofillHints.oneTimeCode,
-                                ],
-                                maxLength: 6,
-                                inputFormatters: [
-                                  FilteringTextInputFormatter.digitsOnly,
-                                ],
-                                decoration: const InputDecoration(
-                                  counterText: '',
-                                  border: InputBorder.none,
-                                  labelText: 'Código de 6 dígitos',
-                                ),
-                                onSubmitted: (_) {
-                                  if (!_isRecovery && !_busy) _submit();
-                                },
-                              ),
-                            ),
-                          ),
-                          IgnorePointer(
-                            child: Row(
-                              children: [
-                                for (var i = 0; i < 6; i++) ...[
-                                  if (i > 0) const SizedBox(width: 6),
-                                  Expanded(
-                                    child: _OtpDigitBox(
-                                      digit: i < _code.text.length
-                                          ? _code.text[i]
-                                          : '',
-                                      active:
-                                          _codeFocus.hasFocus &&
-                                          ((i == _code.text.length) ||
-                                              (i == 5 &&
-                                                  _code.text.length == 6)),
-                                      c: c,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: [
-                        TextButton.icon(
-                          onPressed: _busy ? null : _pasteCode,
-                          icon: const Icon(
-                            Icons.content_paste_rounded,
-                            size: 16,
-                          ),
-                          label: const Text('Pegar código'),
-                          style: TextButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
-                        ),
-                        Text(
-                          'Expira en 10 min',
-                          style: TextStyle(fontSize: 11.5, color: c.inkFaint),
                         ),
                       ],
-                    ),
-                    if (_isRecovery) ...[
-                      const SizedBox(height: 14),
-                      Divider(color: c.border, height: 1),
-                      const SizedBox(height: 14),
-                      TextField(
-                        controller: _password,
-                        obscureText: _obscurePass,
-                        textInputAction: TextInputAction.next,
-                        autofillHints: const [AutofillHints.newPassword],
-                        onChanged: (_) => setState(() {}),
-                        decoration: InputDecoration(
-                          labelText: 'Nueva contraseña',
-                          prefixIcon: const Icon(Icons.lock_outline_rounded),
-                          suffixIcon: IconButton(
-                            tooltip: _obscurePass
-                                ? 'Mostrar contraseña'
-                                : 'Ocultar contraseña',
-                            icon: Icon(
-                              _obscurePass
-                                  ? Icons.visibility_off_outlined
-                                  : Icons.visibility_outlined,
-                              size: 20,
-                            ),
-                            onPressed: () =>
-                                setState(() => _obscurePass = !_obscurePass),
-                          ),
-                        ),
-                      ),
-                      if (_password.text.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            for (var i = 1; i <= 3; i++) ...[
-                              if (i > 1) const SizedBox(width: 5),
-                              Expanded(
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 200),
-                                  height: 4,
-                                  decoration: BoxDecoration(
-                                    color: i <= strength
-                                        ? strengthColor
-                                        : c.border,
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                ),
-                              ),
-                            ],
-                            const SizedBox(width: 8),
-                            Text(
-                              strengthLabel,
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                                color: strengthColor,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: _confirmPassword,
-                        obscureText: _obscureConfirm,
-                        textInputAction: TextInputAction.done,
-                        autofillHints: const [AutofillHints.newPassword],
-                        onChanged: (_) => setState(() {}),
-                        onSubmitted: (_) => _busy ? null : _submit(),
-                        decoration: InputDecoration(
-                          labelText: 'Confirmar contraseña',
-                          prefixIcon: const Icon(Icons.verified_user_outlined),
-                          errorText: mismatch
-                              ? 'Las contraseñas no coinciden'
-                              : null,
-                          suffixIcon: IconButton(
-                            tooltip: _obscureConfirm
-                                ? 'Mostrar contraseña'
-                                : 'Ocultar contraseña',
-                            icon: Icon(
-                              _obscureConfirm
-                                  ? Icons.visibility_off_outlined
-                                  : Icons.visibility_outlined,
-                              size: 20,
-                            ),
-                            onPressed: () => setState(
-                              () => _obscureConfirm = !_obscureConfirm,
-                            ),
-                          ),
-                        ),
-                      ),
                     ],
-                  ],
-                ),
-              ),
-              if (_error case final error?) ...[
-                const SizedBox(height: 12),
-                Semantics(
-                  liveRegion: true,
-                  child: AppCard(
-                    color: c.dangerFill,
-                    borderColor: c.danger.withValues(alpha: 0.4),
-                    padding: const EdgeInsets.all(12),
-                    child: Text(error, style: TextStyle(color: c.danger)),
                   ),
-                ),
-              ],
-              const SizedBox(height: 18),
-              ActionPillButton(
-                label: ctaLabel,
-                busy: _busy,
-                icon: Icons.check_rounded,
-                onPressed: _busy ? null : _submit,
-              ),
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: (_busy || _cooldownSeconds > 0) ? null : _resend,
-                icon: const Icon(Icons.refresh_rounded, size: 18),
-                label: Text(
-                  _cooldownSeconds > 0
-                      ? 'Reenviar código en ${_cooldownSeconds}s'
-                      : 'Reenviar código',
-                ),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(46),
-                  shape: const StadiumBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                _isRecovery
-                    ? '¿No ves el correo? Revisa también tu carpeta de Spam o Promociones.'
-                    : 'Si confirmaste desde el enlace en tu correo, vuelve aquí y Helpy iniciará tu sesión automáticamente.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: c.inkSoft,
-                  height: 1.45,
                 ),
               ),
             ],
           ),
         ),
-      ),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            TextButton.icon(
+              onPressed: _busy ? null : _pasteCode,
+              icon: const Icon(CupertinoIcons.doc_on_clipboard, size: 17),
+              label: const Text('Pegar código'),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+              ),
+            ),
+            Text('Vence en 10 minutos', style: text.bodySmall),
+          ],
+        ),
+        if (_isRecovery) ...[
+          const SizedBox(height: 10),
+          GroupedSurface(
+            children: [
+              AuthField(
+                controller: _password,
+                label: 'Nueva contraseña',
+                password: true,
+                autofill: AutofillHints.newPassword,
+                onChanged: (_) => setState(() {}),
+              ),
+              AuthField(
+                controller: _confirmPassword,
+                label: 'Confirmar contraseña',
+                password: true,
+                action: TextInputAction.done,
+                autofill: AutofillHints.newPassword,
+                error: mismatch ? 'Las contraseñas no coinciden' : null,
+                onChanged: (_) => setState(() {}),
+                onSubmitted: _busy ? null : _submit,
+              ),
+            ],
+          ),
+          if (_password.text.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
+              child: Row(
+                children: [
+                  for (var i = 1; i <= 3; i++) ...[
+                    if (i > 1) const SizedBox(width: 5),
+                    Expanded(
+                      child: AnimatedContainer(
+                        duration: HelpyMotion.of(context, HelpyMotion.quick),
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: i <= strength ? strengthColor : c.border,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(width: 10),
+                  Text(strengthLabel, style: text.labelMedium),
+                ],
+              ),
+            ),
+        ],
+        if (_error case final error?) AuthNotice(error),
+        const SizedBox(height: 20),
+        ActionPillButton(
+          label: ctaLabel,
+          busy: _busy,
+          onPressed: _busy ? null : _submit,
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton(
+          onPressed: (_busy || _cooldownSeconds > 0) ? null : _resend,
+          child: Text(
+            _cooldownSeconds > 0
+                ? 'Reenviar código en ${_cooldownSeconds}s'
+                : 'Reenviar código',
+          ),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          _isRecovery
+              ? 'Si no ves el correo, mira también en Spam o Promociones.'
+              : 'Si confirmaste desde el enlace del correo, vuelve aquí y Helpy iniciará tu sesión.',
+          textAlign: TextAlign.center,
+          style: text.bodySmall,
+        ),
+      ],
     );
   }
 }
 
 class _OtpDigitBox extends StatelessWidget {
-  const _OtpDigitBox({
-    required this.digit,
-    required this.active,
-    required this.c,
-  });
+  const _OtpDigitBox({required this.digit, required this.active});
 
   final String digit;
   final bool active;
-  final HelpyTokens c;
 
   @override
   Widget build(BuildContext context) {
-    final filled = digit.isNotEmpty;
+    final c = HelpyTokens.of(context);
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 140),
-      height: 52,
+      duration: HelpyMotion.of(context, HelpyMotion.press),
+      height: 58,
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: filled ? c.surface : c.tint,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: active ? c.accent : (filled ? c.inkSoft : c.border),
-          width: active ? 2.0 : 1.0,
+      decoration: ShapeDecoration(
+        color: c.surface,
+        shape: AppRadius.shape(
+          14,
+          side: BorderSide(
+            color: active ? c.accent : c.accent.withValues(alpha: 0),
+            width: 2,
+          ),
         ),
       ),
-      child: Text(
-        digit,
-        style: TextStyle(
-          fontSize: 22,
-          fontWeight: FontWeight.w800,
-          color: c.ink,
-          fontFeatures: const [FontFeature.tabularFigures()],
+      child: AnimatedScale(
+        scale: digit.isEmpty ? 0.6 : 1,
+        duration: HelpyMotion.of(context, HelpyMotion.quick),
+        curve: HelpyMotion.easeOut,
+        child: Text(
+          digit,
+          textScaler: TextScaler.noScaling,
+          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
         ),
       ),
     );
