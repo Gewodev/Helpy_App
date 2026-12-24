@@ -3,7 +3,8 @@
 //   NO_PROXY=localhost,127.0.0.1 flutter test --no-pub tool/capturas_test.dart
 //
 // Variables opcionales: CAPTURAS_DIR (carpeta de salida, build/capturas por
-// defecto) y CAPTURAS (nombres separados por coma, por ejemplo "inicio,perfil").
+// defecto), CAPTURAS (nombres separados por coma, por ejemplo "inicio,perfil") y
+// CAPTURAS_TAM (ancho x alto @ escala de letra, por ejemplo "320x640@1.45").
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -193,6 +194,14 @@ void main() {
     Platform.environment['CAPTURAS_DIR'] ?? 'build/capturas',
   );
   final only = Platform.environment['CAPTURAS']?.split(',').toSet();
+  final [
+    width,
+    height,
+    scale,
+  ] = (Platform.environment['CAPTURAS_TAM'] ?? '390x844@1')
+      .split(RegExp('[x@]'))
+      .map(double.parse)
+      .toList();
 
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -207,7 +216,9 @@ void main() {
       final file = '${shot.name}-${mode.name}';
       testWidgets(file, (tester) async {
         tester.view.devicePixelRatio = 2;
-        tester.view.physicalSize = const Size(780, 1688);
+        tester.view.physicalSize = Size(width * 2, height * 2);
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
         tester.view.padding = const FakeViewPadding(top: 94, bottom: 48);
         tester.view.viewPadding = const FakeViewPadding(top: 94, bottom: 48);
         addTearDown(tester.view.reset);
@@ -404,12 +415,15 @@ class DemoDiary extends AppProvider {
   @override
   int activityStreakDays(DateTime today) => empty ? 0 : 12;
   @override
+  List<bool> activeWeek(DateTime today) => List.filled(7, !empty);
+  @override
   Future<bool> loadDay(DateTime day) async => true;
   @override
   Future<void> refreshAll({DateTime? day}) async {}
   @override
   List<FoodLog> logsForDay(DateTime day) =>
-      _now.difference(day).inDays < 34 && day.day % 6 != 0
+      _now.difference(day).inDays < 34 &&
+          (day.day % 6 != 0 || day.day == _now.day)
       ? _logs.take(3 - day.day % 2).toList()
       : const [];
   @override

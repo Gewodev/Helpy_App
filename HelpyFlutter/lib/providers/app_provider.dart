@@ -449,21 +449,35 @@ class AppProvider extends ChangeNotifier {
         .toList();
   }
 
+  /// Días con algún registro: comida, agua, hábitos, enfoque o entreno.
+  Set<int> get _recordedDays => {
+    ..._olderActivityDays,
+    for (final log in _foodLogs)
+      dayKey(DateTime.fromMillisecondsSinceEpoch(log.timestamp)),
+    for (final entry in _waterByDay.entries)
+      if (entry.value > 0) entry.key,
+    for (final days in _habitDays.values) ...days,
+    for (final session in _focusSessions)
+      if (session.durationMinutes > 0)
+        dayKey(DateTime.fromMillisecondsSinceEpoch(session.completedAt)),
+    for (final set in _training) dayKey(set.date),
+  };
+
+  /// Últimos siete días, del más antiguo a hoy, con la misma regla que la
+  /// racha para que los puntos y el número siempre coincidan.
+  List<bool> activeWeek(DateTime today) {
+    final recorded = _recordedDays;
+    return [
+      for (var i = 6; i >= 0; i--)
+        recorded.contains(
+          dayKey(DateTime(today.year, today.month, today.day - i)),
+        ),
+    ];
+  }
+
   int activityStreakDays(DateTime today) {
     final clean = DateTime(today.year, today.month, today.day);
-    final recorded = <int>{
-      ..._olderActivityDays,
-      for (final log in _foodLogs)
-        dayKey(DateTime.fromMillisecondsSinceEpoch(log.timestamp)),
-      for (final entry in _waterByDay.entries)
-        if (entry.value > 0) entry.key,
-      for (final days in _habitDays.values) ...days,
-      for (final session in _focusSessions)
-        if (session.durationMinutes > 0)
-          dayKey(DateTime.fromMillisecondsSinceEpoch(session.completedAt)),
-      for (final set in _training) dayKey(set.date),
-    };
-
+    final recorded = _recordedDays;
     var offset = recorded.contains(dayKey(clean)) ? 0 : 1;
     var streak = 0;
     while (recorded.contains(

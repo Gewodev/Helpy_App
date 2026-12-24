@@ -180,14 +180,7 @@ class HomeScreen extends StatelessWidget {
     );
     final weekEnd = today.difference(day).inDays < 7 ? today : day;
     final activityDays = context.select<AppProvider, List<bool>>(
-      (app) => List.generate(7, (index) {
-        final date = DateTime(
-          weekEnd.year,
-          weekEnd.month,
-          weekEnd.day - 6 + index,
-        );
-        return app.logsForDay(date).isNotEmpty || app.waterForDay(date) > 0;
-      }),
+      (app) => app.activeWeek(weekEnd),
     );
     final summary = context
         .select<

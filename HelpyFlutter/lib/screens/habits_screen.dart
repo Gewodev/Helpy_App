@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -10,13 +11,11 @@ class HabitsScreen extends StatefulWidget {
   const HabitsScreen({
     super.key,
     this.sectionNotifier,
-    this.embedded = false,
     this.addRequest = 0,
     this.active = true,
   });
 
   final ValueNotifier<int>? sectionNotifier;
-  final bool embedded;
   final int addRequest;
   final bool active;
 
@@ -227,223 +226,185 @@ class _HabitsScreenState extends State<HabitsScreen> {
         ? 0
         : ((weeklyCompleted / weeklyPossible) * 100).round();
 
-    return SafeArea(
-      top: !widget.embedded,
-      child: ResponsiveBody(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
-          children: [
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 44),
-              child: Row(
-                children: [
-                  const LogoMark(size: 30),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Center(
-                      child: HelpyStreakHeaderPill(
-                        days: globalStreak,
-                        activeDays: [
-                          for (var i = 0; i < 7; i++)
-                            (completedByDay[habitDayKey(
-                                      DateTime(
-                                        now.year,
-                                        now.month,
-                                        now.day - 6 + i,
-                                      ),
-                                    )] ??
-                                    0) >
-                                0,
-                        ],
-                        tooltip: globalStreak == 1
-                            ? 'Racha: 1 día'
-                            : 'Racha: $globalStreak días',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Material(
-                    color: c.accent,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: IconButton(
-                      tooltip: 'Agregar hábito',
-                      constraints: const BoxConstraints.tightFor(
-                        width: 38,
-                        height: 38,
-                      ),
-                      padding: EdgeInsets.zero,
-                      icon: Icon(
-                        Icons.add_rounded,
-                        size: 21,
-                        color: c.onAccent,
-                      ),
-                      onPressed: () => _openCreateHabit(),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            ...[
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final heatmapInnerWidth =
-                      ((constraints.maxWidth - 10) * (13 / 21) - 28).clamp(
-                        80.0,
-                        400.0,
-                      );
+    return HelpyScrollPage(
+      title: 'Hábitos',
+      leading: const LogoMark(size: 32),
+      center: HelpyStreakHeaderPill(
+        days: globalStreak,
+        activeDays: [
+          for (var i = 6; i >= 0; i--)
+            (completedByDay[habitDayKey(
+                      DateTime(now.year, now.month, now.day - i),
+                    )] ??
+                    0) >
+                0,
+        ],
+        tooltip: globalStreak == 1
+            ? 'Racha: 1 día'
+            : 'Racha: $globalStreak días',
+      ),
+      trailing: CircleIconButton(
+        icon: CupertinoIcons.add,
+        tooltip: 'Agregar hábito',
+        prominent: true,
+        onPressed: _openCreateHabit,
+      ),
+      children: [
+        ...[
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final heatmapInnerWidth =
+                  ((constraints.maxWidth - 10) * (13 / 21) - 28).clamp(
+                    80.0,
+                    400.0,
+                  );
 
-                  final heatmapCard = AppCard(
-                    borderRadius: 20,
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+              final heatmapCard = AppCard(
+                borderRadius: 20,
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
                       children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'Progreso',
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: c.ink,
-                                ),
-                              ),
+                        Expanded(
+                          child: Text(
+                            'Progreso',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                              color: c.ink,
                             ),
+                          ),
+                        ),
+                        Text(
+                          '10 sem',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: c.inkSoft,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Semantics(
+                      label: 'Calendario de actividad de todos los hábitos',
+                      child: _GlobalHabitHeatmap(
+                        today: now,
+                        completedByDay: completedByDay,
+                        maxHabits: total == 0 ? 1 : total,
+                        weeks: 10,
+                        availableWidth: heatmapInnerWidth,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
                             Text(
-                              '10 sem',
+                              'Menos',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                color: c.inkSoft,
+                                color: c.inkFaint,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            for (final alpha in [0.0, 0.28, 0.60, 1.0]) ...[
+                              Container(
+                                width: 10,
+                                height: 10,
+                                margin: const EdgeInsets.only(right: 3),
+                                decoration: BoxDecoration(
+                                  color: alpha == 0.0
+                                      ? c.tint
+                                      : c.lime.withValues(alpha: alpha),
+                                  borderRadius: BorderRadius.circular(3),
+                                ),
+                              ),
+                            ],
+                            const SizedBox(width: 3),
+                            Text(
+                              'Más',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: c.inkFaint,
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 10),
-                        Semantics(
-                          label: 'Calendario de actividad de todos los hábitos',
-                          child: _GlobalHabitHeatmap(
-                            today: now,
-                            completedByDay: completedByDay,
-                            maxHabits: total == 0 ? 1 : total,
-                            weeks: 10,
-                            availableWidth: heatmapInnerWidth,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  'Menos',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: c.inkFaint,
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                for (final alpha in [0.0, 0.28, 0.60, 1.0]) ...[
-                                  Container(
-                                    width: 10,
-                                    height: 10,
-                                    margin: const EdgeInsets.only(right: 3),
-                                    decoration: BoxDecoration(
-                                      color: alpha == 0.0
-                                          ? c.tint
-                                          : c.lime.withValues(alpha: alpha),
-                                      borderRadius: BorderRadius.circular(3),
-                                    ),
-                                  ),
-                                ],
-                                const SizedBox(width: 3),
-                                Text(
-                                  'Más',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: c.inkFaint,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                  );
-
-                  final statsCard = _DailyIntensityBarsCard(
-                    today: now,
-                    completedByDay: completedByDay,
-                    maxHabits: total == 0 ? 1 : total,
-                    streak: globalStreak,
-                    todayPct: todayPct,
-                    weeklyPct: weeklyPct,
-                  );
-
-                  return IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(flex: 13, child: heatmapCard),
-                        const SizedBox(width: 10),
-                        Expanded(flex: 8, child: statsCard),
-                      ],
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 20),
-              SectionHeader(
-                'Tus hábitos',
-                trailing: total == 0 ? null : '$doneToday de $total hoy',
-              ),
-              const SizedBox(height: 10),
-              if (habits.isEmpty) ...[
-                AppCard(
-                  padding: const EdgeInsets.all(18),
-                  child: Text(
-                    'Aún no has creado hábitos. Pulsa el botón + arriba para añadir el primero.',
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodyMedium?.copyWith(color: c.inkSoft),
-                  ),
+                  ],
                 ),
-              ] else ...[
-                for (var i = 0; i < habits.length; i++) ...[
-                  if (i > 0) const SizedBox(height: 10),
-                  _HabitTileCard(
-                    habit: habits[i],
-                    today: now,
-                    doneToday:
-                        habits[i].id != null &&
-                        app.isHabitDoneOn(habits[i].id!, now),
-                    reminderDue:
-                        habits[i].id != null &&
-                        pendingReminders.contains(habits[i].id!),
-                    completedDays: habits[i].id == null
-                        ? const {}
-                        : app.habitDaysFor(habits[i].id!),
-                    onToggle: () => _toggleHabit(habits[i]),
-                    onEdit: () => _openCreateHabit(habit: habits[i]),
-                    onDelete: () => _deleteHabit(habits[i]),
-                  ),
-                ],
-              ],
+              );
+
+              final statsCard = _DailyIntensityBarsCard(
+                today: now,
+                completedByDay: completedByDay,
+                maxHabits: total == 0 ? 1 : total,
+                streak: globalStreak,
+                todayPct: todayPct,
+                weeklyPct: weeklyPct,
+              );
+
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(flex: 13, child: heatmapCard),
+                    const SizedBox(width: 10),
+                    Expanded(flex: 8, child: statsCard),
+                  ],
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 20),
+          SectionHeader(
+            'Tus hábitos',
+            trailing: total == 0 ? null : '$doneToday de $total hoy',
+          ),
+          const SizedBox(height: 10),
+          if (habits.isEmpty) ...[
+            AppCard(
+              padding: const EdgeInsets.all(18),
+              child: Text(
+                'Aún no has creado hábitos. Pulsa el botón + arriba para añadir el primero.',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyMedium?.copyWith(color: c.inkSoft),
+              ),
+            ),
+          ] else ...[
+            for (var i = 0; i < habits.length; i++) ...[
+              if (i > 0) const SizedBox(height: 10),
+              _HabitTileCard(
+                habit: habits[i],
+                today: now,
+                doneToday:
+                    habits[i].id != null &&
+                    app.isHabitDoneOn(habits[i].id!, now),
+                reminderDue:
+                    habits[i].id != null &&
+                    pendingReminders.contains(habits[i].id!),
+                completedDays: habits[i].id == null
+                    ? const {}
+                    : app.habitDaysFor(habits[i].id!),
+                onToggle: () => _toggleHabit(habits[i]),
+                onEdit: () => _openCreateHabit(habit: habits[i]),
+                onDelete: () => _deleteHabit(habits[i]),
+              ),
             ],
           ],
-        ),
-      ),
+        ],
+      ],
     );
   }
 }
