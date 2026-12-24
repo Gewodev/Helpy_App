@@ -123,6 +123,18 @@ final List<_Shot> _shots = [
     ),
   (name: 'progreso', home: const ProgressScreen(), empty: false, act: null),
   (
+    name: 'progreso-meses',
+    home: const ProgressScreen(),
+    empty: false,
+    act: (t) => _tapText(t, '3 meses'),
+  ),
+  (
+    name: 'progreso-abajo',
+    home: const ProgressScreen(),
+    empty: false,
+    act: (t) => _scroll(t, 900),
+  ),
+  (
     name: 'buscar',
     home: SearchScreen(day: DateTime.now()),
     empty: false,
@@ -298,7 +310,11 @@ class DemoDiary extends AppProvider {
   @override
   bool get ready => true;
   @override
-  UserProfile get profile => _saved ?? super.profile;
+  UserProfile get profile =>
+      _saved ??
+      (empty
+          ? super.profile
+          : super.profile.copyWith(weight: 75.2, targetWeight: 72));
   @override
   Future<void> saveProfile(UserProfile profile, {DateTime? weightDate}) async {
     _saved = profile;
@@ -314,7 +330,26 @@ class DemoDiary extends AppProvider {
   @override
   int burnedCaloriesForDay(DateTime day) => empty ? 0 : 286;
   @override
-  int waterMlForDay(DateTime day) => empty ? 0 : _water * 200;
+  int waterMlForDay(DateTime day) {
+    if (empty) return 0;
+    final today = AppProvider.dayKey(day) == AppProvider.dayKey(_now);
+    return (today ? _water : 5 + day.day % 5) * AppProvider.waterStepMl;
+  }
+
+  @override
+  Future<({Map<int, int> calories, Map<int, int> water})> loadOlderTotals(
+    DateTime from,
+  ) async => (
+    calories: {
+      for (var i = 35; i < 180; i++)
+        AppProvider.dayKey(_now.subtract(Duration(days: i))):
+            1500 + i * 37 % 700,
+    },
+    water: {
+      for (var i = 35; i < 180; i++)
+        AppProvider.dayKey(_now.subtract(Duration(days: i))): 4 + i % 6,
+    },
+  );
   @override
   int waterForDay(DateTime day) => empty ? 0 : _water;
   @override
@@ -331,7 +366,9 @@ class DemoDiary extends AppProvider {
   Future<void> refreshAll({DateTime? day}) async {}
   @override
   List<FoodLog> logsForDay(DateTime day) =>
-      _now.difference(day).inDays < 6 ? _logs : const [];
+      _now.difference(day).inDays < 34 && day.day % 6 != 0
+      ? _logs.take(3 - day.day % 2).toList()
+      : const [];
   @override
   Iterable<FoodLog> get recentFoods => _logs;
   @override

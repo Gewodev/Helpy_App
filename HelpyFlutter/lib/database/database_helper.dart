@@ -1185,6 +1185,30 @@ class DatabaseHelper {
   // ---------------- Water ----------------
 
   /// Returns glasses per day keyed by local midnight (ms).
+  /// Calorías sumadas por día local, sin cargar los registros completos.
+  Future<Map<int, int>> getCaloriesByDay(
+    int userId, {
+    required int fromMs,
+    int? untilMs,
+  }) async {
+    final db = await database;
+    final rows = await db.query(
+      'food_logs',
+      columns: ['calories', 'timestamp'],
+      where: untilMs == null
+          ? 'user_id = ? AND timestamp >= ?'
+          : 'user_id = ? AND timestamp >= ? AND timestamp < ?',
+      whereArgs: [userId, fromMs, ?untilMs],
+    );
+    final out = <int, int>{};
+    for (final r in rows) {
+      final d = DateTime.fromMillisecondsSinceEpoch(r['timestamp'] as int);
+      final key = DateTime(d.year, d.month, d.day).millisecondsSinceEpoch;
+      out[key] = (out[key] ?? 0) + (r['calories'] as num).round();
+    }
+    return out;
+  }
+
   Future<Map<int, int>> getWaterByDay(
     int userId, {
     required int fromMs,

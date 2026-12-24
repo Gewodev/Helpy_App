@@ -12,6 +12,7 @@ import '../services/health_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/theme_controller.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/weight_sheet.dart';
 import 'progress_screen.dart';
 import 'register_screen.dart';
 
@@ -26,29 +27,20 @@ abstract final class _Tone {
   static const gray = Color(0xFF8E8E93);
 }
 
-const _activities = [
-  'Sedentario',
-  'Ligeramente Activo',
-  'Moderadamente Activo',
-  'Muy Activo',
-];
+const _activities = {
+  'Sedentario': 'Sedentaria',
+  'Ligeramente Activo': 'Ligera',
+  'Moderadamente Activo': 'Moderada',
+  'Muy Activo': 'Alta',
+};
 
-const _goals = [
-  'Bajar Grasa',
-  'Aumentar Masa Muscular',
-  'Recomposición corporal',
-  'Mantener Peso',
-  'Rendimiento y fuerza',
-];
-
-/// Los valores guardados llevan mayúsculas internas; en pantalla se leen como
-/// una frase.
-String _sentence(String value) => value.isEmpty
-    ? value
-    : '${value[0].toUpperCase()}${value.substring(1).toLowerCase()}';
-
-String _kg(double value) =>
-    '${value.toStringAsFixed(1).replaceAll('.', ',')} kg';
+const _goals = {
+  'Bajar Grasa': 'Bajar grasa',
+  'Aumentar Masa Muscular': 'Aumentar masa muscular',
+  'Recomposición corporal': 'Recomposición corporal',
+  'Mantener Peso': 'Mantener peso',
+  'Rendimiento y fuerza': 'Rendimiento y fuerza',
+};
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -547,184 +539,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  static String _relativeDateLabel(DateTime date) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final target = DateTime(date.year, date.month, date.day);
-    final diff = today.difference(target).inDays;
-    if (diff == 0) return 'Hoy';
-    if (diff == 1) return 'Ayer';
-    return '${date.day}/${date.month}';
-  }
-
-  Future<void> _openBodyMetricsModal(
-    BuildContext context,
-    AppProvider app,
-  ) async {
-    final showHeight = app.profile.shouldShowHeightTracking;
-    final last = app.weightHistory.isNotEmpty ? app.weightHistory.last : null;
-    var weight = app.profile.weight;
-    var height = app.profile.height;
-    var bodyFat = app.profile.bodyFatPct;
-    var pickedDate = DateTime.now();
-    var saving = false;
-
-    await showHelpySheet<void>(
-      context,
-      title: showHeight ? 'Registrar peso y estatura' : 'Registrar peso',
-      subtitle: last == null
-          ? null
-          : 'Último: ${_kg(last.weight)} · ${_relativeDateLabel(last.date)}',
-      builder: (sheet) => StatefulBuilder(
-        builder: (sheetContext, setModal) {
-          final c = HelpyTokens.of(sheetContext);
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              HelpyNumberWheel(
-                value: weight,
-                min: 30,
-                max: 250,
-                decimal: true,
-                unit: 'kg',
-                height: showHeight ? 150 : 190,
-                onChanged: (v) => weight = v,
-              ),
-              if (showHeight) ...[
-                const SizedBox(height: 8),
-                HelpyNumberWheel(
-                  value: height,
-                  min: 100,
-                  max: 240,
-                  unit: 'cm',
-                  height: 150,
-                  onChanged: (v) => height = v,
-                ),
-              ],
-              const SizedBox(height: 12),
-              GroupedSurface(
-                color: c.tint,
-                children: [
-                  HelpyRow(
-                    title: 'Fecha',
-                    value: _relativeDateLabel(pickedDate),
-                    onTap: () async {
-                      final now = DateTime.now();
-                      final next = await showHelpyDatePicker(
-                        sheetContext,
-                        title: 'Fecha del registro',
-                        initialDate: pickedDate,
-                        firstDate: DateTime(now.year - 2),
-                        lastDate: now,
-                      );
-                      if (next == null || !sheetContext.mounted) return;
-                      setModal(
-                        () => pickedDate = DateTime(
-                          next.year,
-                          next.month,
-                          next.day,
-                          12,
-                        ),
-                      );
-                    },
-                  ),
-                  if (!app.profile.isTeenPlan)
-                    HelpyRow(
-                      title: 'Grasa corporal',
-                      subtitle: 'Opcional. Afina el cálculo de tu gasto',
-                      value: bodyFat == null
-                          ? 'Sin dato'
-                          : '${bodyFat!.round()}%',
-                      onTap: () async {
-                        final next = await _pickBodyFat(sheetContext, bodyFat);
-                        if (next == null || !sheetContext.mounted) return;
-                        setModal(() => bodyFat = next.value);
-                      },
-                    ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              ActionPillButton(
-                label: saving ? 'Guardando…' : 'Guardar registro',
-                busy: saving,
-                onPressed: saving
-                    ? null
-                    : () async {
-                        setModal(() => saving = true);
-                        try {
-                          if (bodyFat != app.profile.bodyFatPct) {
-                            await app.saveProfile(
-                              app.profile.copyWith(
-                                weight: weight,
-                                height: height,
-                                bodyFatPct: bodyFat,
-                              ),
-                              weightDate: pickedDate,
-                            );
-                          } else {
-                            await app.logBodyMetrics(
-                              weight: weight,
-                              height: height,
-                              date: pickedDate,
-                            );
-                          }
-                          if (sheetContext.mounted) Navigator.pop(sheet);
-                        } catch (_) {
-                          if (sheetContext.mounted) {
-                            setModal(() => saving = false);
-                            showToast(
-                              sheetContext,
-                              'No se pudieron guardar las medidas.',
-                              error: true,
-                            );
-                          }
-                        }
-                      },
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  /// Devuelve nulo si se cierra sin elegir, o un valor que puede ser nulo
-  /// cuando la persona quita el dato.
-  Future<({double? value})?> _pickBodyFat(
-    BuildContext context,
-    double? current,
-  ) {
-    var picked = (current ?? 20).clamp(4, 60).toDouble();
-    return showHelpySheet<({double? value})>(
-      context,
-      title: 'Grasa corporal',
-      builder: (sheet) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          HelpyNumberWheel(
-            value: picked,
-            min: 4,
-            max: 60,
-            unit: '%',
-            onChanged: (v) => picked = v,
-          ),
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: () => Navigator.pop(sheet, (value: picked)),
-            child: const Text('Usar este valor'),
-          ),
-          if (current != null) ...[
-            const SizedBox(height: 8),
-            OutlinedButton(
-              onPressed: () => Navigator.pop(sheet, (value: null)),
-              child: const Text('Quitar el dato'),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
   Future<void> _rename(BuildContext context, AuthProvider auth) async {
     final controller = TextEditingController(text: auth.userName);
     String? next;
@@ -1029,14 +843,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     BuildContext context,
     AppProvider app, {
     required String title,
-    required List<String> options,
+    required Map<String, String> options,
     required String current,
     required UserProfile Function(String) apply,
   }) async {
     final next = await showHelpyOptions<String>(
       context,
       title: title,
-      options: {for (final item in options) item: _sentence(item)},
+      options: options,
       selected: current,
     );
     if (next == null || next == current || !context.mounted) return;
@@ -1117,7 +931,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           lastDate: app.weightHistory.isEmpty
               ? null
               : app.weightHistory.last.date,
-          onLog: () => _openBodyMetricsModal(context, app),
+          onLog: () => showWeightSheet(context, app),
         ),
       ),
       section,
@@ -1181,8 +995,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               Icons.directions_run_rounded,
               color: _Tone.green,
             ),
-            title: 'Actividad',
-            value: _sentence(profile.activityLevel),
+            title: 'Actividad diaria',
+            value: _activities[profile.activityLevel] ?? profile.activityLevel,
             onTap: () => _editOption(
               context,
               app,
@@ -1195,7 +1009,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           HelpyRow(
             leading: const SettingsIcon(CupertinoIcons.scope, color: _Tone.red),
             title: 'Objetivo principal',
-            value: _sentence(profile.mainGoal),
+            value: _goals[profile.mainGoal] ?? profile.mainGoal,
             onTap: () => _editOption(
               context,
               app,
@@ -1486,8 +1300,8 @@ class _WeightCard extends StatelessWidget {
                     alignment: Alignment.centerLeft,
                     child: Text(
                       height
-                          ? '${_kg(profile.weight)} · ${profile.height.round()} cm'
-                          : _kg(profile.weight),
+                          ? '${formatKg(profile.weight)} · ${profile.height.round()} cm'
+                          : formatKg(profile.weight),
                       style: text.headlineMedium?.copyWith(
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
@@ -1503,7 +1317,7 @@ class _WeightCard extends StatelessWidget {
                   child: Text(
                     lastDate == null
                         ? 'Sin registros'
-                        : _ProfileScreenState._relativeDateLabel(lastDate!),
+                        : relativeDayLabel(lastDate!),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: text.titleMedium,

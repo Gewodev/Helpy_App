@@ -991,6 +991,24 @@ class AppProvider extends ChangeNotifier {
     return _loadOlderDay(from, userId, _session, request);
   }
 
+  /// Totales diarios anteriores a los [historyDays] que viven en memoria, para
+  /// las gráficas de varios meses. Agua en vasos.
+  Future<({Map<int, int> calories, Map<int, int> water})> loadOlderTotals(
+    DateTime from,
+  ) async {
+    final userId = _userId;
+    final session = _session;
+    final start = dayKey(from);
+    final until = _recentStart;
+    const none = (calories: <int, int>{}, water: <int, int>{});
+    if (userId == null || start >= until) return none;
+    final (calories, water) = await (
+      _db.getCaloriesByDay(userId, fromMs: start, untilMs: until),
+      _db.getWaterByDay(userId, fromMs: start, untilMs: until),
+    ).wait;
+    return _active(session) ? (calories: calories, water: water) : none;
+  }
+
   Future<bool> _loadOlderDay(
     int from,
     int userId,
