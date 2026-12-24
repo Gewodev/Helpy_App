@@ -286,6 +286,9 @@ class GeminiService {
     return FoodRagEngine.composePhoto(json, await _loadCatalog());
   }
 
+  /// La app tiene servidor para interpretar texto con IA.
+  bool get canEstimateText => _workerSibling('estimate') != null;
+
   /// Interpreta con IA una descripción que el motor del teléfono no entendió
   /// del todo. Devuelve `null` si el servidor no puede (sin conexión, sin cupo
   /// o versión anterior): la respuesta del teléfono sigue siendo válida.

@@ -419,6 +419,11 @@ class FoodSearchService {
   static Future<Map<String, ({FoodResult food, List<String> aliases})>>?
   _catalog;
   static Map<String, ({FoodResult food, List<String> aliases})>? _catalogData;
+
+  /// Catálogo ya leído, o `null` si todavía se está cargando.
+  static Map<String, ({FoodResult food, List<String> aliases})>?
+  get catalogNow => _catalogData;
+
   static Future<Map<String, ({FoodResult food, List<String> aliases})>>
   loadCatalog() {
     final cached = _catalogData;
@@ -475,14 +480,26 @@ class FoodSearchService {
     }
   }
 
+  /// Puesto de un resultado que solo coincide corrigiendo la escritura.
+  static const typoRank = 9;
+
   /// Busca por nombre y alias sin conexión, del parecido más exacto al menos.
   static List<FoodResult> localSearch(
+    String query,
+    Iterable<({FoodResult food, List<String> aliases})> catalog,
+  ) => [for (final row in rankedSearch(query, catalog)) row.food];
+
+  /// Igual que [localSearch], con el puesto de cada resultado: 0 es el nombre
+  /// exacto y [typoRank] una corrección.
+  static List<({FoodResult food, int rank})> rankedSearch(
     String query,
     Iterable<({FoodResult food, List<String> aliases})> catalog,
   ) {
     final visible = catalog.where((row) => row.food.sameAs == null);
     final input = normalizeQuery(query);
-    if (input.isEmpty) return visible.map((row) => row.food).toList();
+    if (input.isEmpty) {
+      return [for (final row in visible) (food: row.food, rank: 0)];
+    }
     final terms = input.split(' ');
     final matches = <({FoodResult food, int rank, int position})>[];
     final rest = <({FoodResult food, List<String> names, int position})>[];
@@ -507,7 +524,7 @@ class FoodSearchService {
           return terms.every((t) => words.any((w) => isTypoOf(t, w)));
         });
         if (close) {
-          matches.add((food: row.food, rank: 9, position: row.position));
+          matches.add((food: row.food, rank: typoRank, position: row.position));
         }
       }
     }
@@ -515,7 +532,7 @@ class FoodSearchService {
       final order = a.rank.compareTo(b.rank);
       return order == 0 ? a.position.compareTo(b.position) : order;
     });
-    return matches.map((row) => row.food).toList();
+    return [for (final row in matches) (food: row.food, rank: row.rank)];
   }
 
   static int? _nameRank(String input, List<String> terms, List<String> names) {

@@ -1,4 +1,6 @@
+import '../models/food_log.dart';
 import '../models/food_result.dart';
+import '../models/portion_draft.dart';
 import 'dish_book.dart';
 import 'food_search_service.dart';
 import 'food_text_parser.dart';
@@ -226,6 +228,51 @@ class FoodRagEngine {
     );
   }
 
+  static FoodResult? _catalogFood(String? id, String name) {
+    final catalog = FoodSearchService.catalogNow;
+    return catalog?[idFor(id, name, catalog)]?.food;
+  }
+
+  /// Cantidad inicial para registrar un alimento, con su medida casera y, si es
+  /// un plato conocido, con su receta.
+  static PortionDraft draftFor(FoodResult food) {
+    final catalog = FoodSearchService.catalogNow;
+    if (catalog == null) return PortionDraft(food);
+    final ready = hydrateDishIfComposite(food, catalog);
+    if (ready.ingredients case [final only]) {
+      return PortionDraft(
+        ready,
+        catalogFood: _catalogFood(only.foodId, only.name),
+      );
+    }
+    if (ready.ingredients.isEmpty && !ready.isPerWeight && ready.id == null) {
+      return PortionDraft.fromLog(
+        FoodLog(
+          name: food.name,
+          calories: food.calories.round(),
+          protein: food.protein.round(),
+          carbs: food.carbs.round(),
+          fat: food.fat.round(),
+        ),
+        resolve: _catalogFood,
+      );
+    }
+    return PortionDraft(ready);
+  }
+
+  /// Lo mismo para algo ya registrado, con los gramos que tenía.
+  static PortionDraft draftForLog(FoodLog log) => draftFor(
+    FoodResult(
+      name: log.name,
+      serving: 'porción',
+      calories: log.calories.toDouble(),
+      protein: log.protein.toDouble(),
+      carbs: log.carbs.toDouble(),
+      fat: log.fat.toDouble(),
+      ingredients: log.ingredients,
+    ),
+  );
+
   /// Calcula una foto a partir de los ingredientes y gramos que devolvió la IA.
   ///
   /// Las calorías salen siempre del catálogo. Un ingrediente desconocido se
@@ -361,6 +408,27 @@ class FoodRagEngine {
         ? null
         : _indexFor(catalog).vocabulary.matchAt(tokens, 0);
     return match != null && match.length == tokens.length ? match.id : null;
+  }
+
+  /// Identificador visible del alimento o plato que se llama exactamente así.
+  static String? idFor(
+    String? id,
+    String name,
+    Map<String, CatalogEntry> catalog,
+  ) => id != null && _indexFor(catalog).dishes.containsKey(id)
+      ? id
+      : _knownId(id, name, catalog);
+
+  /// Lo primero que se reconoce en un nombre escrito ("Avena con plátano" es
+  /// avena), para mostrar su foto.
+  static String? leadingIdFor(String name, Map<String, CatalogEntry> catalog) {
+    final tokens = foodTokens(name);
+    final vocabulary = _indexFor(catalog).vocabulary;
+    for (var i = 0; i < tokens.length && i < 3; i++) {
+      final match = vocabulary.exactAt(tokens, i);
+      if (match != null) return match.id;
+    }
+    return null;
   }
 
   Future<List<FoodResult>> suggestDishes([String query = '']) async {

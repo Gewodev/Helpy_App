@@ -53,6 +53,19 @@ class FoodVocabulary {
   /// Todas las palabras con las que se puede nombrar un alimento.
   Set<String> wordsOf(String id) => _words[id] ?? const {};
 
+  /// Alimento más largo que empieza en [start] sin corregir la escritura.
+  ({String id, int length})? exactAt(List<String> tokens, int start) {
+    for (
+      var end = math.min(tokens.length, start + maxWords);
+      end > start;
+      end--
+    ) {
+      final id = _exact[tokens.sublist(start, end).join(' ')];
+      if (id != null) return (id: id, length: end - start);
+    }
+    return null;
+  }
+
   /// Alimento más largo que empieza en [start]. Prefiere la coincidencia exacta
   /// y tolera errores de tipeo antes de probar con menos palabras.
   ({String id, int length, bool exact})? matchAt(
@@ -66,9 +79,9 @@ class FoodVocabulary {
         end - start < maxWords) {
       end++;
     }
-    for (var n = end - start; n >= minWords; n--) {
-      final id = _exact[tokens.sublist(start, start + n).join(' ')];
-      if (id != null) return (id: id, length: n, exact: true);
+    final exact = exactAt(tokens, start);
+    if (exact != null && exact.length >= minWords) {
+      return (id: exact.id, length: exact.length, exact: true);
     }
     for (var n = end - start; n >= minWords; n--) {
       final slice = tokens.sublist(start, start + n);

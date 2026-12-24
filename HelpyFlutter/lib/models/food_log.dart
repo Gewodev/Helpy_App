@@ -19,6 +19,21 @@ String defaultMealTypeForTime(DateTime time) {
   return 'cena';
 }
 
+/// Hora de un registro: ahora si es de hoy; otro día, la habitual de su comida.
+DateTime logTimeFor(DateTime day, String? mealType) {
+  final now = DateTime.now();
+  if (day.year == now.year && day.month == now.month && day.day == now.day) {
+    return now;
+  }
+  final hour = switch (mealType) {
+    'desayuno' => 8,
+    'merienda' => 17,
+    'cena' => 20,
+    _ => 13,
+  };
+  return DateTime(day.year, day.month, day.day, hour);
+}
+
 MealSlotMeta mealSlotFor(String mealType) =>
     kMealSlots.firstWhere((s) => s.id == mealType, orElse: () => kMealSlots[1]);
 

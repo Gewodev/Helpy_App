@@ -39,6 +39,18 @@ class FoodIngredient {
     needsConfirmation: needsConfirmation,
   );
 
+  /// Cantidad revisada por la persona: ya no queda por confirmar.
+  FoodIngredient confirmed(double value) => FoodIngredient(
+    foodId: foodId,
+    name: name,
+    grams: value,
+    caloriesPer100g: caloriesPer100g,
+    proteinPer100g: proteinPer100g,
+    carbsPer100g: carbsPer100g,
+    fatPer100g: fatPer100g,
+    role: role,
+  );
+
   /// El mismo ingrediente marcado para que la persona lo revise.
   FoodIngredient toConfirm() => FoodIngredient(
     foodId: foodId,
@@ -173,6 +185,21 @@ class FoodResult {
     required this.fat,
   });
 
+  /// Los valores nutricionales son por 100 g o 100 ml.
+  bool get isPerWeight => serving == '100 g' || serving == '100 ml';
+
+  FoodIngredient asIngredient(double grams, {String role = 'Ingrediente'}) =>
+      FoodIngredient(
+        foodId: id,
+        name: name,
+        grams: grams,
+        caloriesPer100g: calories,
+        proteinPer100g: protein,
+        carbsPer100g: carbs,
+        fatPer100g: fat,
+        role: role,
+      );
+
   static FoodResult? fromEstimate(Map<String, dynamic> json, String source) {
     final name = json['name'];
     final serving = json['serving'];
@@ -269,25 +296,21 @@ List<FoodServingUnit> resolveCoherentUnits(FoodResult? food) {
     ];
   }
   final n = _unitNorm('${food.name} ${food.brand ?? ''}');
+  // Solo es bebida si el nombre empieza por ella: "Arroz con leche" y "Café con
+  // pan" se comen por porción.
   final isLiquid =
       food.serving == '100 ml' ||
+      (food.group == 'bebidas' && food.ingredients.isNotEmpty) ||
       RegExp(
-        r'\b(jugo|batido|licuado|leche|agua|gaseosa|nectar|refresco|chicha|emoliente|te|cafe|infusion|bebida|avena bebe|yogurt bebible)\b',
-      ).hasMatch(n);
+            r'^(jugo|batido|licuado|smoothie|leche|agua|gaseosa|nectar|refresco|limonada|chicha|emoliente|te|cafe|infusion|mate|bebida|avena bebe|yogurt bebible|yogur bebible)\b',
+          ).hasMatch(n) &&
+          !RegExp(
+            r'\b(polvo|molido|condensada|instantaneo|pan|torta|galletas?|y)\b|,',
+          ).hasMatch(n);
   if (isLiquid && food.ingredients.isEmpty) {
     return const [
-      FoodServingUnit(
-        id: 'vaso',
-        label: 'Vaso (250 ml)',
-        grams: 250,
-        step: 0.5,
-      ),
-      FoodServingUnit(
-        id: 'taza',
-        label: 'Taza (200 ml)',
-        grams: 200,
-        step: 0.5,
-      ),
+      FoodServingUnit(id: 'vaso', label: 'Vaso', grams: 250, step: 0.5),
+      FoodServingUnit(id: 'taza', label: 'Taza', grams: 200, step: 0.5),
       FoodServingUnit(
         id: 'ml',
         label: 'ml',
