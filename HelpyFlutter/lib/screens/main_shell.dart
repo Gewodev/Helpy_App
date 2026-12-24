@@ -174,7 +174,7 @@ class _MainShellState extends State<MainShell> {
     final day = _selectedDay ?? now;
     final tabs = [
       HomeScreen(day: day, today: now, onDateChanged: _selectDay),
-      HabitsScreen(active: _tab == 1),
+      const HabitsScreen(),
       const TrainingScreen(),
       const ProfileScreen(),
     ];

@@ -23,7 +23,6 @@ class AppProvider extends ChangeNotifier {
   final Future<StepsReading> Function({bool requestPermission}) _readSteps;
 
   static const historyDays = 35;
-  static const habitHistoryDays = 84;
   static const waterStepMl = 200;
   static const waterGoalMl = 2000;
   static const waterGoal = 10;
@@ -359,13 +358,6 @@ class AppProvider extends ChangeNotifier {
     return dayKey(DateTime(now.year, now.month, now.day - historyDays + 1));
   }
 
-  int get _habitStart {
-    final now = DateTime.now();
-    return dayKey(
-      DateTime(now.year, now.month, now.day - habitHistoryDays + 1),
-    );
-  }
-
   bool _active(int session) => !_disposed && session == _session;
 
   void _notify() {
@@ -558,7 +550,6 @@ class AppProvider extends ChangeNotifier {
   Future<void> _loadData(int userId, int session) async {
     final revision = _revision;
     final from = _recentStart;
-    final habitFrom = _habitStart;
     final routinesFuture = _db.getWorkoutRoutines(userId);
     final (
       logs,
@@ -578,7 +569,8 @@ class AppProvider extends ChangeNotifier {
       _db.getProfilePhoto(userId),
       _db.getTrainingSets(userId),
       _db.getHabits(userId),
-      _db.getHabitLogs(userId, fromDayKey: habitFrom),
+      // Completo: la racha y la mejor marca necesitan todo el historial.
+      _db.getHabitLogs(userId, fromDayKey: 0),
       (
         _db.getFocusSessions(userId, fromMs: from),
         _db.getArchivedActivityDays(userId, from),

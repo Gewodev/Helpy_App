@@ -85,11 +85,9 @@ void main() {
     await tester.ensureVisible(mark);
     await tester.tap(mark);
     await tester.pumpAndSettle();
-    final menu = find.byTooltip('Opciones de Leer');
-    await tester.scrollUntilVisible(menu, 200);
-    await tester.tap(menu);
+    await tester.tap(find.text('Leer'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Editar hábito'));
+    await tester.tap(find.byTooltip('Editar hábito'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Leer 20 minutos');
     final save = find.text('Guardar cambios');
@@ -99,7 +97,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(diary.habits.single.title, 'Leer 20 minutos');
     expect(diary.isHabitDoneOn(1, DateTime.now()), isTrue);
-    expect(find.byTooltip('Opciones de Leer 20 minutos'), findsOneWidget);
+    await tester.tap(find.byTooltip('Volver'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Desmarcar Leer 20 minutos'), findsOneWidget);
   });
 
   testWidgets('Landscape focus hides controls during a running session', (

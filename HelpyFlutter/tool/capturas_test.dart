@@ -26,6 +26,7 @@ import 'package:helpy_flutter/screens/backup_screen.dart';
 import 'package:helpy_flutter/screens/create_routine_screen.dart';
 import 'package:helpy_flutter/screens/email_code_screen.dart';
 import 'package:helpy_flutter/screens/exercise_library.dart';
+import 'package:helpy_flutter/screens/habit_detail_screen.dart';
 import 'package:helpy_flutter/screens/login_screen.dart';
 import 'package:helpy_flutter/screens/main_shell.dart';
 import 'package:helpy_flutter/screens/onboarding_screen.dart';
@@ -156,7 +157,6 @@ final List<_Shot> _shots = [
   for (final (name, tab, tooltip) in const [
     ('calendario', 'Diario', 'Elegir fecha'),
     ('habito-nuevo', 'Hábitos', 'Agregar hábito'),
-    ('habito-opciones', 'Hábitos', 'Opciones de Leer 20 minutos'),
     ('entreno-opciones', 'Entreno', 'Opciones y rutinas'),
   ])
     (
@@ -169,6 +169,39 @@ final List<_Shot> _shots = [
         await t.tap(find.byTooltip(tooltip).hitTestable().first);
       },
     ),
+  (
+    name: 'habitos-vacio',
+    home: const MainShell(),
+    empty: true,
+    act: (t) => _tab(t, 'Hábitos'),
+  ),
+  (
+    name: 'habitos-abajo',
+    home: const MainShell(),
+    empty: false,
+    act: (t) async {
+      await _tab(t, 'Hábitos');
+      await t.pump(const Duration(milliseconds: 600));
+      await _scroll(t, 700);
+    },
+  ),
+  (
+    name: 'habito-detalle',
+    home: const HabitDetailScreen(habitId: 1),
+    empty: false,
+    act: null,
+  ),
+  (
+    name: 'habito-editar',
+    home: const HabitDetailScreen(habitId: 4),
+    empty: false,
+    act: (t) async {
+      await t.tap(find.byTooltip('Editar hábito'));
+      await t.pump(const Duration(milliseconds: 600));
+      await t.pump(const Duration(milliseconds: 600));
+      await t.tap(find.byTooltip('Cambiar icono y color').hitTestable());
+    },
+  ),
   for (final (i, dy) in const [700.0, 1500.0].indexed)
     (
       name: 'entreno-${i + 2}',
@@ -637,9 +670,10 @@ class DemoDiary extends AppProvider {
       ? const []
       : [
           for (final (i, h) in const [
-            ('Leer 20 minutos', 'book', 0xFF5856D6),
-            ('Meditar', 'mind', 0xFF34C759),
-            ('Dormir 8 horas', 'sleep', 0xFF007AFF),
+            ('Leer 20 minutos', 'book', 0xFF5E5CE6),
+            ('Meditar', 'self_care', 0xFFAF52DE),
+            ('Dormir 8 horas', 'sleep', 0xFF0A84FF),
+            ('Correr con Ana', 'run', 0xFF10B981),
           ].indexed)
             Habit(
               id: i + 1,
@@ -650,13 +684,20 @@ class DemoDiary extends AppProvider {
               createdAt: _now
                   .subtract(const Duration(days: 30))
                   .millisecondsSinceEpoch,
-              reminderTime: i == 0 ? '21:00' : null,
+              reminderTime: switch (i) {
+                0 => '21:00',
+                3 => 'v2|freq=weekly|time=07:00|days=2,6',
+                _ => null,
+              },
             ),
         ];
   @override
   Set<int> habitDaysFor(int habitId) => {
-    for (var i = habitId - 1; i < 12; i++)
-      AppProvider.dayKey(_now.subtract(Duration(days: i))),
+    for (var i = habitId - 1; i < 100; i++)
+      if (i < 12 || i * habitId % 7 > 1)
+        if (DateTime(_now.year, _now.month, _now.day - i) case final day
+            when habitId != 4 || const {2, 6}.contains(day.weekday))
+          AppProvider.dayKey(day),
   };
   @override
   bool isHabitDoneOn(int habitId, DateTime day) =>
