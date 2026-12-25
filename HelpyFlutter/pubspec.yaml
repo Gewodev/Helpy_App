@@ -50,6 +50,7 @@ flutter:
     - assets/anatomy/atlas_female.json
     - assets/anatomy/LICENSE.txt
     - assets/exercises/
+    - assets/foods/
   fonts:
     - family: Inter
       fonts:

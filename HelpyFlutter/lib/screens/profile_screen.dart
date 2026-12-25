@@ -13,6 +13,7 @@ import '../services/health_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/theme_controller.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/photo_credits.dart';
 import '../widgets/weight_sheet.dart';
 import 'backup_screen.dart';
 import 'progress_screen.dart';
@@ -669,6 +670,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ],
               ),
             ],
+            const SizedBox(height: 24),
+            PhotoCreditsRow(color: c.tint),
           ],
         );
       },
