@@ -77,7 +77,7 @@ class _Reminders extends StatelessWidget {
                 }
               },
             ),
-            if (!center.allowed)
+            if (center.blocked)
               HelpyRow(
                 title: 'Abrir los ajustes del teléfono',
                 subtitle: 'Para permitir las notificaciones de Helpy',

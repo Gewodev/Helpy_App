@@ -102,4 +102,11 @@ Future<void> _completeHabit(int userId, int habitId) async {
   if (logs.any((log) => log.habitId == habitId && log.dayKey == today)) return;
   await db.toggleHabitLog(userId, habitId, today);
   await _markChanged();
+  if (defaultTargetPlatform != TargetPlatform.android) return;
+  if (await HomeWidget.getWidgetData<int>('day') != dayNumber(DateTime.now())) {
+    return;
+  }
+  final done = await HomeWidget.getWidgetData<int>('habits_done') ?? 0;
+  final due = await HomeWidget.getWidgetData<int>('habits_due') ?? 0;
+  if (done < due) await saveHomeWidgets({'habits_done': done + 1});
 }

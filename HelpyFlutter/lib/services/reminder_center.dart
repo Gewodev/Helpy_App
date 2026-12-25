@@ -42,6 +42,7 @@ class ReminderCenter extends ChangeNotifier {
   ReminderSettings _settings = const ReminderSettings();
   bool _saved = false;
   bool _allowed = false;
+  bool _denied = false;
   bool _offered = false;
   bool _ready = false;
   int? _userId;
@@ -54,6 +55,10 @@ class ReminderCenter extends ChangeNotifier {
 
   /// Si el teléfono deja mostrar notificaciones.
   bool get allowed => _allowed;
+
+  /// Si hay que mandar a la persona a los ajustes del teléfono: ya se pidió el
+  /// permiso, o los avisos estaban activos, y no se pueden mostrar.
+  bool get blocked => !_allowed && (_denied || _settings.enabled);
 
   bool get _widgets => defaultTargetPlatform == TargetPlatform.android;
 
@@ -233,25 +238,27 @@ class ReminderCenter extends ChangeNotifier {
       debugPrint('Helpy: no se pudo pedir el permiso: $error');
       _allowed = false;
     }
+    _denied = !_allowed;
     if (_allowed) await save((base ?? _settings).copyWith(enabled: true));
     notifyListeners();
     return _allowed;
   }
 
   /// Al poner un recordatorio en un hábito. Si nunca se configuraron los
-  /// avisos, solo se activan los de hábitos y entrenos.
-  Future<bool> enableForHabits() async {
-    if (_settings.enabled && _settings.habits && _allowed) return true;
-    return enable(
-      (_saved
-              ? _settings
-              : const ReminderSettings(
-                  meals: false,
-                  water: false,
-                  streak: false,
-                ))
-          .copyWith(habits: true),
-    );
+  /// avisos, solo se activan los de hábitos y entrenos. Devuelve qué decir si
+  /// el recordatorio no va a sonar.
+  Future<String?> enableForHabits() async {
+    // Si la persona apagó los avisos, no se vuelven a encender solos.
+    if (_saved && !_settings.enabled) {
+      return 'Los avisos están apagados. Actívalos en Perfil para recibirlo.';
+    }
+    if (_settings.enabled && _settings.habits && _allowed) return null;
+    final base = _saved
+        ? _settings
+        : const ReminderSettings(meals: false, water: false, streak: false);
+    return await enable(base.copyWith(habits: true))
+        ? null
+        : 'Activa las notificaciones del teléfono para recibir el aviso.';
   }
 
   Future<void> openSystemSettings() => _notifications.openSystemSettings();

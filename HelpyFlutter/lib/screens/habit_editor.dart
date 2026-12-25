@@ -184,15 +184,11 @@ class _HabitEditorState extends State<_HabitEditor> {
         );
       }
       // El permiso se pide aquí, cuando se entiende para qué es.
-      if (_clock != null &&
-          reminders != null &&
-          !await reminders.enableForHabits() &&
-          mounted) {
-        showToast(
-          context,
-          'Activa las notificaciones del teléfono para recibir el aviso.',
-          error: true,
-        );
+      if (_clock != null && reminders != null) {
+        final problem = await reminders.enableForHabits();
+        if (problem != null && mounted) {
+          showToast(context, problem, error: true);
+        }
       }
       if (mounted) Navigator.pop(context);
     } catch (_) {
