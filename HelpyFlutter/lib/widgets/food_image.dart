@@ -62,19 +62,21 @@ abstract final class FoodPhotos {
   }
 
   /// Foto del alimento: por identificador, por su nombre y, en una mezcla
-  /// escrita a mano, por el ingrediente que más pesa en el plato.
+  /// escrita a mano, por el ingrediente que más pesa en el plato. Un plato del
+  /// catálogo solo usa su propia foto: la de un ingrediente confundiría.
   static String? find({
     String? id,
     required String name,
     List<FoodIngredient> ingredients = const [],
   }) {
     if (_asset(id) case final asset?) return asset;
-    if (_files.isEmpty) return null;
+    if (_files.isEmpty || (id?.startsWith('dish:') ?? false)) return null;
     return _byName.putIfAbsent('$name|${ingredients.length}', () {
       final catalog = FoodSearchService.catalogNow;
       if (catalog == null) return null;
       final known = FoodRagEngine.leadingIdFor(name, catalog);
       if (_asset(known) case final asset?) return asset;
+      if (known?.startsWith('dish:') ?? false) return null;
       final main = [...ingredients]
         ..sort(
           (a, b) => b.caloriesFor(b.grams).compareTo(a.caloriesFor(a.grams)),
