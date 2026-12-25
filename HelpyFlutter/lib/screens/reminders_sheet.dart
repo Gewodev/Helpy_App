@@ -1,9 +1,9 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../services/reminder_center.dart';
 import '../services/reminder_plan.dart';
+import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 
 /// Ajustes de los avisos del teléfono.
