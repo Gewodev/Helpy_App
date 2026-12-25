@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import 'common_widgets.dart';
 
-final _emailPattern = RegExp(r'^[^\s@]+@[^\s@.]+\.[^\s@]{2,}$');
+final _emailPattern = RegExp(r'^[^\s@]+@(?:[^\s@.]+\.)+[^\s@.]{2,}$');
 
 bool isValidEmail(String value) => _emailPattern.hasMatch(value.trim());
 
