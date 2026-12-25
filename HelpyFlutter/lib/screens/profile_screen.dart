@@ -8,13 +8,16 @@ import '../database/database_helper.dart';
 import '../models/user_profile.dart';
 import '../providers/app_provider.dart';
 import '../providers/auth_provider.dart';
+import '../services/reminder_center.dart';
 import '../services/health_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/theme_controller.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/weight_sheet.dart';
+import 'backup_screen.dart';
 import 'progress_screen.dart';
 import 'register_screen.dart';
+import 'reminders_sheet.dart';
 
 /// Colores de los símbolos de lista, los mismos que usa Ajustes de iOS.
 abstract final class _Tone {
@@ -51,36 +54,6 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   int _section = 0;
-  bool _savingBackup = false;
-
-  Future<void> _saveBackup() async {
-    final backup = context.read<AuthProvider>().backup;
-    if (backup == null || _savingBackup) return;
-    final approved = await showHelpyConfirmDialog(
-      context,
-      title: 'Guardar copia privada',
-      message:
-          'Tu cuenta guardará una copia de tus registros y medidas, sin fotos. Esta copia reemplaza la anterior.',
-      confirmLabel: 'Guardar',
-      icon: Icons.cloud_upload_outlined,
-    );
-    if (!mounted || approved != true || _savingBackup) return;
-    setState(() => _savingBackup = true);
-    try {
-      await backup.save();
-      if (mounted) showToast(context, 'Copia privada guardada.');
-    } catch (_) {
-      if (mounted) {
-        showToast(
-          context,
-          'No se pudo guardar la copia. Vuelve a iniciar sesión o inténtalo más tarde.',
-          error: true,
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _savingBackup = false);
-    }
-  }
 
   Future<void> _pickAvatarPhoto(BuildContext context, AppProvider app) async {
     final choice = await showHelpySheet<({ImageSource? source, bool remove})>(
@@ -1121,21 +1094,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   : 'Copia en la nube',
               subtitle: auth.cloudUserId == null
                   ? 'Respalda tu historial y tus metas'
-                  : (_savingBackup
-                        ? 'Guardando la copia…'
-                        : 'Toca para guardar una copia ahora'),
-              trailing: _savingBackup
-                  ? const CupertinoActivityIndicator()
-                  : null,
-              onTap: _savingBackup
-                  ? null
-                  : auth.cloudUserId == null
+                  : 'Guarda tus registros o recupéralos aquí',
+              onTap: auth.cloudUserId == null
                   ? () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) => const RegisterScreen(),
                       ),
                     )
-                  : _saveBackup,
+                  : () => showBackupSheet(context),
+            ),
+          if (context.read<ReminderCenter?>() != null)
+            HelpyRow(
+              leading: const SettingsIcon(
+                CupertinoIcons.bell_fill,
+                color: _Tone.red,
+              ),
+              title: 'Avisos',
+              subtitle: 'Comidas, agua, hábitos y racha',
+              onTap: () => showRemindersSheet(context),
             ),
           HelpyRow(
             leading: const SettingsIcon(CupertinoIcons.info, color: _Tone.gray),

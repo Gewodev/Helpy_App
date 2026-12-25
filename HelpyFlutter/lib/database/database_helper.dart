@@ -841,11 +841,27 @@ class DatabaseHelper {
     'workout_routines',
     'training_sets',
   ];
-  static const _trainingBackupSettings = [
+
+  /// Columnas que identifican un mismo registro en dos teléfonos.
+  static const _backupIdentity = <String, List<String>>{
+    'food_logs': ['timestamp', 'name'],
+    'water_logs': ['timestamp', 'glasses'],
+    'weight_logs': ['timestamp'],
+    'height_logs': ['timestamp'],
+    'habit_logs': ['habit_id', 'day_key'],
+    'focus_sessions': ['completed_at', 'label'],
+    'workout_routines': ['created_at', 'name'],
+    'training_sets': ['timestamp', 'exercise_id', 'load', 'reps', 'session_id'],
+  };
+  static const _backupSettings = [
     'training_setup',
     'sport_discipline',
     'weekly_days',
     'builtin_schedules',
+    'nutrition_plan',
+    'focus_title',
+    'focus_note',
+    'reminders',
   ];
 
   Future<Map<String, Object?>> makePrivateBackup(int userId) async {
@@ -861,8 +877,8 @@ class DatabaseHelper {
           whereArgs: [userId],
         );
       }
-      final trainingSettings = <String, String>{};
-      for (final name in _trainingBackupSettings) {
+      final settings = <String, String>{};
+      for (final name in _backupSettings) {
         final rows = await tx.query(
           'app_settings',
           columns: ['value'],
@@ -870,10 +886,18 @@ class DatabaseHelper {
           whereArgs: ['user_${userId}_$name'],
         );
         if (rows.firstOrNull?['value'] case final String value) {
-          trainingSettings[name] = value;
+          settings[name] = value;
         }
       }
-      payload['training_settings'] = trainingSettings;
+      payload['training_settings'] = settings;
+      payload['summary'] = {
+        'foods': (payload['food_logs']! as List).length,
+        'habits': (payload['habits']! as List).length,
+        'workouts': {
+          for (final set in payload['training_sets']! as List<Map>)
+            set['session_id'] ?? set['timestamp'],
+        }.length,
+      };
       return payload;
     });
   }
@@ -890,40 +914,65 @@ class DatabaseHelper {
         .toList();
   }
 
-  Future<void> restorePrivateBackup(
+  /// Une una copia con los registros del teléfono: añade lo que falta y deja
+  /// lo que ya estaba. O entra entera o no cambia nada.
+  Future<void> mergePrivateBackup(
     int userId,
     Map<String, dynamic> payload,
   ) async {
     if (payload['version'] != 1) {
       throw const FormatException('Unsupported backup');
     }
+    List<Map<String, dynamic>> rowsOf(String table) {
+      final rows = payload[table];
+      if (rows is! List) throw const FormatException('Invalid backup table');
+      return [
+        for (final row in rows)
+          if (row is Map<String, dynamic>)
+            row
+          else
+            throw const FormatException('Invalid backup row'),
+      ];
+    }
+
     final db = await database;
     await db.transaction((tx) async {
-      final habitIds = <int, int>{};
-      for (final table in _backupTables) {
-        final hasRows = await tx.query(
+      final batch = tx.batch();
+      final columns = {
+        for (final table in _backupTables)
+          table: await _backupColumns(tx, table),
+      };
+      Map<String, Object?> toLocal(String table, Map<String, dynamic> data) => {
+        for (final column in columns[table]!)
+          if (column != 'id' && data.containsKey(column)) column: data[column],
+        'user_id': userId,
+      };
+
+      if (rowsOf('profiles').firstOrNull case final profile?) {
+        await _mergeProfile(tx, userId, toLocal('profiles', profile));
+      }
+      final habitIds = await _mergeHabits(tx, userId, [
+        for (final habit in rowsOf('habits'))
+          (id: habit['id'], row: toLocal('habits', habit)),
+      ]);
+
+      for (final MapEntry(key: table, value: identity)
+          in _backupIdentity.entries) {
+        // Por recuento y no por conjunto: dos series iguales son dos series.
+        final present = <String, int>{};
+        String keyOf(Map<String, Object?> row) => identity
+            .map((c) => row[c] is num ? (row[c]! as num).toDouble() : row[c])
+            .join('\u0000');
+        for (final row in await tx.query(
           table,
-          columns: ['user_id'],
+          columns: identity,
           where: 'user_id = ?',
           whereArgs: [userId],
-          limit: 1,
-        );
-        if (hasRows.isNotEmpty) {
-          throw StateError('A profile already exists on this device');
+        )) {
+          present.update(keyOf(row), (n) => n + 1, ifAbsent: () => 1);
         }
-        final columns = await _backupColumns(tx, table);
-        final rows = payload[table];
-        if (rows is! List) throw const FormatException('Invalid backup table');
-        for (final data in rows) {
-          if (data is! Map<String, dynamic>) {
-            throw const FormatException('Invalid backup row');
-          }
-          final row = <String, Object?>{
-            for (final column in columns)
-              if (column != 'id' && data.containsKey(column))
-                column: data[column],
-            'user_id': userId,
-          };
+        for (final data in rowsOf(table)) {
+          final row = toLocal(table, data);
           if (table == 'habit_logs') {
             final habitId = habitIds[data['habit_id']];
             if (habitId == null) {
@@ -931,21 +980,92 @@ class DatabaseHelper {
             }
             row['habit_id'] = habitId;
           }
-          final id = await tx.insert(table, row);
-          if (table == 'habits') habitIds[data['id'] as int] = id;
-        }
-      }
-      if (payload['training_settings'] case final Map settings) {
-        for (final name in _trainingBackupSettings) {
-          if (settings[name] case final String value) {
-            await tx.insert('app_settings', {
-              'key': 'user_${userId}_$name',
-              'value': value,
-            }, conflictAlgorithm: ConflictAlgorithm.replace);
+          final key = keyOf(row);
+          final count = present[key] ?? 0;
+          if (count > 0) {
+            present[key] = count - 1;
+          } else {
+            batch.insert(table, row);
           }
         }
       }
+      if (payload['training_settings'] case final Map settings) {
+        for (final name in _backupSettings) {
+          if (settings[name] case final String value) {
+            batch.insert('app_settings', {
+              'key': 'user_${userId}_$name',
+              'value': value,
+            }, conflictAlgorithm: ConflictAlgorithm.ignore);
+          }
+        }
+      }
+      await batch.commit(noResult: true);
     });
+  }
+
+  /// Gana el perfil más reciente. La foto del teléfono se conserva.
+  static Future<void> _mergeProfile(
+    Transaction tx,
+    int userId,
+    Map<String, Object?> row,
+  ) async {
+    final local = await tx.query(
+      'profiles',
+      columns: ['updated_at'],
+      where: 'user_id = ?',
+      whereArgs: [userId],
+    );
+    if (local.isEmpty) {
+      await tx.insert('profiles', row);
+    } else if ((row['updated_at'] as num? ?? 0) >
+        (local.single['updated_at']! as num)) {
+      await tx.update(
+        'profiles',
+        row,
+        where: 'user_id = ?',
+        whereArgs: [userId],
+      );
+    }
+  }
+
+  /// Empareja cada hábito de la copia con el del teléfono, aunque uno de los
+  /// dos haya cambiado de nombre, y añade los que faltan.
+  static Future<Map<Object?, int>> _mergeHabits(
+    Transaction tx,
+    int userId,
+    List<({Object? id, Map<String, Object?> row})> habits,
+  ) async {
+    final free = [
+      ...await tx.query(
+        'habits',
+        columns: ['id', 'title', 'created_at'],
+        where: 'user_id = ?',
+        whereArgs: [userId],
+      ),
+    ];
+    String title(Map<String, Object?> habit) =>
+        '${habit['title']}'.trim().toLowerCase();
+    bool sameTitle(Map<String, Object?> a, Map<String, Object?> b) =>
+        title(a) == title(b);
+    bool sameStart(Map<String, Object?> a, Map<String, Object?> b) =>
+        a['created_at'] == b['created_at'];
+    final ids = <Object?, int>{};
+    for (final matches in [
+      (Map<String, Object?> a, Map<String, Object?> b) =>
+          sameStart(a, b) && sameTitle(a, b),
+      sameTitle,
+      sameStart,
+    ]) {
+      for (final (:id, :row) in habits) {
+        if (ids.containsKey(id)) continue;
+        final i = free.indexWhere((local) => matches(local, row));
+        if (i >= 0) ids[id] = free.removeAt(i)['id']! as int;
+      }
+    }
+    for (final (:id, :row) in habits) {
+      if (!ids.containsKey(id)) ids[id] = await tx.insert('habits', row);
+    }
+    return ids;
   }
 
   // ---------------- Profile ----------------

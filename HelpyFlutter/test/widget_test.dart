@@ -119,13 +119,13 @@ void main() {
         await tester.pumpAndSettle();
 
         if (tab == 'Hábitos') {
-          expect(find.text('Progreso'), findsOneWidget);
+          expect(find.text('Empieza con uno pequeño'), findsOneWidget);
           await tester.scrollUntilVisible(
-            find.text('Tus hábitos'),
+            find.text('Ideas para empezar'),
             180,
             scrollable: find.byType(Scrollable).first,
           );
-          expect(find.text('Tus hábitos'), findsOneWidget);
+          expect(find.text('Ideas para empezar'), findsOneWidget);
           expect(find.text('Enfoque'), findsNothing);
         }
 
@@ -386,6 +386,7 @@ void main() {
       await tester.tap(find.byTooltip('Agregar hábito'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'Beber 2 L de agua');
+      await tester.pump();
       await tester.tap(find.text('Crear hábito'));
       await tester.pumpAndSettle();
       expect(diary.habits.length, 1);
@@ -961,8 +962,8 @@ void main() {
       await tester.tap(find.text('Crear hábito'));
       await tester.pumpAndSettle();
       expect(diary.habits.single.reminderClock, '08:00');
-      expect(find.text('Hidratación AM'), findsOneWidget);
-      expect(find.textContaining('08:00'), findsWidgets);
+      expect(find.text('Hidratación AM'), findsWidgets);
+      expect(find.textContaining('8:00 AM'), findsWidgets);
       expect(tester.takeException(), isNull);
     },
   );

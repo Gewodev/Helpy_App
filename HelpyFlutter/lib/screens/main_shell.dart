@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
 import '../providers/auth_provider.dart';
+import '../services/app_links.dart';
 import '../widgets/common_widgets.dart';
 import 'habits_screen.dart';
 import 'home_screen.dart';
@@ -62,15 +63,33 @@ class _MainShellState extends State<MainShell> {
     _lastTodayKey = AppProvider.dayKey(now);
     _scheduleMidnight(now);
     _startHealthSyncTimer();
+    _saveBackupIfDue();
+    helpyTabRequest.addListener(_onTabRequest);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onTabRequest());
     _lifecycle = AppLifecycleListener(
       onResume: () {
         _startHealthSyncTimer();
         _updateCalendarDay();
         unawaited(context.read<AuthProvider>().refreshCloudSilently());
+        _saveBackupIfDue();
       },
       onPause: () => _healthSyncTimer?.cancel(),
       onInactive: () => _healthSyncTimer?.cancel(),
     );
+  }
+
+  /// Un aviso o un widget pide abrir una pestaña.
+  void _onTabRequest() {
+    final tab = helpyTabRequest.value;
+    if (!mounted || tab == null) return;
+    helpyTabRequest.value = null;
+    _openTab(tab);
+  }
+
+  void _saveBackupIfDue() {
+    final backup = context.read<AuthProvider>().backup;
+    // Sin conexión o sin sesión se reintenta la próxima vez que se abra.
+    unawaited(backup?.saveIfDue().catchError((Object _) {}));
   }
 
   void _startHealthSyncTimer() {
@@ -117,6 +136,7 @@ class _MainShellState extends State<MainShell> {
     _midnightTimer?.cancel();
     _healthSyncTimer?.cancel();
     _lifecycle.dispose();
+    helpyTabRequest.removeListener(_onTabRequest);
     super.dispose();
   }
 
@@ -166,7 +186,7 @@ class _MainShellState extends State<MainShell> {
     final day = _selectedDay ?? now;
     final tabs = [
       HomeScreen(day: day, today: now, onDateChanged: _selectDay),
-      HabitsScreen(active: _tab == 1),
+      const HabitsScreen(),
       const TrainingScreen(),
       const ProfileScreen(),
     ];
