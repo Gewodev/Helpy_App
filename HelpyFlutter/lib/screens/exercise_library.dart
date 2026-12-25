@@ -857,7 +857,7 @@ class _ExerciseDetail extends StatelessWidget {
                             Expanded(
                               child: Text(
                                 'Músculos y progreso',
-                                maxLines: 1,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: text.titleSmall?.copyWith(
                                   fontWeight: FontWeight.w800,
