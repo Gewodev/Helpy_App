@@ -1384,7 +1384,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                         Expanded(
                           child: Text(
                             'Estímulo semanal por músculo',
-                            maxLines: 1,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontFamily: 'Inter',
@@ -1726,7 +1726,7 @@ class _RoutineCard extends StatelessWidget {
                     Text(
                       '${routine.location} · ~${routine.estimatedMinutes} min · ~$estKcal kcal',
                       style: text.bodyMedium?.copyWith(color: c.inkSoft),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ],
@@ -1753,7 +1753,7 @@ class _RoutineCard extends StatelessWidget {
               fontWeight: FontWeight.w600,
               color: c.inkSoft,
             ),
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
           if (scheduleLabel != null) ...[
