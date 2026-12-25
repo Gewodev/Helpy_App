@@ -16,9 +16,7 @@ import '../widgets/common_widgets.dart';
 enum _OnboardingPhase { wizard, processing, results }
 
 class OnboardingScreen extends StatefulWidget {
-  const OnboardingScreen({super.key, this.editing = false});
-
-  final bool editing;
+  const OnboardingScreen({super.key});
 
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
@@ -27,23 +25,8 @@ class OnboardingScreen extends StatefulWidget {
 class _OnboardingScreenState extends State<OnboardingScreen> {
   static const _stepCount = 11;
 
-  static const _monthNames = [
-    'Enero',
-    'Febrero',
-    'Marzo',
-    'Abril',
-    'Mayo',
-    'Junio',
-    'Julio',
-    'Agosto',
-    'Septiembre',
-    'Octubre',
-    'Noviembre',
-    'Diciembre',
-  ];
-
   static const _dietOptions = [
-    (type: DietType.variada, label: 'Clásica', icon: Icons.restaurant_rounded),
+    (type: DietType.variada, label: 'De todo', icon: Icons.restaurant_rounded),
     (
       type: DietType.altaProteina,
       label: 'Alta en proteína',
@@ -85,25 +68,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   ];
 
   static const _processingItems = [
-    'Calorías base y meta',
-    'Carbohidratos',
-    'Proteínas',
-    'Grasas',
-    'Estrategia diaria',
-  ];
-
-  static const _processingMessages = [
-    'Analizando tu biometría y ritmo semanal…',
-    'Calibrando tu gasto energético real…',
-    'Balanceando proteínas, carbos y grasas…',
-    'Adaptando tu plan a tus obstáculos…',
-    'Preparando tu plan en Helpy…',
+    'Tu gasto diario',
+    'Tu meta de calorías',
+    'Proteína, carbos y grasas',
+    'Consejos para tu ritmo',
   ];
 
   final _scrollCtrl = ScrollController();
   late final ScrollController _rulerCtrl;
-  final _targetEditCtrl = TextEditingController();
-  bool _editingTargetInline = false;
 
   late FixedExtentScrollController _heightCmCtrl;
   late FixedExtentScrollController _weightKgCtrl;
@@ -149,55 +121,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   static const _minWeightKg = 35;
   static const _maxWeightKg = 200;
-  static const _rulerStepWidth = 10.0; // px per 0.1 kg -> 100 px per 1 kg
+  static const _rulerTick = 8.0; // un trazo cada 0,1 kg
+  static const _rulerKilogram = _rulerTick * 10;
 
   @override
   void initState() {
     super.initState();
     final now = DateTime.now();
-    var birthDate = DateTime(now.year - 24, 6, 15);
-    if (widget.editing) {
-      final app = context.read<AppProvider>();
-      final profile = app.profile;
-      _sex = profile.sex;
-      _heightCm = profile.height.round().clamp(120, 225);
-      _weightKg = profile.weight.round().clamp(_minWeightKg, _maxWeightKg);
-      if (profile.birthDate != null) {
-        birthDate = profile.birthDate!;
-      } else {
-        birthDate = DateTime(
-          now.year - profile.effectiveAge.round().clamp(13, 90),
-          6,
-          15,
-        );
-      }
-      _goal = profile.mainGoal;
-      _targetWeight = (profile.targetWeight ?? (_weightKg - 4)).clamp(
-        _minWeightKg.toDouble(),
-        _maxWeightKg.toDouble(),
-      );
-      _weeklyRate = profile.weeklyRate.clamp(0.1, 1.2);
-      _dietType = app.dietType;
-      _allergies.addAll(profile.allergies);
-      _obstacles.addAll(profile.obstacles);
-      _selectedSecondaryGoals.addAll(profile.secondaryGoals);
-      _includeBurned = profile.includeBurnedCalories;
-      _calorieRollover = profile.calorieRollover;
-      _workoutBand = app.weeklyTrainingDays <= 1
-          ? 0
-          : (app.weeklyTrainingDays <= 3
-                ? 1
-                : (app.weeklyTrainingDays <= 5 ? 2 : 3));
-      if (app.hasCustomNutritionPlan) {
-        _planCustomized = true;
-        _planCalories = app.targetCalories;
-        _planProtein = app.proteinGoal;
-        _planCarbs = app.carbsGoal;
-        _planFat = app.fatGoal;
-      }
-    } else {
-      _targetWeight = (_weightKg - 5).toDouble();
-    }
+    final birthDate = DateTime(now.year - 24, 6, 15);
+    _targetWeight = (_weightKg - 5).toDouble();
 
     _birthYear = birthDate.year.clamp(now.year - 90, now.year - 13);
     _birthMonth = birthDate.month.clamp(1, 12);
@@ -221,7 +153,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       initialItem: _birthYear - (now.year - 90),
     );
     _rulerCtrl = ScrollController(
-      initialScrollOffset: (_targetWeight - _minWeightKg) * _rulerStepWidth,
+      initialScrollOffset: (_targetWeight - _minWeightKg) * _rulerKilogram,
     );
   }
 
@@ -229,7 +161,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   void dispose() {
     _scrollCtrl.dispose();
     _rulerCtrl.dispose();
-    _targetEditCtrl.dispose();
     _heightCmCtrl.dispose();
     _weightKgCtrl.dispose();
     _heightFtCtrl.dispose();
@@ -317,9 +248,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       obstacles: List<String>.unmodifiable(_obstacles),
       secondaryGoals: List<String>.unmodifiable(_selectedSecondaryGoals),
       aiPlanSummary: _planInsight?.summary,
-      showHeightTracking: widget.editing
-          ? context.read<AppProvider>().profile.showHeightTracking
-          : (effectiveSex == 'F' ? _calculatedAge <= 18 : _calculatedAge <= 21),
+      showHeightTracking: effectiveSex == 'F'
+          ? _calculatedAge <= 18
+          : _calculatedAge <= 21,
     );
   }
 
@@ -336,15 +267,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final weeks = _previewProfile.estimatedWeeksToGoal;
     final delta = (_targetWeight - _weightKg).abs();
     if (!_needsTargetAndPace || weeks == null || delta < 0.3) {
-      return 'Plan de equilibrio diario';
+      return 'Hecho para sostener tu ritmo de cada día.';
     }
     final targetDate = DateTime.now().add(Duration(days: weeks * 7));
-    final verb = _isLoseGoal ? 'Bajar' : 'Subir';
-    final dStr = delta == delta.roundToDouble()
-        ? '${delta.round()}'
-        : delta.toStringAsFixed(1);
     final month = kSpanishMonths[targetDate.month - 1];
-    return '$verb $dStr kg para el ${targetDate.day} de $month';
+    return 'Llegarás a ${_weightLabel(_targetWeight)} hacia el ${targetDate.day} de $month.';
   }
 
   Future<void> _connectHealth() async {
@@ -358,27 +285,25 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           reading.status == StepsStatus.noData;
       setState(() => _healthConnected = ok);
       if (!ok) {
-        showToast(
-          context,
-          'Puedes conectar Health Connect más tarde desde Perfil.',
-        );
+        showToast(context, 'Puedes conectarlo más tarde desde Perfil.');
       }
     } catch (_) {
       if (mounted) {
-        showToast(
-          context,
-          'Puedes activar Health Connect después en tu perfil.',
-        );
+        showToast(context, 'Puedes conectarlo más tarde desde Perfil.');
       }
     }
   }
+
+  String _weightLabel(double kg) => _imperial
+      ? '${(kg * 2.20462).toStringAsFixed(1).replaceAll('.', ',')} lb'
+      : '${kg.toStringAsFixed(1).replaceAll('.', ',')} kg';
 
   void _jumpRulerTo(double kg) {
     final clamped = kg.clamp(_minWeightKg.toDouble(), _maxWeightKg.toDouble());
     setState(() => _targetWeight = clamped);
     if (_rulerCtrl.hasClients) {
       _rulerCtrl.animateTo(
-        (clamped - _minWeightKg) * _rulerStepWidth,
+        (clamped - _minWeightKg) * _rulerKilogram,
         duration: const Duration(milliseconds: 180),
         curve: Curves.easeOutCubic,
       );
@@ -391,12 +316,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       setState(() => _stepError = 'Selecciona una opción para continuar.');
       return;
     }
-    if (_step == 4 && _isLoseGoal) {
-      final desired = (_weightKg - 5).clamp(_minWeightKg, _weightKg - 1);
-      _targetWeight = desired.toDouble();
-    } else if (_step == 4 && _isGainGoal) {
-      final desired = (_weightKg + 4).clamp(_weightKg + 1, _maxWeightKg);
-      _targetWeight = desired.toDouble();
+    if (_step == 4 && (_isLoseGoal || _isGainGoal)) {
+      // En los extremos de la rueda (35 y 200 kg) no queda margen.
+      final desired = _isLoseGoal ? _weightKg - 5 : _weightKg + 4;
+      _targetWeight = desired.clamp(_minWeightKg, _maxWeightKg).toDouble();
     }
 
     var nextStep = _step + 1;
@@ -410,12 +333,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       setState(() {
         _step = nextStep;
         _stepError = null;
-        _editingTargetInline = false;
       });
       if (_step == 5) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && _rulerCtrl.hasClients) {
-            _rulerCtrl.jumpTo((_targetWeight - _minWeightKg) * _rulerStepWidth);
+            _rulerCtrl.jumpTo((_targetWeight - _minWeightKg) * _rulerKilogram);
           }
         });
       }
@@ -441,10 +363,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       setState(() {
         _step = prevStep;
         _stepError = null;
-        _editingTargetInline = false;
       });
-    } else if (widget.editing) {
-      Navigator.pop(context);
     }
   }
 
@@ -475,7 +394,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
     const milestones = [18, 34, 52, 70, 86, 94];
     for (final pct in milestones) {
-      await Future<void>.delayed(const Duration(milliseconds: 520));
+      await Future<void>.delayed(const Duration(milliseconds: 320));
       if (!mounted) return;
       setState(() => _processingPct = pct);
     }
@@ -517,7 +436,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         customCarbs: _planCarbs > 0 ? _planCarbs : null,
         customFat: _planFat > 0 ? _planFat : null,
       );
-      if (mounted && widget.editing) Navigator.pop(context);
     } catch (_) {
       if (mounted) {
         showToast(
@@ -531,182 +449,165 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
   }
 
-  Future<void> _openMacroEditorDialog({
+  Future<void> _editPlanValue({
     required String title,
     required String unit,
-    required int initialValue,
+    required int value,
     required int min,
     required int max,
+    int step = 1,
     required ValueChanged<int> onSaved,
   }) async {
-    final ctrl = TextEditingController(text: initialValue.toString());
-    final result = await showDialog<int>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text('Editar $title'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: InputDecoration(labelText: 'Valor ($unit)'),
-        ),
-        actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
-        actions: [
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () => Navigator.pop(dialog),
-                  child: const Text('Cancelar'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: FilledButton(
-                  onPressed: () {
-                    final parsed = int.tryParse(ctrl.text.trim());
-                    if (parsed == null || parsed < min || parsed > max) return;
-                    Navigator.pop(dialog, parsed);
-                  },
-                  child: const Text('Guardar'),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+    final next = await showHelpyNumberPicker(
+      context,
+      title: title,
+      value: value.toDouble(),
+      min: min,
+      max: max,
+      step: step,
+      unit: unit,
     );
-    ctrl.dispose();
-    if (result != null && mounted) {
-      setState(() {
-        onSaved(result);
-        _planCustomized = true;
-      });
-    }
+    if (next == null || !mounted) return;
+    setState(() {
+      onSaved(next.round());
+      _planCustomized = true;
+    });
+  }
+
+  Future<void> _typeTargetWeight() async {
+    final next = await showHelpyNumberPicker(
+      context,
+      title: 'Peso deseado',
+      value: _targetWeight,
+      min: _minWeightKg,
+      max: _maxWeightKg,
+      decimal: true,
+      unit: 'kg',
+      confirmLabel: 'Usar este peso',
+    );
+    if (next != null && mounted) _jumpRulerTo(next);
   }
 
   @override
-  Widget build(BuildContext context) {
-    final c = HelpyTokens.of(context);
-    final text = Theme.of(context).textTheme;
-    final progress = (_step + 1) / _stepCount;
-
-    return Scaffold(
-      backgroundColor: c.canvas,
-      appBar: _phase == _OnboardingPhase.processing
-          ? null
-          : AppBar(
-              backgroundColor: c.canvas,
-              leadingWidth: 58,
-              leading:
-                  (_step > 0 ||
-                      widget.editing ||
-                      _phase == _OnboardingPhase.results)
-                  ? Padding(
-                      padding: const EdgeInsets.only(left: 14),
-                      child: Center(
-                        child: Material(
-                          color: c.tint,
-                          shape: const CircleBorder(),
-                          child: IconButton(
-                            tooltip: 'Atrás',
-                            constraints: const BoxConstraints.tightFor(
-                              width: 38,
-                              height: 38,
-                            ),
-                            padding: EdgeInsets.zero,
-                            icon: Icon(
-                              Icons.arrow_back_rounded,
-                              size: 19,
-                              color: c.ink,
-                            ),
-                            onPressed: _busy ? null : _back,
-                          ),
-                        ),
-                      ),
-                    )
-                  : null,
-              title: _phase == _OnboardingPhase.wizard
-                  ? Padding(
-                      padding: const EdgeInsets.only(right: 14),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(999),
-                        child: LinearProgressIndicator(
-                          value: progress,
-                          minHeight: 4.5,
-                          backgroundColor: c.border,
-                          color: c.accent,
-                        ),
-                      ),
-                    )
-                  : const Text('Tu plan'),
-            ),
+  Widget build(BuildContext context) => PopScope(
+    canPop: _phase == _OnboardingPhase.wizard && _step == 0,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop && !_busy && _phase != _OnboardingPhase.processing) _back();
+    },
+    child: Scaffold(
       body: SafeArea(
-        top: _phase == _OnboardingPhase.processing,
         child: ResponsiveBody(
           child: switch (_phase) {
-            _OnboardingPhase.processing => _buildProcessing(c, text),
-            _OnboardingPhase.results => _buildResults(c, text),
+            _OnboardingPhase.processing => _buildProcessing(),
+            _OnboardingPhase.results => Column(
+              children: [
+                _header(title: 'Tu plan'),
+                Expanded(
+                  child: RevealGroup(
+                    key: const ValueKey('plan'),
+                    child: _buildResults(),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
+                  child: ActionPillButton(
+                    label: 'Comenzar mi plan',
+                    busy: _busy,
+                    onPressed: _busy ? null : _submitFinalPlan,
+                  ),
+                ),
+              ],
+            ),
             _OnboardingPhase.wizard => Column(
               children: [
+                _header(progress: (_step + 1) / _stepCount),
                 Expanded(
                   child: SingleChildScrollView(
                     controller: _scrollCtrl,
-                    padding: const EdgeInsets.fromLTRB(22, 10, 22, 20),
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 220),
-                      child: KeyedSubtree(
-                        key: ValueKey(_step),
-                        child: _buildStepContent(c, text),
-                      ),
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+                    // Cada paso entra con su propia animación.
+                    child: RevealGroup(
+                      key: ValueKey(_step),
+                      child: _buildStepContent(),
                     ),
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 6, 22, 18),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (_stepError case final err?) ...[
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: Text(
-                            err,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: c.danger,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ),
-                      ],
-                      _buildBottomActions(c),
-                    ],
-                  ),
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
+                  child: _buildBottomActions(),
                 ),
               ],
             ),
           },
         ),
       ),
+    ),
+  );
+
+  Widget _header({double? progress, String? title}) {
+    final c = HelpyTokens.of(context);
+    final showBack = _step > 0 || _phase == _OnboardingPhase.results;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: SizedBox(
+        height: HelpyTopBar.height,
+        child: Row(
+          children: [
+            SizedBox.square(
+              dimension: 38,
+              child: showBack
+                  ? CircleIconButton(
+                      icon: CupertinoIcons.chevron_back,
+                      tooltip: 'Atrás',
+                      onPressed: _busy ? null : _back,
+                    )
+                  : null,
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 22),
+                child: progress == null
+                    ? Text(
+                        title ?? '',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      )
+                    : Semantics(
+                        label: 'Paso ${_step + 1} de $_stepCount',
+                        child: TweenAnimationBuilder<double>(
+                          tween: Tween(end: progress),
+                          duration: HelpyMotion.of(
+                            context,
+                            const Duration(milliseconds: 420),
+                          ),
+                          curve: HelpyMotion.easeOut,
+                          builder: (_, value, _) => LinearProgressIndicator(
+                            value: value,
+                            minHeight: 6,
+                            borderRadius: BorderRadius.circular(3),
+                            backgroundColor: c.border,
+                            color: c.accent,
+                          ),
+                        ),
+                      ),
+              ),
+            ),
+            const SizedBox(width: 38),
+          ],
+        ),
+      ),
     );
   }
 
-  Widget _buildBottomActions(HelpyTokens c) {
+  Widget _buildBottomActions() {
+    final c = HelpyTokens.of(context);
     if (_step == 9) {
-      // Health Connect step: clean Continue + Not now
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ActionPillButton(
-            label: _healthConnected ? 'Conectado · Continuar' : 'Conectar',
-            icon: _healthConnected
-                ? Icons.check_rounded
-                : Icons.arrow_forward_rounded,
+            label: _healthConnected ? 'Continuar' : 'Conectar',
             onPressed: _busy
                 ? null
                 : () async {
@@ -714,2153 +615,1196 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     if (mounted) await _next();
                   },
           ),
-          const SizedBox(height: 6),
-          TextButton(
-            onPressed: _busy ? null : _next,
-            style: TextButton.styleFrom(foregroundColor: c.inkSoft),
-            child: const Text('Ahora no'),
-          ),
-        ],
-      );
-    }
-
-    final disabled = _step == 0 && _sex == null;
-    return ActionPillButton(
-      label: _step == _stepCount - 1 ? 'Crear mi plan' : 'Continuar',
-      icon: _step == _stepCount - 1
-          ? Icons.check_rounded
-          : Icons.arrow_forward_rounded,
-      busy: _busy,
-      onPressed: (_busy || disabled) ? null : _next,
-    );
-  }
-
-  Widget _buildStepContent(HelpyTokens c, TextTheme text) => switch (_step) {
-    0 => _buildGenderStep(c),
-    1 => _buildWorkoutsStep(c),
-    2 => _buildHeightWeightStep(c),
-    3 => _buildBirthDateStep(c),
-    4 => _buildGoalStep(c),
-    5 => _buildDesiredWeightStep(c),
-    6 => _buildWeeklyPaceStep(c),
-    7 => _buildObstaclesStep(c),
-    8 => _buildDietStep(c),
-    9 => _buildHealthConnectStep(c),
-    _ => _buildRulesStep(c),
-  };
-
-  Widget _stepHeader(HelpyTokens c, String title, [String? subtitle]) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: TextStyle(
-            fontFamily: 'Inter',
-            fontSize: 28,
-            height: 1.12,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.9,
-            color: c.ink,
-          ),
-        ),
-        if (subtitle != null && subtitle.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Text(
-            subtitle,
-            style: TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 14.5,
-              height: 1.4,
-              color: c.inkSoft,
+          if (!_healthConnected)
+            TextButton(
+              onPressed: _busy ? null : _next,
+              style: TextButton.styleFrom(
+                foregroundColor: c.inkSoft,
+                minimumSize: const Size.fromHeight(46),
+              ),
+              child: const Text('Ahora no'),
             ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  // Step 0 — Image #2: Clean Gender selection
-  Widget _buildGenderStep(HelpyTokens c) {
-    const items = [
-      (key: 'M', label: 'Masculino'),
-      (key: 'F', label: 'Femenino'),
-      (key: 'O', label: 'Otro'),
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _stepHeader(
-          c,
-          'Elige tu género',
-          'Lo usamos para calibrar tu plan diario.',
-        ),
-        const SizedBox(height: 44),
-        for (final item in items) ...[
-          _CenteredChoiceCard(
-            label: item.label,
-            selected: _sex == item.key,
-            c: c,
-            onTap: () {
-              HapticFeedback.selectionClick();
-              setState(() {
-                _sex = item.key;
-                _stepError = null;
-              });
-            },
-          ),
-          const SizedBox(height: 12),
-        ],
-      ],
-    );
-  }
-
-  // Step 1: Activity level with 1/2/4/6 dots
-  Widget _buildWorkoutsStep(HelpyTokens c) {
-    const bands = [
-      (idx: 0, title: 'Sedentario', sub: '0–1 entrenos por semana', dots: 1),
-      (idx: 1, title: 'Activo ligero', sub: '2–3 entrenos por semana', dots: 2),
-      (
-        idx: 2,
-        title: 'Activo moderado',
-        sub: '3–5 entrenos por semana',
-        dots: 4,
-      ),
-      (idx: 3, title: 'Muy activo', sub: '6+ entrenos por semana', dots: 6),
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _stepHeader(
-          c,
-          '¿Qué tan activo te consideras?',
-          'Calibramos tu gasto energético diario y metas de pasos.',
-        ),
-        const SizedBox(height: 28),
-        for (final b in bands) ...[
-          Builder(
-            builder: (_) {
-              final selected = _workoutBand == b.idx;
-              final fg = selected ? c.onAccent : c.ink;
-              final subColor = selected
-                  ? c.onAccent.withValues(alpha: 0.78)
-                  : c.inkSoft;
-              return TactileTap(
-                child: Material(
-                  color: selected ? c.accent : c.surface,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                    side: BorderSide(
-                      color: selected ? c.accent : c.border,
-                      width: selected ? 1.5 : 1,
-                    ),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      setState(() => _workoutBand = b.idx);
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 18,
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: selected
-                                  ? c.onAccent.withValues(alpha: 0.14)
-                                  : c.tint,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Center(
-                              child: _DotsCluster(count: b.dots, color: fg),
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  b.title,
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.w800,
-                                    color: fg,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  b.sub,
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 13,
-                                    color: subColor,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-          const SizedBox(height: 12),
-        ],
-      ],
-    );
-  }
-
-  // Step 2: Height & Weight dual CupertinoPicker + Metric/Imperial switch
-  Widget _buildHeightWeightStep(HelpyTokens c) {
-    final ft = (_heightCm / 2.54).round() ~/ 12;
-    final inch = (_heightCm / 2.54).round() % 12;
-    final lb = (_weightKg * 2.20462).round();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _stepHeader(
-          c,
-          'Estatura y peso',
-          'Ajusta las ruedas con tus medidas actuales.',
-        ),
-        const SizedBox(height: 24),
-        Center(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'Imperial',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: _imperial ? c.ink : c.inkFaint,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                CupertinoSwitch(
-                  value: !_imperial,
-                  activeTrackColor: c.accent,
-                  inactiveTrackColor: c.border,
-                  onChanged: (isMetric) {
-                    setState(() => _imperial = !isMetric);
-                  },
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  'Métrico',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: !_imperial ? c.ink : c.inkFaint,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 20),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Estatura',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                  color: c.ink,
-                ),
-              ),
-            ),
-            Expanded(
-              child: Text(
-                'Peso',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                  color: c.ink,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 220,
-          child: Row(
-            children: [
-              if (!_imperial)
-                Expanded(
-                  child: CupertinoPicker(
-                    scrollController: _heightCmCtrl,
-                    itemExtent: 40,
-                    onSelectedItemChanged: (idx) {
-                      setState(() => _heightCm = 120 + idx);
-                    },
-                    children: [
-                      for (var cm = 120; cm <= 225; cm++)
-                        Center(
-                          child: Text(
-                            '$cm cm',
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700,
-                              color: c.ink,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                )
-              else ...[
-                Expanded(
-                  child: CupertinoPicker(
-                    scrollController: _heightFtCtrl,
-                    itemExtent: 40,
-                    onSelectedItemChanged: (idx) {
-                      final total = (4 + idx) * 12 + inch;
-                      setState(
-                        () =>
-                            _heightCm = (total * 2.54).round().clamp(120, 225),
-                      );
-                    },
-                    children: [
-                      for (var f = 4; f <= 7; f++)
-                        Center(
-                          child: Text(
-                            '$f ft',
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 17,
-                              fontWeight: FontWeight.w700,
-                              color: c.ink,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: CupertinoPicker(
-                    scrollController: _heightInCtrl,
-                    itemExtent: 40,
-                    onSelectedItemChanged: (idx) {
-                      final total = ft * 12 + idx;
-                      setState(
-                        () =>
-                            _heightCm = (total * 2.54).round().clamp(120, 225),
-                      );
-                    },
-                    children: [
-                      for (var i = 0; i < 12; i++)
-                        Center(
-                          child: Text(
-                            '$i in',
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 17,
-                              fontWeight: FontWeight.w700,
-                              color: c.ink,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-              if (!_imperial)
-                Expanded(
-                  child: CupertinoPicker(
-                    scrollController: _weightKgCtrl,
-                    itemExtent: 40,
-                    onSelectedItemChanged: (idx) {
-                      setState(() => _weightKg = _minWeightKg + idx);
-                    },
-                    children: [
-                      for (var kg = _minWeightKg; kg <= _maxWeightKg; kg++)
-                        Center(
-                          child: Text(
-                            '$kg kg',
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700,
-                              color: c.ink,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                )
-              else
-                Expanded(
-                  child: CupertinoPicker(
-                    scrollController: _weightLbCtrl,
-                    itemExtent: 40,
-                    onSelectedItemChanged: (idx) {
-                      final kg = ((77 + idx) / 2.20462).round();
-                      setState(
-                        () => _weightKg = kg.clamp(_minWeightKg, _maxWeightKg),
-                      );
-                    },
-                    children: [
-                      for (var l = 77; l <= 440; l++)
-                        Center(
-                          child: Text(
-                            '$l lb',
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700,
-                              color: c.ink,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
-        Center(
-          child: PillBadge(
-            label: _imperial
-                ? '$ft\'$inch" · $lb lb ($_heightCm cm · $_weightKg kg)'
-                : '$_heightCm cm · $_weightKg kg',
-            background: c.tint,
-            foreground: c.inkSoft,
-          ),
-        ),
-      ],
-    );
-  }
-
-  // Step 4 — Image #4c: 3-column Birth Date picker with live age calculation
-  Widget _buildBirthDateStep(HelpyTokens c) {
-    final now = DateTime.now();
-    final minYear = now.year - 90;
-    final maxYear = now.year - 13;
-    final maxDays = _daysInMonth(_birthYear, _birthMonth);
-    final age = _calculatedAge;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _stepHeader(
-          c,
-          '¿Cuándo naciste?',
-          'Calculamos tu edad automáticamente.',
-        ),
-        const SizedBox(height: 18),
-        Center(
-          child: PillBadge(
-            icon: Icons.cake_outlined,
-            label: '$age años${age < 18 ? ' · Modo joven saludable' : ''}',
-            background: c.accent.withValues(alpha: 0.10),
-            foreground: c.ink,
-            borderColor: c.border,
-          ),
-        ),
-        const SizedBox(height: 24),
-        SizedBox(
-          height: 220,
-          child: Row(
-            children: [
-              Expanded(
-                flex: 4,
-                child: CupertinoPicker(
-                  scrollController: _monthCtrl,
-                  itemExtent: 40,
-                  onSelectedItemChanged: (idx) {
-                    setState(() {
-                      _birthMonth = idx + 1;
-                      final days = _daysInMonth(_birthYear, _birthMonth);
-                      if (_birthDay > days) _birthDay = days;
-                    });
-                  },
-                  children: [
-                    for (final m in _monthNames)
-                      Center(
-                        child: Text(
-                          m,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: c.ink,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              Expanded(
-                flex: 2,
-                child: CupertinoPicker(
-                  scrollController: _dayCtrl,
-                  itemExtent: 40,
-                  onSelectedItemChanged: (idx) {
-                    setState(() => _birthDay = (idx + 1).clamp(1, maxDays));
-                  },
-                  children: [
-                    for (var d = 1; d <= maxDays; d++)
-                      Center(
-                        child: Text(
-                          '$d',
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                            color: c.ink,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              Expanded(
-                flex: 3,
-                child: CupertinoPicker(
-                  scrollController: _yearCtrl,
-                  itemExtent: 40,
-                  onSelectedItemChanged: (idx) {
-                    setState(() {
-                      _birthYear = minYear + idx;
-                      final days = _daysInMonth(_birthYear, _birthMonth);
-                      if (_birthDay > days) _birthDay = days;
-                    });
-                  },
-                  children: [
-                    for (var y = minYear; y <= maxYear; y++)
-                      Center(
-                        child: Text(
-                          '$y',
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                            color: c.ink,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  // Step 4: Goal selection (deduplicated & actionable)
-  Widget _buildGoalStep(HelpyTokens c) {
-    final goals = _isTeen
-        ? const [
-            (key: UserProfile.teenGoal, label: 'Crecer con energía y fuerza'),
-            (key: 'Mantener Peso', label: 'Mantenerme activo'),
-            (key: 'Aumentar Masa Muscular', label: 'Ganar músculo sano'),
-            (key: 'Rendimiento y fuerza', label: 'Rendimiento deportivo'),
-          ]
-        : const [
-            (key: 'Bajar Grasa', label: 'Bajar grasa corporal'),
-            (key: 'Aumentar Masa Muscular', label: 'Ganar masa muscular'),
-            (key: 'Recomposición corporal', label: 'Recomposición corporal'),
-            (key: 'Mantener Peso', label: 'Mantener peso y energía'),
-            (key: 'Rendimiento y fuerza', label: 'Rendimiento y fuerza'),
-          ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _stepHeader(
-          c,
-          '¿Cuál es tu meta principal?',
-          'Define tus calorías, macros y enfoque semanal.',
-        ),
-        const SizedBox(height: 28),
-        for (final g in goals) ...[
-          _CenteredChoiceCard(
-            label: g.label,
-            selected: _goal == g.key,
-            c: c,
-            onTap: () {
-              HapticFeedback.selectionClick();
-              setState(() => _goal = g.key);
-            },
-          ),
-          const SizedBox(height: 12),
-        ],
-      ],
-    );
-  }
-
-  // Step 6 — Image #4e: Horizontal draggable desired-weight ruler + inline edit
-  Widget _buildDesiredWeightStep(HelpyTokens c) {
-    final displayValue = _imperial
-        ? '${(_targetWeight * 2.20462).toStringAsFixed(1)} lb'
-        : '${_targetWeight.toStringAsFixed(1)} kg';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _stepHeader(
-          c,
-          '¿Cuál es tu peso deseado?',
-          'Desliza la regla o toca el número para editarlo.',
-        ),
-        const SizedBox(height: 48),
-        Center(
-          child: Text(
-            _isLoseGoal ? 'Perder peso' : 'Ganar músculo',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: c.inkSoft,
-            ),
-          ),
-        ),
-        const SizedBox(height: 10),
-        Center(
-          child: _editingTargetInline
-              ? SizedBox(
-                  width: 160,
-                  child: TextField(
-                    controller: _targetEditCtrl,
-                    autofocus: true,
-                    textAlign: TextAlign.center,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    style: TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 32,
-                      fontWeight: FontWeight.w800,
-                      color: c.ink,
-                    ),
-                    decoration: InputDecoration(
-                      suffixText: _imperial ? 'lb' : 'kg',
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                    ),
-                    onSubmitted: (val) {
-                      final parsed = double.tryParse(
-                        val.trim().replaceAll(',', '.'),
-                      );
-                      if (parsed != null && parsed.isFinite) {
-                        final kg = _imperial ? parsed / 2.20462 : parsed;
-                        _jumpRulerTo(kg);
-                      }
-                      setState(() => _editingTargetInline = false);
-                    },
-                  ),
-                )
-              : InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: () {
-                    _targetEditCtrl.text = _imperial
-                        ? (_targetWeight * 2.20462).toStringAsFixed(1)
-                        : _targetWeight.toStringAsFixed(1);
-                    setState(() => _editingTargetInline = true);
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 4,
-                    ),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            displayValue,
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 38,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -1.2,
-                              color: c.ink,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Icon(
-                            Icons.edit_outlined,
-                            size: 19,
-                            color: c.inkFaint,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-        ),
-        const SizedBox(height: 22),
-        SizedBox(
-          height: 86,
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final half = box.maxWidth / 2;
-              final tickCount = (_maxWeightKg - _minWeightKg) * 10 + 1;
-              return Stack(
-                alignment: Alignment.center,
-                children: [
-                  NotificationListener<ScrollNotification>(
-                    onNotification: (notif) {
-                      if (notif is ScrollUpdateNotification &&
-                          _rulerCtrl.hasClients) {
-                        final next =
-                            _minWeightKg +
-                            (_rulerCtrl.offset / _rulerStepWidth);
-                        final rounded = (next * 10).round() / 10.0;
-                        final clamped = rounded.clamp(
-                          _minWeightKg.toDouble(),
-                          _maxWeightKg.toDouble(),
-                        );
-                        if ((clamped - _targetWeight).abs() >= 0.05) {
-                          setState(() => _targetWeight = clamped);
-                        }
-                      }
-                      return false;
-                    },
-                    child: ListView.builder(
-                      controller: _rulerCtrl,
-                      scrollDirection: Axis.horizontal,
-                      physics: const ClampingScrollPhysics(),
-                      padding: EdgeInsets.symmetric(horizontal: half),
-                      itemCount: tickCount,
-                      itemExtent: _rulerStepWidth,
-                      itemBuilder: (_, idx) {
-                        final isMajor = idx % 10 == 0;
-                        final isMid = idx % 5 == 0;
-                        return Align(
-                          alignment: Alignment.center,
-                          child: Container(
-                            width: isMajor ? 2.2 : 1.2,
-                            height: isMajor ? 46 : (isMid ? 30 : 18),
-                            decoration: BoxDecoration(
-                              color: isMajor
-                                  ? c.ink
-                                  : c.inkFaint.withValues(alpha: 0.45),
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  IgnorePointer(
-                    child: Container(
-                      width: 3,
-                      height: 62,
-                      decoration: BoxDecoration(
-                        color: c.accent,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 12),
-        Center(
-          child: Text(
-            'Actual: $_weightKg kg',
-            style: TextStyle(fontSize: 13, color: c.inkSoft),
-          ),
-        ),
-      ],
-    );
-  }
-
-  // Step 7 — Image #5-13: Weekly pace slider
-  Widget _buildWeeklyPaceStep(HelpyTokens c) {
-    final recommended = _weeklyRate >= 0.4 && _weeklyRate <= 0.75;
-    final paceLabel = _imperial
-        ? '${(_weeklyRate * 2.20462).toStringAsFixed(1)} lb'
-        : '${_weeklyRate.toStringAsFixed(1)} kg';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _stepHeader(c, '¿Qué tan rápido quieres lograrlo?'),
-        const SizedBox(height: 44),
-        Center(
-          child: Text(
-            _isLoseGoal
-                ? 'Ritmo semanal para bajar'
-                : 'Ritmo semanal para subir',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: c.inkSoft,
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Center(
-          child: Text(
-            paceLabel,
-            style: TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 38,
-              fontWeight: FontWeight.w800,
-              color: c.ink,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ),
-        const SizedBox(height: 28),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Icon(Icons.directions_walk_rounded, size: 22, color: c.inkSoft),
-            Icon(
-              Icons.directions_run_rounded,
-              size: 24,
-              color: recommended ? c.carbs : c.inkSoft,
-            ),
-            Icon(Icons.bolt_rounded, size: 24, color: c.ink),
-          ],
-        ),
-        SliderTheme(
-          data: SliderTheme.of(context).copyWith(
-            activeTrackColor: c.accent,
-            inactiveTrackColor: c.border,
-            thumbColor: c.accent,
-            overlayColor: c.accent.withValues(alpha: 0.14),
-          ),
-          child: Slider(
-            value: _weeklyRate,
-            min: 0.1,
-            max: 1.2,
-            divisions: 11,
-            onChanged: (v) {
-              setState(() => _weeklyRate = (v * 10).round() / 10.0);
-            },
-          ),
-        ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Flexible(
-              child: Text(
-                '0.1 kg',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: c.inkSoft),
-              ),
-            ),
-            Flexible(
-              child: Text(
-                '0.6 kg',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: c.inkSoft),
-              ),
-            ),
-            Flexible(
-              child: Text(
-                '1.2 kg',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: c.inkSoft),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 22),
-        Center(
-          child: PillBadge(
-            label: recommended
-                ? 'Recomendado'
-                : (_weeklyRate < 0.4 ? 'Muy gradual' : 'Ritmo exigente'),
-            background: recommended ? c.tint : c.warningFill,
-            foreground: recommended ? c.ink : c.warning,
-            borderColor: recommended
-                ? c.border
-                : c.warning.withValues(alpha: 0.35),
-          ),
-        ),
-      ],
-    );
-  }
-
-  // Step 8 — Image #5-14 & #15: Obstacles & motivation
-  Widget _buildObstaclesStep(HelpyTokens c) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _stepHeader(
-          c,
-          '¿Qué te suele frenar?',
-          'Elige una o más opciones para ayudarte mejor.',
-        ),
-        const SizedBox(height: 26),
-        for (final item in _obstaclesList) ...[
-          Builder(
-            builder: (_) {
-              final selected = _obstacles.contains(item.label);
-              final fg = selected ? c.onAccent : c.ink;
-              return TactileTap(
-                child: Material(
-                  color: selected ? c.accent : c.surface,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    side: BorderSide(color: selected ? c.accent : c.border),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      setState(() {
-                        if (selected) {
-                          _obstacles.remove(item.label);
-                        } else {
-                          _obstacles.add(item.label);
-                        }
-                      });
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 16,
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(item.icon, size: 22, color: fg),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Text(
-                              item.label,
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                color: fg,
-                              ),
-                            ),
-                          ),
-                          if (selected)
-                            Icon(Icons.check_rounded, size: 20, color: fg),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-          const SizedBox(height: 10),
-        ],
-        const SizedBox(height: 14),
-        Text(
-          '¿Qué más te gustaría lograr?',
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w800,
-            color: c.ink,
-          ),
-        ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final sg in _secondaryGoals)
-              FilterChip(
-                avatar: Icon(
-                  sg.icon,
-                  size: 16,
-                  color: _selectedSecondaryGoals.contains(sg.label)
-                      ? c.onAccent
-                      : c.inkSoft,
-                ),
-                label: Text(sg.label),
-                selected: _selectedSecondaryGoals.contains(sg.label),
-                onSelected: (on) => setState(() {
-                  if (on) {
-                    _selectedSecondaryGoals.add(sg.label);
-                  } else {
-                    _selectedSecondaryGoals.remove(sg.label);
-                  }
-                }),
-              ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  // Step 9 — Image #5-16: Diet type & exclusions
-  Widget _buildDietStep(HelpyTokens c) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _stepHeader(
-          c,
-          '¿Sigues alguna dieta específica?',
-          'Ajustamos tus proporciones de proteína, carbos y grasas.',
-        ),
-        const SizedBox(height: 24),
-        for (final opt in _dietOptions) ...[
-          Builder(
-            builder: (_) {
-              final selected = _dietType == opt.type;
-              final fg = selected ? c.onAccent : c.ink;
-              return TactileTap(
-                child: Material(
-                  color: selected ? c.accent : c.surface,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    side: BorderSide(color: selected ? c.accent : c.border),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      setState(() {
-                        _dietType = opt.type;
-                        _planCustomized = false;
-                      });
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 15,
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(opt.icon, size: 21, color: fg),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Text(
-                              opt.label,
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                color: fg,
-                              ),
-                            ),
-                          ),
-                          if (selected)
-                            Icon(Icons.check_rounded, size: 20, color: fg),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-          const SizedBox(height: 10),
-        ],
-        const SizedBox(height: 14),
-        Text(
-          'Alergias o exclusiones (opcional)',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w800,
-            color: c.ink,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final chip in _allergyChips)
-              FilterChip(
-                label: Text(chip),
-                selected: _allergies.contains(chip),
-                onSelected: (on) {
-                  setState(() {
-                    if (on) {
-                      _allergies.add(chip);
-                    } else {
-                      _allergies.remove(chip);
-                    }
-                  });
-                },
-              ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  // Step 10 — Image #6-19 & #20: Privacy + Health Connect pre-prompt
-  Widget _buildHealthConnectStep(HelpyTokens c) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SizedBox(height: 16),
-        Center(
-          child: Container(
-            width: 112,
-            height: 112,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: c.surface,
-              border: Border.all(
-                color: _healthConnected ? c.success : c.border,
-                width: _healthConnected ? 2 : 1,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.06),
-                  blurRadius: 16,
-                  offset: const Offset(0, 6),
-                ),
-              ],
-            ),
-            child: const Center(child: HealthConnectMark(size: 56)),
-          ),
-        ),
-        const SizedBox(height: 28),
-        Text(
-          'Conecta con Health Connect',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontFamily: 'Inter',
-            fontSize: 26,
-            height: 1.15,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.8,
-            color: c.ink,
-          ),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          'Sincroniza pasos, calorías activas e hidratación desde Honor Salud, Samsung Health, Garmin o Wear OS.',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 14.5, height: 1.45, color: c.inkSoft),
-        ),
-        const SizedBox(height: 24),
-        AppCard(
-          color: c.tint,
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Icon(Icons.lock_outline_rounded, size: 20, color: c.ink),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'Tus datos se mantienen privados y cifrados. Puedes desconectarlo cuando quieras.',
-                  style: TextStyle(fontSize: 12.5, color: c.inkSoft),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  // Step 11 — Image #6-21 & #22: Burned calories & Rollover rules
-  Widget _buildRulesStep(HelpyTokens c) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _stepHeader(
-          c,
-          'Reglas de tu presupuesto',
-          'Personaliza cómo se actualiza tu meta cada día.',
-        ),
-        const SizedBox(height: 24),
-        AppCard(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: c.tint,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(
-                      Icons.directions_run_rounded,
-                      color: c.ink,
-                      size: 21,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Sumar calorías quemadas',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                            color: c.ink,
-                          ),
-                        ),
-                        Text(
-                          'Añade la energía de tus entrenos a tu meta del día.',
-                          style: TextStyle(fontSize: 12.5, color: c.inkSoft),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: _BinaryChoicePill(
-                      label: 'No',
-                      selected: !_includeBurned,
-                      c: c,
-                      onTap: () => setState(() => _includeBurned = false),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _BinaryChoicePill(
-                      label: 'Sí',
-                      selected: _includeBurned,
-                      c: c,
-                      onTap: () => setState(() => _includeBurned = true),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-        AppCard(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: c.tint,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(
-                      Icons.swap_horiz_rounded,
-                      color: c.ink,
-                      size: 21,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Acumular calorías (Rollover)',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                            color: c.ink,
-                          ),
-                        ),
-                        Text(
-                          'Pasa hasta 200 kcal libres de ayer al día de hoy.',
-                          style: TextStyle(fontSize: 12.5, color: c.inkSoft),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: c.tint,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: c.border),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Ayer',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: c.inkSoft,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '1850 / 2000',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              color: c.ink,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Icon(
-                      Icons.arrow_forward_rounded,
-                      size: 16,
-                      color: c.inkSoft,
-                    ),
-                  ),
-                  Expanded(
-                    child: Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: c.tint,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: c.border),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Hoy',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: c.inkSoft,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '2000 + 150',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              color: c.fat,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: _BinaryChoicePill(
-                      label: 'No',
-                      selected: !_calorieRollover,
-                      c: c,
-                      onTap: () => setState(() => _calorieRollover = false),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _BinaryChoicePill(
-                      label: 'Sí',
-                      selected: _calorieRollover,
-                      c: c,
-                      onTap: () => setState(() => _calorieRollover = true),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  // Image #7-27: 0% → 100% setup loader
-  Widget _buildProcessing(HelpyTokens c, TextTheme text) {
-    final msgIdx = ((_processingPct / 100) * _processingMessages.length)
-        .floor()
-        .clamp(0, _processingMessages.length - 1);
-    final checkedCount = ((_processingPct / 100) * _processingItems.length)
-        .floor();
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(child: const LogoMark(size: 52)),
-            const SizedBox(height: 18),
-            Text(
-              '$_processingPct%',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 48,
-                height: 1.05,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -1.5,
-                color: c.ink,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Personalizando tu plan Helpy',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.5,
-                color: c.ink,
-              ),
-            ),
-            const SizedBox(height: 22),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(999),
-              child: LinearProgressIndicator(
-                value: _processingPct / 100,
-                minHeight: 8,
-                backgroundColor: c.border,
-                color: c.accent,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              _processingMessages[msgIdx],
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13.5, color: c.inkSoft),
-            ),
-            const SizedBox(height: 26),
-            AppCard(
-              color: c.surface,
-              borderRadius: 22,
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Recomendación diaria para',
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w800,
-                      color: c.ink,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  for (var i = 0; i < _processingItems.length; i++) ...[
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 5),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              '• ${_processingItems[i]}',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: c.ink,
-                              ),
-                            ),
-                          ),
-                          AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 180),
-                            child: i < checkedCount
-                                ? Icon(
-                                    Icons.check_circle_rounded,
-                                    key: const ValueKey('done'),
-                                    size: 20,
-                                    color: c.accent,
-                                  )
-                                : SizedBox(
-                                    key: const ValueKey('wait'),
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: c.border,
-                                    ),
-                                  ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // Final plan reveal with Current vs Goal comparison + 2x2 rings + Helpy strategy
-  Widget _buildResults(HelpyTokens c, TextTheme text) {
-    final totalMacroKcal = (_planProtein * 4 + _planCarbs * 4 + _planFat * 9)
-        .clamp(1, 10000);
-    final tdee = _previewProfile.tdee.round();
-    final diff = _planCalories - tdee;
-    final maxBar = math.max(tdee, _planCalories).clamp(1, 10000);
-    final insight = _planInsight;
-
-    return ListView(
-      controller: _scrollCtrl,
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
-      children: [
-        Center(
-          child: Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(color: c.accent, shape: BoxShape.circle),
-            child: Icon(Icons.check_rounded, color: c.onAccent, size: 24),
-          ),
-        ),
-        const SizedBox(height: 14),
-        Text(
-          '¡Tu plan personalizado\nestá listo!',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontFamily: 'Inter',
-            fontSize: 25,
-            height: 1.15,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.7,
-            color: c.ink,
-          ),
-        ),
-        const SizedBox(height: 12),
-        Center(
-          child: PillBadge(
-            label: _formatGoalDate(),
-            background: c.surface,
-            foreground: c.ink,
-            borderColor: c.border,
-          ),
-        ),
-        const SizedBox(height: 18),
-        // Current (maintenance) vs Target calories comparison
-        AppCard(
-          color: c.surface,
-          borderRadius: 22,
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Calorías actuales vs meta',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        color: c.ink,
-                      ),
-                    ),
-                  ),
-                  PillBadge(
-                    label: diff.abs() < 40
-                        ? 'Equilibrio'
-                        : '${diff > 0 ? '+' : '−'}${diff.abs()} kcal/día',
-                    background: diff < -40
-                        ? c.protein.withValues(alpha: 0.14)
-                        : (diff > 40 ? c.fat.withValues(alpha: 0.16) : c.tint),
-                    foreground: diff < -40
-                        ? c.protein
-                        : (diff > 40 ? c.fat : c.ink),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  SizedBox(
-                    width: 84,
-                    child: Text(
-                      'Actuales',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: c.inkSoft,
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(999),
-                      child: LinearProgressIndicator(
-                        value: (tdee / maxBar).clamp(0.1, 1.0),
-                        minHeight: 8,
-                        backgroundColor: c.tint,
-                        color: c.inkFaint,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    '$tdee kcal',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: c.inkSoft,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  SizedBox(
-                    width: 84,
-                    child: Text(
-                      'Objetivo',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: c.ink,
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(999),
-                      child: LinearProgressIndicator(
-                        value: (_planCalories / maxBar).clamp(0.1, 1.0),
-                        minHeight: 10,
-                        backgroundColor: c.tint,
-                        color: c.accent,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    '$_planCalories kcal',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                      color: c.ink,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ),
-              if (insight != null && insight.rhythmNote.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Text(
-                  insight.rhythmNote,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    height: 1.38,
-                    color: c.inkSoft,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-        AppCard(
-          color: c.surface,
-          borderRadius: 24,
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Recomendación diaria',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  color: c.ink,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                'Toca cualquier tarjeta para ajustarla.',
-                style: TextStyle(fontSize: 12.5, color: c.inkSoft),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: _PlanRingTile(
-                      label: 'Calorías',
-                      valueText: '$_planCalories',
-                      progress: (_planCalories / maxBar).clamp(0.15, 1.0),
-                      color: c.ink,
-                      icon: MacroFlameIcon(size: 16, color: c.ink),
-                      onTap: () => _openMacroEditorDialog(
-                        title: 'calorías',
-                        unit: 'kcal',
-                        initialValue: _planCalories,
-                        min: 1200,
-                        max: 5500,
-                        onSaved: (v) => _planCalories = v,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _PlanRingTile(
-                      label: 'Carbos',
-                      valueText: '${_planCarbs}g',
-                      progress: ((_planCarbs * 4) / totalMacroKcal).clamp(
-                        0.08,
-                        1.0,
-                      ),
-                      color: c.carbs,
-                      icon: MacroWheatIcon(size: 16, color: c.carbs),
-                      onTap: () => _openMacroEditorDialog(
-                        title: 'carbohidratos',
-                        unit: 'g',
-                        initialValue: _planCarbs,
-                        min: 20,
-                        max: 650,
-                        onSaved: (v) => _planCarbs = v,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: _PlanRingTile(
-                      label: 'Proteína',
-                      valueText: '${_planProtein}g',
-                      progress: ((_planProtein * 4) / totalMacroKcal).clamp(
-                        0.08,
-                        1.0,
-                      ),
-                      color: c.protein,
-                      icon: MacroDrumstickIcon(size: 16, color: c.protein),
-                      onTap: () => _openMacroEditorDialog(
-                        title: 'proteína',
-                        unit: 'g',
-                        initialValue: _planProtein,
-                        min: 40,
-                        max: 350,
-                        onSaved: (v) => _planProtein = v,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _PlanRingTile(
-                      label: 'Grasas',
-                      valueText: '${_planFat}g',
-                      progress: ((_planFat * 9) / totalMacroKcal).clamp(
-                        0.08,
-                        1.0,
-                      ),
-                      color: c.fat,
-                      icon: MacroAvocadoIcon(size: 16, color: c.fat),
-                      onTap: () => _openMacroEditorDialog(
-                        title: 'grasas',
-                        unit: 'g',
-                        initialValue: _planFat,
-                        min: 25,
-                        max: 250,
-                        onSaved: (v) => _planFat = v,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        if (insight != null) ...[
-          const SizedBox(height: 14),
-          AppCard(
-            color: c.surface,
-            borderRadius: 22,
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    const LogoMark(size: 22),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Estrategia de Helpy',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: c.ink,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  insight.summary,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    height: 1.42,
-                    color: c.inkSoft,
-                  ),
-                ),
-                if (insight.keyTips.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  for (final tip in insight.keyTips)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 7),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.only(top: 5),
-                            child: Container(
-                              width: 5.5,
-                              height: 5.5,
-                              decoration: BoxDecoration(
-                                color: c.accent,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 9),
-                          Expanded(
-                            child: Text(
-                              tip,
-                              style: TextStyle(
-                                fontSize: 12.8,
-                                height: 1.38,
-                                color: c.ink,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ],
-            ),
-          ),
-        ],
-        const SizedBox(height: 22),
-        ActionPillButton(
-          label: widget.editing ? 'Guardar cambios' : 'Comenzar mi plan',
-          icon: Icons.arrow_forward_rounded,
-          busy: _busy,
-          onPressed: _busy ? null : _submitFinalPlan,
-        ),
-      ],
-    );
-  }
-}
-
-class _CenteredChoiceCard extends StatelessWidget {
-  const _CenteredChoiceCard({
-    required this.label,
-    required this.selected,
-    required this.c,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final HelpyTokens c;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return TactileTap(
-      child: Material(
-        color: selected ? c.accent : c.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: BorderSide(
-            color: selected ? c.accent : c.border,
-            width: selected ? 1.5 : 1,
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: selected ? c.onAccent : c.ink,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _BinaryChoicePill extends StatelessWidget {
-  const _BinaryChoicePill({
-    required this.label,
-    required this.selected,
-    required this.c,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final HelpyTokens c;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected ? c.accent : c.tint,
-      shape: const StadiumBorder(),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
-              color: selected ? c.onAccent : c.ink,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DotsCluster extends StatelessWidget {
-  const _DotsCluster({required this.count, required this.color});
-  final int count;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    if (count == 1) {
-      return Container(
-        width: 9,
-        height: 9,
-        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-      );
-    }
-    if (count == 2) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [_dot(7), const SizedBox(width: 4), _dot(7)],
-      );
-    }
-    if (count == 4) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [_dot(6), const SizedBox(width: 4), _dot(6)],
-          ),
-          const SizedBox(height: 4),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [_dot(6), const SizedBox(width: 4), _dot(6)],
-          ),
-        ],
-      );
-    }
-    if (count == 3) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _dot(),
-          const SizedBox(height: 3),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [_dot(), const SizedBox(width: 4), _dot()],
-          ),
         ],
       );
     }
     return Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (var r = 0; r < 3; r++) ...[
-          if (r > 0) const SizedBox(height: 3),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [_dot(4.5), const SizedBox(width: 4), _dot(4.5)],
+        if (_stepError case final error?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              error,
+              textAlign: TextAlign.center,
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: c.danger),
+            ),
+          ),
+        ActionPillButton(
+          label: _step == _stepCount - 1 ? 'Crear mi plan' : 'Continuar',
+          busy: _busy,
+          onPressed: _busy || (_step == 0 && _sex == null) ? null : _next,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStepContent() => switch (_step) {
+    0 => _buildGenderStep(),
+    1 => _buildWorkoutsStep(),
+    2 => _buildHeightWeightStep(),
+    3 => _buildBirthDateStep(),
+    4 => _buildGoalStep(),
+    5 => _buildDesiredWeightStep(),
+    6 => _buildWeeklyPaceStep(),
+    7 => _buildObstaclesStep(),
+    8 => _buildDietStep(),
+    9 => _buildHealthConnectStep(),
+    _ => _buildRulesStep(),
+  };
+
+  /// Título, explicación y contenido de un paso, con entrada escalonada.
+  Widget _page(String title, String? subtitle, List<Widget> children) {
+    final c = HelpyTokens.of(context);
+    final text = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: LetterReveal(title, style: text.headlineLarge),
+        ),
+        if (subtitle != null) ...[
+          const SizedBox(height: 6),
+          Reveal(
+            order: 1,
+            child: Text(
+              subtitle,
+              style: text.bodyLarge?.copyWith(color: c.inkSoft),
+            ),
+          ),
+        ],
+        const SizedBox(height: 28),
+        for (final (i, child) in children.indexed)
+          Reveal(order: i + 2, child: child),
+      ],
+    );
+  }
+
+  Widget _buildGenderStep() => _page(
+    '¿Cuál es tu sexo biológico?',
+    'Cambia el cálculo de tu gasto diario y tu mapa muscular.',
+    [
+      for (final item in const [
+        (key: 'M', label: 'Masculino', icon: Icons.male_rounded),
+        (key: 'F', label: 'Femenino', icon: Icons.female_rounded),
+        (key: 'O', label: 'Otro', icon: CupertinoIcons.person),
+      ])
+        _ChoiceCard(
+          icon: item.icon,
+          title: item.label,
+          subtitle: item.key == 'O' && _sex == 'O'
+              ? 'Usaremos el cálculo masculino. Puedes cambiarlo en Perfil.'
+              : null,
+          selected: _sex == item.key,
+          onTap: () => setState(() {
+            _sex = item.key;
+            _stepError = null;
+          }),
+        ),
+    ],
+  );
+
+  Widget _buildWorkoutsStep() => _page(
+    '¿Cuánto te mueves?',
+    'Así calculamos tu gasto y tu meta de pasos.',
+    [
+      for (final (i, band) in const [
+        (title: 'Poco', detail: 'Ningún entreno o uno por semana'),
+        (title: 'Algo', detail: '2 o 3 entrenos por semana'),
+        (title: 'Bastante', detail: '4 o 5 entrenos por semana'),
+        (title: 'Mucho', detail: '6 o más entrenos por semana'),
+      ].indexed)
+        _ChoiceCard(
+          leading: _LevelBars(level: i),
+          title: band.title,
+          subtitle: band.detail,
+          selected: _workoutBand == i,
+          onTap: () => setState(() => _workoutBand = i),
+        ),
+    ],
+  );
+
+  Widget _buildHeightWeightStep() {
+    final inches = (_heightCm / 2.54).round();
+    final feet = inches ~/ 12;
+    final rest = inches % 12;
+    void setInches(int total) =>
+        setState(() => _heightCm = (total * 2.54).round().clamp(120, 225));
+
+    return _page('Tu estatura y tu peso', 'Desliza las ruedas.', [
+      HelpySegmented<bool>(
+        options: const {false: 'Métrico', true: 'Imperial'},
+        value: _imperial,
+        onChanged: (value) {
+          setState(() => _imperial = value);
+          // Las ruedas de la otra unidad siguen el valor ya elegido.
+          final total = (_heightCm / 2.54).round().clamp(48, 88);
+          final pounds = (_weightKg * 2.20462).round().clamp(77, 440);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            for (final (wheel, item) in [
+              (_heightCmCtrl, _heightCm - 120),
+              (_weightKgCtrl, _weightKg - _minWeightKg),
+              (_heightFtCtrl, total ~/ 12 - 4),
+              (_heightInCtrl, total % 12),
+              (_weightLbCtrl, pounds - 77),
+            ]) {
+              if (wheel.hasClients) wheel.jumpToItem(item);
+            }
+          });
+        },
+      ),
+      const SizedBox(height: 20),
+      _WheelCard(
+        labels: _imperial
+            ? const ['Pies', 'Pulgadas', 'Peso']
+            : const ['Estatura', 'Peso'],
+        wheels: _imperial
+            ? [
+                _Wheel(
+                  key: const ValueKey('ft'),
+                  controller: _heightFtCtrl,
+                  count: 4,
+                  label: (i) => '${4 + i} ft',
+                  onChanged: (i) => setInches((4 + i) * 12 + rest),
+                ),
+                _Wheel(
+                  key: const ValueKey('in'),
+                  controller: _heightInCtrl,
+                  count: 12,
+                  label: (i) => '$i in',
+                  onChanged: (i) => setInches(feet * 12 + i),
+                ),
+                _Wheel(
+                  key: const ValueKey('lb'),
+                  controller: _weightLbCtrl,
+                  count: 440 - 77 + 1,
+                  label: (i) => '${77 + i} lb',
+                  onChanged: (i) => setState(
+                    () => _weightKg = ((77 + i) / 2.20462).round().clamp(
+                      _minWeightKg,
+                      _maxWeightKg,
+                    ),
+                  ),
+                ),
+              ]
+            : [
+                _Wheel(
+                  key: const ValueKey('cm'),
+                  controller: _heightCmCtrl,
+                  count: 225 - 120 + 1,
+                  label: (i) => '${120 + i} cm',
+                  onChanged: (i) => setState(() => _heightCm = 120 + i),
+                ),
+                _Wheel(
+                  key: const ValueKey('kg'),
+                  controller: _weightKgCtrl,
+                  count: _maxWeightKg - _minWeightKg + 1,
+                  label: (i) => '${_minWeightKg + i} kg',
+                  onChanged: (i) =>
+                      setState(() => _weightKg = _minWeightKg + i),
+                ),
+              ],
+      ),
+    ]);
+  }
+
+  Widget _buildBirthDateStep() {
+    final text = Theme.of(context).textTheme;
+    final minYear = DateTime.now().year - 90;
+    final maxYear = DateTime.now().year - 13;
+    final days = _daysInMonth(_birthYear, _birthMonth);
+    void fitDay() {
+      final last = _daysInMonth(_birthYear, _birthMonth);
+      if (_birthDay > last) _birthDay = last;
+    }
+
+    return _page('¿Cuándo naciste?', 'Tu plan se ajusta en cada cumpleaños.', [
+      _WheelCard(
+        labels: const ['Día', 'Mes', 'Año'],
+        flex: const [2, 4, 3],
+        wheels: [
+          _Wheel(
+            controller: _dayCtrl,
+            count: days,
+            label: (i) => '${i + 1}',
+            onChanged: (i) =>
+                setState(() => _birthDay = (i + 1).clamp(1, days)),
+          ),
+          _Wheel(
+            controller: _monthCtrl,
+            count: 12,
+            label: (i) => kSpanishMonths[i],
+            onChanged: (i) => setState(() {
+              _birthMonth = i + 1;
+              fitDay();
+            }),
+          ),
+          _Wheel(
+            controller: _yearCtrl,
+            count: maxYear - minYear + 1,
+            label: (i) => '${minYear + i}',
+            onChanged: (i) => setState(() {
+              _birthYear = minYear + i;
+              fitDay();
+            }),
+          ),
+        ],
+      ),
+      const SizedBox(height: 18),
+      Text(
+        '$_calculatedAge años',
+        textAlign: TextAlign.center,
+        style: text.headlineSmall,
+      ),
+      if (_isTeen) ...[
+        const SizedBox(height: 4),
+        Text(
+          'Tu plan cuidará tu crecimiento, sin déficits.',
+          textAlign: TextAlign.center,
+          style: text.bodyMedium,
+        ),
+      ],
+    ]);
+  }
+
+  Widget _buildGoalStep() {
+    final goals = _isTeen
+        ? const [
+            (
+              key: UserProfile.teenGoal,
+              label: 'Crecer con energía y fuerza',
+              icon: Icons.wb_sunny_rounded,
+            ),
+            (
+              key: 'Mantener Peso',
+              label: 'Mantenerme activo',
+              icon: Icons.directions_walk_rounded,
+            ),
+            (
+              key: 'Aumentar Masa Muscular',
+              label: 'Ganar músculo sano',
+              icon: Icons.fitness_center_rounded,
+            ),
+            (
+              key: 'Rendimiento y fuerza',
+              label: 'Rendimiento deportivo',
+              icon: Icons.bolt_rounded,
+            ),
+          ]
+        : const [
+            (
+              key: 'Bajar Grasa',
+              label: 'Bajar grasa corporal',
+              icon: Icons.trending_down_rounded,
+            ),
+            (
+              key: 'Aumentar Masa Muscular',
+              label: 'Ganar masa muscular',
+              icon: Icons.fitness_center_rounded,
+            ),
+            (
+              key: 'Recomposición corporal',
+              label: 'Recomposición corporal',
+              icon: Icons.sync_rounded,
+            ),
+            (
+              key: 'Mantener Peso',
+              label: 'Mantener peso y energía',
+              icon: Icons.balance_rounded,
+            ),
+            (
+              key: 'Rendimiento y fuerza',
+              label: 'Rendimiento y fuerza',
+              icon: Icons.bolt_rounded,
+            ),
+          ];
+    return _page(
+      '¿Qué quieres lograr?',
+      'Tu objetivo define tus calorías y macros.',
+      [
+        for (final goal in goals)
+          _ChoiceCard(
+            icon: goal.icon,
+            title: goal.label,
+            selected: _goal == goal.key,
+            onTap: () => setState(() => _goal = goal.key),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildDesiredWeightStep() {
+    final c = HelpyTokens.of(context);
+    final text = Theme.of(context).textTheme;
+    final delta = _targetWeight - _weightKg;
+    return _page(
+      '¿A qué peso quieres llegar?',
+      'Desliza la regla o toca el número.',
+      [
+        const SizedBox(height: 16),
+        Center(
+          child: Tooltip(
+            message: 'Elegir el peso exacto',
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              onTap: _typeTargetWeight,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    _weightLabel(_targetWeight),
+                    style: text.displayMedium?.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          delta.abs() < 0.05
+              ? 'Es tu peso actual'
+              : '${_weightLabel(delta.abs())} ${delta < 0 ? 'menos' : 'más'} que hoy',
+          textAlign: TextAlign.center,
+          style: text.bodyMedium,
+        ),
+        const SizedBox(height: 26),
+        SizedBox(
+          height: 92,
+          child: LayoutBuilder(
+            builder: (context, box) => Stack(
+              alignment: Alignment.topCenter,
+              children: [
+                NotificationListener<ScrollNotification>(
+                  onNotification: (n) {
+                    if (n is! ScrollUpdateNotification ||
+                        !_rulerCtrl.hasClients) {
+                      return false;
+                    }
+                    final next =
+                        ((_minWeightKg + _rulerCtrl.offset / _rulerKilogram) *
+                                10)
+                            .round() /
+                        10;
+                    final clamped = next.clamp(
+                      _minWeightKg.toDouble(),
+                      _maxWeightKg.toDouble(),
+                    );
+                    if ((clamped - _targetWeight).abs() >= 0.05) {
+                      if (clamped.floor() != _targetWeight.floor()) {
+                        HapticFeedback.selectionClick();
+                      }
+                      setState(() => _targetWeight = clamped);
+                    }
+                    return false;
+                  },
+                  child: ListView.builder(
+                    controller: _rulerCtrl,
+                    scrollDirection: Axis.horizontal,
+                    physics: const ClampingScrollPhysics(),
+                    clipBehavior: Clip.none,
+                    // Medio paso menos: la marca central apunta al trazo.
+                    padding: EdgeInsets.symmetric(
+                      horizontal: (box.maxWidth - _rulerTick) / 2,
+                    ),
+                    itemCount: (_maxWeightKg - _minWeightKg) * 10 + 1,
+                    itemExtent: _rulerTick,
+                    itemBuilder: (_, i) =>
+                        _RulerTick(index: i, kilograms: _minWeightKg + i ~/ 10),
+                  ),
+                ),
+                IgnorePointer(
+                  child: Container(
+                    width: 4,
+                    height: 58,
+                    decoration: BoxDecoration(
+                      color: c.accent,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildWeeklyPaceStep() {
+    final text = Theme.of(context).textTheme;
+    final c = HelpyTokens.of(context);
+    final advice = _weeklyRate < 0.4
+        ? 'Suave y fácil de sostener'
+        : _weeklyRate <= 0.75
+        ? 'Ritmo recomendado'
+        : 'Exigente: cuesta más sostenerlo';
+    return _page('¿A qué ritmo?', 'Un ritmo suave se sostiene mejor.', [
+      const SizedBox(height: 16),
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          _weightLabel(_weeklyRate),
+          style: text.displayMedium?.copyWith(
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ),
+      Text(
+        'por semana',
+        textAlign: TextAlign.center,
+        style: text.bodyLarge?.copyWith(color: c.inkSoft),
+      ),
+      const SizedBox(height: 24),
+      Slider(
+        value: _weeklyRate,
+        min: 0.1,
+        max: 1.2,
+        divisions: 11,
+        semanticFormatterCallback: (v) => '${_weightLabel(v)} por semana',
+        onChanged: (v) {
+          final next = (v * 10).round() / 10;
+          if (next == _weeklyRate) return;
+          HapticFeedback.selectionClick();
+          setState(() => _weeklyRate = next);
+        },
+      ),
+      const SizedBox(height: 22),
+      AppCard(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              advice,
+              style: text.titleMedium?.copyWith(
+                color: _weeklyRate > 0.75 ? c.warning : c.ink,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(_formatGoalDate(), style: text.bodyMedium),
+          ],
+        ),
+      ),
+    ]);
+  }
+
+  Widget _buildObstaclesStep() => _page(
+    '¿Qué te suele frenar?',
+    'Elige las que quieras y adaptamos tus consejos.',
+    [
+      for (final item in _obstaclesList)
+        _ChoiceCard(
+          icon: item.icon,
+          title: item.label,
+          multiple: true,
+          selected: _obstacles.contains(item.label),
+          onTap: () => setState(
+            () => _obstacles.contains(item.label)
+                ? _obstacles.remove(item.label)
+                : _obstacles.add(item.label),
+          ),
+        ),
+      const SizedBox(height: 18),
+      const SectionHeader('¿Qué más te gustaría?'),
+      const SizedBox(height: 12),
+      _chips([
+        for (final goal in _secondaryGoals) goal.label,
+      ], _selectedSecondaryGoals),
+    ],
+  );
+
+  Widget _buildDietStep() =>
+      _page('¿Cómo comes?', 'Así repartimos tu proteína, carbos y grasas.', [
+        for (final option in _dietOptions)
+          _ChoiceCard(
+            icon: option.icon,
+            title: option.label,
+            selected: _dietType == option.type,
+            onTap: () => setState(() {
+              _dietType = option.type;
+              _planCustomized = false;
+            }),
+          ),
+        const SizedBox(height: 18),
+        const SectionHeader('Alergias o alimentos que evitas'),
+        const SizedBox(height: 12),
+        _chips(_allergyChips, _allergies),
+      ]);
+
+  Widget _chips(List<String> labels, Set<String> chosen) => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    children: [
+      for (final label in labels)
+        FilterChip(
+          label: Text(label),
+          selected: chosen.contains(label),
+          onSelected: (on) {
+            HapticFeedback.selectionClick();
+            setState(() => on ? chosen.add(label) : chosen.remove(label));
+          },
+        ),
+    ],
+  );
+
+  Widget _buildHealthConnectStep() {
+    final c = HelpyTokens.of(context);
+    final text = Theme.of(context).textTheme;
+    final isIos = Theme.of(context).platform == TargetPlatform.iOS;
+    final name = isIos ? 'Apple Salud' : 'Health Connect';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 20),
+        Reveal(
+          order: 0,
+          child: Center(child: HealthSourceMark(size: 104, isIos: isIos)),
+        ),
+        const SizedBox(height: 24),
+        LetterReveal(
+          _healthConnected ? '$name está conectado' : 'Conecta $name',
+          key: ValueKey(_healthConnected),
+          textAlign: TextAlign.center,
+          style: text.headlineLarge,
+        ),
+        const SizedBox(height: 8),
+        Reveal(
+          order: 2,
+          child: Text(
+            'Helpy leerá tu actividad del teléfono o del reloj para que no tengas que escribirla.',
+            textAlign: TextAlign.center,
+            style: text.bodyLarge?.copyWith(color: c.inkSoft),
+          ),
+        ),
+        const SizedBox(height: 26),
+        Reveal(
+          order: 3,
+          child: GroupedSurface(
+            dividerIndent: 60,
+            children: [
+              for (final item in [
+                (Icons.directions_walk_rounded, c.steps, 'Pasos'),
+                (
+                  Icons.local_fire_department_rounded,
+                  c.carbs,
+                  'Calorías activas',
+                ),
+                (CupertinoIcons.drop_fill, c.water, 'Agua'),
+              ])
+                HelpyRow(
+                  leading: SizedBox(
+                    width: 30,
+                    child: Icon(item.$1, size: 25, color: item.$2),
+                  ),
+                  title: item.$3,
+                  trailing: _healthConnected
+                      ? Icon(
+                          CupertinoIcons.checkmark_circle_fill,
+                          size: 21,
+                          color: c.steps,
+                        )
+                      : null,
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Reveal(
+          order: 4,
+          child: Text(
+            'Puedes desconectarlo cuando quieras desde Perfil.',
+            textAlign: TextAlign.center,
+            style: text.bodySmall,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRulesStep() => _page(
+    'Tu meta de cada día',
+    'Decide si se mueve con lo que haces. Puedes cambiarlo después.',
+    [
+      GroupedSurface(
+        children: [
+          HelpySwitchRow(
+            title: 'Sumar calorías quemadas',
+            subtitle: 'Si te mueves más, tu meta del día sube',
+            value: _includeBurned,
+            onChanged: (v) => setState(() => _includeBurned = v),
+          ),
+          HelpySwitchRow(
+            title: 'Pasar calorías al día siguiente',
+            subtitle: 'Suma o resta hasta 250 kcal de ayer',
+            value: _calorieRollover,
+            onChanged: (v) => setState(() => _calorieRollover = v),
+          ),
+        ],
+      ),
+      const SizedBox(height: 10),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Text(
+          'Por ejemplo, si ayer te sobraron 150 kcal, hoy tu meta pasa de 2000 a 2150.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ),
+    ],
+  );
+
+  Widget _buildProcessing() {
+    final c = HelpyTokens.of(context);
+    final text = Theme.of(context).textTheme;
+    final done = (_processingPct / 100 * _processingItems.length).floor();
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: SizedBox.square(
+                dimension: 148,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: _processingPct / 100),
+                  duration: HelpyMotion.of(context, HelpyMotion.standard),
+                  builder: (_, value, child) => Stack(
+                    fit: StackFit.expand,
+                    alignment: Alignment.center,
+                    children: [
+                      CircularProgressIndicator(
+                        value: value,
+                        strokeWidth: 9,
+                        strokeCap: StrokeCap.round,
+                        color: c.accent,
+                        backgroundColor: c.border,
+                      ),
+                      child!,
+                    ],
+                  ),
+                  child: const Center(child: LogoMark(size: 62)),
+                ),
+              ),
+            ),
+            const SizedBox(height: 28),
+            LetterReveal(
+              'Preparando tu plan',
+              textAlign: TextAlign.center,
+              style: text.headlineMedium,
+            ),
+            const SizedBox(height: 26),
+            for (final (i, item) in _processingItems.indexed)
+              Center(
+                child: SizedBox(
+                  width: 270,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 7),
+                    child: Row(
+                      children: [
+                        SizedBox.square(
+                          dimension: 24,
+                          child: AnimatedSwitcher(
+                            duration: HelpyMotion.of(
+                              context,
+                              HelpyMotion.quick,
+                            ),
+                            transitionBuilder: (child, animation) =>
+                                ScaleTransition(scale: animation, child: child),
+                            child: i < done
+                                ? Icon(
+                                    CupertinoIcons.checkmark_circle_fill,
+                                    key: const ValueKey(true),
+                                    size: 22,
+                                    color: c.success,
+                                  )
+                                : Icon(
+                                    CupertinoIcons.circle,
+                                    key: const ValueKey(false),
+                                    size: 22,
+                                    color: c.border,
+                                  ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: AnimatedDefaultTextStyle(
+                            duration: HelpyMotion.of(
+                              context,
+                              HelpyMotion.quick,
+                            ),
+                            style: text.bodyLarge!.copyWith(
+                              color: i < done ? c.ink : c.inkFaint,
+                            ),
+                            child: Text(item),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildResults() {
+    final c = HelpyTokens.of(context);
+    final text = Theme.of(context).textTheme;
+    final tdee = _previewProfile.tdee.round();
+    final diff = _planCalories - tdee;
+    final insight = _planInsight;
+
+    return ListView(
+      controller: _scrollCtrl,
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+      children: [
+        LetterReveal('Tu plan está listo', style: text.headlineLarge),
+        const SizedBox(height: 6),
+        Reveal(
+          order: 1,
+          child: Text(
+            _formatGoalDate(),
+            style: text.bodyLarge?.copyWith(color: c.inkSoft),
+          ),
+        ),
+        const SizedBox(height: 24),
+        Reveal(
+          order: 2,
+          child: AppCard(
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 20),
+            child: Column(
+              children: [
+                CountUp(_planCalories, style: text.displayMedium),
+                Text(
+                  'kcal al día',
+                  style: text.bodyLarge?.copyWith(color: c.inkSoft),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  diff.abs() < 40
+                      ? 'Lo mismo que gastas: $tdee kcal.'
+                      : '${diff.abs()} kcal ${diff < 0 ? 'menos' : 'más'} de las $tdee que gastas.',
+                  textAlign: TextAlign.center,
+                  style: text.bodyMedium,
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Reveal(
+          order: 3,
+          child: GroupedSurface(
+            children: [
+              _planRow(
+                'Ajustar calorías',
+                _planCalories,
+                'kcal',
+                c.accent,
+                min: 1200,
+                max: 5500,
+                step: 10,
+                onSaved: (v) => _planCalories = v,
+              ),
+              _planRow(
+                'Proteína',
+                _planProtein,
+                'g',
+                c.protein,
+                min: 40,
+                max: 350,
+                onSaved: (v) => _planProtein = v,
+              ),
+              _planRow(
+                'Carbos',
+                _planCarbs,
+                'g',
+                c.carbs,
+                min: 20,
+                max: 650,
+                onSaved: (v) => _planCarbs = v,
+              ),
+              _planRow(
+                'Grasas',
+                _planFat,
+                'g',
+                c.fat,
+                min: 25,
+                max: 250,
+                onSaved: (v) => _planFat = v,
+              ),
+            ],
+          ),
+        ),
+        if (insight != null) ...[
+          const SizedBox(height: AppSpacing.section),
+          const SectionHeader('Por qué este plan'),
+          const SizedBox(height: 10),
+          Reveal(
+            order: 4,
+            child: AppCard(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(insight.summary, style: text.bodyLarge),
+                  if (insight.rhythmNote.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Text(insight.rhythmNote, style: text.bodyMedium),
+                  ],
+                  for (final tip in insight.keyTips)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            CupertinoIcons.checkmark_alt,
+                            size: 19,
+                            color: c.success,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(child: Text(tip, style: text.bodyMedium)),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
         ],
       ],
     );
   }
 
-  Widget _dot([double size = 6]) => Container(
-    width: size,
-    height: size,
-    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  Widget _planRow(
+    String label,
+    int value,
+    String unit,
+    Color color, {
+    required int min,
+    required int max,
+    int step = 1,
+    required ValueChanged<int> onSaved,
+  }) => HelpyRow(
+    leading: DecoratedBox(
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(2),
+      ),
+      child: const SizedBox(width: 4, height: 24),
+    ),
+    title: label,
+    value: '$value $unit',
+    onTap: () => _editPlanValue(
+      title: label,
+      unit: unit,
+      value: value,
+      min: min,
+      max: max,
+      step: step,
+      onSaved: onSaved,
+    ),
   );
 }
 
-class _PlanRingTile extends StatelessWidget {
-  const _PlanRingTile({
-    required this.label,
-    required this.valueText,
-    required this.progress,
-    required this.color,
-    required this.icon,
+/// Opción de un paso: blanca, y grafito al elegirla.
+class _ChoiceCard extends StatelessWidget {
+  const _ChoiceCard({
+    this.icon,
+    this.leading,
+    required this.title,
+    this.subtitle,
+    this.multiple = false,
+    required this.selected,
     required this.onTap,
   });
 
-  final String label;
-  final String valueText;
-  final double progress;
-  final Color color;
-  final Widget icon;
+  final IconData? icon;
+  final Widget? leading;
+  final String title;
+  final String? subtitle;
+
+  /// Muestra la casilla vacía para indicar que se pueden elegir varias.
+  final bool multiple;
+  final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = HelpyTokens.of(context);
-    return Material(
-      color: c.tint.withValues(alpha: 0.65),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: c.border),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  icon,
-                  const SizedBox(width: 5),
-                  Expanded(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: c.ink,
+    final text = Theme.of(context).textTheme;
+    final ink = selected ? c.onAccent : c.ink;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Semantics(
+        button: true,
+        selected: selected,
+        child: TactileTap(
+          child: AnimatedContainer(
+            duration: HelpyMotion.of(context, HelpyMotion.quick),
+            curve: HelpyMotion.easeOut,
+            clipBehavior: Clip.antiAlias,
+            decoration: ShapeDecoration(
+              color: selected ? c.accent : c.surface,
+              shape: AppRadius.shape(AppRadius.lg),
+            ),
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  onTap();
+                },
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 64),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 12,
+                    ),
+                    child: IconTheme.merge(
+                      data: IconThemeData(color: ink, size: 25),
+                      child: Row(
+                        children: [
+                          SizedBox(width: 28, child: leading ?? Icon(icon)),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  title,
+                                  style: text.titleMedium?.copyWith(color: ink),
+                                ),
+                                if (subtitle case final value?)
+                                  Text(
+                                    value,
+                                    style: text.bodyMedium?.copyWith(
+                                      color: selected
+                                          ? c.onAccent.withValues(alpha: 0.75)
+                                          : c.inkSoft,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          if (selected)
+                            const Icon(
+                              CupertinoIcons.checkmark_circle_fill,
+                              size: 22,
+                            )
+                          else if (multiple)
+                            Icon(
+                              CupertinoIcons.circle,
+                              size: 22,
+                              color: c.inkFaint.withValues(alpha: 0.6),
+                            ),
+                        ],
                       ),
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                height: 76,
-                child: Stack(
-                  children: [
-                    Center(
-                      child: CircularProgressRing(
-                        progress: progress,
-                        size: 72,
-                        strokeWidth: 6.0,
-                        color: color,
-                        trackColor: c.border,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Padding(
-                            padding: const EdgeInsets.all(10),
-                            child: Text(
-                              valueText,
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w800,
-                                color: c.ink,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      right: 2,
-                      bottom: 2,
-                      child: Container(
-                        width: 20,
-                        height: 20,
-                        decoration: BoxDecoration(
-                          color: c.surface,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: c.border),
-                        ),
-                        child: Icon(
-                          Icons.edit_outlined,
-                          size: 11,
-                          color: c.inkSoft,
-                        ),
-                      ),
-                    ),
-                  ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Cuatro barras que crecen con el nivel de actividad.
+class _LevelBars extends StatelessWidget {
+  const _LevelBars({required this.level});
+
+  final int level;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = IconTheme.of(context).color!;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        for (var i = 0; i < 4; i++) ...[
+          if (i > 0) const SizedBox(width: 3),
+          Container(
+            width: 4.5,
+            height: 8.0 + i * 5,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: i <= level ? 1 : 0.22),
+              borderRadius: BorderRadius.circular(2.5),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _Wheel extends StatelessWidget {
+  const _Wheel({
+    super.key,
+    required this.controller,
+    required this.count,
+    required this.label,
+    required this.onChanged,
+  });
+
+  final FixedExtentScrollController controller;
+  final int count;
+  final String Function(int) label;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) => CupertinoPicker.builder(
+    scrollController: controller,
+    itemExtent: _WheelCard.extent,
+    squeeze: 1.1,
+    diameterRatio: 1.5,
+    selectionOverlay: null,
+    childCount: count,
+    onSelectedItemChanged: onChanged,
+    itemBuilder: (_, i) => Center(
+      child: Text(
+        label(i),
+        maxLines: 1,
+        softWrap: false,
+        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Ruedas alineadas sobre una misma banda de selección.
+class _WheelCard extends StatelessWidget {
+  const _WheelCard({required this.labels, required this.wheels, this.flex});
+
+  static const extent = 42.0;
+
+  final List<String> labels;
+  final List<_Wheel> wheels;
+  final List<int>? flex;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    final text = Theme.of(context).textTheme;
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.2,
+      child: AppCard(
+        padding: const EdgeInsets.fromLTRB(12, 16, 12, 10),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                for (final (i, label) in labels.indexed)
+                  Expanded(
+                    flex: flex?[i] ?? 1,
+                    child: Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: text.labelMedium,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 190,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Container(
+                    height: extent,
+                    decoration: ShapeDecoration(
+                      color: c.tint,
+                      shape: AppRadius.shape(12),
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      for (final (i, wheel) in wheels.indexed)
+                        Expanded(flex: flex?[i] ?? 1, child: wheel),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RulerTick extends StatelessWidget {
+  const _RulerTick({required this.index, required this.kilograms});
+
+  final int index;
+  final int kilograms;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    final major = index % 10 == 0;
+    return Column(
+      children: [
+        SizedBox(
+          height: 58,
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: Container(
+              width: major ? 2 : 1.4,
+              height: major
+                  ? 40
+                  : index % 5 == 0
+                  ? 28
+                  : 18,
+              decoration: BoxDecoration(
+                color: major ? c.inkSoft : c.inkFaint.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(1),
+              ),
+            ),
+          ),
+        ),
+        if (major)
+          SizedBox(
+            height: 22,
+            child: OverflowBox(
+              maxWidth: 60,
+              child: Text(
+                '$kilograms',
+                textScaler: TextScaler.noScaling,
+                style: Theme.of(context).textTheme.labelMedium,
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

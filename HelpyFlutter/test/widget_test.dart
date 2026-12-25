@@ -119,13 +119,13 @@ void main() {
         await tester.pumpAndSettle();
 
         if (tab == 'Hábitos') {
-          expect(find.text('Progreso'), findsOneWidget);
+          expect(find.text('Empieza con uno pequeño'), findsOneWidget);
           await tester.scrollUntilVisible(
-            find.text('Tus hábitos'),
+            find.text('Ideas para empezar'),
             180,
             scrollable: find.byType(Scrollable).first,
           );
-          expect(find.text('Tus hábitos'), findsOneWidget);
+          expect(find.text('Ideas para empezar'), findsOneWidget);
           expect(find.text('Enfoque'), findsNothing);
         }
 
@@ -196,14 +196,14 @@ void main() {
       final fields = find.byType(TextFormField);
       await tester.enterText(fields.at(0), 'Menú de prueba');
       await tester.enterText(fields.at(1), '412');
-      final slotButton = find.byTooltip('Momento del día');
-      await tester.ensureVisible(slotButton);
-      await tester.pumpAndSettle();
-      await tester.tap(slotButton);
-      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Desayuno'),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(find.text('Desayuno'));
       await tester.pumpAndSettle();
-      final saveButton = find.textContaining('Agregar a');
+      final saveButton = find.text('Agregar comida');
       await tester.ensureVisible(saveButton);
       await tester.tap(saveButton);
       await tester.pumpAndSettle();
@@ -343,7 +343,7 @@ void main() {
       );
       expect(find.text('Valores de la porción'), findsOneWidget);
       expect(find.text('Calidad nutricional'), findsNothing);
-      expect(find.textContaining('160'), findsWidgets);
+      expect(find.text('272 kcal'), findsOneWidget);
       expect(find.text('Ajustar valores'), findsNothing);
       expect(find.textContaining('USDA'), findsNothing);
       expect(find.textContaining('Open Food Facts'), findsNothing);
@@ -386,6 +386,7 @@ void main() {
       await tester.tap(find.byTooltip('Agregar hábito'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'Beber 2 L de agua');
+      await tester.pump();
       await tester.tap(find.text('Crear hábito'));
       await tester.pumpAndSettle();
       expect(diary.habits.length, 1);
@@ -607,13 +608,14 @@ void main() {
       expect(find.text('Estilo de alimentación'), findsOneWidget);
       expect(find.textContaining('Mifflin'), findsNothing);
       expect(find.textContaining('TDEE'), findsNothing);
-      final rateDropdown = find.byType(DropdownButtonFormField<String>).first;
-      await tester.ensureVisible(rateDropdown);
+      final rateRow = find.text('Ritmo calórico');
+      await tester.ensureVisible(rateRow);
       await tester.pumpAndSettle();
-      await tester.tap(rateDropdown);
+      await tester.tap(rateRow);
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('Déficit suave (−15%)').last);
+      await tester.tap(find.text('Déficit suave (−15%)').last);
       await tester.pumpAndSettle();
+      expect(find.text('Déficit suave (−15%)'), findsOneWidget);
       final saveBtn = find.text('Guardar desde hoy');
       await tester.ensureVisible(saveBtn);
       await tester.pumpAndSettle();
@@ -960,8 +962,8 @@ void main() {
       await tester.tap(find.text('Crear hábito'));
       await tester.pumpAndSettle();
       expect(diary.habits.single.reminderClock, '08:00');
-      expect(find.text('Hidratación AM'), findsOneWidget);
-      expect(find.textContaining('08:00'), findsWidgets);
+      expect(find.text('Hidratación AM'), findsWidgets);
+      expect(find.textContaining('8:00 AM'), findsWidgets);
       expect(tester.takeException(), isNull);
     },
   );
@@ -1095,11 +1097,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('261 kcal'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Momento del día'));
+      await tester.ensureVisible(find.text('Almuerzo'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Almuerzo'));
       await tester.pumpAndSettle();
-      final addBtn = find.text('Agregar a Almuerzo');
+      final addBtn = find.text('Agregar comida');
       await tester.ensureVisible(addBtn);
       await tester.tap(addBtn);
       await tester.pumpAndSettle();

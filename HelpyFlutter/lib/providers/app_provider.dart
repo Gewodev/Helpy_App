@@ -23,7 +23,6 @@ class AppProvider extends ChangeNotifier {
   final Future<StepsReading> Function({bool requestPermission}) _readSteps;
 
   static const historyDays = 35;
-  static const habitHistoryDays = 84;
   static const waterStepMl = 200;
   static const waterGoalMl = 2000;
   static const waterGoal = 10;
@@ -359,13 +358,6 @@ class AppProvider extends ChangeNotifier {
     return dayKey(DateTime(now.year, now.month, now.day - historyDays + 1));
   }
 
-  int get _habitStart {
-    final now = DateTime.now();
-    return dayKey(
-      DateTime(now.year, now.month, now.day - habitHistoryDays + 1),
-    );
-  }
-
   bool _active(int session) => !_disposed && session == _session;
 
   void _notify() {
@@ -449,21 +441,35 @@ class AppProvider extends ChangeNotifier {
         .toList();
   }
 
+  /// Días con algún registro: comida, agua, hábitos, enfoque o entreno.
+  Set<int> get _recordedDays => {
+    ..._olderActivityDays,
+    for (final log in _foodLogs)
+      dayKey(DateTime.fromMillisecondsSinceEpoch(log.timestamp)),
+    for (final entry in _waterByDay.entries)
+      if (entry.value > 0) entry.key,
+    for (final days in _habitDays.values) ...days,
+    for (final session in _focusSessions)
+      if (session.durationMinutes > 0)
+        dayKey(DateTime.fromMillisecondsSinceEpoch(session.completedAt)),
+    for (final set in _training) dayKey(set.date),
+  };
+
+  /// Últimos siete días, del más antiguo a hoy, con la misma regla que la
+  /// racha para que los puntos y el número siempre coincidan.
+  List<bool> activeWeek(DateTime today) {
+    final recorded = _recordedDays;
+    return [
+      for (var i = 6; i >= 0; i--)
+        recorded.contains(
+          dayKey(DateTime(today.year, today.month, today.day - i)),
+        ),
+    ];
+  }
+
   int activityStreakDays(DateTime today) {
     final clean = DateTime(today.year, today.month, today.day);
-    final recorded = <int>{
-      ..._olderActivityDays,
-      for (final log in _foodLogs)
-        dayKey(DateTime.fromMillisecondsSinceEpoch(log.timestamp)),
-      for (final entry in _waterByDay.entries)
-        if (entry.value > 0) entry.key,
-      for (final days in _habitDays.values) ...days,
-      for (final session in _focusSessions)
-        if (session.durationMinutes > 0)
-          dayKey(DateTime.fromMillisecondsSinceEpoch(session.completedAt)),
-      for (final set in _training) dayKey(set.date),
-    };
-
+    final recorded = _recordedDays;
     var offset = recorded.contains(dayKey(clean)) ? 0 : 1;
     var streak = 0;
     while (recorded.contains(
@@ -544,7 +550,6 @@ class AppProvider extends ChangeNotifier {
   Future<void> _loadData(int userId, int session) async {
     final revision = _revision;
     final from = _recentStart;
-    final habitFrom = _habitStart;
     final routinesFuture = _db.getWorkoutRoutines(userId);
     final (
       logs,
@@ -564,7 +569,8 @@ class AppProvider extends ChangeNotifier {
       _db.getProfilePhoto(userId),
       _db.getTrainingSets(userId),
       _db.getHabits(userId),
-      _db.getHabitLogs(userId, fromDayKey: habitFrom),
+      // Completo: la racha y la mejor marca necesitan todo el historial.
+      _db.getHabitLogs(userId, fromDayKey: 0),
       (
         _db.getFocusSessions(userId, fromMs: from),
         _db.getArchivedActivityDays(userId, from),
@@ -935,6 +941,23 @@ class AppProvider extends ChangeNotifier {
     _notify();
   }
 
+  String? get _workoutDraftKey =>
+      _userId == null ? null : 'user_${_userId}_workout_draft';
+
+  /// Entrenamiento a medias guardado en el dispositivo, si hay alguno.
+  Future<String?> loadWorkoutDraft() async {
+    final key = _workoutDraftKey;
+    return key == null ? null : _db.getAppSetting(key);
+  }
+
+  /// Escritor fijado a la cuenta actual; la cadena vacía borra el borrador.
+  Future<void> Function(String) workoutDraftWriter() {
+    final key = _workoutDraftKey;
+    return (value) async {
+      if (key != null) await _db.setAppSetting(key, value);
+    };
+  }
+
   Future<void> addTrainingSession(List<TrainingSet> sets) async {
     if (sets.isEmpty) return;
     final userId = _userId;
@@ -989,6 +1012,24 @@ class AppProvider extends ChangeNotifier {
     _requestedDay = from;
     if (from >= _recentStart) return true;
     return _loadOlderDay(from, userId, _session, request);
+  }
+
+  /// Totales diarios anteriores a los [historyDays] que viven en memoria, para
+  /// las gráficas de varios meses. Agua en vasos.
+  Future<({Map<int, int> calories, Map<int, int> water})> loadOlderTotals(
+    DateTime from,
+  ) async {
+    final userId = _userId;
+    final session = _session;
+    final start = dayKey(from);
+    final until = _recentStart;
+    const none = (calories: <int, int>{}, water: <int, int>{});
+    if (userId == null || start >= until) return none;
+    final (calories, water) = await (
+      _db.getCaloriesByDay(userId, fromMs: start, untilMs: until),
+      _db.getWaterByDay(userId, fromMs: start, untilMs: until),
+    ).wait;
+    return _active(session) ? (calories: calories, water: water) : none;
   }
 
   Future<bool> _loadOlderDay(

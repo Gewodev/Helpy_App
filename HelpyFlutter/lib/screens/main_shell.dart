@@ -1,10 +1,11 @@
 import 'dart:async';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
 import '../providers/auth_provider.dart';
-import '../theme/app_colors.dart';
+import '../services/app_links.dart';
 import '../widgets/common_widgets.dart';
 import 'habits_screen.dart';
 import 'home_screen.dart';
@@ -22,6 +23,29 @@ class MainShell extends StatefulWidget {
 }
 
 class _MainShellState extends State<MainShell> {
+  static const List<HelpyTab> _tabs = [
+    (
+      icon: CupertinoIcons.book,
+      selectedIcon: CupertinoIcons.book_fill,
+      label: 'Diario',
+    ),
+    (
+      icon: CupertinoIcons.checkmark_circle,
+      selectedIcon: CupertinoIcons.checkmark_circle_fill,
+      label: 'Hábitos',
+    ),
+    (
+      icon: Icons.fitness_center_rounded,
+      selectedIcon: Icons.fitness_center_rounded,
+      label: 'Entreno',
+    ),
+    (
+      icon: CupertinoIcons.person,
+      selectedIcon: CupertinoIcons.person_fill,
+      label: 'Perfil',
+    ),
+  ];
+
   int _tab = 0;
   final _visited = {0};
   DateTime? _selectedDay;
@@ -39,15 +63,33 @@ class _MainShellState extends State<MainShell> {
     _lastTodayKey = AppProvider.dayKey(now);
     _scheduleMidnight(now);
     _startHealthSyncTimer();
+    _saveBackupIfDue();
+    helpyTabRequest.addListener(_onTabRequest);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onTabRequest());
     _lifecycle = AppLifecycleListener(
       onResume: () {
         _startHealthSyncTimer();
         _updateCalendarDay();
         unawaited(context.read<AuthProvider>().refreshCloudSilently());
+        _saveBackupIfDue();
       },
       onPause: () => _healthSyncTimer?.cancel(),
       onInactive: () => _healthSyncTimer?.cancel(),
     );
+  }
+
+  /// Un aviso o un widget pide abrir una pestaña.
+  void _onTabRequest() {
+    final tab = helpyTabRequest.value;
+    if (!mounted || tab == null) return;
+    helpyTabRequest.value = null;
+    _openTab(tab);
+  }
+
+  void _saveBackupIfDue() {
+    final backup = context.read<AuthProvider>().backup;
+    // Sin conexión o sin sesión se reintenta la próxima vez que se abra.
+    unawaited(backup?.saveIfDue().catchError((Object _) {}));
   }
 
   void _startHealthSyncTimer() {
@@ -94,6 +136,7 @@ class _MainShellState extends State<MainShell> {
     _midnightTimer?.cancel();
     _healthSyncTimer?.cancel();
     _lifecycle.dispose();
+    helpyTabRequest.removeListener(_onTabRequest);
     super.dispose();
   }
 
@@ -143,7 +186,7 @@ class _MainShellState extends State<MainShell> {
     final day = _selectedDay ?? now;
     final tabs = [
       HomeScreen(day: day, today: now, onDateChanged: _selectDay),
-      HabitsScreen(active: _tab == 1),
+      const HabitsScreen(),
       const TrainingScreen(),
       const ProfileScreen(),
     ];
@@ -168,201 +211,15 @@ class _MainShellState extends State<MainShell> {
               ),
           ],
         ),
-        bottomNavigationBar: _HelpyBottomBar(
-          selectedIndex: _tab,
-          onTabSelected: _openTab,
-          onCenterPressed: _openAddSheet,
-        ),
-      ),
-    );
-  }
-}
-
-class _HelpyBottomBar extends StatelessWidget {
-  const _HelpyBottomBar({
-    required this.selectedIndex,
-    required this.onTabSelected,
-    required this.onCenterPressed,
-  });
-
-  final int selectedIndex;
-  final ValueChanged<int> onTabSelected;
-  final VoidCallback onCenterPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = HelpyTokens.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bottomPad = MediaQuery.paddingOf(context).bottom;
-    final compactScale = MediaQuery.textScalerOf(context).scale(12) > 15;
-    final barHeight = (compactScale ? 78.0 : 72.0) + bottomPad;
-
-    return SizedBox(
-      height: barHeight,
-      child: Stack(
-        alignment: Alignment.bottomCenter,
-        children: [
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 10,
-            bottom: 0,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: c.surfaceElevated,
-                border: Border(top: BorderSide(color: c.border)),
-              ),
-              child: Padding(
-                padding: EdgeInsets.only(bottom: bottomPad),
-                child: Row(
-                  children: [
-                    _NavSlot(
-                      icon: Icons.auto_stories_outlined,
-                      selectedIcon: Icons.auto_stories_rounded,
-                      label: 'Diario',
-                      selected: selectedIndex == 0,
-                      onTap: () => onTabSelected(0),
-                    ),
-                    _NavSlot(
-                      icon: Icons.task_alt_outlined,
-                      selectedIcon: Icons.task_alt_rounded,
-                      label: 'Hábitos',
-                      selected: selectedIndex == 1,
-                      onTap: () => onTabSelected(1),
-                    ),
-                    const SizedBox(width: 68),
-                    _NavSlot(
-                      icon: Icons.fitness_center_outlined,
-                      selectedIcon: Icons.fitness_center_rounded,
-                      label: 'Entreno',
-                      selected: selectedIndex == 2,
-                      onTap: () => onTabSelected(2),
-                    ),
-                    _NavSlot(
-                      icon: Icons.person_outline_rounded,
-                      selectedIcon: Icons.person_rounded,
-                      label: 'Perfil',
-                      selected: selectedIndex == 3,
-                      onTap: () => onTabSelected(3),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            top: 0,
-            child: Padding(
-              padding: EdgeInsets.only(bottom: bottomPad),
-              child: Semantics(
-                button: true,
-                label: 'Añadir registro',
-                child: Tooltip(
-                  message: 'Añadir registro',
-                  child: TactileTap(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(color: c.canvas, width: 3),
-                        boxShadow: [
-                          if (!isDark)
-                            BoxShadow(
-                              color: c.ink.withValues(alpha: 0.12),
-                              blurRadius: 10,
-                              offset: const Offset(0, 3),
-                            ),
-                        ],
-                      ),
-                      child: Material(
-                        color: c.accent,
-                        shape: CircleBorder(
-                          side: BorderSide(color: c.border, width: 0.8),
-                        ),
-                        child: InkWell(
-                          onTap: onCenterPressed,
-                          customBorder: const CircleBorder(),
-                          child: SizedBox.square(
-                            dimension: 54,
-                            child: Icon(
-                              Icons.add_rounded,
-                              size: 28,
-                              color: c.onAccent,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _NavSlot extends StatelessWidget {
-  const _NavSlot({
-    required this.icon,
-    required this.selectedIcon,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final IconData selectedIcon;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = HelpyTokens.of(context);
-    final activeColor = c.accent;
-    return Expanded(
-      child: Semantics(
-        selected: selected,
-        button: true,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: selected ? c.tint : Colors.transparent,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Icon(
-                    selected ? selectedIcon : icon,
-                    size: 21,
-                    color: selected ? activeColor : c.inkSoft,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                    color: selected ? activeColor : c.inkSoft,
-                  ),
-                ),
-              ],
-            ),
-          ),
+        // El contenido pasa por debajo de la barra flotante. Cada pestaña deja
+        // libre MediaQuery.paddingOf(context).bottom al final de su lista.
+        extendBody: true,
+        bottomNavigationBar: HelpyTabBar(
+          tabs: _tabs,
+          index: _tab,
+          onSelected: _openTab,
+          onAdd: _openAddSheet,
+          addTooltip: 'Añadir registro',
         ),
       ),
     );

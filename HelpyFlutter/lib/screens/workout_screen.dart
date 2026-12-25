@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 import '../models/training_set.dart';
 import '../models/workout_routine.dart';
 import '../providers/app_provider.dart';
@@ -500,7 +503,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                                           Icons.chevron_left_rounded,
                                           size: 18,
                                         ),
-                                        label: const Text('Anterior'),
+                                        label: const FitLabel('Anterior'),
                                       ),
                                     ),
                                     const SizedBox(width: 10),
@@ -515,7 +518,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                                           Icons.chevron_right_rounded,
                                           size: 18,
                                         ),
-                                        label: const Text('Siguiente'),
+                                        label: const FitLabel('Siguiente'),
                                       ),
                                     ),
                                   ],
@@ -1091,7 +1094,7 @@ class _SetDraft {
 
 enum GuidedStage { countdown, warmup, prep, exercise, rest, cooldown, summary }
 
-enum _ExitChoice { resume, cancel }
+enum _ExitChoice { resume, later, cancel }
 
 class LoggedSetDraft {
   LoggedSetDraft({
@@ -1111,84 +1114,6 @@ class LoggedSetDraft {
   final int roundIndex;
 }
 
-class MinimizedGuidedWorkout {
-  const MinimizedGuidedWorkout({
-    required this.routineName,
-    required this.exercises,
-    required this.warmupExercises,
-    required this.cooldownExercises,
-    required this.exerciseSpecs,
-    required this.targetSets,
-    required this.targetReps,
-    required this.defaultLoadKg,
-    required this.restSeconds,
-    required this.stage,
-    required this.countdownValue,
-    required this.phaseIndex,
-    required this.exerciseIndex,
-    required this.setIndex,
-    required this.secondsLeft,
-    required this.totalStageSeconds,
-    required this.exerciseSeconds,
-    required this.targetExerciseSeconds,
-    required this.paused,
-    required this.loadKg,
-    required this.reps,
-    required this.started,
-    required this.loggedSets,
-  });
-
-  final String routineName;
-  final List<Exercise> exercises;
-  final List<Exercise> warmupExercises;
-  final List<Exercise> cooldownExercises;
-  final List<RoutineExerciseSpec> exerciseSpecs;
-  final int targetSets;
-  final int targetReps;
-  final double defaultLoadKg;
-  final int restSeconds;
-  final GuidedStage stage;
-  final int countdownValue;
-  final int phaseIndex;
-  final int exerciseIndex;
-  final int setIndex;
-  final int secondsLeft;
-  final int totalStageSeconds;
-  final int exerciseSeconds;
-  final int targetExerciseSeconds;
-  final bool paused;
-  final double loadKg;
-  final int reps;
-  final DateTime started;
-  final List<LoggedSetDraft> loggedSets;
-
-  String get currentExerciseName {
-    if (stage == GuidedStage.warmup && phaseIndex < warmupExercises.length) {
-      return warmupExercises[phaseIndex].name;
-    }
-    if (stage == GuidedStage.cooldown &&
-        phaseIndex < cooldownExercises.length) {
-      return cooldownExercises[phaseIndex].name;
-    }
-    if (exercises.isEmpty) return routineName;
-    return exercises[exerciseIndex.clamp(0, exercises.length - 1)].name;
-  }
-
-  int get currentTargetSets {
-    if (exercises.isEmpty) return targetSets;
-    final ex = exercises[exerciseIndex.clamp(0, exercises.length - 1)];
-    for (final s in exerciseSpecs) {
-      if (s.exerciseId == ex.id) return s.sets;
-    }
-    return targetSets;
-  }
-
-  int get loggedCount => loggedSets.length;
-}
-
-final ValueNotifier<MinimizedGuidedWorkout?> activeGuidedWorkoutNotifier =
-    ValueNotifier<MinimizedGuidedWorkout?>(null);
-
 class GuidedWorkoutScreen extends StatefulWidget {
   const GuidedWorkoutScreen({
     super.key,
@@ -1205,8 +1130,48 @@ class GuidedWorkoutScreen extends StatefulWidget {
     this.defaultLoadKg = 0.0,
     this.restSeconds = 60,
     this.showCountdown = true,
-    this.resumeSnapshot,
+    this.draft,
   });
+
+  /// Reabre un entrenamiento guardado. Devuelve null si el borrador no sirve
+  /// (dañado o con ejercicios que ya no están en el catálogo).
+  static GuidedWorkoutScreen? fromDraft(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final d = jsonDecode(raw) as Map<String, dynamic>;
+      List<Exercise> list(String key) => [
+        for (final id in d[key] as List) exerciseById[id as String]!,
+      ];
+      Map<String, int> seconds(String key) =>
+          Map<String, int>.from(d[key] as Map);
+      for (final s in d['logged'] as List) {
+        exerciseById[(s as Map)['id']]!;
+      }
+      return GuidedWorkoutScreen(
+        routineName: d['name'] as String,
+        exercises: list('exercises'),
+        warmupExercises: list('warmups'),
+        cooldownExercises: list('cooldowns'),
+        warmupSeconds: seconds('warmupSeconds'),
+        cooldownSeconds: seconds('cooldownSeconds'),
+        seriesGroups: [
+          for (final g in d['groups'] as List)
+            RoutineSeriesGroup.fromJson(Map<String, dynamic>.from(g as Map)),
+        ],
+        exerciseSpecs: [
+          for (final s in d['specs'] as List)
+            RoutineExerciseSpec.fromJson(Map<String, dynamic>.from(s as Map)),
+        ],
+        targetSets: d['targetSets'] as int,
+        targetReps: d['targetReps'] as int,
+        defaultLoadKg: (d['defaultLoadKg'] as num).toDouble(),
+        restSeconds: d['restSeconds'] as int,
+        draft: d,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
 
   final String routineName;
   final List<Exercise> exercises;
@@ -1221,7 +1186,7 @@ class GuidedWorkoutScreen extends StatefulWidget {
   final double defaultLoadKg;
   final int restSeconds;
   final bool showCountdown;
-  final MinimizedGuidedWorkout? resumeSnapshot;
+  final Map<String, dynamic>? draft;
 
   @override
   State<GuidedWorkoutScreen> createState() => _GuidedWorkoutScreenState();
@@ -1235,12 +1200,17 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
   ];
 
   late final DateTime _started;
+  late final int _sessionId;
+  Future<void> Function(String)? _writeDraft;
+  int? _draftStamp;
+  bool _draftClosed = false;
   final _loggedSets = <LoggedSetDraft>[];
   Timer? _timer;
   bool _saving = false;
   bool _allowPop = false;
   bool _exitPromptOpen = false;
   bool _countdownChecked = false;
+  late final AppLifecycleListener _lifecycle;
   GuidedStage _stage = GuidedStage.countdown;
   int _countdownValue = 5;
   int _phaseIndex = 0;
@@ -1334,34 +1304,55 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
   @override
   void initState() {
     super.initState();
-    final snap = widget.resumeSnapshot;
-    if (snap != null) {
-      _started = snap.started;
+    final d = widget.draft;
+    if (d == null) {
+      _started = DateTime.now();
+      _sessionId = _started.microsecondsSinceEpoch;
+    } else {
+      // El tiempo con la app cerrada no cuenta como entrenamiento.
+      _started = DateTime.now().subtract(
+        Duration(seconds: d['elapsed'] as int),
+      );
+      _sessionId = d['sessionId'] as int;
       _loggedSets.addAll([
-        for (final s in snap.loggedSets)
+        for (final s in d['logged'] as List)
           LoggedSetDraft(
-            exercise: s.exercise,
-            loadKg: s.loadKg,
-            reps: s.reps,
-            date: s.date,
-            sessionId: s.sessionId,
+            exercise: exerciseById[(s as Map)['id']]!,
+            loadKg: (s['load'] as num).toDouble(),
+            reps: s['reps'] as int,
+            date: DateTime.fromMillisecondsSinceEpoch(s['at'] as int),
+            sessionId: _sessionId,
+            roundIndex: s['round'] as int,
           ),
       ]);
-      _stage = snap.stage;
-      _countdownValue = snap.countdownValue;
-      _phaseIndex = snap.phaseIndex;
-      _exerciseIndex = snap.exerciseIndex;
-      _setIndex = snap.setIndex;
-      _secondsLeft = snap.secondsLeft;
-      _totalStageSeconds = snap.totalStageSeconds;
-      _exerciseSeconds = snap.exerciseSeconds;
-      _targetExerciseSeconds = snap.targetExerciseSeconds;
-      _paused = snap.paused;
-      _loadKg = snap.loadKg;
-      _reps = snap.reps;
-    } else {
-      _started = DateTime.now();
+      _stage = GuidedStage.values.byName(d['stage'] as String);
+      _prepTargetStage = GuidedStage.values.byName(d['prepTarget'] as String);
+      _countdownValue = d['countdown'] as int;
+      _phaseIndex = d['phaseIndex'] as int;
+      _exerciseIndex = d['exerciseIndex'] as int;
+      _pendingExerciseIndex = d['pendingExerciseIndex'] as int;
+      _planIndex = d['planIndex'] as int;
+      _pendingPlanIndex = d['pendingPlanIndex'] as int;
+      _pendingPhaseIndex = d['pendingPhaseIndex'] as int;
+      _restLeadsToCooldown = d['restLeadsToCooldown'] as bool;
+      _setIndex = d['setIndex'] as int;
+      _secondsLeft = d['secondsLeft'] as int;
+      _totalStageSeconds = d['totalStageSeconds'] as int;
+      _exerciseSeconds = d['exerciseSeconds'] as int;
+      _targetExerciseSeconds = d['targetExerciseSeconds'] as int;
+      _finishedEarly = d['finishedEarly'] as bool;
+      _completedWarmup = d['completedWarmup'] as bool;
+      _completedWarmupDurations.addAll(
+        Map<String, int>.from(d['warmupDone'] as Map),
+      );
+      _loadKg = (d['loadKg'] as num).toDouble();
+      _reps = d['reps'] as int;
     }
+    _lifecycle = AppLifecycleListener(
+      onInactive: () => _saveDraft(force: true),
+    );
+    // La pantalla no se apaga mientras se entrena.
+    WakelockPlus.enable().catchError((Object _) {});
   }
 
   @override
@@ -1369,7 +1360,8 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
     super.didChangeDependencies();
     if (!_countdownChecked) {
       _countdownChecked = true;
-      if (widget.resumeSnapshot != null) {
+      _writeDraft = context.read<AppProvider>().workoutDraftWriter();
+      if (widget.draft != null) {
         if (_stage == GuidedStage.countdown) {
           _startCountdownTicker();
         } else if (_stage != GuidedStage.summary) {
@@ -1380,13 +1372,97 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
       } else {
         _startCountdownTicker();
       }
+      _saveDraft();
     }
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _lifecycle.dispose();
+    WakelockPlus.disable().catchError((Object _) {});
     super.dispose();
+  }
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _saveDraft();
+  }
+
+  /// Guarda el avance en disco al cambiar algo y cada 10 s de cronómetro.
+  void _saveDraft({bool force = false}) {
+    final write = _writeDraft;
+    if (write == null || _draftClosed) return;
+    final stamp = Object.hash(
+      _stage,
+      _phaseIndex,
+      _exerciseIndex,
+      _planIndex,
+      _setIndex,
+      _loadKg,
+      _reps,
+      _secondsLeft ~/ 10,
+      _exerciseSeconds ~/ 10,
+      Object.hashAll([
+        for (final s in _loggedSets) Object.hash(s.loadKg, s.reps),
+      ]),
+    );
+    if (!force && stamp == _draftStamp) return;
+    _draftStamp = stamp;
+    write(
+      jsonEncode({
+        'name': widget.routineName,
+        'exercises': [for (final e in widget.exercises) e.id],
+        'warmups': [for (final e in widget.warmupExercises) e.id],
+        'cooldowns': [for (final e in widget.cooldownExercises) e.id],
+        'warmupSeconds': widget.warmupSeconds,
+        'cooldownSeconds': widget.cooldownSeconds,
+        'groups': [for (final g in widget.seriesGroups) g.toJson()],
+        'specs': [for (final s in widget.exerciseSpecs) s.toJson()],
+        'targetSets': widget.targetSets,
+        'targetReps': widget.targetReps,
+        'defaultLoadKg': widget.defaultLoadKg,
+        'restSeconds': widget.restSeconds,
+        'elapsed': _activeElapsedSeconds,
+        'sessionId': _sessionId,
+        'logged': [
+          for (final s in _loggedSets)
+            {
+              'id': s.exercise.id,
+              'load': s.loadKg,
+              'reps': s.reps,
+              'at': s.date.millisecondsSinceEpoch,
+              'round': s.roundIndex,
+            },
+        ],
+        'stage': _stage.name,
+        'prepTarget': _prepTargetStage.name,
+        'countdown': _countdownValue,
+        'phaseIndex': _phaseIndex,
+        'exerciseIndex': _exerciseIndex,
+        'pendingExerciseIndex': _pendingExerciseIndex,
+        'planIndex': _planIndex,
+        'pendingPlanIndex': _pendingPlanIndex,
+        'pendingPhaseIndex': _pendingPhaseIndex,
+        'restLeadsToCooldown': _restLeadsToCooldown,
+        'setIndex': _setIndex,
+        'secondsLeft': _secondsLeft,
+        'totalStageSeconds': _totalStageSeconds,
+        'exerciseSeconds': _exerciseSeconds,
+        'targetExerciseSeconds': _targetExerciseSeconds,
+        'finishedEarly': _finishedEarly,
+        'completedWarmup': _completedWarmup,
+        'warmupDone': _completedWarmupDurations,
+        'loadKg': _loadKg,
+        'reps': _reps,
+      }),
+    ).catchError((Object _) {});
+  }
+
+  void _clearDraft() {
+    _draftClosed = true;
+    _writeDraft?.call('').catchError((Object _) {});
   }
 
   RoutineExerciseSpec? _specFor(Exercise ex) {
@@ -1447,10 +1523,12 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
       : (_specFor(ex)?.reps ?? widget.targetReps);
 
   void _prepareExerciseState(Exercise ex, {bool repeat = false}) {
-    if (!repeat || ex.isTimed) {
-      _loadKg = _initialLoadFor(ex);
-      _reps = _initialRepsFor(ex);
-    }
+    // Al repetir un ejercicio se conserva lo que ajustaste en su serie anterior.
+    final last = repeat && !ex.isTimed
+        ? _loggedSets.where((s) => s.exercise.id == ex.id).lastOrNull
+        : null;
+    _loadKg = last?.loadKg ?? _initialLoadFor(ex);
+    _reps = last?.reps ?? _initialRepsFor(ex);
     _exerciseSeconds = 0;
     _paused = false;
     if (ex.isTimed) {
@@ -1530,6 +1608,9 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
       }
       if (_stage == GuidedStage.summary || _stage == GuidedStage.countdown) {
         return;
+      }
+      if (_secondsLeft <= 4 && _secondsLeft > 1) {
+        HapticFeedback.selectionClick();
       }
       if (_secondsLeft <= 1) {
         if (_stage == GuidedStage.warmup || _stage == GuidedStage.cooldown) {
@@ -1625,7 +1706,7 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
           loadKg: _loadKg,
           reps: step.exercise.isTimed ? _targetExerciseSeconds : _reps,
           date: DateTime.now(),
-          sessionId: _started.microsecondsSinceEpoch,
+          sessionId: _sessionId,
           roundIndex: step.seriesNumber,
         ),
       );
@@ -1661,7 +1742,7 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
         loadKg: _loadKg,
         reps: current.isTimed ? _targetExerciseSeconds : _reps,
         date: DateTime.now(),
-        sessionId: _started.microsecondsSinceEpoch,
+        sessionId: _sessionId,
         roundIndex: _setIndex,
       ),
     );
@@ -1828,7 +1909,7 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
       _paused = false;
     }
     if (_loggedSets.isEmpty) {
-      activeGuidedWorkoutNotifier.value = null;
+      _clearDraft();
       _allowPop = true;
       Navigator.pop(context);
       return;
@@ -1867,7 +1948,7 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
       icon: Icons.delete_outline_rounded,
     );
     if (!mounted || ok != true) return;
-    activeGuidedWorkoutNotifier.value = null;
+    _clearDraft();
     setState(() => _allowPop = true);
     Navigator.pop(context);
   }
@@ -1892,7 +1973,7 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
                 Text('Entrenamiento en curso', style: text.titleLarge),
                 const SizedBox(height: 6),
                 Text(
-                  '¿Deseas continuar con tu rutina o salir y descartar el avance no guardado?',
+                  'Puedes salir y retomarlo después desde Entreno, o descartar el avance.',
                   style: text.bodyMedium?.copyWith(color: c.inkSoft),
                 ),
                 const SizedBox(height: 16),
@@ -1900,6 +1981,11 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
                   label: 'Seguir entrenando',
                   icon: Icons.play_arrow_rounded,
                   onPressed: () => Navigator.pop(sheet, _ExitChoice.resume),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: () => Navigator.pop(sheet, _ExitChoice.later),
+                  child: const Text('Salir y seguir luego'),
                 ),
                 const SizedBox(height: 8),
                 TextButton(
@@ -1923,7 +2009,12 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
       }
       return;
     }
-    activeGuidedWorkoutNotifier.value = null;
+    if (choice == _ExitChoice.later) {
+      _saveDraft(force: true);
+      _draftClosed = true;
+    } else {
+      _clearDraft();
+    }
     setState(() => _allowPop = true);
     Navigator.pop(context);
   }
@@ -1942,7 +2033,7 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
             sessionId: s.sessionId,
           ),
       ]);
-      activeGuidedWorkoutNotifier.value = null;
+      _clearDraft();
       if (mounted) {
         showToast(context, 'Rutina completada y guardada.');
         setState(() => _allowPop = true);
@@ -2062,7 +2153,7 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
     final first = _warmups.isNotEmpty
         ? _warmups.first
         : (widget.exercises.isNotEmpty ? widget.exercises.first : null);
-    final ratio = (_countdownValue / 10.0).clamp(0.0, 1.0);
+    final ratio = (_countdownValue / 5.0).clamp(0.0, 1.0);
     final phaseAccent = c.accent;
 
     final figureArea = first == null
@@ -2365,7 +2456,7 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
           Expanded(
             child: FilledButton(
               onPressed: _advanceTimedPhase,
-              child: const Text('Siguiente paso'),
+              child: const FitLabel('Siguiente paso'),
             ),
           ),
           const SizedBox(width: 8),
@@ -2394,6 +2485,39 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
       ),
     );
   }
+
+  /// Serie más reciente de este ejercicio guardada en sesiones anteriores.
+  TrainingSet? _previousSet(Exercise ex) => context
+      .read<AppProvider>()
+      .training
+      .where((s) => s.exerciseId == ex.id)
+      .firstOrNull;
+
+  Widget _setValue(
+    HelpyTokens c,
+    String value, {
+    required VoidCallback? onMinus,
+    required VoidCallback? onPlus,
+    required String minusTooltip,
+    required String plusTooltip,
+  }) => Row(
+    children: [
+      Expanded(
+        child: Text(
+          value,
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ),
+      HelpyStepper(
+        onMinus: onMinus,
+        onPlus: onPlus,
+        minusTooltip: minusTooltip,
+        plusTooltip: plusTooltip,
+      ),
+    ],
+  );
 
   Widget _buildExercise(HelpyTokens c, Exercise exercise) {
     final planStep = _hasSeriesPlan
@@ -2502,52 +2626,42 @@ class _GuidedWorkoutScreenState extends State<GuidedWorkoutScreen> {
             ),
             const SizedBox(height: 10),
           ] else ...[
-            Center(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      '$_reps reps',
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.2,
-                        color: c.ink,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    if (!exercise.usesBodyweight && _loadKg > 0) ...[
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: Text(
-                          '·',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: c.inkFaint,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        exercise.usesAssistance
-                            ? 'Asist. ${formatTrainingLoad(_loadKg)} kg'
-                            : '${formatTrainingLoad(_loadKg)} kg',
-                        style: TextStyle(
-                          fontFamily: 'Inter',
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w700,
-                          color: c.accent,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
+            _setValue(
+              c,
+              '$_reps reps',
+              onMinus: _reps > 1 ? () => setState(() => _reps--) : null,
+              onPlus: _reps < 300 ? () => setState(() => _reps++) : null,
+              minusTooltip: 'Una repetición menos',
+              plusTooltip: 'Una repetición más',
             ),
+            if (!exercise.usesBodyweight || _loadKg > 0) ...[
+              const SizedBox(height: 8),
+              _setValue(
+                c,
+                exercise.usesAssistance
+                    ? 'Asist. ${formatTrainingLoad(_loadKg)} kg'
+                    : '${formatTrainingLoad(_loadKg)} kg',
+                onMinus: _loadKg > 0
+                    ? () => setState(() => _loadKg = math.max(0, _loadKg - 2.5))
+                    : null,
+                onPlus: _loadKg < 500
+                    ? () => setState(() => _loadKg += 2.5)
+                    : null,
+                minusTooltip: 'Bajar peso',
+                plusTooltip: 'Subir peso',
+              ),
+            ],
+            if (_previousSet(exercise) case final previous?) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Última vez: ${previous.reps} reps'
+                '${previous.load > 0 ? ' · ${formatTrainingLoad(previous.load)} kg' : ''}',
+                textAlign: TextAlign.center,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: c.inkSoft),
+              ),
+            ],
             const SizedBox(height: 14),
           ],
           ActionPillButton(

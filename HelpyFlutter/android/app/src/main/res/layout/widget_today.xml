@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg">
+
+    <LinearLayout android:id="@+id/content" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="10dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+            <LinearLayout android:id="@+id/water_tile" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"  android:background="@drawable/widget_tile" android:gravity="center_vertical" android:paddingStart="12dp" android:paddingEnd="8dp">
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:textSize="11sp" android:textColor="@color/widget_muted" android:text="Agua" />
+                    <TextView android:id="@+id/water_value" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:textSize="16sp" android:textColor="@color/widget_ink" android:textStyle="bold" />
+                </LinearLayout>
+                <TextView android:id="@+id/water_add" android:layout_width="34dp" android:layout_height="34dp" android:background="@drawable/widget_button" android:gravity="center" android:includeFontPadding="false" android:text="+" android:textSize="22sp" android:textColor="@color/widget_on_ink" android:contentDescription="@string/widget_add_water"/>
+            </LinearLayout>
+            <LinearLayout android:id="@+id/habits_tile" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="8dp" android:background="@drawable/widget_tile" android:gravity="center_vertical" android:paddingStart="12dp" android:paddingEnd="8dp">
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:textSize="11sp" android:textColor="@color/widget_muted" android:text="Hábitos" />
+                    <TextView android:id="@+id/habits_value" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:textSize="16sp" android:textColor="@color/widget_ink" android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/second_row" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="8dp">
+            <LinearLayout android:id="@+id/steps_tile" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"  android:background="@drawable/widget_tile" android:gravity="center_vertical" android:paddingStart="12dp" android:paddingEnd="8dp">
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:textSize="11sp" android:textColor="@color/widget_muted" android:text="Pasos" />
+                    <TextView android:id="@+id/steps_value" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:textSize="16sp" android:textColor="@color/widget_ink" android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+            <LinearLayout android:id="@+id/training_tile" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="8dp" android:background="@drawable/widget_tile" android:gravity="center_vertical" android:paddingStart="12dp" android:paddingEnd="8dp">
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:textSize="11sp" android:textColor="@color/widget_muted" android:text="Entreno" />
+                    <TextView android:id="@+id/training_value" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:textSize="16sp" android:textColor="@color/widget_ink" android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/empty"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:padding="12dp"
+        android:text="@string/widget_empty"
+        android:textColor="@color/widget_muted"
+        android:textSize="13sp"
+        android:visibility="gone" />
+</FrameLayout>

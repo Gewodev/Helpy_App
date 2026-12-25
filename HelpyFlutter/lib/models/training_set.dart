@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'exercise_catalog_extra.dart';
+import 'exercise_catalog_imported.dart';
 import 'user_profile.dart';
 
 const keptTrainingSessions = 12;
@@ -193,6 +194,7 @@ class Exercise {
   bool get hasAnimatedPreview =>
       !_textOnlyExerciseIds.contains(id) &&
       !extraNoImageExerciseIds.contains(id) &&
+      !importedExerciseIds.contains(id) &&
       !usesAssistance &&
       id != 'Captains_Chair_Knee_Raise' &&
       id != 'Hanging_Knee_Raise' &&
@@ -3869,6 +3871,7 @@ const exercises = [
     ],
   ),
   ...extraExercises,
+  ...importedExercises,
 ];
 
 class TrainingSet {

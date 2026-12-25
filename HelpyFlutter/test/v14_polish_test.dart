@@ -18,7 +18,7 @@ import 'package:helpy_flutter/screens/workout_screen.dart';
 import 'package:helpy_flutter/services/health_service.dart';
 import 'package:helpy_flutter/theme/app_theme.dart';
 import 'package:helpy_flutter/widgets/common_widgets.dart';
-import 'package:helpy_flutter/widgets/food_icons.dart';
+import 'package:helpy_flutter/widgets/food_image.dart';
 import 'package:helpy_flutter/widgets/muscle_map.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -385,11 +385,13 @@ void main() {
   });
 
   group('Build 4021 — Fluidity, icons, Health Connect, atlas, series & profile', () {
-    test('buildExactFoodIcon hits exact foods and returns null on unknown', () {
-      expect(buildExactFoodIcon('Huevo sancochado'), isNotNull);
-      expect(buildExactFoodIcon('Pan francés'), isNotNull);
-      expect(buildExactFoodIcon('Pechuga de pollo'), isNotNull);
-      expect(buildExactFoodIcon('Producto genérico XYZ'), isNull);
+    test('las comidas conocidas tienen foto y las desconocidas no', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      await FoodPhotos.load();
+      for (final name in ['Huevo duro', 'Pan francés', 'Palta (aguacate)']) {
+        expect(FoodPhotos.find(name: name), isNotNull, reason: name);
+      }
+      expect(FoodPhotos.find(name: 'Producto genérico XYZ'), isNull);
     });
 
     testWidgets('SearchScreen does not wrap food rows in GroupedSurface', (
@@ -640,40 +642,39 @@ void main() {
                 targetSets: 1,
                 targetReps: 10,
                 showCountdown: false,
-                resumeSnapshot: MinimizedGuidedWorkout(
-                  routineName: 'Test Rutina',
-                  exercises: [ex],
-                  warmupExercises: const [],
-                  cooldownExercises: const [],
-                  exerciseSpecs: const [],
-                  targetSets: 1,
-                  targetReps: 10,
-                  defaultLoadKg: 0,
-                  restSeconds: 60,
-                  stage: GuidedStage.summary,
-                  countdownValue: 0,
-                  phaseIndex: 0,
-                  exerciseIndex: 0,
-                  setIndex: 1,
-                  secondsLeft: 0,
-                  totalStageSeconds: 0,
-                  exerciseSeconds: 0,
-                  targetExerciseSeconds: 0,
-                  paused: false,
-                  loadKg: 0,
-                  reps: 10,
-                  started: DateTime.now().subtract(const Duration(minutes: 5)),
-                  loggedSets: [
-                    LoggedSetDraft(
-                      exercise: ex,
-                      loadKg: 0,
-                      reps: 10,
-                      date: DateTime.now(),
-                      sessionId: 1,
-                      roundIndex: 1,
-                    ),
+                draft: {
+                  'elapsed': 300,
+                  'sessionId': 1,
+                  'logged': [
+                    {
+                      'id': ex.id,
+                      'load': 0,
+                      'reps': 10,
+                      'at': DateTime.now().millisecondsSinceEpoch,
+                      'round': 1,
+                    },
                   ],
-                ),
+                  'stage': 'summary',
+                  'prepTarget': 'exercise',
+                  'countdown': 0,
+                  'phaseIndex': 0,
+                  'exerciseIndex': 0,
+                  'pendingExerciseIndex': 0,
+                  'planIndex': 0,
+                  'pendingPlanIndex': 0,
+                  'pendingPhaseIndex': 0,
+                  'secondsLeft': 0,
+                  'totalStageSeconds': 0,
+                  'exerciseSeconds': 0,
+                  'targetExerciseSeconds': 0,
+                  'loadKg': 0,
+                  'restLeadsToCooldown': false,
+                  'setIndex': 1,
+                  'finishedEarly': false,
+                  'completedWarmup': false,
+                  'warmupDone': <String, int>{},
+                  'reps': 10,
+                },
               ),
             ),
           ),

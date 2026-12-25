@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -5,10 +6,13 @@ import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'providers/app_provider.dart';
 import 'providers/auth_provider.dart';
+import 'services/app_links.dart';
+import 'services/reminder_center.dart';
 import 'theme/app_colors.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_controller.dart';
 import 'widgets/common_widgets.dart';
+import 'screens/backup_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/main_shell.dart';
 import 'screens/welcome_screen.dart';
@@ -50,12 +54,15 @@ Future<void> main() async {
     HelpyThemeController.instance.load(),
   ]);
 
-  runApp(HelpyApp(authProvider: auth));
+  runApp(HelpyApp(authProvider: auth, reminders: ReminderCenter.forDevice()));
 }
 
 class HelpyApp extends StatelessWidget {
   final AuthProvider authProvider;
-  const HelpyApp({super.key, required this.authProvider});
+
+  /// Avisos y widgets. Nulo en la web y en las pruebas.
+  final ReminderCenter? reminders;
+  const HelpyApp({super.key, required this.authProvider, this.reminders});
 
   @override
   Widget build(BuildContext context) {
@@ -66,17 +73,25 @@ class HelpyApp extends StatelessWidget {
           create: (_) => AppProvider(),
           update: (_, auth, app) => app!..bindUser(auth.userId),
         ),
+        if (reminders case final center?)
+          ChangeNotifierProvider<ReminderCenter?>(
+            lazy: false,
+            create: (context) =>
+                center..attach(authProvider, context.read<AppProvider>()),
+          ),
       ],
       child: ListenableBuilder(
         listenable: HelpyThemeController.instance,
         builder: (context, _) => MaterialApp(
           title: 'Helpy',
+          navigatorKey: reminders == null ? null : helpyNavigatorKey,
           locale: const Locale('es'),
           supportedLocales: const [Locale('es')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light,
           darkTheme: AppTheme.dark,
+          scrollBehavior: const HelpyScrollBehavior(),
           themeMode: HelpyThemeController.instance.mode,
           home: const AppEntry(),
         ),
@@ -105,18 +120,12 @@ class AppEntry extends StatelessWidget {
     } else if (failed) {
       page = Scaffold(
         body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text('No se pudo abrir tu diario.'),
-                TextButton(
-                  onPressed: context.read<AppProvider>().retryLoad,
-                  child: const Text('Reintentar'),
-                ),
-              ],
-            ),
+          child: HelpyEmptyState(
+            icon: CupertinoIcons.exclamationmark_triangle,
+            title: 'No se pudo abrir tu diario.',
+            message: 'Tus registros siguen guardados en este teléfono.',
+            actionLabel: 'Reintentar',
+            onAction: context.read<AppProvider>().retryLoad,
           ),
         ),
       );
@@ -129,37 +138,24 @@ class AppEntry extends StatelessWidget {
             children: [
               const LogoMark(size: 72),
               const SizedBox(height: 16),
-              Text(
+              LetterReveal(
                 'Helpy',
-                style: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 30,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -1.1,
-                  color: c.ink,
-                ),
+                style: Theme.of(context).textTheme.headlineLarge,
               ),
               const SizedBox(height: 22),
-              SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.4,
-                  color: c.accent,
-                ),
-              ),
+              const CupertinoActivityIndicator(radius: 12),
             ],
           ),
         ),
       );
     } else if (!onboarded) {
-      page = const OnboardingScreen();
+      page = const BackupGate(child: OnboardingScreen());
     } else {
       page = const MainShell();
     }
 
     return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 250),
+      duration: HelpyMotion.standard,
       child: KeyedSubtree(key: ValueKey(page.runtimeType), child: page),
     );
   }

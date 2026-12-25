@@ -27,11 +27,15 @@ dependencies:
   wakelock_plus: ^1.8.2
   camera: ^0.12.2
   google_mlkit_image_labeling: ^1.0.3
+  flutter_local_notifications: ^22.3.3
+  timezone: ^0.11.2
+  home_widget: ^0.11.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  sqflite_common_ffi: ^2.4.8
 
 flutter:
   uses-material-design: true
@@ -40,11 +44,13 @@ flutter:
     - assets/helpy-logotipo.png
     - assets/helpy-isotipo.svg
     - assets/nutrition_catalog.json
+    - assets/nutrition_dishes.json
     - assets/barcodes_pe.json
     - assets/anatomy/atlas.json
     - assets/anatomy/atlas_female.json
     - assets/anatomy/LICENSE.txt
     - assets/exercises/
+    - assets/foods/
   fonts:
     - family: Inter
       fonts:

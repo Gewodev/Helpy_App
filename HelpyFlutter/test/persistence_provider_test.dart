@@ -12,6 +12,10 @@ import 'package:helpy_flutter/models/workout_routine.dart';
 import 'package:helpy_flutter/providers/app_provider.dart';
 import 'package:helpy_flutter/providers/auth_provider.dart';
 import 'package:helpy_flutter/screens/home_screen.dart';
+import 'package:helpy_flutter/screens/onboarding_screen.dart';
+import 'package:helpy_flutter/screens/profile_screen.dart';
+import 'package:helpy_flutter/screens/training_screen.dart';
+import 'package:helpy_flutter/screens/workout_screen.dart';
 import 'package:helpy_flutter/services/health_service.dart';
 import 'package:helpy_flutter/theme/app_theme.dart';
 import 'package:provider/provider.dart';
@@ -72,6 +76,228 @@ void main() {
       app.dispose();
     },
   );
+
+  FoodLog mealOn(DateTime day, int calories) => FoodLog(
+    name: 'Comida',
+    calories: calories,
+    protein: 3,
+    carbs: 11,
+    fat: 5,
+    timestamp: day.millisecondsSinceEpoch,
+  );
+
+  Future<StepsReading> noSteps({bool requestPermission = false}) async =>
+      const StepsReading(StepsStatus.noData);
+
+  test('Week dots follow the same rule as the streak number', () async {
+    final now = DateTime.now();
+    final db = _FakeDatabase()..profiles[1] = UserProfile.defaults;
+    // Ayer solo agua y anteayer solo comida: ambos cuentan. Hoy, nada.
+    db.water[1] = {
+      AppProvider.dayKey(DateTime(now.year, now.month, now.day - 1)): 2,
+    };
+    db.foods[1]!.add((
+      log: mealOn(DateTime(now.year, now.month, now.day - 2, 12), 400),
+      photo: null,
+    ));
+    final app = AppProvider(db: db, readSteps: noSteps)..bindUser(1);
+    await app.retryLoad();
+    expect(app.activeWeek(now), [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+    ]);
+    expect(app.activityStreakDays(now), 2);
+    app.dispose();
+  });
+
+  test('Older totals cover only the days that are not in memory', () async {
+    final now = DateTime.now();
+    final db = _FakeDatabase()..profiles[1] = UserProfile.defaults;
+    DateTime ago(int days) => DateTime(now.year, now.month, now.day - days, 12);
+    for (final (days, calories) in const [(2, 900), (80, 700), (80, 500)]) {
+      db.foods[1]!.add((log: mealOn(ago(days), calories), photo: null));
+    }
+    db.water[1] = {AppProvider.dayKey(ago(80)): 6};
+    final app = AppProvider(db: db, readSteps: noSteps)..bindUser(1);
+    await app.retryLoad();
+    final older = await app.loadOlderTotals(ago(89));
+    expect(older.calories, {AppProvider.dayKey(ago(80)): 1200});
+    expect(older.water, {AppProvider.dayKey(ago(80)): 6});
+    final recent = await app.loadOlderTotals(ago(6));
+    expect(recent.calories, isEmpty);
+    expect(recent.water, isEmpty);
+    app.dispose();
+  });
+
+  Future<void> pumpScreen(
+    WidgetTester tester,
+    AppProvider app,
+    Widget home,
+  ) async {
+    final auth = AuthProvider(db: _FakeDatabase());
+    addTearDown(auth.dispose);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AppProvider>.value(value: app),
+          ChangeNotifierProvider<AuthProvider>.value(value: auth),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(body: home),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('Editing the birth date changes the age used by the plan', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final db = _FakeDatabase()
+      ..profiles[1] = UserProfile.defaults.copyWith(
+        age: 24,
+        birthDate: DateTime(now.year - 24, 1, 1),
+      );
+    final app = AppProvider(db: db, readSteps: noSteps)..bindUser(1);
+    addTearDown(app.dispose);
+    await app.retryLoad();
+    await pumpScreen(tester, app, const ProfileScreen());
+
+    await tester.scrollUntilVisible(
+      find.text('Edad'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.text('Edad'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edad'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.text('${now.year - 24}'), const Offset(0, 80));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Guardar'));
+    await tester.pumpAndSettle();
+
+    final saved = db.profiles[1]!;
+    expect(saved.birthDate!.year, lessThan(now.year - 24));
+    expect(saved.effectiveAge, greaterThan(24));
+    expect(saved.age, saved.effectiveAge);
+    expect(find.text('${saved.effectiveAge.round()} años'), findsOneWidget);
+  });
+
+  testWidgets('Diary uses the step goal from the profile', (tester) async {
+    final now = DateTime.now();
+    final db = _FakeDatabase()
+      ..profiles[1] = UserProfile.defaults.copyWith(stepGoal: 6500);
+    final app = AppProvider(
+      db: db,
+      readSteps: ({bool requestPermission = false}) async =>
+          const StepsReading(StepsStatus.ok, 3250),
+    )..bindUser(1);
+    addTearDown(app.dispose);
+    await app.retryLoad();
+    await pumpScreen(
+      tester,
+      app,
+      HomeScreen(day: now, today: now, onDateChanged: (_) {}),
+    );
+    await tester.scrollUntilVisible(
+      find.textContaining('6500'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('6500'), findsOneWidget);
+  });
+
+  testWidgets('Starting from the preview keeps rounds and stage times', (
+    tester,
+  ) async {
+    final ids = exerciseById.keys.take(2).toList();
+    final db = _FakeDatabase()..profiles[1] = UserProfile.defaults;
+    db.routines[1] = [
+      WorkoutRoutine(
+        id: 7,
+        name: 'Rondas',
+        location: 'Gimnasio',
+        exerciseIds: ids,
+        createdAt: 1,
+        warmupIds: ids,
+        warmupSeconds: {ids.first: 25},
+        seriesGroups: [
+          RoutineSeriesGroup(
+            repeatCount: 4,
+            exercises: [RoutineExerciseSpec(exerciseId: ids.first)],
+          ),
+        ],
+      ),
+    ];
+    final app = AppProvider(db: db, readSteps: noSteps)..bindUser(1);
+    addTearDown(app.dispose);
+    await app.retryLoad();
+    await pumpScreen(tester, app, const TrainingScreen());
+    await tester.tap(find.byTooltip('Opciones y rutinas'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rondas').hitTestable().last);
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    await tester.tap(find.text('Comenzar rutina'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    final session = tester.widget<GuidedWorkoutScreen>(
+      find.byType(GuidedWorkoutScreen),
+    );
+    expect(session.seriesGroups.single.repeatCount, 4);
+    expect(session.warmupSeconds, {ids.first: 25});
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('Goal weight ruler moves one kilogram every ten marks', (
+    tester,
+  ) async {
+    final app = AppProvider(
+      db: _FakeDatabase()..profiles[1] = UserProfile.defaults,
+      readSteps: noSteps,
+    )..bindUser(1);
+    addTearDown(app.dispose);
+    await app.retryLoad();
+    await pumpScreen(tester, app, const OnboardingScreen());
+    Future<void> next(String label) async {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+
+    await next('Masculino');
+    for (var i = 0; i < 4; i++) {
+      await next('Continuar');
+    }
+    await next('Bajar grasa corporal');
+    await next('Continuar');
+    double shown() => double.parse(
+      tester
+          .widgetList<Text>(find.textContaining(RegExp(r'^\d+,\d kg$')))
+          .first
+          .data!
+          .replaceAll(' kg', '')
+          .replaceAll(',', '.'),
+    );
+    final before = shown();
+    final ruler = tester
+        .widgetList<ListView>(find.byType(ListView))
+        .firstWhere((list) => list.scrollDirection == Axis.horizontal)
+        .controller!;
+    ruler.jumpTo(ruler.offset - 80);
+    await tester.pumpAndSettle();
+    expect(before - shown(), closeTo(1, 0.05));
+  });
 
   test('DatabaseHelper rejects oversized food thumbnails before DB access', () {
     final db = DatabaseHelper.forTest();
@@ -972,6 +1198,26 @@ class _FakeDatabase extends DatabaseHelper {
           DateTime.fromMillisecondsSinceEpoch(entry.log.timestamp),
         ),
   };
+
+  @override
+  Future<Map<int, int>> getCaloriesByDay(
+    int userId, {
+    required int fromMs,
+    int? untilMs,
+  }) async {
+    final out = <int, int>{};
+    for (final log in await getFoodLogs(
+      userId,
+      fromMs: fromMs,
+      untilMs: untilMs,
+    )) {
+      final day = AppProvider.dayKey(
+        DateTime.fromMillisecondsSinceEpoch(log.timestamp),
+      );
+      out[day] = (out[day] ?? 0) + log.calories;
+    }
+    return out;
+  }
 
   @override
   Future<Map<int, int>> getWaterByDay(

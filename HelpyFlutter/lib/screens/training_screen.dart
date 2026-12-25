@@ -1,4 +1,5 @@
 import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -23,6 +24,18 @@ const _routineIcons = <({String key, String label, IconData icon})>[
 ];
 
 const _shortWeekdays = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+const _weekdayNames = [
+  'Lunes',
+  'Martes',
+  'Miércoles',
+  'Jueves',
+  'Viernes',
+  'Sábado',
+  'Domingo',
+];
+
+String _routineSummary(WorkoutRoutine routine) =>
+    '${routine.resolvedExercises.length} ejercicios · ~${routine.estimatedMinutes} min';
 
 IconData _routineIcon(String key) {
   for (final item in _routineIcons) {
@@ -53,6 +66,40 @@ class TrainingScreen extends StatefulWidget {
 class _TrainingScreenState extends State<TrainingScreen> {
   final bool _showWeeklyIntensity = true;
   bool _importingRoutine = false;
+  GuidedWorkoutScreen? _pending;
+
+  Future<void> _loadPending() async {
+    try {
+      final raw = await context.read<AppProvider>().loadWorkoutDraft();
+      if (!mounted) return;
+      setState(() => _pending = GuidedWorkoutScreen.fromDraft(raw));
+    } catch (_) {
+      // Sin borrador legible no hay nada que ofrecer.
+    }
+  }
+
+  Future<void> _openGuided(GuidedWorkoutScreen screen) async {
+    setState(() => _pending = null);
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => screen),
+    );
+    if (mounted) await _loadPending();
+  }
+
+  Future<void> _discardPending() async {
+    final ok = await showHelpyConfirmDialog(
+      context,
+      title: '¿Descartar el entrenamiento?',
+      message: 'Se perderá el avance que tenías guardado.',
+      confirmLabel: 'Descartar',
+      destructive: true,
+      icon: Icons.delete_outline_rounded,
+    );
+    if (!mounted || ok != true) return;
+    await context.read<AppProvider>().workoutDraftWriter()('');
+    if (mounted) setState(() => _pending = null);
+  }
 
   Future<void> _importRoutineFromPhoto() async {
     if (_importingRoutine) return;
@@ -67,12 +114,12 @@ class _TrainingScreenState extends State<TrainingScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text(
-                'Importar rutina con foto',
+                'Crear rutina con foto',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 6),
               Text(
-                'Sube una captura o foto de tu plan y la convertiremos automáticamente.',
+                'Fotografía tu plan escrito, o una máquina o equipo del gimnasio.',
                 style: TextStyle(color: HelpyTokens.of(sheet).inkSoft),
               ),
               const SizedBox(height: 12),
@@ -96,29 +143,16 @@ class _TrainingScreenState extends State<TrainingScreen> {
     try {
       final file = await ImagePicker().pickImage(
         source: source,
-        maxWidth: 2200,
-        maxHeight: 2200,
-        imageQuality: 95,
+        // El servidor rechaza más de 1,5 MB.
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 80,
         requestFullMetadata: false,
       );
       if (file == null || !mounted) return;
       final bytes = await file.readAsBytes();
-      final mime =
-          bytes.length >= 3 &&
-              bytes[0] == 0xff &&
-              bytes[1] == 0xd8 &&
-              bytes[2] == 0xff
+      final mime = bytes.length >= 2 && bytes[0] == 0xff && bytes[1] == 0xd8
           ? 'image/jpeg'
-          : (bytes.length >= 12 &&
-                bytes[0] == 0x52 &&
-                bytes[1] == 0x49 &&
-                bytes[2] == 0x46 &&
-                bytes[3] == 0x46 &&
-                bytes[8] == 0x57 &&
-                bytes[9] == 0x45 &&
-                bytes[10] == 0x42 &&
-                bytes[11] == 0x50)
-          ? 'image/webp'
           : 'image/png';
       var dialogOpen = false;
       if (mounted) {
@@ -144,7 +178,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                       const LinearProgressIndicator(minHeight: 4),
                       const SizedBox(height: 14),
                       Text(
-                        'Helpy está analizando tu rutina…',
+                        'Helpy está analizando tu foto…',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 14.5,
@@ -176,7 +210,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
       if (routine == null) {
         showToast(
           context,
-          'No pudimos detectar ejercicios claros en la imagen.',
+          'No reconocimos ejercicios. Acerca la cámara y usa buena luz.',
           error: true,
         );
         return;
@@ -196,6 +230,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
   @override
   void initState() {
     super.initState();
+    _loadPending();
     if (widget.routineRequest > 0) _openRequestedPicker();
   }
 
@@ -210,227 +245,100 @@ class _TrainingScreenState extends State<TrainingScreen> {
   void _openRequestedPicker() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _openSessionChooser(context.read<AppProvider>(), routinesOnly: true);
+      _openSessionChooser(context.read<AppProvider>());
     });
   }
 
-  /// Panel lateral derecho animado con las rutinas (3 puntos).
-  void _openRoutinesSidebar() {
-    final app = context.read<AppProvider>();
-    final routines = app.customRoutines;
-    showGeneralDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: 'Cerrar rutinas',
-      barrierColor: Colors.black38,
-      transitionDuration: const Duration(milliseconds: 260),
-      transitionBuilder: (_, animation, _, child) {
-        final curved = CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutCubic,
-        );
-        return SlideTransition(
-          position: Tween(
-            begin: const Offset(1, 0),
-            end: Offset.zero,
-          ).animate(curved),
-          child: FadeTransition(opacity: curved, child: child),
-        );
-      },
-      pageBuilder: (dialog, _, _) {
-        final c = HelpyTokens.of(dialog);
-        return Align(
-          alignment: Alignment.centerRight,
-          child: Material(
-            color: c.surface,
-            clipBehavior: Clip.antiAlias,
-            shape: const RoundedRectangleBorder(
-              borderRadius: BorderRadius.horizontal(left: Radius.circular(26)),
-            ),
-            child: SafeArea(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 320),
-                child: SizedBox(
-                  width: double.infinity,
-                  height: double.infinity,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(18, 18, 8, 8),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'Rutinas',
-                                style: TextStyle(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w800,
-                                  color: c.ink,
-                                  letterSpacing: -0.4,
-                                ),
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: 'Cerrar',
-                              onPressed: () => Navigator.pop(dialog),
-                              icon: const Icon(Icons.close_rounded, size: 20),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Divider(height: 1, color: c.border),
-                      Expanded(
-                        child: routines.isEmpty
-                            ? Center(
-                                child: Text(
-                                  'Sin rutinas todavía',
-                                  style: TextStyle(color: c.inkSoft),
-                                ),
-                              )
-                            : ListView.separated(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 8,
-                                ),
-                                itemCount: routines.length,
-                                separatorBuilder: (_, _) => Divider(
-                                  height: 1,
-                                  indent: 16,
-                                  endIndent: 16,
-                                  color: c.border.withValues(alpha: 0.7),
-                                ),
-                                itemBuilder: (_, i) {
-                                  final routine = routines[i];
-                                  final schedule = _formatRoutineSchedule(
-                                    routine.scheduledWeekdays,
-                                    routine.scheduledTime,
-                                  );
-                                  return ListTile(
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
-                                      vertical: 4,
-                                    ),
-                                    leading: DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: c.tint,
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: Padding(
-                                        padding: const EdgeInsets.all(8),
-                                        child: Icon(
-                                          _routineIcon(routine.iconKey),
-                                          size: 20,
-                                          color: c.ink,
-                                        ),
-                                      ),
-                                    ),
-                                    title: Text(
-                                      routine.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 14.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: c.ink,
-                                      ),
-                                    ),
-                                    subtitle: schedule == null
-                                        ? null
-                                        : Text(
-                                            schedule,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 11.5,
-                                              color: c.inkSoft,
-                                            ),
-                                          ),
-                                    trailing: Icon(
-                                      Icons.chevron_right_rounded,
-                                      color: c.inkSoft,
-                                    ),
-                                    onTap: () {
-                                      Navigator.pop(dialog);
-                                      _launchGuided(routine);
-                                    },
-                                  );
-                                },
-                              ),
-                      ),
-                      Divider(height: 1, color: c.border),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            OutlinedButton.icon(
-                              onPressed: () {
-                                Navigator.pop(dialog);
-                                _importRoutineFromPhoto();
-                              },
-                              icon: const Icon(
-                                Icons.document_scanner_outlined,
-                                size: 18,
-                              ),
-                              label: const Text('Importar rutina con foto'),
-                            ),
-                            const SizedBox(height: 8),
-                            SizedBox(
-                              width: double.infinity,
-                              child: FilledButton.icon(
-                                onPressed: () {
-                                  Navigator.pop(dialog);
-                                  _openCreateRoutine();
-                                },
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: c.accent,
-                                  foregroundColor: c.onAccent,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
-                                ),
-                                icon: const Icon(Icons.add_rounded, size: 18),
-                                label: const Text('Crear rutina'),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+  /// Rutinas guardadas (botón de tres puntos).
+  void _openRoutinesSheet() {
+    final routines = context.read<AppProvider>().customRoutines;
+    showHelpySheet<void>(
+      context,
+      title: 'Rutinas',
+      builder: (sheet) {
+        void close(VoidCallback next) {
+          Navigator.pop(sheet);
+          next();
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (routines.isEmpty)
+              const HelpyEmptyState(
+                icon: Icons.fitness_center_rounded,
+                title: 'Sin rutinas todavía',
+                message: 'Crea la tuya, o fotografía tu plan o una máquina.',
+              )
+            else
+              GroupedSurface(
+                color: HelpyTokens.of(sheet).tint,
+                dividerIndent: 60,
+                children: [
+                  for (final routine in routines)
+                    HelpyRow(
+                      leading: _RoutineMark(routine),
+                      title: routine.name,
+                      subtitle:
+                          _formatRoutineSchedule(
+                            routine.scheduledWeekdays,
+                            routine.scheduledTime,
+                          ) ??
+                          _routineSummary(routine),
+                      onTap: () => close(() => _openRoutinePreview(routine)),
+                    ),
+                ],
               ),
+            const SizedBox(height: 18),
+            ActionPillButton(
+              label: 'Crear rutina',
+              icon: CupertinoIcons.add,
+              onPressed: () => close(_openCreateRoutine),
             ),
-          ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () => close(_importRoutineFromPhoto),
+              icon: const Icon(CupertinoIcons.camera),
+              label: const Text('Crear rutina con foto'),
+            ),
+          ],
         );
       },
     );
   }
 
-  void _launchGuided(
+  Future<void> _launchGuided(
     WorkoutRoutine routine, {
     double? overrideLoadKg,
     int? overrideRestSeconds,
-  }) {
+  }) async {
+    if (_pending != null) {
+      final ok = await showHelpyConfirmDialog(
+        context,
+        title: 'Tienes un entrenamiento a medias',
+        message:
+            'Si empiezas «${routine.name}», se descartará «${_pending!.routineName}».',
+        confirmLabel: 'Empezar',
+        destructive: true,
+      );
+      if (!mounted || ok != true) return;
+    }
     final items = routine.resolvedExercises;
-    Navigator.push<void>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => GuidedWorkoutScreen(
-          routineName: routine.name,
-          exercises: items,
-          warmupExercises: routine.resolvedWarmup,
-          cooldownExercises: routine.resolvedCooldown,
-          warmupSeconds: routine.warmupSeconds,
-          cooldownSeconds: routine.cooldownSeconds,
-          seriesGroups: routine.seriesGroups,
-          exerciseSpecs: [for (final ex in items) routine.specFor(ex.id)],
-          targetSets: routine.defaultSets,
-          targetReps: routine.defaultReps,
-          defaultLoadKg:
-              overrideLoadKg ?? (routine.location == 'En casa' ? 0.0 : 20.0),
-          restSeconds: overrideRestSeconds ?? routine.restSeconds,
-        ),
+    await _openGuided(
+      GuidedWorkoutScreen(
+        routineName: routine.name,
+        exercises: items,
+        warmupExercises: routine.resolvedWarmup,
+        cooldownExercises: routine.resolvedCooldown,
+        warmupSeconds: routine.warmupSeconds,
+        cooldownSeconds: routine.cooldownSeconds,
+        seriesGroups: routine.seriesGroups,
+        exerciseSpecs: [for (final ex in items) routine.specFor(ex.id)],
+        targetSets: routine.defaultSets,
+        targetReps: routine.defaultReps,
+        defaultLoadKg:
+            overrideLoadKg ?? (routine.location == 'En casa' ? 0.0 : 20.0),
+        restSeconds: overrideRestSeconds ?? routine.restSeconds,
       ),
     );
   }
@@ -450,350 +358,147 @@ class _TrainingScreenState extends State<TrainingScreen> {
     );
   }
 
-  Future<void> _openSessionChooser(
-    AppProvider app, {
-    bool routinesOnly = false,
-    bool templates = false,
-  }) async {
-    final scheduledToday = templates
-        ? null
-        : app.routineScheduledFor(DateTime.now());
+  Future<void> _openSessionChooser(AppProvider app, {bool templates = false}) {
+    final today = templates ? null : app.routineScheduledFor(DateTime.now());
     final routines = templates
         ? app.allRoutines.where((routine) => routine.isBuiltIn).toList()
-        : app.customRoutines;
-    var selectedRest = scheduledToday?.restSeconds ?? 60;
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (sheet) => StatefulBuilder(
-        builder: (sheetCtx, setSheet) {
-          final sc = HelpyTokens.of(sheetCtx);
-          return SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(22, 6, 22, 26),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+        : app.customRoutines.where((routine) => routine.id != today?.id);
+    return showHelpySheet<void>(
+      context,
+      title: templates ? 'Plantillas de rutina' : 'Elige una rutina',
+      subtitle: templates ? 'Ábrela para ver sus ejercicios y ajustarla' : null,
+      builder: (sheet) {
+        final c = HelpyTokens.of(sheet);
+        void close(VoidCallback next) {
+          Navigator.pop(sheet);
+          next();
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (today != null) ...[
+              const SectionHeader('Programada para hoy'),
+              const SizedBox(height: 10),
+              GroupedSurface(
+                color: c.tint,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          templates
-                              ? 'Plantillas de rutina'
-                              : 'Elige una rutina',
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.4,
-                            color: sc.ink,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Cerrar',
-                        onPressed: () => Navigator.pop(sheet),
-                        icon: const Icon(Icons.close_rounded),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    templates
-                        ? 'Explora una plantilla y ajústala a tu medida.'
-                        : 'Selecciona tu rutina para empezar.',
-                    style: TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 13.5,
-                      color: sc.inkSoft,
+                  HelpyRow(
+                    leading: _RoutineMark(today),
+                    title: today.name,
+                    subtitle: _routineSummary(today),
+                    trailing: Icon(
+                      CupertinoIcons.play_circle_fill,
+                      size: 28,
+                      color: c.accent,
                     ),
+                    onTap: () => close(() => _launchGuided(today)),
                   ),
-                  const SizedBox(height: 14),
-                  if (scheduledToday != null) ...[
-                    AppCard(
-                      color: sc.tint,
-                      borderColor: sc.accent.withValues(alpha: 0.45),
-                      borderRadius: 18,
-                      onTap: () {
-                        Navigator.pop(sheet);
-                        _launchGuided(
-                          scheduledToday,
-                          overrideRestSeconds: selectedRest,
-                        );
-                      },
-                      padding: const EdgeInsets.all(16),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 42,
-                            height: 42,
-                            decoration: BoxDecoration(
-                              color: sc.accent,
-                              borderRadius: BorderRadius.circular(12),
+                ],
+              ),
+              const SizedBox(height: 22),
+              if (routines.isNotEmpty) ...[
+                const SectionHeader('Tus rutinas'),
+                const SizedBox(height: 10),
+              ],
+            ],
+            if (routines.isNotEmpty)
+              GroupedSurface(
+                color: c.tint,
+                dividerIndent: 60,
+                children: [
+                  for (final routine in routines)
+                    HelpyRow(
+                      leading: _RoutineMark(routine),
+                      title: routine.name,
+                      subtitle: _routineSummary(routine),
+                      trailing: templates
+                          ? null
+                          : CircleIconButton(
+                              icon: CupertinoIcons.eye,
+                              tooltip: 'Vista previa',
+                              size: 36,
+                              iconSize: 18,
+                              onPressed: () =>
+                                  close(() => _openRoutinePreview(routine)),
                             ),
-                            child: Icon(
-                              _routineIcon(scheduledToday.iconKey),
-                              color: sc.onAccent,
-                              size: 21,
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Programada para hoy',
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: sc.accent,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  scheduledToday.name,
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 15.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: sc.ink,
-                                  ),
-                                ),
-                                Text(
-                                  '${scheduledToday.resolvedExercises.length} ejercicios · ~${scheduledToday.estimatedMinutes} min',
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 12.5,
-                                    color: sc.inkSoft,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Icon(
-                            Icons.play_arrow_rounded,
-                            color: sc.accent,
-                            size: 24,
-                          ),
-                        ],
+                      onTap: () => close(
+                        () => templates
+                            ? _openRoutinePreview(routine)
+                            : _launchGuided(routine),
                       ),
                     ),
-                    const SizedBox(height: 14),
-                  ],
-                  if (routines.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Text(
-                        'Aún no tienes rutinas guardadas. Crea una nueva o elige una plantilla.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 13, color: sc.inkSoft),
+                ],
+              )
+            else if (today == null)
+              const HelpyEmptyState(
+                icon: Icons.fitness_center_rounded,
+                title: 'Aún no tienes rutinas',
+                message: 'Empieza con una plantilla o crea la tuya.',
+              ),
+            if (!templates) ...[
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  for (final (i, (icon, label, action)) in [
+                    (
+                      CupertinoIcons.square_stack,
+                      'Plantillas',
+                      () => _openSessionChooser(app, templates: true),
+                    ),
+                    (CupertinoIcons.add, 'Nueva rutina', _openCreateRoutine),
+                    (
+                      CupertinoIcons.camera,
+                      'Importar foto',
+                      _importRoutineFromPhoto,
+                    ),
+                  ].indexed) ...[
+                    if (i > 0) const SizedBox(width: 8),
+                    Expanded(
+                      child: _ChooserActionTile(
+                        icon: icon,
+                        label: label,
+                        onTap: () => close(action),
                       ),
-                    )
-                  else ...[
-                    for (final routine in routines) ...[
-                      AppCard(
-                        borderRadius: 16,
-                        borderColor: sc.border,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 14,
-                        ),
-                        onTap: () {
-                          Navigator.pop(sheet);
-                          if (templates) {
-                            _openRoutinePreview(routine);
-                          } else {
-                            _launchGuided(
-                              routine,
-                              overrideRestSeconds: selectedRest,
-                            );
-                          }
-                        },
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 44,
-                              height: 44,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: sc.tint,
-                                borderRadius: BorderRadius.circular(13),
-                                border: Border.all(color: sc.border),
-                              ),
-                              child: Icon(
-                                _routineIcon(routine.iconKey),
-                                color: Color(
-                                  routine.accentColorValue ??
-                                      sc.accent.toARGB32(),
-                                ),
-                                size: 22,
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    routine.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontFamily: 'Inter',
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
-                                      color: sc.ink,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    '${routine.location} · ${routine.resolvedExercises.length} ej. · ${routine.defaultSets} rondas · ~${routine.estimatedMinutes} min',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontFamily: 'Inter',
-                                      fontSize: 12,
-                                      color: sc.inkSoft,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (!templates)
-                              IconButton(
-                                tooltip: 'Vista previa',
-                                onPressed: () {
-                                  Navigator.pop(sheet);
-                                  _openRoutinePreview(routine);
-                                },
-                                icon: Icon(
-                                  Icons.visibility_outlined,
-                                  size: 19,
-                                  color: sc.inkSoft,
-                                ),
-                              ),
-                            Icon(
-                              templates
-                                  ? Icons.chevron_right_rounded
-                                  : Icons.play_arrow_rounded,
-                              color: sc.accent,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                    ],
-                  ],
-                  if (!templates) ...[
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _ChooserActionTile(
-                            icon: Icons.layers_outlined,
-                            label: 'Plantillas',
-                            onTap: () {
-                              Navigator.pop(sheet);
-                              _openSessionChooser(app, templates: true);
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _ChooserActionTile(
-                            icon: Icons.add_rounded,
-                            label: 'Nueva rutina',
-                            onTap: () {
-                              Navigator.pop(sheet);
-                              _openCreateRoutine();
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _ChooserActionTile(
-                            icon: Icons.photo_camera_outlined,
-                            label: 'Importar foto',
-                            onTap: () {
-                              Navigator.pop(sheet);
-                              _importRoutineFromPhoto();
-                            },
-                          ),
-                        ),
-                      ],
                     ),
                   ],
                 ],
               ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Future<void> _openStartOptions(
-    AppProvider app,
-    WorkoutRoutine routine,
-  ) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      builder: (sheet) {
-        final sc = HelpyTokens.of(sheet);
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(22, 8, 22, 22),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        routine.name,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Cerrar',
-                      onPressed: () => Navigator.pop(sheet),
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                ActionPillButton(
-                  label: 'Iniciar ahora',
-                  icon: Icons.play_arrow_rounded,
-                  onPressed: () {
-                    Navigator.pop(sheet);
-                    _launchGuided(routine);
-                  },
-                ),
-                const SizedBox(height: 10),
-                OutlinedButton.icon(
-                  onPressed: () {
-                    Navigator.pop(sheet);
-                    _openScheduleSheet(app, routine);
-                  },
-                  icon: Icon(Icons.calendar_month_outlined, color: sc.accent),
-                  label: const Text('Programar horario'),
-                ),
-              ],
-            ),
-          ),
+            ],
+          ],
         );
       },
     );
   }
+
+  Future<void> _openStartOptions(AppProvider app, WorkoutRoutine routine) =>
+      showHelpySheet<void>(
+        context,
+        title: routine.name,
+        subtitle: _routineSummary(routine),
+        builder: (sheet) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ActionPillButton(
+              label: 'Iniciar ahora',
+              icon: CupertinoIcons.play_fill,
+              onPressed: () {
+                Navigator.pop(sheet);
+                _launchGuided(routine);
+              },
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () {
+                Navigator.pop(sheet);
+                _openScheduleSheet(app, routine);
+              },
+              icon: const Icon(CupertinoIcons.calendar),
+              label: const Text('Programar horario'),
+            ),
+          ],
+        ),
+      );
 
   Future<void> _openScheduleSheet(
     AppProvider app,
@@ -801,125 +506,102 @@ class _TrainingScreenState extends State<TrainingScreen> {
   ) async {
     final days = Set<int>.from(routine.scheduledWeekdays);
     var pickedTime = routine.scheduledTime ?? '18:00';
-    final saved = await showModalBottomSheet<bool>(
-      context: context,
+    final saved = await showHelpySheet<bool>(
+      context,
+      title: 'Programar',
+      subtitle: routine.name,
       builder: (sheet) => StatefulBuilder(
         builder: (sheetContext, setModal) {
-          final sc = HelpyTokens.of(sheetContext);
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(22, 8, 22, 22),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+          final c = HelpyTokens.of(sheetContext);
+          final text = Theme.of(sheetContext).textTheme;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Programar · ${routine.name}',
-                          style: const TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Cerrar',
-                        onPressed: () => Navigator.pop(sheet, false),
-                        icon: const Icon(Icons.close_rounded),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      for (var d = 1; d <= 7; d++)
-                        InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: () => setModal(() {
-                            if (days.contains(d)) {
-                              days.remove(d);
-                            } else {
-                              days.add(d);
-                            }
-                          }),
-                          child: Container(
-                            width: 36,
-                            height: 36,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: days.contains(d) ? sc.accent : sc.tint,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: days.contains(d) ? sc.accent : sc.border,
-                              ),
-                            ),
-                            child: Text(
-                              _shortWeekdays[d - 1],
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w800,
-                                color: days.contains(d) ? sc.onAccent : sc.ink,
+                  for (var d = 1; d <= 7; d++) ...[
+                    if (d > 1) const SizedBox(width: 6),
+                    Expanded(
+                      child: Semantics(
+                        button: true,
+                        selected: days.contains(d),
+                        label: _weekdayNames[d - 1],
+                        excludeSemantics: true,
+                        child: TactileTap(
+                          child: AspectRatio(
+                            aspectRatio: 1,
+                            child: Material(
+                              color: days.contains(d) ? c.accent : c.tint,
+                              shape: const CircleBorder(),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap: () => setModal(() {
+                                  if (!days.remove(d)) days.add(d);
+                                }),
+                                child: Center(
+                                  child: Text(
+                                    _shortWeekdays[d - 1],
+                                    style: text.titleSmall?.copyWith(
+                                      color: days.contains(d)
+                                          ? c.onAccent
+                                          : c.ink,
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
                           ),
                         ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  AppCard(
-                    color: sc.tint,
-                    padding: EdgeInsets.zero,
-                    child: ListTile(
-                      leading: Icon(Icons.schedule_rounded, color: sc.accent),
-                      title: const Text('Hora preferida'),
-                      trailing: PillBadge(
-                        label: pickedTime,
-                        background: sc.surface,
-                        foreground: sc.ink,
-                        borderColor: sc.border,
                       ),
-                      onTap: () async {
-                        final parts = pickedTime.split(':');
-                        final initial = TimeOfDay(
-                          hour: int.tryParse(parts[0]) ?? 18,
-                          minute: parts.length > 1
-                              ? (int.tryParse(parts[1]) ?? 0)
-                              : 0,
-                        );
-                        final t = await showTimePicker(
-                          context: sheetContext,
-                          initialTime: initial,
-                        );
-                        if (t == null) return;
-                        setModal(
-                          () => pickedTime =
-                              '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}',
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  ActionPillButton(
-                    label: 'Guardar horario',
-                    icon: Icons.check_rounded,
-                    onPressed: () => Navigator.pop(sheet, true),
-                  ),
-                  if (days.isNotEmpty || routine.scheduledTime != null) ...[
-                    const SizedBox(height: 6),
-                    TextButton(
-                      onPressed: () {
-                        days.clear();
-                        Navigator.pop(sheet, true);
-                      },
-                      child: const Text('Quitar programación'),
                     ),
                   ],
                 ],
               ),
-            ),
+              const SizedBox(height: 18),
+              GroupedSurface(
+                color: c.tint,
+                children: [
+                  HelpyRow(
+                    title: 'Hora preferida',
+                    value: pickedTime,
+                    onTap: () async {
+                      final parts = pickedTime.split(':');
+                      final next = await showHelpyTimePicker(
+                        sheetContext,
+                        title: 'Hora preferida',
+                        initialTime: TimeOfDay(
+                          hour: int.tryParse(parts.first) ?? 18,
+                          minute: int.tryParse(parts.last) ?? 0,
+                        ),
+                      );
+                      if (next == null || !sheetContext.mounted) return;
+                      setModal(
+                        () => pickedTime =
+                            '${next.hour.toString().padLeft(2, '0')}:${next.minute.toString().padLeft(2, '0')}',
+                      );
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              ActionPillButton(
+                label: 'Guardar horario',
+                onPressed: days.isEmpty
+                    ? null
+                    : () => Navigator.pop(sheet, true),
+              ),
+              if (routine.scheduledWeekdays.isNotEmpty ||
+                  routine.scheduledTime != null) ...[
+                const SizedBox(height: 6),
+                TextButton(
+                  onPressed: () {
+                    days.clear();
+                    Navigator.pop(sheet, true);
+                  },
+                  child: const Text('Quitar programación'),
+                ),
+              ],
+            ],
           );
         },
       ),
@@ -951,17 +633,20 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final items = routine.resolvedExercises;
     final warmup = routine.resolvedWarmup;
     final cooldown = routine.resolvedCooldown;
-    var sets = routine.defaultSets;
-    var reps = routine.defaultReps;
-    var rest = routine.restSeconds;
-    var loadKg = routine.location == 'En casa' ? 0.0 : 20.0;
+    final sets = routine.defaultSets;
+    final reps = routine.defaultReps;
+    final rest = routine.restSeconds;
+    final loadKg = routine.location == 'En casa' ? 0.0 : 20.0;
 
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (sheet) => StatefulBuilder(
-        builder: (sheetContext, setModal) {
+      useSafeArea: true,
+      constraints: const BoxConstraints(maxWidth: 640),
+      builder: (sheet) => Builder(
+        builder: (sheetContext) {
           final c = HelpyTokens.of(sheetContext);
+          final text = Theme.of(sheetContext).textTheme;
           final isDark = Theme.of(sheetContext).brightness == Brightness.dark;
           final previewLoads = previewRoutineMuscleLoad(
             routineExercises: items,
@@ -1020,179 +705,95 @@ class _TrainingScreenState extends State<TrainingScreen> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    routine.name,
-                                    style: const TextStyle(
-                                      fontSize: 19,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  Text(
-                                    '${routine.objective} · ${routine.location}',
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      color: c.inkSoft,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: 'Cerrar',
-                              onPressed: () => Navigator.pop(sheet),
-                              icon: const Icon(Icons.close_rounded),
-                            ),
-                          ],
+                        SheetHeader(
+                          routine.name,
+                          subtitle:
+                              '${routine.objective} · ${routine.location}\n~$estMinutes min · ~$estKcal kcal',
                         ),
-                        const SizedBox(height: 12),
-                        BezelCard(
-                          color: c.surface,
-                          innerBorderColor: c.border,
-                          padding: const EdgeInsets.all(14),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              Expanded(
-                                flex: 7,
-                                child: SizedBox(
-                                  height: 224,
-                                  child: FutureBuilder<AnatomyAtlas>(
-                                    future: AnatomyAtlas.load(
-                                      sex: app.profile.sex,
-                                    ),
-                                    builder: (_, snapshot) {
-                                      final atlas = snapshot.data;
-                                      if (atlas == null) {
-                                        return const Center(
-                                          child: CircularProgressIndicator(),
-                                        );
-                                      }
-                                      return IgnorePointer(
-                                        child: Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          children: [
-                                            Flexible(
-                                              child: AspectRatio(
-                                                aspectRatio: 0.5,
-                                                child: RepaintBoundary(
-                                                  child: MuscleMap(
-                                                    view: atlas.front,
-                                                    loads: previewLoads,
-                                                    onSelected: (_) {},
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 6),
-                                            Flexible(
-                                              child: AspectRatio(
-                                                aspectRatio: 0.5,
-                                                child: RepaintBoundary(
-                                                  child: MuscleMap(
-                                                    view: atlas.back,
-                                                    loads: previewLoads,
-                                                    onSelected: (_) {},
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                flex: 5,
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
+                        SizedBox(
+                          height: 210,
+                          child: FutureBuilder<AnatomyAtlas>(
+                            future: AnatomyAtlas.load(sex: app.profile.sex),
+                            builder: (_, snapshot) {
+                              final atlas = snapshot.data;
+                              if (atlas == null) {
+                                return const Center(
+                                  child: CupertinoActivityIndicator(),
+                                );
+                              }
+                              return IgnorePointer(
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    _PreviewMetricTile(
-                                      icon: Icons.repeat_rounded,
-                                      label: 'Series',
-                                      value: '$sets',
-                                      c: c,
-                                    ),
-                                    const SizedBox(height: 7),
-                                    _PreviewMetricTile(
-                                      icon: Icons.fitness_center_rounded,
-                                      label: 'Reps',
-                                      value: '$reps',
-                                      c: c,
-                                    ),
-                                    const SizedBox(height: 7),
-                                    _PreviewMetricTile(
-                                      icon: Icons.scale_outlined,
-                                      label: 'Carga base',
-                                      value: loadKg <= 0
-                                          ? 'Corporal'
-                                          : '${loadKg.round()} kg',
-                                      c: c,
-                                    ),
-                                    const SizedBox(height: 7),
-                                    _PreviewMetricTile(
-                                      icon: Icons.timer_outlined,
-                                      label: 'Descanso',
-                                      value: '$rest s',
-                                      c: c,
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 8,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: c.accent.withValues(alpha: 0.1),
-                                        borderRadius: BorderRadius.circular(11),
-                                        border: Border.all(
-                                          color: c.accent.withValues(
-                                            alpha: 0.25,
+                                    for (final (i, view) in [
+                                      atlas.front,
+                                      atlas.back,
+                                    ].indexed) ...[
+                                      if (i > 0) const SizedBox(width: 28),
+                                      Flexible(
+                                        child: AspectRatio(
+                                          aspectRatio: 0.5,
+                                          child: RepaintBoundary(
+                                            child: MuscleMap(
+                                              view: view,
+                                              loads: previewLoads,
+                                              onSelected: (_) {},
+                                            ),
                                           ),
                                         ),
                                       ),
-                                      child: Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          Icon(
-                                            Icons.local_fire_department_rounded,
-                                            size: 14,
-                                            color: c.accent,
-                                          ),
-                                          const SizedBox(width: 5),
-                                          Flexible(
-                                            child: FittedBox(
-                                              fit: BoxFit.scaleDown,
-                                              child: Text(
-                                                '~$estMinutes min · ~$estKcal kcal',
-                                                style: TextStyle(
-                                                  fontSize: 11.5,
-                                                  fontWeight: FontWeight.w800,
-                                                  color: c.accent,
-                                                  fontFeatures: const [
-                                                    FontFeature.tabularFigures(),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
+                                    ],
                                   ],
                                 ),
-                              ),
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        AppCard(
+                          color: c.tint,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 14,
+                          ),
+                          child: Row(
+                            children: [
+                              for (final (label, value) in [
+                                ('Series', '$sets'),
+                                ('Reps', '$reps'),
+                                (
+                                  'Carga',
+                                  loadKg <= 0
+                                      ? 'Corporal'
+                                      : '${loadKg.round()} kg',
+                                ),
+                                ('Descanso', '$rest s'),
+                              ])
+                                Expanded(
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 3,
+                                    ),
+                                    child: Column(
+                                      children: [
+                                        for (final (i, line) in [
+                                          value,
+                                          label,
+                                        ].indexed)
+                                          FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            child: Text(
+                                              line,
+                                              maxLines: 1,
+                                              style: i == 0
+                                                  ? text.titleLarge
+                                                  : text.bodySmall,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
                             ],
                           ),
                         ),
@@ -1286,25 +887,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                         icon: Icons.play_arrow_rounded,
                         onPressed: () {
                           Navigator.pop(sheet);
-                          Navigator.push<void>(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => GuidedWorkoutScreen(
-                                routineName: routine.name,
-                                exercises: items,
-                                warmupExercises: warmup,
-                                cooldownExercises: cooldown,
-                                exerciseSpecs: [
-                                  for (final ex in items)
-                                    routine.specFor(ex.id),
-                                ],
-                                targetSets: sets,
-                                targetReps: reps,
-                                defaultLoadKg: loadKg,
-                                restSeconds: rest,
-                              ),
-                            ),
-                          );
+                          _launchGuided(routine);
                         },
                       ),
                       const SizedBox(height: 8),
@@ -1317,10 +900,6 @@ class _TrainingScreenState extends State<TrainingScreen> {
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 12,
                                 ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                                side: BorderSide(color: c.border),
                               ),
                               onPressed: () {
                                 Navigator.pop(sheet);
@@ -1330,7 +909,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                                 );
                               },
                               icon: const Icon(Icons.edit_rounded, size: 17),
-                              label: const Text('Editar'),
+                              label: const FitLabel('Editar'),
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -1342,10 +921,6 @@ class _TrainingScreenState extends State<TrainingScreen> {
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 12,
                                 ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                                side: BorderSide(color: c.border),
                               ),
                               onPressed: () {
                                 Navigator.pop(sheet);
@@ -1364,7 +939,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                                 );
                               },
                               icon: const Icon(Icons.bolt_rounded, size: 18),
-                              label: const Text('Registro rápido'),
+                              label: const FitLabel('Registro rápido'),
                             ),
                           ),
                         ],
@@ -1404,12 +979,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
       profile: app.profile,
     );
     final streakDays = app.activityStreakDays(now);
-    final last7Active = [
-      for (var i = 6; i >= 0; i--)
-        sets.any(
-          (s) => isSameDay(s.date, DateTime(now.year, now.month, now.day - i)),
-        ),
-    ];
+    final last7Active = app.activeWeek(now);
     final dailyKcal = <double>[
       for (var i = 6; i >= 0; i--)
         sets
@@ -1460,204 +1030,365 @@ class _TrainingScreenState extends State<TrainingScreen> {
       (best, s) => s.weeklySets > best ? s.weeklySets : best,
     );
 
-    return SafeArea(
-      child: ResponsiveBody(
-        child: Column(
-          children: [
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-                children: [
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 44),
-                    child: Row(
-                      children: [
-                        const LogoMark(size: 30),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Center(
-                            child: HelpyStreakHeaderPill(
-                              days: streakDays,
-                              activeDays: last7Active,
-                              tooltip: streakDays == 1
-                                  ? 'Racha: 1 día'
-                                  : 'Racha: $streakDays días',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Material(
-                          color: c.surface,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            side: BorderSide(color: c.border),
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: IconButton(
-                            tooltip: 'Opciones y rutinas',
-                            constraints: const BoxConstraints.tightFor(
-                              width: 38,
-                              height: 38,
-                            ),
-                            padding: EdgeInsets.zero,
-                            icon: Icon(
-                              Icons.more_vert_rounded,
-                              size: 21,
-                              color: c.ink,
-                            ),
-                            onPressed: _openRoutinesSidebar,
-                          ),
-                        ),
-                      ],
+    final insets = MediaQuery.paddingOf(context);
+    return Stack(
+      children: [
+        MediaQuery(
+          // Deja sitio al botón fijo para que no tape el final de la lista.
+          data: MediaQuery.of(
+            context,
+          ).copyWith(padding: insets.copyWith(bottom: insets.bottom + 68)),
+          child: HelpyScrollPage(
+            title: 'Entreno',
+            leading: const LogoMark(size: 32),
+            center: HelpyStreakHeaderPill(
+              days: streakDays,
+              activeDays: last7Active,
+              tooltip: streakDays == 1
+                  ? 'Racha: 1 día'
+                  : 'Racha: $streakDays días',
+            ),
+            trailing: CircleIconButton(
+              icon: CupertinoIcons.ellipsis,
+              tooltip: 'Opciones y rutinas',
+              onPressed: _openRoutinesSheet,
+            ),
+            children: [
+              if (_pending case final pending?) ...[
+                GroupedSurface(
+                  dividerIndent: 60,
+                  children: [
+                    HelpyRow(
+                      leading: SettingsIcon(
+                        Icons.play_arrow_rounded,
+                        color: c.accent,
+                      ),
+                      title: 'Continuar entrenamiento',
+                      subtitle: pending.routineName,
+                      onTap: () => _openGuided(pending),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  BezelCard(
-                    outerColor: c.bezelOuter,
-                    outerBorderColor: c.border,
-                    color: c.heroBg,
-                    innerBorderColor: c.heroBorder,
-                    padding: const EdgeInsets.fromLTRB(10, 14, 10, 14),
-                    child: SizedBox(
-                      height: 410,
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: FutureBuilder<AnatomyAtlas>(
-                              future: AnatomyAtlas.load(sex: app.profile.sex),
-                              builder: (context, snapshot) {
-                                final atlas = snapshot.data;
-                                if (atlas == null) {
-                                  return Center(
-                                    child: Icon(
-                                      Icons.accessibility_new_rounded,
-                                      color: c.accent,
-                                      size: 44,
-                                    ),
-                                  );
-                                }
-                                return Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceEvenly,
-                                  children: [
-                                    for (final view in [
-                                      atlas.front,
-                                      atlas.back,
-                                    ])
-                                      Expanded(
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 4,
-                                          ),
-                                          child: Center(
-                                            child: AspectRatio(
-                                              aspectRatio:
-                                                  AnatomyView.width /
-                                                  AnatomyView.height,
-                                              child: RepaintBoundary(
-                                                child: MuscleMap(
-                                                  view: view,
-                                                  loads: muscleLoads,
-                                                  intensities:
-                                                      _showWeeklyIntensity
-                                                      ? weeklyIntensities
-                                                      : null,
-                                                  onSelected: (muscle) =>
-                                                      _openMuscleDetailSheet(
-                                                        app,
-                                                        muscle,
-                                                      ),
-                                                ),
-                                              ),
+                    HelpyRow(
+                      leading: SettingsIcon(
+                        Icons.delete_outline_rounded,
+                        color: c.danger,
+                      ),
+                      title: 'Descartar avance',
+                      onTap: _discardPending,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+              ],
+              BezelCard(
+                outerColor: c.bezelOuter,
+                outerBorderColor: c.border,
+                color: c.heroBg,
+                innerBorderColor: c.heroBorder,
+                padding: const EdgeInsets.fromLTRB(10, 14, 10, 14),
+                child: SizedBox(
+                  height: 410,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: FutureBuilder<AnatomyAtlas>(
+                          future: AnatomyAtlas.load(sex: app.profile.sex),
+                          builder: (context, snapshot) {
+                            final atlas = snapshot.data;
+                            if (atlas == null) {
+                              return Center(
+                                child: Icon(
+                                  Icons.accessibility_new_rounded,
+                                  color: c.accent,
+                                  size: 44,
+                                ),
+                              );
+                            }
+                            return Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                              children: [
+                                for (final view in [atlas.front, atlas.back])
+                                  Expanded(
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                      ),
+                                      child: Center(
+                                        child: AspectRatio(
+                                          aspectRatio:
+                                              AnatomyView.width /
+                                              AnatomyView.height,
+                                          child: RepaintBoundary(
+                                            child: MuscleMap(
+                                              view: view,
+                                              loads: muscleLoads,
+                                              intensities: _showWeeklyIntensity
+                                                  ? weeklyIntensities
+                                                  : null,
+                                              onSelected: (muscle) =>
+                                                  _openMuscleDetailSheet(
+                                                    app,
+                                                    muscle,
+                                                  ),
                                             ),
                                           ),
                                         ),
                                       ),
-                                  ],
-                                );
-                              },
+                                    ),
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 28),
+                        child: Column(
+                          children: [
+                            Icon(
+                              Icons.local_fire_department_rounded,
+                              size: 13,
+                              color: Color(MuscleIntensity.peak.colorValue),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 28),
-                            child: Column(
-                              children: [
-                                Icon(
-                                  Icons.local_fire_department_rounded,
-                                  size: 13,
-                                  color: Color(MuscleIntensity.peak.colorValue),
-                                ),
-                                const SizedBox(height: 5),
-                                Expanded(
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(999),
-                                    child: Container(
-                                      width: 9,
-                                      decoration: const BoxDecoration(
-                                        gradient: LinearGradient(
-                                          begin: Alignment.topCenter,
-                                          end: Alignment.bottomCenter,
-                                          colors: [
-                                            Color(0xFFE03146),
-                                            Color(0xFFF59E0B),
-                                            Color(0xFF2563EB),
-                                            Color(0xFF60A5FA),
-                                            Color(0xFFCBD2DC),
-                                          ],
-                                        ),
-                                      ),
+                            const SizedBox(height: 5),
+                            Expanded(
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(999),
+                                child: Container(
+                                  width: 9,
+                                  decoration: const BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      colors: [
+                                        Color(0xFFE03146),
+                                        Color(0xFFF59E0B),
+                                        Color(0xFF2563EB),
+                                        Color(0xFF60A5FA),
+                                        Color(0xFFCBD2DC),
+                                      ],
                                     ),
                                   ),
                                 ),
-                                const SizedBox(height: 5),
-                                Icon(
-                                  Icons.remove_rounded,
-                                  size: 13,
-                                  color: c.heroInk.withValues(alpha: 0.45),
-                                ),
-                              ],
+                              ),
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: 5),
+                            Icon(
+                              Icons.remove_rounded,
+                              size: 13,
+                              color: c.heroInk.withValues(alpha: 0.45),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              AppCard(
+                borderRadius: 16,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                onTap: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(builder: (_) => const _AtlasScreen()),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: c.tint,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        Icons.accessibility_new_rounded,
+                        size: 19,
+                        color: c.ink,
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  AppCard(
-                    borderRadius: 16,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    onTap: () => Navigator.push<void>(
-                      context,
-                      MaterialPageRoute(builder: (_) => const _AtlasScreen()),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 34,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            color: c.tint,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Icon(
-                            Icons.accessibility_new_rounded,
-                            size: 19,
-                            color: c.ink,
-                          ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'Mapa muscular y recuperación',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: c.ink,
                         ),
-                        const SizedBox(width: 12),
+                      ),
+                    ),
+                    Icon(Icons.chevron_right_rounded, color: c.inkSoft),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              AppCard(
+                borderRadius: 20,
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        MacroFlameIcon(size: 17, color: c.carbs),
+                        const SizedBox(width: 6),
                         Expanded(
                           child: Text(
-                            'Mapa muscular y recuperación',
+                            'Gasto calórico (7 días)',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontFamily: 'Inter',
-                              fontSize: 14,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w600,
+                              color: c.ink,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '~$weekKcal kcal',
+                          style: TextStyle(
+                            fontFamily: 'Inter',
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: c.ink,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      height: 136,
+                      child: BarChart(
+                        BarChartData(
+                          alignment: BarChartAlignment.spaceAround,
+                          maxY: (maxDailyKcal * 1.2).ceilToDouble(),
+                          gridData: FlGridData(
+                            show: true,
+                            drawVerticalLine: false,
+                            getDrawingHorizontalLine: (_) => FlLine(
+                              color: c.border.withValues(alpha: 0.6),
+                              strokeWidth: 0.8,
+                            ),
+                          ),
+                          borderData: FlBorderData(show: false),
+                          titlesData: FlTitlesData(
+                            leftTitles: const AxisTitles(
+                              sideTitles: SideTitles(showTitles: false),
+                            ),
+                            topTitles: const AxisTitles(
+                              sideTitles: SideTitles(showTitles: false),
+                            ),
+                            rightTitles: const AxisTitles(
+                              sideTitles: SideTitles(showTitles: false),
+                            ),
+                            bottomTitles: AxisTitles(
+                              sideTitles: SideTitles(
+                                showTitles: true,
+                                reservedSize: 22,
+                                getTitlesWidget: (val, _) {
+                                  final idx = val.toInt();
+                                  if (idx < 0 || idx >= dailyLabels.length) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return Padding(
+                                    padding: const EdgeInsets.only(top: 6),
+                                    child: Text(
+                                      dailyLabels[idx],
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: idx == 6
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                        color: idx == 6 ? c.ink : c.inkSoft,
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                          barTouchData: BarTouchData(enabled: false),
+                          barGroups: [
+                            for (var i = 0; i < dailyKcal.length; i++)
+                              BarChartGroupData(
+                                x: i,
+                                barRods: [
+                                  BarChartRodData(
+                                    toY: dailyKcal[i] <= 0
+                                        ? maxDailyKcal * 0.04
+                                        : dailyKcal[i],
+                                    width: 14,
+                                    borderRadius: const BorderRadius.vertical(
+                                      top: Radius.circular(6),
+                                    ),
+                                    color: dailyKcal[i] <= 0
+                                        ? c.tint
+                                        : (i == 6
+                                              ? c.accent
+                                              : c.carbs.withValues(
+                                                  alpha: 0.78,
+                                                )),
+                                  ),
+                                ],
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _MiniTrainingStat(
+                            label: 'Sesiones',
+                            value: '$weekSessions',
+                            c: c,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _MiniTrainingStat(
+                            label: 'Volumen',
+                            value: '$weekVolumeKg kg',
+                            c: c,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              AppCard(
+                borderRadius: 20,
+                onTap: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(builder: (_) => const _AtlasScreen()),
+                ),
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Estímulo semanal por músculo',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 14.5,
                               fontWeight: FontWeight.w600,
                               color: c.ink,
                             ),
@@ -1666,305 +1397,136 @@ class _TrainingScreenState extends State<TrainingScreen> {
                         Icon(Icons.chevron_right_rounded, color: c.inkSoft),
                       ],
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                  AppCard(
-                    borderRadius: 20,
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
+                    const SizedBox(height: 12),
+                    for (final summary in topMuscles) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            MacroFlameIcon(size: 17, color: c.carbs),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                'Gasto calórico (7 días)',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: c.ink,
-                                ),
-                              ),
-                            ),
-                            Text(
-                              '~$weekKcal kcal',
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                                color: c.ink,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-                        SizedBox(
-                          height: 136,
-                          child: BarChart(
-                            BarChartData(
-                              alignment: BarChartAlignment.spaceAround,
-                              maxY: (maxDailyKcal * 1.2).ceilToDouble(),
-                              gridData: FlGridData(
-                                show: true,
-                                drawVerticalLine: false,
-                                getDrawingHorizontalLine: (_) => FlLine(
-                                  color: c.border.withValues(alpha: 0.6),
-                                  strokeWidth: 0.8,
-                                ),
-                              ),
-                              borderData: FlBorderData(show: false),
-                              titlesData: FlTitlesData(
-                                leftTitles: const AxisTitles(
-                                  sideTitles: SideTitles(showTitles: false),
-                                ),
-                                topTitles: const AxisTitles(
-                                  sideTitles: SideTitles(showTitles: false),
-                                ),
-                                rightTitles: const AxisTitles(
-                                  sideTitles: SideTitles(showTitles: false),
-                                ),
-                                bottomTitles: AxisTitles(
-                                  sideTitles: SideTitles(
-                                    showTitles: true,
-                                    reservedSize: 22,
-                                    getTitlesWidget: (val, _) {
-                                      final idx = val.toInt();
-                                      if (idx < 0 ||
-                                          idx >= dailyLabels.length) {
-                                        return const SizedBox.shrink();
-                                      }
-                                      return Padding(
-                                        padding: const EdgeInsets.only(top: 6),
-                                        child: Text(
-                                          dailyLabels[idx],
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: idx == 6
-                                                ? FontWeight.w700
-                                                : FontWeight.w500,
-                                            color: idx == 6 ? c.ink : c.inkSoft,
-                                          ),
-                                        ),
-                                      );
-                                    },
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    summary.muscle.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: c.ink,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              barTouchData: BarTouchData(enabled: false),
-                              barGroups: [
-                                for (var i = 0; i < dailyKcal.length; i++)
-                                  BarChartGroupData(
-                                    x: i,
-                                    barRods: [
-                                      BarChartRodData(
-                                        toY: dailyKcal[i] <= 0
-                                            ? maxDailyKcal * 0.04
-                                            : dailyKcal[i],
-                                        width: 14,
-                                        borderRadius:
-                                            const BorderRadius.vertical(
-                                              top: Radius.circular(6),
-                                            ),
-                                        color: dailyKcal[i] <= 0
-                                            ? c.tint
-                                            : (i == 6
-                                                  ? c.accent
-                                                  : c.carbs.withValues(
-                                                      alpha: 0.78,
-                                                    )),
-                                      ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  summary.totalSets == 0
+                                      ? '0 series'
+                                      : '${summary.weeklySets} series',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                    color: c.inkSoft,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
                                     ],
                                   ),
+                                ),
                               ],
                             ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _MiniTrainingStat(
-                                label: 'Sesiones',
-                                value: '$weekSessions',
-                                c: c,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _MiniTrainingStat(
-                                label: 'Volumen',
-                                value: '$weekVolumeKg kg',
-                                c: c,
+                            const SizedBox(height: 5),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(999),
+                              child: LinearProgressIndicator(
+                                value: summary.weeklySets <= 0
+                                    ? 0.0
+                                    : (summary.weeklySets / maxMuscleSets)
+                                          .clamp(0.06, 1.0),
+                                minHeight: 7,
+                                backgroundColor: c.tint,
+                                color: summary.intensity == MuscleIntensity.none
+                                    ? c.border
+                                    : Color(summary.intensity.colorValue),
                               ),
                             ),
                           ],
                         ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  AppCard(
-                    borderRadius: 20,
-                    onTap: () => Navigator.push<void>(
-                      context,
-                      MaterialPageRoute(builder: (_) => const _AtlasScreen()),
-                    ),
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'Estímulo semanal por músculo',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: c.ink,
-                                ),
-                              ),
-                            ),
-                            Icon(Icons.chevron_right_rounded, color: c.inkSoft),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        for (final summary in topMuscles) ...[
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        summary.muscle.label,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w600,
-                                          color: c.ink,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      summary.totalSets == 0
-                                          ? '0 series'
-                                          : '${summary.weeklySets} series',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w500,
-                                        color: c.inkSoft,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 5),
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(999),
-                                  child: LinearProgressIndicator(
-                                    value: summary.weeklySets <= 0
-                                        ? 0.0
-                                        : (summary.weeklySets / maxMuscleSets)
-                                              .clamp(0.06, 1.0),
-                                    minHeight: 7,
-                                    backgroundColor: c.tint,
-                                    color:
-                                        summary.intensity ==
-                                            MuscleIntensity.none
-                                        ? c.border
-                                        : Color(summary.intensity.colorValue),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  if (routines.isNotEmpty) ...[
-                    const SizedBox(height: 18),
-                    const SectionHeader('Tus rutinas'),
-                    const SizedBox(height: 10),
-                    for (final routine in routines) ...[
-                      _RoutineCard(
-                        routine: routine,
-                        weightKg: app.profile.weight,
-                        onTap: () => _openRoutinePreview(routine),
-                        onStart: () => _openStartOptions(app, routine),
-                        onDelete: routine.isBuiltIn || routine.id == null
-                            ? null
-                            : () => app.deleteWorkoutRoutine(routine.id!),
                       ),
-                      const SizedBox(height: 10),
                     ],
                   ],
-                ],
+                ),
               ),
-            ),
-            Container(
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
-              decoration: BoxDecoration(
-                color: c.canvas,
-                border: Border(top: BorderSide(color: c.border, width: 0.8)),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: ActionPillButton(
-                      label: 'Empezar sesión',
-                      icon: Icons.play_arrow_rounded,
-                      backgroundColor: c.accent,
-                      foregroundColor: c.onAccent,
-                      onPressed: () => _openSessionChooser(app),
-                    ),
+              if (routines.isNotEmpty) ...[
+                const SizedBox(height: 18),
+                const SectionHeader('Tus rutinas'),
+                const SizedBox(height: 10),
+                for (final routine in routines) ...[
+                  _RoutineCard(
+                    routine: routine,
+                    weightKg: app.profile.weight,
+                    onTap: () => _openRoutinePreview(routine),
+                    onStart: () => _openStartOptions(app, routine),
+                    onDelete: routine.isBuiltIn || routine.id == null
+                        ? null
+                        : () => app.deleteWorkoutRoutine(routine.id!),
                   ),
-                  const SizedBox(width: 10),
-                  IconButton.filledTonal(
-                    tooltip: 'Biblioteca de ejercicios',
-                    onPressed: () => Navigator.push<void>(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) =>
-                            const ExerciseLibrary(showRecommendations: true),
-                      ),
-                    ),
-                    style: IconButton.styleFrom(
-                      backgroundColor: c.surface,
-                      foregroundColor: c.ink,
-                      side: BorderSide(color: c.border),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      minimumSize: const Size(52, 52),
-                      padding: EdgeInsets.zero,
-                    ),
-                    icon: const Icon(Icons.grid_view_rounded, size: 22),
-                  ),
+                  const SizedBox(height: 10),
                 ],
-              ),
-            ),
-          ],
+              ],
+            ],
+          ),
         ),
-      ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: const [0, 0.3],
+                colors: [c.canvas.withValues(alpha: 0), c.canvas],
+              ),
+            ),
+            child: ResponsiveBody(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  AppSpacing.page,
+                  22,
+                  AppSpacing.page,
+                  insets.bottom + 4,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: ActionPillButton(
+                        label: 'Empezar sesión',
+                        icon: CupertinoIcons.play_fill,
+                        onPressed: () => _openSessionChooser(app),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    CircleIconButton(
+                      icon: Icons.menu_book_rounded,
+                      tooltip: 'Biblioteca de ejercicios',
+                      size: 52,
+                      iconSize: 23,
+                      onPressed: () => Navigator.push<void>(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              const ExerciseLibrary(showRecommendations: true),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -2164,7 +1726,7 @@ class _RoutineCard extends StatelessWidget {
                     Text(
                       '${routine.location} · ~${routine.estimatedMinutes} min · ~$estKcal kcal',
                       style: text.bodyMedium?.copyWith(color: c.inkSoft),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ],
@@ -2191,7 +1753,7 @@ class _RoutineCard extends StatelessWidget {
               fontWeight: FontWeight.w600,
               color: c.inkSoft,
             ),
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
           if (scheduleLabel != null) ...[
@@ -2225,10 +1787,7 @@ class _RoutineCard extends StatelessWidget {
                     minimumSize: const Size(0, 40),
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                   ),
-                  child: const FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text('Ver fases'),
-                  ),
+                  child: const FitLabel('Ver fases'),
                 ),
               ),
               const SizedBox(width: 10),
@@ -2240,10 +1799,7 @@ class _RoutineCard extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                   ),
                   icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                  label: const FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text('Iniciar'),
-                  ),
+                  label: const FitLabel('Iniciar'),
                 ),
               ),
             ],
@@ -2329,7 +1885,7 @@ class _AtlasScreenState extends State<_AtlasScreen> {
                                       'Mapa no disponible.',
                                       style: TextStyle(color: c.heroInk),
                                     )
-                                  : CircularProgressIndicator(color: c.accent),
+                                  : const CupertinoActivityIndicator(),
                             ),
                           );
                         }
@@ -2817,6 +2373,25 @@ class _MiniTrainingStat extends StatelessWidget {
   );
 }
 
+class _RoutineMark extends StatelessWidget {
+  const _RoutineMark(this.routine);
+
+  final WorkoutRoutine routine;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = HelpyTokens.of(context);
+    return SizedBox.square(
+      dimension: 30,
+      child: Icon(
+        _routineIcon(routine.iconKey),
+        size: 23,
+        color: Color(routine.accentColorValue ?? c.accent.toARGB32()),
+      ),
+    );
+  }
+}
+
 class _ChooserActionTile extends StatelessWidget {
   const _ChooserActionTile({
     required this.icon,
@@ -2863,82 +2438,6 @@ class _ChooserActionTile extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _PreviewMetricTile extends StatelessWidget {
-  const _PreviewMetricTile({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.c,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-  final HelpyTokens c;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: c.border),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 24,
-            height: 24,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: c.tint,
-              borderRadius: BorderRadius.circular(7),
-            ),
-            child: Icon(icon, size: 13.5, color: c.accent),
-          ),
-          const SizedBox(width: 7),
-          Expanded(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: c.inkSoft,
-              ),
-            ),
-          ),
-          const SizedBox(width: 4),
-          Flexible(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerRight,
-              child: Text(
-                value,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w800,
-                  color: c.ink,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

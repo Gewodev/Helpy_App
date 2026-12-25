@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_streak_name">Racha</string>
+    <string name="widget_streak_desc">Tus días seguidos y la última semana</string>
+    <string name="widget_macros_name">Calorías y macros</string>
+    <string name="widget_macros_desc">Lo que te queda hoy y tus macros</string>
+    <string name="widget_today_name">Tu día</string>
+    <string name="widget_today_desc">Agua, hábitos, pasos y entreno</string>
+    <string name="widget_empty">Abre Helpy para empezar</string>
+    <string name="widget_add_water">Sumar un vaso de agua</string>
+</resources>

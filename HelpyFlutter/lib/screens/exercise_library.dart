@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/training_set.dart';
@@ -760,7 +761,7 @@ class _ExerciseDetail extends StatelessWidget {
                               final atlas = snap.data;
                               if (atlas == null) {
                                 return const Center(
-                                  child: CircularProgressIndicator(),
+                                  child: CupertinoActivityIndicator(),
                                 );
                               }
                               final colors = <Muscle, Color>{
@@ -856,7 +857,7 @@ class _ExerciseDetail extends StatelessWidget {
                             Expanded(
                               child: Text(
                                 'Músculos y progreso',
-                                maxLines: 1,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: text.titleSmall?.copyWith(
                                   fontWeight: FontWeight.w800,

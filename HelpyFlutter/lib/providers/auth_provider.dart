@@ -125,7 +125,7 @@ class AuthProvider extends ChangeNotifier {
     final local = _userId;
     final owner = _cloudUserId;
     if (client == null || local == null || owner == null) return null;
-    return CloudBackup(client, local, owner);
+    return CloudBackup(client, local, owner, db: _db);
   }
 
   int? get userId => _userId;

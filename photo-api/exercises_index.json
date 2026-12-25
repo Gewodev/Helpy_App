@@ -3393,5 +3393,75 @@
     "id": "Standing_Hamstring_Reach_Stretch",
     "name": "Estiramiento de isquiotibiales controlado",
     "equipment": "Estiramiento"
+  },
+  {
+    "id": "Outdoor_Walk",
+    "name": "Caminata al aire libre",
+    "equipment": "Cardio"
+  },
+  {
+    "id": "Easy_Jog",
+    "name": "Trote suave",
+    "equipment": "Cardio"
+  },
+  {
+    "id": "Outdoor_Cycling",
+    "name": "Ciclismo al aire libre",
+    "equipment": "Cardio"
+  },
+  {
+    "id": "Swimming_Laps",
+    "name": "Natación",
+    "equipment": "Cardio"
+  },
+  {
+    "id": "Stair_Climbing",
+    "name": "Subir escaleras",
+    "equipment": "Cardio"
+  },
+  {
+    "id": "Med_Ball_Slam",
+    "name": "Lanzamiento al suelo con balón medicinal",
+    "equipment": "Balón medicinal"
+  },
+  {
+    "id": "Wall_Ball_Shot",
+    "name": "Wall ball a la pared",
+    "equipment": "Balón medicinal"
+  },
+  {
+    "id": "Med_Ball_Chest_Pass",
+    "name": "Pase de pecho con balón medicinal",
+    "equipment": "Balón medicinal"
+  },
+  {
+    "id": "KB_Deadlift",
+    "name": "Peso muerto convencional con kettlebell",
+    "equipment": "Kettlebell"
+  },
+  {
+    "id": "KB_Floor_Press",
+    "name": "Press en suelo con kettlebell",
+    "equipment": "Kettlebell"
+  },
+  {
+    "id": "Sun_Salutation",
+    "name": "Saludo al sol",
+    "equipment": "Movilidad"
+  },
+  {
+    "id": "Downward_Dog",
+    "name": "Perro boca abajo",
+    "equipment": "Estiramiento"
+  },
+  {
+    "id": "Standing_Calf_Stretch_Step",
+    "name": "Estiramiento de gemelo en escalón",
+    "equipment": "Estiramiento"
+  },
+  {
+    "id": "Neck_Side_Mobility",
+    "name": "Movilidad de cuello",
+    "equipment": "Movilidad"
   }
 ]
