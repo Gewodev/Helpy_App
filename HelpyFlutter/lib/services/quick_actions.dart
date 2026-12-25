@@ -70,7 +70,7 @@ Future<void> _addWater(int userId) async {
   } catch (_) {
     // Salud no disponible en segundo plano: el vaso ya quedó en el diario.
   }
-  if (defaultTargetPlatform != TargetPlatform.android) return;
+  if (!await _hasWidgets()) return;
   final today = dayNumber(now);
   final sameDay = await HomeWidget.getWidgetData<int>('day') == today;
   final water =
@@ -102,11 +102,20 @@ Future<void> _completeHabit(int userId, int habitId) async {
   if (logs.any((log) => log.habitId == habitId && log.dayKey == today)) return;
   await db.toggleHabitLog(userId, habitId, today);
   await _markChanged();
-  if (defaultTargetPlatform != TargetPlatform.android) return;
+  if (!await _hasWidgets()) return;
   if (await HomeWidget.getWidgetData<int>('day') != dayNumber(DateTime.now())) {
     return;
   }
   final done = await HomeWidget.getWidgetData<int>('habits_done') ?? 0;
   final due = await HomeWidget.getWidgetData<int>('habits_due') ?? 0;
   if (done < due) await saveHomeWidgets({'habits_done': done + 1});
+}
+
+/// Prepara la lectura de los widgets; fuera del teléfono no los hay.
+Future<bool> _hasWidgets() async {
+  if (defaultTargetPlatform == TargetPlatform.iOS) {
+    await HomeWidget.setAppGroupId(widgetAppGroup);
+    return true;
+  }
+  return defaultTargetPlatform == TargetPlatform.android;
 }

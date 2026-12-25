@@ -60,7 +60,9 @@ class ReminderCenter extends ChangeNotifier {
   /// permiso, o los avisos estaban activos, y no se pueden mostrar.
   bool get blocked => !_allowed && (_denied || _settings.enabled);
 
-  bool get _widgets => defaultTargetPlatform == TargetPlatform.android;
+  bool get _widgets =>
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
 
   String _key(int userId, String name) => 'user_${userId}_$name';
 
@@ -72,7 +74,10 @@ class ReminderCenter extends ChangeNotifier {
       await _notifications.init(open);
       _allowed = await _notifications.allowed();
       if (_widgets) {
-        await HomeWidget.registerInteractivityCallback(onHomeWidgetAction);
+        // En iPhone los widgets solo abren la app: no tienen botones.
+        if (defaultTargetPlatform == TargetPlatform.android) {
+          await HomeWidget.registerInteractivityCallback(onHomeWidgetAction);
+        }
         _widgetClicks = HomeWidget.widgetClicked.listen(_openWidget);
         _openWidget(await HomeWidget.initiallyLaunchedFromHomeWidget());
       }
