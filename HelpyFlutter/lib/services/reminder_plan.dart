@@ -308,6 +308,8 @@ List<Reminder> planReminders(
       }
     }
 
+    // Un vaso, en las mismas unidades que muestra el Diario.
+    const cupMl = 200;
     if (settings.water &&
         near &&
         !(isToday && data.waterToday >= data.waterGoal)) {
@@ -326,8 +328,8 @@ List<Reminder> planReminders(
           ReminderKind.water,
           'Hora de tomar agua',
           isToday
-              ? 'Llevas ${data.waterToday} de ${data.waterGoal} vasos.'
-              : 'Un vaso ahora te acerca a tu meta de ${data.waterGoal}.',
+              ? 'Llevas ${data.waterToday * cupMl} de ${data.waterGoal * cupMl} ml.'
+              : 'Un vaso ahora te acerca a tu meta de ${data.waterGoal * cupMl} ml.',
           'diary',
         );
       }
