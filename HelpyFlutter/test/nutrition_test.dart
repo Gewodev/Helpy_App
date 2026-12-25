@@ -4,8 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:helpy_flutter/models/food_result.dart';
 import 'package:helpy_flutter/models/user_profile.dart';
 import 'package:helpy_flutter/screens/scan_screen.dart';
+import 'package:helpy_flutter/services/food_rag_engine.dart';
 import 'package:helpy_flutter/services/food_search_service.dart';
-import 'package:helpy_flutter/services/gemini_service.dart';
 import 'package:helpy_flutter/services/label_reader.dart';
 
 void main() {
@@ -33,13 +33,16 @@ void main() {
   });
 
   test('photo totals use catalog values for each detected quantity', () {
-    const catalog = {
-      'rice': FoodResult(
-        name: 'Arroz',
-        calories: 130,
-        protein: 2.69,
-        carbs: 28.17,
-        fat: .28,
+    const catalog = <String, CatalogEntry>{
+      'rice': (
+        food: FoodResult(
+          name: 'Arroz',
+          calories: 130,
+          protein: 2.69,
+          carbs: 28.17,
+          fat: .28,
+        ),
+        aliases: [],
       ),
     };
     final photo = {
@@ -48,20 +51,20 @@ void main() {
         {'id': 'rice', 'grams': 150, 'confidence': .7},
       ],
     };
-    expect(calculatePhotoNutrition(photo, catalog)?.calories, 195);
+    expect(FoodRagEngine.composePhoto(photo, catalog)?.calories, 195);
     expect(
-      calculatePhotoNutrition(photo, catalog)?.details,
+      FoodRagEngine.composePhoto(photo, catalog)?.details,
       contains('por confirmar'),
     );
     expect(
-      calculatePhotoNutrition(photo, catalog)?.source,
+      FoodRagEngine.composePhoto(photo, catalog)?.source,
       startsWith('Estimación'),
     );
     expect(
-      calculatePhotoNutrition(photo, catalog)?.serving,
+      FoodRagEngine.composePhoto(photo, catalog)?.serving,
       'porción estimada',
     );
-    expect(calculatePhotoNutrition(photo, const {}), isNull);
+    expect(FoodRagEngine.composePhoto(photo, const {}), isNull);
   });
   test(
     'recalculates nutrition from the catalog basis without rounding first',
@@ -213,13 +216,10 @@ Proteínas 6 3 g
   );
 
   test(
-    'calculatePhotoNutrition builds structured FoodIngredient items and flags condiments',
+    'composePhoto builds structured FoodIngredient items and flags condiments',
     () async {
-      final catalog = {
-        for (final kv in (await FoodSearchService.loadCatalog()).entries)
-          kv.key: kv.value.food,
-      };
-      final estimated = calculatePhotoNutrition({
+      final catalog = await FoodSearchService.loadCatalog();
+      final estimated = FoodRagEngine.composePhoto({
         'name': 'Arroz chaufa de pollo',
         'ingredients': [
           {'id': 'rice', 'grams': 200, 'confidence': 0.94},

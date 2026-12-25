@@ -3,19 +3,55 @@ import path from 'node:path';
 
 const root = process.cwd();
 const catalogPath = path.join(root, 'HelpyFlutter', 'assets', 'nutrition_catalog.json');
-const edgeCatalogPath = path.join(root, 'supabase', 'functions', 'analyze-food', 'catalog.json');
-const ragPath = path.join(root, 'HelpyFlutter', 'lib', 'services', 'food_rag_engine.dart');
+const catalogCopies = [
+  path.join(root, 'supabase', 'functions', 'analyze-food', 'catalog.json'),
+  path.join(root, 'photo-api', 'catalog.json'),
+];
+const dishesPath = path.join(root, 'HelpyFlutter', 'assets', 'nutrition_dishes.json');
 const exercisesDir = path.join(root, 'HelpyFlutter', 'assets', 'exercises');
 const exercisesJsonPath = path.join(root, 'HelpyFlutter', 'assets', 'exercises.json');
 
-const catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
-const edgeCatalog = JSON.parse(fs.readFileSync(edgeCatalogPath, 'utf8'));
-const catalogIds = new Set(catalog.map((f) => f.id));
+// El catálogo de la app es el original: con --sync se copia a los servidores.
+const catalogText = fs.readFileSync(catalogPath, 'utf8');
+if (process.argv.includes('--sync')) {
+  for (const copy of catalogCopies) fs.writeFileSync(copy, catalogText);
+}
+const catalogSynced = catalogCopies.every((copy) => fs.readFileSync(copy, 'utf8') === catalogText);
+const catalog = JSON.parse(catalogText);
+const byId = new Map(catalog.map((f) => [f.id, f]));
+const dishes = JSON.parse(fs.readFileSync(dishesPath, 'utf8'));
+const dishIds = new Set(dishes.map((d) => d.id));
 
-const ragSrc = fs.readFileSync(ragPath, 'utf8');
-const dishMatches = [...ragSrc.matchAll(/\bid:\s*'([^']+)'/g)].map((m) => m[1]);
-const foodIdMatches = [...ragSrc.matchAll(/foodId:\s*'([^']+)'/g)].map((m) => m[1]);
-const missingFoodIds = [...new Set(foodIdMatches.filter((id) => !catalogIds.has(id)))];
+// Cada plato usa alimentos visibles con peso, y cada repetido apunta a uno real.
+const missingFoodIds = new Set();
+for (const dish of dishes) {
+  for (const [id, grams] of Object.entries(dish.ingredients)) {
+    const food = byId.get(id);
+    if (!food || food.same || food.serving === 'porción' || !(grams > 0)) {
+      missingFoodIds.add(`${dish.id}: ${id}`);
+    }
+  }
+}
+for (const { id, same } of catalog) {
+  if (!same) continue;
+  const target = byId.get(same);
+  if (same.startsWith('dish:') ? !dishIds.has(same.slice(5)) : !target || target.same) {
+    missingFoodIds.add(`${id}: ${same}`);
+  }
+}
+
+// Un mismo nombre no puede llevar a dos alimentos.
+const owners = new Map();
+const repeatedNames = [];
+const norm = (s) =>
+  s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+for (const item of [...catalog.filter((f) => !f.same), ...dishes.map((d) => ({ ...d, id: `dish:${d.id}` }))]) {
+  for (const name of [item.name, ...item.aliases]) {
+    const key = norm(name);
+    if (owners.has(key) && owners.get(key) !== item.id) repeatedNames.push(`${name}: ${owners.get(key)}, ${item.id}`);
+    else owners.set(key, item.id);
+  }
+}
 
 // Check Atwater sanity on catalog (fiber-adjusted: 4P + 4*(C-F) + 2*F + 9G)
 let atwaterOutliers = 0;
@@ -93,12 +129,12 @@ if (fs.existsSync(barcodesPath)) {
 
 console.log(JSON.stringify({
   catalogCount: catalog.length,
-  edgeCatalogCount: edgeCatalog.length,
-  catalogSynced: catalog.length === edgeCatalog.length,
+  visibleFoodCount: catalog.filter((f) => !f.same).length,
+  catalogSynced,
   atwaterOutliers,
-  compoundDishCount: dishMatches.length,
-  totalIngredientRefs: foodIdMatches.length,
-  missingFoodIds,
+  dishCount: dishes.length,
+  missingFoodIds: [...missingFoodIds],
+  repeatedNames,
   barcodeCount,
   invalidBarcodes,
   barcodeAtwaterOutliers,
@@ -109,3 +145,13 @@ console.log(JSON.stringify({
   missingWebpCount: missingWebp.length,
   missingWebpSample: missingWebp.slice(0, 10),
 }, null, 2));
+
+if (
+  !catalogSynced ||
+  missingFoodIds.size > 0 ||
+  repeatedNames.length > 0 ||
+  invalidBarcodes > 0 ||
+  duplicateBarcodes > 0
+) {
+  process.exitCode = 1;
+}

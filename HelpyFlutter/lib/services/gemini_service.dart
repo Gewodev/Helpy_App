@@ -7,6 +7,7 @@ import '../models/training_set.dart';
 import '../models/user_profile.dart';
 import '../models/workout_routine.dart';
 import 'connectivity_service.dart';
+import 'food_rag_engine.dart';
 import 'food_search_service.dart';
 
 class GeminiService {
@@ -216,9 +217,15 @@ class GeminiService {
     );
   }
 
+  /// Avisa al servidor de que esta versión conoce el catálogo ampliado.
+  /// Va en la dirección y no en una cabecera para no exigir otro permiso CORS.
+  static Uri _withCatalogVersion(Uri uri) =>
+      uri.replace(queryParameters: {...uri.queryParameters, 'catalog': '2'});
+
   Future<FoodResult?> analyzeFoodImage(Uint8List bytes, String mimeType) async {
-    final uri = _uri;
-    if (uri == null) throw StateError('Estimación de platos no configurada');
+    final base = _uri;
+    if (base == null) throw StateError('Estimación de platos no configurada');
+    final uri = _withCatalogVersion(base);
     if (mimeType != 'image/jpeg' && mimeType != 'image/png') {
       throw const FormatException('Elige una imagen JPG o PNG.');
     }
@@ -230,7 +237,7 @@ class GeminiService {
         : _supabaseFnUri;
     final response = await _postWithFailover(
       primary: uri,
-      fallback: fallback,
+      fallback: fallback == null ? null : _withCatalogVersion(fallback),
       contentType: mimeType,
       body: bytes,
       task: 'estimate',
@@ -276,10 +283,38 @@ class GeminiService {
       );
     }
     if (json is! Map<String, dynamic>) return null;
-    final catalog = await _loadCatalog();
-    return calculatePhotoNutrition(json, {
-      for (final item in catalog.entries) item.key: item.value.food,
-    });
+    return FoodRagEngine.composePhoto(json, await _loadCatalog());
+  }
+
+  /// La app tiene servidor para interpretar texto con IA.
+  bool get canEstimateText => _workerSibling('estimate') != null;
+
+  /// Interpreta con IA una descripción que el motor del teléfono no entendió
+  /// del todo. Devuelve `null` si el servidor no puede (sin conexión, sin cupo
+  /// o versión anterior): la respuesta del teléfono sigue siendo válida.
+  Future<FoodResult?> analyzeMealText(String text) async {
+    final uri = _workerSibling('estimate');
+    final clean = text.trim();
+    if (uri == null || clean.length < 2 || clean.length > 600) return null;
+    try {
+      final response = await (_client ??= http.Client())
+          .post(
+            _withCatalogVersion(uri),
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({'text': clean}),
+          )
+          .timeout(const Duration(seconds: 15));
+      if (response.statusCode != 200) return null;
+      final json = jsonDecode(utf8.decode(response.bodyBytes));
+      if (json is! Map<String, dynamic>) return null;
+      return FoodRagEngine.composePhoto(
+        json,
+        await _loadCatalog(),
+        source: 'Estimación con IA',
+      );
+    } on Exception {
+      return null;
+    }
   }
 
   /// OCR fallback via Gemini Vision when on-device ML Kit cannot read a nutrition label.
@@ -433,128 +468,6 @@ class GeminiService {
     }
     return parseRoutineTextOffline(clean);
   }
-}
-
-FoodResult? calculatePhotoNutrition(
-  Map<String, dynamic> data,
-  Map<String, FoodResult> catalog,
-) {
-  final name = data['name'];
-  final parts = data['ingredients'];
-  if (name is! String ||
-      name.trim().isEmpty ||
-      name.length > 100 ||
-      parts is! List ||
-      parts.isEmpty ||
-      parts.length > 8) {
-    return null;
-  }
-  var kcal = 0.0, proteins = 0.0, carbs = 0.0, fat = 0.0, total = 0.0;
-  final description = <String>[];
-  final structuredIngredients = <FoodIngredient>[];
-  const condimentIds = <String>{
-    'salsa_soya',
-    'kion',
-    'aji_amarillo',
-    'rocoto',
-    'culantro',
-    'albahaca',
-    'lemon_juice',
-    'mayonesa_ligera',
-    'olive_oil',
-    'aceituna',
-    'aceite_ajonjoli',
-    'tomato_sauce',
-    'honey',
-    'butter',
-    'salsa_criolla',
-    'salsa_huancaina',
-    'salsa_ocopa',
-    'sugar',
-  };
-  for (final part in parts) {
-    if (part is! Map) return null;
-    final id = part['id'];
-    final amount = part['grams'];
-    final confidence = part['confidence'];
-    final food = catalog[id];
-    if (food == null ||
-        food.serving == 'porción' ||
-        amount is! num ||
-        !amount.isFinite ||
-        amount < 1 ||
-        amount > 900 ||
-        confidence is! num ||
-        !confidence.isFinite ||
-        confidence < 0 ||
-        confidence > 1) {
-      return null;
-    }
-    final grams = amount.toDouble();
-    final factor = grams / 100.0;
-    final partKcal = (food.calories * factor).round();
-    final needsConfirm = confidence < .75;
-    kcal += food.calories * factor;
-    proteins += food.protein * factor;
-    carbs += food.carbs * factor;
-    fat += food.fat * factor;
-    total += grams;
-    description.add(
-      '${food.name} · ${grams.round()} g · $partKcal kcal${needsConfirm ? ' (por confirmar)' : ''}',
-    );
-    structuredIngredients.add(
-      FoodIngredient(
-        name: food.name,
-        grams: grams,
-        caloriesPer100g: food.calories,
-        proteinPer100g: food.protein,
-        carbsPer100g: food.carbs,
-        fatPer100g: food.fat,
-        role: condimentIds.contains(id) ? 'Condimento' : 'Ingrediente',
-        needsConfirmation: needsConfirm,
-      ),
-    );
-  }
-  if (total > 1500) return null;
-  const allowedUnits = <String>{
-    'unidad',
-    'rebanada',
-    'porcion',
-    'plato',
-    'vaso',
-    'taza',
-  };
-  final rawCount = data['servingCount'];
-  final detectedCount = rawCount is num && rawCount.isFinite
-      ? rawCount.toInt().clamp(1, 12)
-      : 1;
-  final rawUnit = (data['servingUnit'] as String? ?? 'porcion')
-      .toLowerCase()
-      .replaceAll('ó', 'o')
-      .trim();
-  final detectedUnit = allowedUnits.contains(rawUnit) ? rawUnit : 'porcion';
-  final servingLabel = detectedCount > 1
-      ? '$detectedCount ${detectedUnit == 'porcion'
-            ? 'porciones'
-            : detectedUnit == 'unidad'
-            ? 'unidades'
-            : '${detectedUnit}s'}'
-      : (detectedUnit == 'porcion' ? 'porción estimada' : '1 $detectedUnit');
-  return FoodResult(
-    name: name.trim(),
-    serving: servingLabel,
-    source: 'Estimación por foto',
-    details: description.join('\n'),
-    description:
-        'Plato compuesto estimado desde tu foto (total visible). Ajusta los gramos o excluye cualquier ingrediente y condimento antes de guardar.',
-    detectedCount: detectedCount,
-    detectedUnit: detectedUnit,
-    ingredients: List<FoodIngredient>.unmodifiable(structuredIngredients),
-    calories: kcal,
-    protein: proteins,
-    carbs: carbs,
-    fat: fat,
-  );
 }
 
 WorkoutRoutine? parseAiRoutine(

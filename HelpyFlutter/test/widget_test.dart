@@ -196,14 +196,14 @@ void main() {
       final fields = find.byType(TextFormField);
       await tester.enterText(fields.at(0), 'Menú de prueba');
       await tester.enterText(fields.at(1), '412');
-      final slotButton = find.byTooltip('Momento del día');
-      await tester.ensureVisible(slotButton);
-      await tester.pumpAndSettle();
-      await tester.tap(slotButton);
-      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Desayuno'),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(find.text('Desayuno'));
       await tester.pumpAndSettle();
-      final saveButton = find.textContaining('Agregar a');
+      final saveButton = find.text('Agregar comida');
       await tester.ensureVisible(saveButton);
       await tester.tap(saveButton);
       await tester.pumpAndSettle();
@@ -343,7 +343,7 @@ void main() {
       );
       expect(find.text('Valores de la porción'), findsOneWidget);
       expect(find.text('Calidad nutricional'), findsNothing);
-      expect(find.textContaining('160'), findsWidgets);
+      expect(find.text('272 kcal'), findsOneWidget);
       expect(find.text('Ajustar valores'), findsNothing);
       expect(find.textContaining('USDA'), findsNothing);
       expect(find.textContaining('Open Food Facts'), findsNothing);
@@ -1097,11 +1097,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('261 kcal'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Momento del día'));
+      await tester.ensureVisible(find.text('Almuerzo'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Almuerzo'));
       await tester.pumpAndSettle();
-      final addBtn = find.text('Agregar a Almuerzo');
+      final addBtn = find.text('Agregar comida');
       await tester.ensureVisible(addBtn);
       await tester.tap(addBtn);
       await tester.pumpAndSettle();

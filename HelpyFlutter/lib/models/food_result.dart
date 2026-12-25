@@ -1,5 +1,6 @@
 class FoodIngredient {
   const FoodIngredient({
+    this.foodId,
     required this.name,
     required this.grams,
     required this.caloriesPer100g,
@@ -10,6 +11,8 @@ class FoodIngredient {
     this.needsConfirmation = false,
   });
 
+  /// Identificador del catálogo, cuando el ingrediente viene de él.
+  final String? foodId;
   final String name;
   final double grams;
   final double caloriesPer100g;
@@ -24,7 +27,45 @@ class FoodIngredient {
   double carbsFor(double g) => carbsPer100g * (g / 100.0);
   double fatFor(double g) => fatPer100g * (g / 100.0);
 
+  FoodIngredient withGrams(double value) => FoodIngredient(
+    foodId: foodId,
+    name: name,
+    grams: value,
+    caloriesPer100g: caloriesPer100g,
+    proteinPer100g: proteinPer100g,
+    carbsPer100g: carbsPer100g,
+    fatPer100g: fatPer100g,
+    role: role,
+    needsConfirmation: needsConfirmation,
+  );
+
+  /// Cantidad revisada por la persona: ya no queda por confirmar.
+  FoodIngredient confirmed(double value) => FoodIngredient(
+    foodId: foodId,
+    name: name,
+    grams: value,
+    caloriesPer100g: caloriesPer100g,
+    proteinPer100g: proteinPer100g,
+    carbsPer100g: carbsPer100g,
+    fatPer100g: fatPer100g,
+    role: role,
+  );
+
+  /// El mismo ingrediente marcado para que la persona lo revise.
+  FoodIngredient toConfirm() => FoodIngredient(
+    foodId: foodId,
+    name: name,
+    grams: grams,
+    caloriesPer100g: caloriesPer100g,
+    proteinPer100g: proteinPer100g,
+    carbsPer100g: carbsPer100g,
+    fatPer100g: fatPer100g,
+    role: role,
+    needsConfirmation: true,
+  );
+
   Map<String, Object?> toJson() => {
+    if (foodId != null) 'id': foodId,
     'name': name,
     'grams': grams,
     'kcal100': caloriesPer100g,
@@ -53,6 +94,7 @@ class FoodIngredient {
       return null;
     }
     return FoodIngredient(
+      foodId: raw['id'] is String ? raw['id'] as String : null,
       name: name.trim(),
       grams: grams.toDouble().clamp(0.1, 10000),
       caloriesPer100g: kcal.toDouble().clamp(0, 1000),
@@ -88,6 +130,20 @@ class FoodServingUnit {
 String? openFoodFactsImageUrl(String? rawBarcode) => null;
 
 class FoodResult {
+  /// Identificador del catálogo (`rice`) o del plato (`dish:lomo_saltado`).
+  final String? id;
+
+  /// Grupo del catálogo: frutas, carnes, bebidas…
+  final String? group;
+
+  /// Medidas caseras en gramos (o ml), de la más habitual a la menos.
+  final Map<String, double> portions;
+
+  /// Alimento principal cuando esta fila es un repetido que no se muestra.
+  final String? sameAs;
+
+  /// Palabras de la descripción que no se pudieron identificar.
+  final List<String> unresolved;
   final String name;
   final String? brand;
   final String? serving;
@@ -106,6 +162,11 @@ class FoodResult {
   final double fat;
 
   const FoodResult({
+    this.id,
+    this.group,
+    this.portions = const {},
+    this.sameAs,
+    this.unresolved = const [],
     required this.name,
     this.brand,
     this.serving,
@@ -123,6 +184,21 @@ class FoodResult {
     required this.carbs,
     required this.fat,
   });
+
+  /// Los valores nutricionales son por 100 g o 100 ml.
+  bool get isPerWeight => serving == '100 g' || serving == '100 ml';
+
+  FoodIngredient asIngredient(double grams, {String role = 'Ingrediente'}) =>
+      FoodIngredient(
+        foodId: id,
+        name: name,
+        grams: grams,
+        caloriesPer100g: calories,
+        proteinPer100g: protein,
+        carbsPer100g: carbs,
+        fatPer100g: fat,
+        role: role,
+      );
 
   static FoodResult? fromEstimate(Map<String, dynamic> json, String source) {
     final name = json['name'];
@@ -176,11 +252,22 @@ String _unitNorm(String raw) => raw
     .replaceAll('ú', 'u')
     .replaceAll('ñ', 'n');
 
-/// Resolves coherent measurement units per food item:
-/// - Eggs, bread, whole fruits, crackers, chicken pieces -> `unidad` + `gramos`
-/// - Juices, milk, beverages, yogurts (liquid) -> `vaso (250 ml)` + `ml`
-/// - Oils, butter, honey, sugar -> `cucharada` + `gramos`
-/// - Rice, oats, quinoa, stews, compound dishes -> `porción` + `gramos` (NEVER `unidad`)
+const _unitIds = {'cucharada': 'cda', 'cucharadita': 'cdta'};
+
+FoodServingUnit _unitFromPortion(String key, double grams) => FoodServingUnit(
+  id: _unitIds[key] ?? _unitNorm(key).replaceAll(' ', '_'),
+  label: '${key[0].toUpperCase()}${key.substring(1)}',
+  grams: grams,
+  step: const {'taza', 'plato', 'porción', 'vaso', 'unidad'}.contains(key)
+      ? 0.5
+      : 1,
+);
+
+/// Medidas para registrar un alimento, con la casera más habitual primero y
+/// los gramos (o ml) al final.
+///
+/// Los alimentos del catálogo traen sus propias medidas; el resto (productos
+/// con código de barras, registros antiguos) usa medidas según su nombre.
 List<FoodServingUnit> resolveCoherentUnits(FoodResult? food) {
   if (food == null) {
     return const [
@@ -194,26 +281,36 @@ List<FoodServingUnit> resolveCoherentUnits(FoodResult? food) {
       ),
     ];
   }
+  if (food.portions.isNotEmpty && food.ingredients.isEmpty) {
+    final liquid = food.serving == '100 ml';
+    final first = food.portions.values.first;
+    return [
+      for (final p in food.portions.entries) _unitFromPortion(p.key, p.value),
+      FoodServingUnit(
+        id: liquid ? 'ml' : 'g',
+        label: liquid ? 'ml' : 'Gramos',
+        grams: 1,
+        step: first < 40 ? 5 : (liquid ? 50 : 25),
+        isWeight: true,
+      ),
+    ];
+  }
   final n = _unitNorm('${food.name} ${food.brand ?? ''}');
+  // Solo es bebida si el nombre empieza por ella: "Arroz con leche" y "Café con
+  // pan" se comen por porción.
   final isLiquid =
       food.serving == '100 ml' ||
+      (food.group == 'bebidas' && food.ingredients.isNotEmpty) ||
       RegExp(
-        r'\b(jugo|batido|licuado|leche|agua|gaseosa|nectar|refresco|chicha|emoliente|te|cafe|infusion|bebida|avena bebe|yogurt bebible)\b',
-      ).hasMatch(n);
+            r'^(jugo|batido|licuado|smoothie|leche|agua|gaseosa|nectar|refresco|limonada|chicha|emoliente|te|cafe|infusion|mate|bebida|avena bebe|yogurt bebible|yogur bebible)\b',
+          ).hasMatch(n) &&
+          !RegExp(
+            r'\b(polvo|molido|condensada|instantaneo|pan|torta|galletas?|y)\b|,',
+          ).hasMatch(n);
   if (isLiquid && food.ingredients.isEmpty) {
     return const [
-      FoodServingUnit(
-        id: 'vaso',
-        label: 'Vaso (250 ml)',
-        grams: 250,
-        step: 0.5,
-      ),
-      FoodServingUnit(
-        id: 'taza',
-        label: 'Taza (200 ml)',
-        grams: 200,
-        step: 0.5,
-      ),
+      FoodServingUnit(id: 'vaso', label: 'Vaso', grams: 250, step: 0.5),
+      FoodServingUnit(id: 'taza', label: 'Taza', grams: 200, step: 0.5),
       FoodServingUnit(
         id: 'ml',
         label: 'ml',
@@ -347,12 +444,7 @@ List<FoodServingUnit> resolveCoherentUnits(FoodResult? food) {
   }
 
   return [
-    FoodServingUnit(
-      id: 'porcion',
-      label: 'Porción',
-      grams: food.serving == '100 g' ? 100 : 100,
-      step: 0.5,
-    ),
+    FoodServingUnit(id: 'porcion', label: 'Porción', grams: 100, step: 0.5),
     const FoodServingUnit(
       id: 'g',
       label: 'Gramos',

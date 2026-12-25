@@ -27,6 +27,7 @@ import 'package:helpy_flutter/screens/create_routine_screen.dart';
 import 'package:helpy_flutter/screens/email_code_screen.dart';
 import 'package:helpy_flutter/screens/exercise_library.dart';
 import 'package:helpy_flutter/screens/habit_detail_screen.dart';
+import 'package:helpy_flutter/screens/food_editor.dart';
 import 'package:helpy_flutter/screens/login_screen.dart';
 import 'package:helpy_flutter/screens/main_shell.dart';
 import 'package:helpy_flutter/screens/onboarding_screen.dart';
@@ -36,6 +37,7 @@ import 'package:helpy_flutter/screens/search_screen.dart';
 import 'package:helpy_flutter/screens/welcome_screen.dart';
 import 'package:helpy_flutter/screens/workout_screen.dart';
 import 'package:helpy_flutter/services/cloud_backup.dart';
+import 'package:helpy_flutter/services/food_rag_engine.dart';
 import 'package:helpy_flutter/services/food_search_service.dart';
 import 'package:helpy_flutter/services/health_service.dart';
 import 'package:helpy_flutter/theme/app_theme.dart';
@@ -334,6 +336,50 @@ final List<_Shot> _shots = [
     empty: false,
     act: null,
   ),
+  for (final (name, query) in const [
+    ('buscar-arroz', 'arroz'),
+    ('buscar-comida', '2 huevos con palta y café con leche'),
+    ('buscar-marca', 'gloria'),
+  ])
+    (
+      name: name,
+      home: SearchScreen(day: DateTime.now()),
+      empty: false,
+      act: (t) async {
+        await t.enterText(find.byType(TextField).first, query);
+        await t.pump(const Duration(milliseconds: 300));
+        await t.runAsync(FoodSearchService.loadVerifiedBarcodes);
+      },
+    ),
+  for (final (name, query) in const [
+    ('alimento', 'palta'),
+    ('plato', 'lomo saltado'),
+  ])
+    (name: name, home: _EditorFor(query), empty: false, act: null),
+  (
+    name: 'plato-abajo',
+    home: const _EditorFor('lomo saltado'),
+    empty: false,
+    act: (t) => _scroll(t, 700),
+  ),
+  (
+    name: 'ingrediente',
+    home: const _EditorFor('lomo saltado'),
+    empty: false,
+    act: (t) async {
+      await _scroll(t, 500);
+      await t.pump(const Duration(milliseconds: 300));
+      await t.tap(find.byTooltip(RegExp('^Opciones para')).first);
+      await t.pump(const Duration(milliseconds: 600));
+      await _tapText(t, 'Editar cantidad');
+    },
+  ),
+  (
+    name: 'crear-alimento',
+    home: FoodEditor(day: DateTime.now()),
+    empty: false,
+    act: null,
+  ),
   (name: 'bienvenida', home: const WelcomeScreen(), empty: true, act: null),
   (name: 'entrar', home: const LoginScreen(), empty: true, act: null),
   (name: 'registro', home: const RegisterScreen(), empty: true, act: null),
@@ -372,6 +418,25 @@ final List<_Shot> _shots = [
   ),
   (name: 'ejercicios', home: const ExerciseLibrary(), empty: false, act: null),
 ];
+
+/// Editor abierto con lo primero que encuentra la búsqueda local.
+class _EditorFor extends StatelessWidget {
+  const _EditorFor(this.query);
+
+  final String query;
+
+  @override
+  Widget build(BuildContext context) {
+    final catalog = FoodSearchService.catalogNow!;
+    return FoodEditor(
+      day: _now,
+      food: FoodSearchService.localSearch(query, [
+        ...FoodRagEngine.catalogDishes(catalog),
+        ...catalog.values,
+      ]).first,
+    );
+  }
+}
 
 void main() {
   final out = Directory(

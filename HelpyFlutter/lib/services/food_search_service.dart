@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../database/database_helper.dart';
 import '../models/food_result.dart';
+import 'dish_book.dart';
+import 'food_text_parser.dart' show isTypoOf;
 import 'gemini_service.dart';
 
 String? normalizeRetailBarcode(String value, {bool upce = false}) {
@@ -32,7 +34,20 @@ String? normalizeRetailBarcode(String value, {bool upce = false}) {
   }
   if (sum % 10 != 0) return null;
   if (code.length == 12) return '0$code';
+  // Un GTIN-14 de caja (indicador 1 a 8) lleva dentro el código de la unidad,
+  // que es el que se vende y el que conocen los catálogos.
+  if (code.length == 14 && RegExp('^[0-8]').hasMatch(code)) {
+    return _withCheckDigit(code.substring(1, 13));
+  }
   return code;
+}
+
+String _withCheckDigit(String body) {
+  var sum = 0;
+  for (var i = 0; i < body.length; i++) {
+    sum += (body.codeUnitAt(i) - 48) * ((body.length - i).isOdd ? 3 : 1);
+  }
+  return '$body${(10 - sum % 10) % 10}';
 }
 
 /// Maps a normalized GTIN-13 GS1 country prefix to its ISO-3166-1 alpha-2 region.
@@ -417,6 +432,11 @@ class FoodSearchService {
   static Future<Map<String, ({FoodResult food, List<String> aliases})>>?
   _catalog;
   static Map<String, ({FoodResult food, List<String> aliases})>? _catalogData;
+
+  /// Catálogo ya leído, o `null` si todavía se está cargando.
+  static Map<String, ({FoodResult food, List<String> aliases})>?
+  get catalogNow => _catalogData;
+
   static Future<Map<String, ({FoodResult food, List<String> aliases})>>
   loadCatalog() {
     final cached = _catalogData;
@@ -435,10 +455,18 @@ class FoodSearchService {
       );
       final rows = (jsonDecode(utf8.decode(bytes)) as List)
           .cast<Map<String, dynamic>>();
+      await DishBook.load();
       final data = {
         for (final row in rows)
           row['id'] as String: (
             food: FoodResult(
+              id: row['id'] as String,
+              group: row['group'] as String?,
+              sameAs: row['same'] as String?,
+              portions: {
+                for (final p in (row['portions'] as Map? ?? const {}).entries)
+                  p.key as String: (p.value as num).toDouble(),
+              },
               name: row['name'] as String,
               source: row['source'] as String? ?? 'Catálogo local',
               serving: row['serving'] as String? ?? '100 g',
@@ -465,36 +493,85 @@ class FoodSearchService {
     }
   }
 
+  /// Puesto de un resultado que solo coincide corrigiendo la escritura.
+  static const typoRank = 9;
+
+  /// Busca por nombre y alias sin conexión, del parecido más exacto al menos.
   static List<FoodResult> localSearch(
     String query,
     Iterable<({FoodResult food, List<String> aliases})> catalog,
+  ) => [for (final row in rankedSearch(query, catalog)) row.food];
+
+  /// Igual que [localSearch], con el puesto de cada resultado: 0 es el nombre
+  /// exacto y [typoRank] una corrección.
+  static List<({FoodResult food, int rank})> rankedSearch(
+    String query,
+    Iterable<({FoodResult food, List<String> aliases})> catalog,
   ) {
+    final visible = catalog.where((row) => row.food.sameAs == null);
     final input = normalizeQuery(query);
-    if (input.isEmpty) return catalog.map((row) => row.food).toList();
+    if (input.isEmpty) {
+      return [for (final row in visible) (food: row.food, rank: 0)];
+    }
     final terms = input.split(' ');
     final matches = <({FoodResult food, int rank, int position})>[];
+    final rest = <({FoodResult food, List<String> names, int position})>[];
     var position = 0;
-    for (final row in catalog) {
+    for (final row in visible) {
       final names =
           _catalogNormCache[row.food.name] ??
           [row.food.name, ...row.aliases].map(normalizeQuery).toList();
-      final rank = names.contains(input)
-          ? 0
-          : names.any((name) => name.startsWith(input))
-          ? 1
-          : terms.every((term) => names.any((name) => name.contains(term)))
-          ? 2
-          : null;
+      final rank = _nameRank(input, terms, names);
       if (rank != null) {
         matches.add((food: row.food, rank: rank, position: position));
+      } else {
+        rest.add((food: row.food, names: names, position: position));
       }
       position++;
+    }
+    if (matches.isEmpty) {
+      // Sin coincidencias: tolera errores de tipeo ("brocli", "pachamanka").
+      for (final row in rest) {
+        final close = row.names.any((name) {
+          final words = name.split(' ');
+          return terms.every((t) => words.any((w) => isTypoOf(t, w)));
+        });
+        if (close) {
+          matches.add((food: row.food, rank: typoRank, position: row.position));
+        }
+      }
     }
     matches.sort((a, b) {
       final order = a.rank.compareTo(b.rank);
       return order == 0 ? a.position.compareTo(b.position) : order;
     });
-    return matches.map((row) => row.food).toList();
+    return [for (final row in matches) (food: row.food, rank: row.rank)];
+  }
+
+  static int? _nameRank(String input, List<String> terms, List<String> names) {
+    if (names.contains(input)) return 0;
+    int? best;
+    for (var i = 0; i < names.length; i++) {
+      final name = names[i];
+      final int rank;
+      if (name.startsWith(input)) {
+        rank = i == 0 ? 1 : 2;
+      } else {
+        final words = name.split(' ');
+        if (terms.every((t) => words.any((w) => w.startsWith(t)))) {
+          rank = i == 0 ? 3 : 4;
+        } else if (terms.every((t) => t.length > 3 && name.contains(t))) {
+          rank = 5;
+        } else {
+          continue;
+        }
+      }
+      if (best == null || rank < best) best = rank;
+    }
+    if (best != null) return best;
+    // Términos repartidos entre el nombre y sus alias ("palta aguacate").
+    final words = {for (final name in names) ...name.split(' ')};
+    return terms.every((t) => words.any((w) => w.startsWith(t))) ? 6 : null;
   }
 
   static String normalizeQuery(String value) {
@@ -861,156 +938,6 @@ class FoodSearchService {
       protein: 0.0,
       carbs: 6.0,
       fat: 0.0,
-      source: 'Catálogo verificado PE',
-    ),
-    '7622210449283': FoodResult(
-      name: 'Galletas Oreo Original',
-      brand: 'Oreo',
-      serving: '100 g',
-      calories: 472,
-      protein: 5.0,
-      carbs: 69.0,
-      fat: 19.5,
-      source: 'Catálogo verificado PE',
-    ),
-    '7750670000185': FoodResult(
-      name: 'Galletas Soda Field',
-      brand: 'Field',
-      serving: '100 g',
-      calories: 438,
-      protein: 9.4,
-      carbs: 72.0,
-      fat: 12.5,
-      source: 'Catálogo verificado PE',
-    ),
-    '7750670000222': FoodResult(
-      name: 'Galletas Vainilla Field',
-      brand: 'Field',
-      serving: '100 g',
-      calories: 456,
-      protein: 6.8,
-      carbs: 73.0,
-      fat: 15.2,
-      source: 'Catálogo verificado PE',
-    ),
-    '7750670002011': FoodResult(
-      name: 'Galletas Coronita Chocolate',
-      brand: 'Field',
-      serving: '100 g',
-      calories: 488,
-      protein: 5.8,
-      carbs: 68.0,
-      fat: 21.5,
-      source: 'Catálogo verificado PE',
-    ),
-    '7750243000147': FoodResult(
-      name: 'Galletas Morochas',
-      brand: 'Nestlé',
-      serving: '100 g',
-      calories: 500,
-      protein: 6.2,
-      carbs: 65.0,
-      fat: 24.0,
-      source: 'Catálogo verificado PE',
-    ),
-    '7750885000017': FoodResult(
-      name: 'Galletas Rellenitas Chocolate',
-      brand: 'GN',
-      serving: '100 g',
-      calories: 482,
-      protein: 5.4,
-      carbs: 70.0,
-      fat: 20.0,
-      source: 'Catálogo verificado PE',
-    ),
-    '7622210615015': FoodResult(
-      name: 'Galletas Club Social Original',
-      brand: 'Nabisco',
-      serving: '100 g',
-      calories: 462,
-      protein: 7.7,
-      carbs: 65.4,
-      fat: 19.2,
-      source: 'Catálogo verificado PE',
-    ),
-    '7622210615053': FoodResult(
-      name: 'Galletas Ritz',
-      brand: 'Nabisco',
-      serving: '100 g',
-      calories: 495,
-      protein: 7.5,
-      carbs: 63.0,
-      fat: 24.0,
-      source: 'Catálogo verificado PE',
-    ),
-    '7751271001052': FoodResult(
-      name: 'Mermelada de fresa',
-      brand: 'Gloria',
-      serving: '100 g',
-      calories: 256,
-      protein: 0.4,
-      carbs: 63.5,
-      fat: 0.1,
-      source: 'Catálogo verificado PE',
-    ),
-    '7750643000105': FoodResult(
-      name: 'Mermelada de fresa',
-      brand: 'A-1',
-      serving: '100 g',
-      calories: 255,
-      protein: 0.4,
-      carbs: 63.0,
-      fat: 0.1,
-      source: 'Catálogo verificado PE',
-    ),
-    '7751271000017': FoodResult(
-      name: 'Leche evaporada entera (etiqueta azul)',
-      brand: 'Gloria',
-      serving: '100 ml',
-      calories: 132,
-      protein: 6.3,
-      carbs: 10.2,
-      fat: 7.5,
-      source: 'Catálogo verificado PE',
-    ),
-    '7751271000048': FoodResult(
-      name: 'Leche evaporada light (etiqueta roja)',
-      brand: 'Gloria',
-      serving: '100 ml',
-      calories: 92,
-      protein: 6.5,
-      carbs: 10.4,
-      fat: 2.8,
-      source: 'Catálogo verificado PE',
-    ),
-    '7751271003568': FoodResult(
-      name: 'Yogurt bebible de fresa',
-      brand: 'Gloria',
-      serving: '100 ml',
-      calories: 74,
-      protein: 2.7,
-      carbs: 12.2,
-      fat: 1.6,
-      source: 'Catálogo verificado PE',
-    ),
-    '7750243002561': FoodResult(
-      name: 'Chocolate Sublime Clásico',
-      brand: 'Nestlé',
-      serving: '100 g',
-      calories: 545,
-      protein: 10.0,
-      carbs: 48.0,
-      fat: 35.0,
-      source: 'Catálogo verificado PE',
-    ),
-    '7750243000413': FoodResult(
-      name: 'Milo en polvo',
-      brand: 'Nestlé',
-      serving: '100 g',
-      calories: 416,
-      protein: 11.5,
-      carbs: 67.0,
-      fat: 10.5,
       source: 'Catálogo verificado PE',
     ),
     '7751271027526': FoodResult(
@@ -1741,6 +1668,206 @@ class FoodSearchService {
       protein: 2.8,
       carbs: 14.1,
       fat: 2.4,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750727005835': FoodResult(
+      name: 'Salmas clásicas',
+      brand: 'Sanissimo',
+      serving: '100 g',
+      calories: 394.7,
+      protein: 7.9,
+      carbs: 64.1,
+      fat: 4.7,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750168001694': FoodResult(
+      name: 'Galletas Club Social integral',
+      brand: 'Nabisco',
+      serving: '100 g',
+      calories: 423,
+      protein: 7.7,
+      carbs: 65.4,
+      fat: 15.4,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750151008150': FoodResult(
+      name: 'Leche evaporada light',
+      brand: 'Laive',
+      serving: '100 ml',
+      calories: 98,
+      protein: 6,
+      carbs: 9.6,
+      fat: 4,
+      source: 'Catálogo verificado PE',
+    ),
+    '7754487121415': FoodResult(
+      name: 'Salsa de soya',
+      brand: 'Aji-No-Sillao',
+      serving: '100 ml',
+      calories: 53.3,
+      protein: 4,
+      carbs: 6.7,
+      fat: 0,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750243067997': FoodResult(
+      name: 'Aceite vegetal',
+      brand: 'Primor',
+      serving: '100 ml',
+      calories: 900,
+      protein: 0,
+      carbs: 0,
+      fat: 100,
+      source: 'Catálogo verificado PE',
+    ),
+    '7756305001015': FoodResult(
+      name: 'Yogurt griego original',
+      brand: 'Vakimu',
+      serving: '100 g',
+      calories: 52,
+      protein: 4.6,
+      carbs: 1.4,
+      fat: 3.1,
+      source: 'Catálogo verificado PE',
+    ),
+    '7755073003511': FoodResult(
+      name: 'Yogurt griego natural deslactosado',
+      brand: 'Tigo',
+      serving: '100 g',
+      calories: 70,
+      protein: 8,
+      carbs: 9,
+      fat: 0,
+      source: 'Catálogo verificado PE',
+    ),
+    '7754487001687': FoodResult(
+      name: 'Sopa instantánea sabor pollo',
+      brand: 'Ajinomoto',
+      serving: '100 g',
+      calories: 470,
+      protein: 10,
+      carbs: 57.5,
+      fat: 20,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750670010238': FoodResult(
+      name: 'Bebida rehidratante tropical',
+      brand: 'Sporade',
+      serving: '100 ml',
+      calories: 9.4,
+      protein: 0,
+      carbs: 0,
+      fat: 0,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750243294881': FoodResult(
+      name: 'Fideos codo rayado',
+      brand: 'Alicorp',
+      serving: '100 g',
+      calories: 351,
+      protein: 12,
+      carbs: 75,
+      fat: 1.7,
+      source: 'Catálogo verificado PE',
+    ),
+    '7758574005824': FoodResult(
+      name: 'Los Cuates',
+      brand: 'Karinto',
+      serving: '100 g',
+      calories: 558,
+      protein: 7.0,
+      carbs: 51.2,
+      fat: 34.9,
+      source: 'Catálogo verificado PE',
+    ),
+    '7752285104814': FoodResult(
+      name: 'Maicena',
+      brand: 'Duryea',
+      serving: '100 g',
+      calories: 350,
+      protein: 0,
+      carbs: 85,
+      fat: 0,
+      source: 'Catálogo verificado PE',
+    ),
+    '7751271036313': FoodResult(
+      name: 'Leche sin lactosa Zero Lacto',
+      brand: 'Gloria',
+      serving: '100 ml',
+      calories: 44.5,
+      protein: 3.1,
+      carbs: 4.8,
+      fat: 1.4,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750632007566': FoodResult(
+      name: 'Yogurt griego de fresa y plátano',
+      brand: 'Vigor',
+      serving: '100 g',
+      calories: 85,
+      protein: 5.4,
+      carbs: 9.6,
+      fat: 2.7,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750632006507': FoodResult(
+      name: 'Yogurt griego descremado',
+      brand: 'Danlac',
+      serving: '100 g',
+      calories: 43.5,
+      protein: 7.4,
+      carbs: 3.0,
+      fat: 0,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750463001412': FoodResult(
+      name: 'Café liofilizado',
+      brand: 'Altomayo',
+      serving: '100 g',
+      calories: 355.1,
+      protein: 20.9,
+      carbs: 67.2,
+      fat: 0.3,
+      source: 'Catálogo verificado PE',
+    ),
+    '7750020541177': FoodResult(
+      name: 'Galletas saladitas',
+      brand: 'Bell\'s',
+      serving: '100 g',
+      calories: 478.3,
+      protein: 6.5,
+      carbs: 71.7,
+      fat: 17.4,
+      source: 'Catálogo verificado PE',
+    ),
+    '7759826004923': FoodResult(
+      name: 'Cereal Life Protein',
+      brand: 'Ángel',
+      serving: '100 g',
+      calories: 400,
+      protein: 20,
+      carbs: 70,
+      fat: 2.5,
+      source: 'Catálogo verificado PE',
+    ),
+    '7758574003462': FoodResult(
+      name: 'Avena tradicional',
+      brand: 'Quaker',
+      serving: '100 g',
+      calories: 390,
+      protein: 12,
+      carbs: 58,
+      fat: 8,
+      source: 'Catálogo verificado PE',
+    ),
+    '7752748004514': FoodResult(
+      name: 'Cocoa en polvo',
+      brand: 'Winter\'s',
+      serving: '100 g',
+      calories: 390,
+      protein: 25,
+      carbs: 48,
+      fat: 10,
       source: 'Catálogo verificado PE',
     ),
   };
